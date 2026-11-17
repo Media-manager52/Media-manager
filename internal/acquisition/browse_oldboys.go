@@ -4,12 +4,23 @@ import (
 	"context"
 	"log/slog"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/media-manager/media-manager/internal/adapters/oldboys"
+	"github.com/media-manager/media-manager/internal/catalog"
 	"github.com/media-manager/media-manager/internal/indexers"
 	"github.com/media-manager/media-manager/internal/releases"
 )
+
+// OldBoys filters upload names rather than IMDb ids. Prefer the saved original
+// title, as acquisition searches already do, when the client uses a translation.
+func oldBoysBrowseInput(in BrowseInput, media catalog.MediaItem) BrowseInput {
+	if media.Metadata != nil && strings.TrimSpace(media.Metadata.OriginalTitle) != "" {
+		in.Title = media.Metadata.OriginalTitle
+	}
+	return in
+}
 
 const (
 	// oldBoysBrowseCacheTTL is how long a complete title-only OldBoys result
@@ -96,7 +107,7 @@ func (s *BrowseService) finishOldBoysBrowse(client *oldboys.Client, request oldb
 	// rebuilt from the complete OldBoys result.
 	s.mu.Lock()
 	for cached := range s.cache {
-		if cached.Kind == in.Kind && cached.Title == in.Title {
+		if cached.Kind == in.Kind && (cached.Title == in.Title || cached.identityKey() == in.identityKey()) {
 			delete(s.cache, cached)
 		}
 	}

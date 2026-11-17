@@ -65,10 +65,12 @@ func TestOldBoysBrowseShowsPageOneAndFetchesTheRestInTheBackground(t *testing.T)
 				t.Fatal(err)
 			}
 			in := BrowseInput{Kind: catalog.KindMovie, IMDb: "tt0000123", Title: "Example", Year: 2020}
+			translated := in
+			translated.Title = "Translated Example"
 			service := &BrowseService{}
 			// A stream list built from page one must not outlive the
 			// complete result.
-			service.cache = map[BrowseInput]browseCache{in: {until: time.Now().Add(time.Minute)}}
+			service.cache = map[BrowseInput]browseCache{in: {until: time.Now().Add(time.Minute)}, translated: {until: time.Now().Add(time.Minute)}}
 			first, partial, err := service.oldBoysBrowseObservations(context.Background(), client, id.String(), in)
 			if err != nil {
 				t.Fatal(err)
@@ -83,7 +85,15 @@ func TestOldBoysBrowseShowsPageOneAndFetchesTheRestInTheBackground(t *testing.T)
 				if err != nil {
 					t.Fatal(err)
 				}
-				if !partial {
+				complete := !partial
+				if complete && test.requests > 1 {
+					service.mu.Lock()
+					_, originalPending := service.cache[in]
+					_, translationPending := service.cache[translated]
+					service.mu.Unlock()
+					complete = !originalPending && !translationPending
+				}
+				if complete {
 					if len(all) != test.rows || int(requests.Load()) != test.requests {
 						t.Fatalf("complete rows=%d requests=%d, want rows=%d requests=%d", len(all), requests.Load(), test.rows, test.requests)
 					}
@@ -96,9 +106,10 @@ func TestOldBoysBrowseShowsPageOneAndFetchesTheRestInTheBackground(t *testing.T)
 			}
 			service.mu.Lock()
 			_, stale := service.cache[in]
+			_, staleTranslation := service.cache[translated]
 			service.mu.Unlock()
-			if stale && partial {
-				t.Fatal("the stream list built from page one was kept")
+			if test.requests > 1 && (stale || staleTranslation) {
+				t.Fatal("a stream list built from page one was kept under a translated title")
 			}
 		})
 	}

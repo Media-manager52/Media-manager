@@ -294,7 +294,7 @@ func (s *BrowseService) search(ctx context.Context, in BrowseInput, allowances m
 					if clientErr != nil {
 						e = clientErr
 					} else {
-						observations, oldBoysPartial, e = s.oldBoysBrowseObservations(ctx, native, i.ID.String(), in)
+						observations, oldBoysPartial, e = s.oldBoysBrowseObservations(ctx, native, i.ID.String(), oldBoysBrowseInput(in, media))
 					}
 				}
 			} else {

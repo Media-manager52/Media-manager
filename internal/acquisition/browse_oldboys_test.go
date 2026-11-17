@@ -18,6 +18,25 @@ func TestOldBoysBrowseRequestUsesDanishSceneScope(t *testing.T) {
 	}
 }
 
+func TestOldBoysBrowsePrefersSavedOriginalTitle(t *testing.T) {
+	in := BrowseInput{Kind: catalog.KindMovie, IMDb: "tt1095403", Title: "Father of Four: Home Field Advantage", Year: 2008}
+	media := catalog.MediaItem{Title: in.Title, Metadata: &catalog.MediaMetadata{OriginalTitle: "Far til fire - på hjemmebane", OriginalLanguage: "da"}}
+	resolved := oldBoysBrowseInput(in, media)
+	request := oldBoysBrowseRequest(resolved)
+	if request.Name != releases.SearchQueryTitle(media.Metadata.OriginalTitle) || resolved.IMDb != in.IMDb || resolved.Year != in.Year {
+		t.Fatalf("translated catalog title lost its original-title search: %+v %+v", resolved, request)
+	}
+	if in.Title != "Father of Four: Home Field Advantage" {
+		t.Fatal("provider-specific search changed the shared browse/cache identity")
+	}
+	for _, missing := range []*catalog.MediaMetadata{nil, {}, {OriginalTitle: "  "}} {
+		media.Metadata = missing
+		if fallback := oldBoysBrowseInput(in, media); fallback != in {
+			t.Fatalf("missing original title changed the client search: %+v", fallback)
+		}
+	}
+}
+
 func TestOldBoysBrowseMatchesExactEpisode(t *testing.T) {
 	media := catalog.MediaItem{Title: "SEAL Team"}
 	in := BrowseInput{Kind: catalog.KindSeries, Season: 1, Episode: 1}
