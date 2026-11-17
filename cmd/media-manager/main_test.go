@@ -31,6 +31,19 @@ func TestNewMetadataServiceLeavesUnconfiguredProvidersNil(t *testing.T) {
 	}
 }
 
+func TestBackgroundTasksCanBeDisabledWithoutChangingTheDefault(t *testing.T) {
+	for _, value := range []string{"", "on", "ON"} {
+		if !backgroundTasksEnabled(value) {
+			t.Fatalf("background tasks unexpectedly disabled for %q", value)
+		}
+	}
+	for _, value := range []string{"off", "OFF", " off \n"} {
+		if backgroundTasksEnabled(value) {
+			t.Fatalf("background tasks remain enabled for %q", value)
+		}
+	}
+}
+
 func TestNewMetadataServiceKeepsConfiguredProviders(t *testing.T) {
 	tmdb := &metadataproviders.TMDBSource{EnvironmentToken: "token"}
 	service := newMetadataService(tmdb, nil, nil)
