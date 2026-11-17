@@ -188,18 +188,22 @@ func (s *BrowseService) Browse(ctx context.Context, in BrowseInput) (BrowseResul
 		return BrowseResult{}, ErrBrowseInput
 	}
 	in.Title = strings.TrimSpace(in.Title)
+	allowances, err := s.Search.Store.StreamingGrabAllowances(ctx, time.Now().UTC())
+	if err != nil {
+		return BrowseResult{}, err
+	}
 	s.mu.Lock()
 	cached, ok := s.cache[in]
 	s.mu.Unlock()
 	if ok && time.Now().Before(cached.until) {
-		return cached.result, nil
+		return filterBrowseGrabBudgets(cached.result, allowances), nil
 	}
 	key, _ := json.Marshal(in)
 	result := s.flights.DoChan(string(key), func() (any, error) {
 		// A single disconnected viewer must not cancel a shared bounded search.
 		work, cancel := context.WithTimeout(context.Background(), 35*time.Second)
 		defer cancel()
-		return s.search(work, in)
+		return s.search(work, in, allowances)
 	})
 	select {
 	case <-ctx.Done():
@@ -208,10 +212,10 @@ func (s *BrowseService) Browse(ctx context.Context, in BrowseInput) (BrowseResul
 		if r.Err != nil {
 			return BrowseResult{}, r.Err
 		}
-		return r.Val.(BrowseResult), nil
+		return filterBrowseGrabBudgets(r.Val.(BrowseResult), allowances), nil
 	}
 }
-func (s *BrowseService) search(ctx context.Context, in BrowseInput) (BrowseResult, error) {
+func (s *BrowseService) search(ctx context.Context, in BrowseInput, allowances map[string]postgres.IndexerAllowance) (BrowseResult, error) {
 	s.mu.Lock()
 	if s.active >= 4 {
 		s.mu.Unlock()
@@ -256,6 +260,12 @@ func (s *BrowseService) search(ctx context.Context, in BrowseInput) (BrowseResul
 			continue
 		}
 		if integration.Kind == "newznab" && !cfg.ModeVerified {
+			continue
+		}
+		if allowance, ok := allowances[integration.Name]; ok && allowance.Blocked {
+			mu.Lock()
+			result.Providers = append(result.Providers, BrowseProvider{Name: integration.Name, State: "budget_exhausted"})
+			mu.Unlock()
 			continue
 		}
 		wg.Add(1)
@@ -691,7 +701,9 @@ func (s *BrowseService) Download(ctx context.Context, token string) ([]byte, str
 		if clientErr != nil {
 			return nil, "", BrowseInput{}, clientErr
 		}
-		nzb, e = client.GetNZBPackageGuarded(ctx, choice.observation.NativeGUID, guard)
+		nzb, e = retryBrowseRetrieval(ctx, func() (newznab.NZBPackage, error) {
+			return client.GetNZBPackageGuarded(ctx, choice.observation.NativeGUID, guard)
+		})
 	} else {
 		client, clientErr := s.client(choice.integration, cfg)
 		if clientErr != nil {
@@ -701,7 +713,9 @@ func (s *BrowseService) Download(ctx context.Context, token string) ([]byte, str
 		if idErr != nil {
 			return nil, "", BrowseInput{}, idErr
 		}
-		nzb, e = client.GetNZBPackageFromLocatorGuarded(ctx, native, choice.locator, guard)
+		nzb, e = retryBrowseRetrieval(ctx, func() (newznab.NZBPackage, error) {
+			return client.GetNZBPackageFromLocatorGuarded(ctx, native, choice.locator, guard)
+		})
 	}
 	if e != nil {
 		return nil, "", BrowseInput{}, e

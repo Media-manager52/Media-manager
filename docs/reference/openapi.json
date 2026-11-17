@@ -5283,6 +5283,24 @@
             "schema": {
               "type": "integer"
             }
+          },
+          {
+            "description": "Look up one verified IMDb identity; requires kind and returns at most one item.",
+            "in": "query",
+            "name": "imdb_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "movie or series, required with imdb_id.",
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
