@@ -22,6 +22,20 @@ func oldBoysBrowseInput(in BrowseInput, media catalog.MediaItem) BrowseInput {
 	return in
 }
 
+// Resolve the same saved identity, original title and aliases for listing and
+// the final retrieval check, including choices restored after a restart.
+func (s *BrowseService) browseMedia(ctx context.Context, in BrowseInput) (catalog.MediaItem, error) {
+	media := catalog.MediaItem{Kind: in.Kind, Title: in.Title, Year: &in.Year, Identities: in.identities()}
+	id, found, archived, err := s.Search.Store.MediaIDByIdentities(ctx, in.Kind, media.Identities)
+	if err != nil {
+		return catalog.MediaItem{}, err
+	}
+	if found && !archived {
+		return s.Search.Store.GetMedia(ctx, id)
+	}
+	return media, nil
+}
+
 const (
 	// oldBoysBrowseCacheTTL is how long a complete title-only OldBoys result
 	// serves every stream list for that title (all episodes share it).

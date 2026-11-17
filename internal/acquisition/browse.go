@@ -228,17 +228,9 @@ func (s *BrowseService) search(ctx context.Context, in BrowseInput, allowances m
 	if err != nil {
 		return BrowseResult{}, err
 	}
-	media := catalog.MediaItem{Kind: in.Kind, Title: in.Title, Year: &in.Year, Identities: in.identities()}
-	// Prefer saved verified identity, original title and aliases when available.
-	id, found, archived, err := s.Search.Store.MediaIDByIdentities(ctx, in.Kind, media.Identities)
+	media, err := s.browseMedia(ctx, in)
 	if err != nil {
 		return BrowseResult{}, err
-	}
-	if found && !archived {
-		media, err = s.Search.Store.GetMedia(ctx, id)
-		if err != nil {
-			return BrowseResult{}, err
-		}
 	}
 	search := postgres.SearchContext{Media: media, Variant: "default"}
 	if in.Kind == catalog.KindSeries {
@@ -629,7 +621,7 @@ func oldBoysBrowseMatches(observation releases.Observation, media catalog.MediaI
 		return false
 	}
 	if in.Kind == catalog.KindMovie {
-		return true
+		return browseMatches(observation, media, in)
 	}
 	match := oldBoysEpisodeTag.FindStringSubmatch(observation.Title)
 	if len(match) == 3 {
@@ -674,6 +666,19 @@ func (s *BrowseService) Download(ctx context.Context, token string) ([]byte, str
 	}
 	if !ok || time.Now().After(choice.expires) {
 		return nil, "", BrowseInput{}, ErrBrowseExpired
+	}
+	// Old persisted choices predate the movie identity/year check. Recheck
+	// them before reserving a grab or asking the provider for any bytes.
+	if choice.integration.Kind == "oldboys" && choice.input.Kind == catalog.KindMovie {
+		media, err := s.browseMedia(ctx, choice.input)
+		if err != nil {
+			return nil, "", BrowseInput{}, err
+		}
+		observation := choice.observation
+		observation.ParseVersion = "oldboys-v1"
+		if !oldBoysBrowseMatches(observation, media, choice.input) {
+			return nil, "", BrowseInput{}, ErrBrowseExpired
+		}
 	}
 	guard := func(ctx context.Context) error {
 		all, e := s.Search.Store.ListIntegrations(ctx)

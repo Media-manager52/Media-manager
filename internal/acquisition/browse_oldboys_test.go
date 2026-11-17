@@ -69,3 +69,35 @@ func TestOldBoysBrowseMatchesExactEpisode(t *testing.T) {
 		t.Fatal("unrelated title was accepted")
 	}
 }
+
+func TestOldBoysMovieBrowseRejectsAnotherFilmWithTheSameName(t *testing.T) {
+	year := uint16(2026)
+	media := catalog.MediaItem{Kind: catalog.KindMovie, Title: "The Cat in the Hat", Year: &year, Identities: []catalog.ExternalIdentity{{Namespace: "imdb", Value: "tt2321555", State: catalog.IdentityVerified}}}
+	in := BrowseInput{Kind: catalog.KindMovie, IMDb: "tt2321555", Title: media.Title, Year: year}
+	for _, test := range []struct {
+		name, title string
+		facts       []releases.Fact
+		want        bool
+	}{
+		{name: "correct film", title: "The.Cat.in.the.Hat.2026.NORDiC.1080p.WEB-DL", want: true},
+		{name: "2003 Danish release", title: "The.Cat.in.the.Hat.2003.DANiSH.1080p.AMZN.WEB-DL.DDP5.1.H.264-GRANiTEN"},
+		{name: "2003 Nordic release", title: "The.Cat.In.The.Hat.2003.NORDiC.1080p.WEB-DL.H.264.DDP2.0-PiTBULL"},
+		{name: "missing year without an id", title: "The.Cat.in.the.Hat.NORDiC.1080p.WEB-DL"},
+		{name: "wrong year with a misleading matching id", title: "The.Cat.in.the.Hat.2003.NORDiC.1080p.WEB-DL", facts: []releases.Fact{{Name: "imdb_id", State: releases.FactObserved, Values: []string{"tt2321555"}}}},
+		{name: "wrong id with a matching year", title: "The.Cat.in.the.Hat.2026.NORDiC.1080p.WEB-DL", facts: []releases.Fact{{Name: "imdb_id", State: releases.FactObserved, Values: []string{"tt0312528"}}}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			observation := releases.Observation{ParseVersion: "oldboys-v1", Title: test.title, Facts: test.facts}
+			if got := oldBoysBrowseMatches(observation, media, in); got != test.want {
+				t.Fatalf("movie match=%v want=%v", got, test.want)
+			}
+		})
+	}
+	// These exact same releases remain valid for the actual 2003 film.
+	year = 2003
+	media.Identities[0].Value = "tt0312528"
+	in.IMDb, in.Year = "tt0312528", year
+	if !oldBoysBrowseMatches(releases.Observation{ParseVersion: "oldboys-v1", Title: "The.Cat.in.the.Hat.2003.DANiSH.1080p.WEB-DL"}, media, in) {
+		t.Fatal("fix hid the 2003 film under its own identity")
+	}
+}
