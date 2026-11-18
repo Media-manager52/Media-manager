@@ -245,3 +245,24 @@ most 1080p.
 - Restore into a fresh database, run `media-manager migrate`, then complete the two live workflow checks before serving traffic.
 
 Do not edit or delete AltMount files through Media Manager. Do not expose the API container port. Back up PostgreSQL, `.env`, and `.env.integrations` together; protect all three as secrets and restore the environment files before recreating the API container.
+
+### Viewer playback NZB cache and file sampling
+
+`STREAMING_NZB_CACHE=on` (default) retains validated NZB payloads for seven days,
+with a 64 MiB memory limit and a 1 GiB disk limit. Compose mounts the dedicated
+`streaming-cache` volume at `/var/lib/media-manager/cache`; the private `nzb`
+subdirectory and records have modes 0700/0600. Standalone installs can set
+`STREAMING_NZB_CACHE_DIR` to an absolute writable directory. An unavailable cache
+falls back to normal guarded retrieval. Set `STREAMING_NZB_CACHE=off` to disable
+it. Provider identity/configuration, native release ID and locator isolate cache
+keys. Current provider and OldBoys snapshot guards still apply before and after
+cache reads. Failed or invalid retrievals are never retained. No cache warm-up,
+provider polling or media download is scheduled.
+
+`POST /api/v1/streaming/probe` accepts the player token and a canonical
+mount-relative `path`. It performs up to three 512-byte HTTP Range reads through
+AltMount (beginning, one third, two thirds), with four concurrent probes maximum
+and a four-second deadline. Successful samples are reused for ten minutes;
+transient failures for thirty seconds. It never retrieves an NZB or uploads a
+release. `sampled` describes only these byte ranges, not complete-file integrity,
+video decoding or an exact playback timestamp. No AltMount credential is returned.

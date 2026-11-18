@@ -150,10 +150,11 @@ type browseCache struct {
 	until  time.Time
 }
 type BrowseService struct {
-	Search  *SearchService
-	mu      sync.Mutex
-	choices map[string]browseChoice
-	cache   map[BrowseInput]browseCache
+	Search   *SearchService
+	NZBCache *NZBCache
+	mu       sync.Mutex
+	choices  map[string]browseChoice
+	cache    map[BrowseInput]browseCache
 	// OldBoys is queried by title only, so its rows are shared by every
 	// episode in that season/title. Cache them separately from the exact
 	// Newznab episode searches.
@@ -687,6 +688,9 @@ func (s *BrowseService) Download(ctx context.Context, token string) ([]byte, str
 		}
 		for _, i := range all {
 			if i.ID == choice.integration.ID && i.Enabled && i.SecretRef == choice.integration.SecretRef && string(i.Config) == string(choice.integration.Config) {
+				if i.Kind == "oldboys" {
+					return s.Search.Store.ValidateOldBoysSnapshot(ctx, i, false)
+				}
 				return nil
 			}
 		}
@@ -699,30 +703,16 @@ func (s *BrowseService) Download(ctx context.Context, token string) ([]byte, str
 	if e := json.Unmarshal(choice.integration.Config, &cfg); e != nil {
 		return nil, "", BrowseInput{}, e
 	}
-	var nzb newznab.NZBPackage
-	var e error
-	if choice.integration.Kind == "oldboys" {
-		client, clientErr := newOldBoysClient(ctx, s.Search.Store, s.Search.Scheduler, s.Search.OldBoysCredentials, choice.integration, s.Search.Transport)
-		if clientErr != nil {
-			return nil, "", BrowseInput{}, clientErr
-		}
-		nzb, e = retryBrowseRetrieval(ctx, func() (newznab.NZBPackage, error) {
-			return client.GetNZBPackageGuarded(ctx, choice.observation.NativeGUID, guard)
-		})
-	} else {
-		client, clientErr := s.client(choice.integration, cfg)
-		if clientErr != nil {
-			return nil, "", BrowseInput{}, clientErr
-		}
-		native, idErr := newznab.RetrievalID(choice.observation.NativeGUID, cfg.BaseURL)
-		if idErr != nil {
-			return nil, "", BrowseInput{}, idErr
-		}
-		nzb, e = retryBrowseRetrieval(ctx, func() (newznab.NZBPackage, error) {
-			return client.GetNZBPackageFromLocatorGuarded(ctx, native, choice.locator, guard)
-		})
-	}
+	key := fmt.Sprintf("%s|%v|%s|%s", choice.integration.ID, postgres.IntegrationFingerprint(choice.integration), choice.observation.NativeGUID, choice.locator)
+	nzb, e := s.NZBCache.Get(ctx, key, func(work context.Context) (newznab.NZBPackage, error) {
+		return s.downloadChoice(work, choice, cfg, guard)
+	})
 	if e != nil {
+		return nil, "", BrowseInput{}, e
+	}
+	// A cache hit never bypasses a disabled/changed provider or a concurrent
+	// credential rotation. It simply avoids reserving another real grab.
+	if e := guard(ctx); e != nil {
 		return nil, "", BrowseInput{}, e
 	}
 	// Stable across searches and restarts, distinct for different exact payloads.

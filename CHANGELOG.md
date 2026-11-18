@@ -12,6 +12,8 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
   - UFC cards are searched by number (UFC.334, its prelims and early prelims), Fight Nights and the 2025 "UFC on ESPN/ABC" cards by both fighters' surnames (accents folded, Jr. and rematch numbers skipped), and named cards such as UFC Freedom 250 by their name without a year.
   - A sports event without an IMDb or TMDB title can be asked for by `event_id` (for example `ufc:2026-11-21`). Boxing fights (`boxing:<date>`, title "A vs. B") are searched by both fighters in the TV and movie categories and matched when an upload names both fighters around "vs" with a date within a day of the fight, or its year, or neither; TV episodes are skipped.
   - An event asked for by `event_id` rejects uploads dated more than a day from it, so each of WWE's several Saturday Night's Main Events a year gets only its own uploads.
+- **Viewer NZB grabs can be reused across choices and restarts.** A private, validated memory/disk cache retains successful payloads for seven days with bounded storage. Current provider configuration and OldBoys snapshot checks apply before and after cache reads; failures are not cached and no preloading is scheduled.
+- **Playback clients can sample their selected file through AltMount.** The player-scoped probe reads at most three 512-byte ranges with a four-second deadline, bounded concurrency and a short cache. It starts no acquisition and returns no AltMount credential. A successful sample describes those ranges only.
 
 ### Fixed
 

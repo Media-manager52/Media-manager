@@ -321,6 +321,16 @@ func run() error {
 	commissionService := &commissioning.NewznabService{Store: store, Scheduler: scheduler, ResolveSecret: resolveSecret}
 	oldBoysCommission := &commissioning.OldBoysService{Store: store, Scheduler: scheduler, Credentials: oldBoysCredentials}
 	browseService := &acquisition.BrowseService{Search: &acquisition.SearchService{Store: store, Scheduler: scheduler, ResolveSecret: resolveSecret, OldBoysCredentials: oldBoysCredentials}, EnrichDetails: strings.EqualFold(os.Getenv("BROWSE_ENRICH_DETAILS"), "true")}
+	if !strings.EqualFold(os.Getenv("STREAMING_NZB_CACHE"), "off") {
+		cacheDir := strings.TrimSpace(os.Getenv("STREAMING_NZB_CACHE_DIR"))
+		if cacheDir == "" {
+			cacheDir = "/var/lib/media-manager/cache/nzb"
+		}
+		browseService.NZBCache, err = acquisition.NewNZBCache(cacheDir, 64<<20, 1<<30, 7*24*time.Hour)
+		if err != nil {
+			slog.Warn("streaming NZB cache is unavailable; playback will use guarded direct grabs")
+		}
+	}
 	// Viewer playback preparation needs AltMount's API key: its stream endpoint
 	// accepts nothing else. Without the key the route answers 503.
 	streamPreparer := &acquisition.StreamPreparer{Browse: browseService, APIKey: optionalSecret("ALTMOUNT_API_KEY"), Category: acquisition.DefaultStreamCategory, Timeout: 100 * time.Second}
