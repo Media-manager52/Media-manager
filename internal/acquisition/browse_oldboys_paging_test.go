@@ -114,3 +114,65 @@ func TestOldBoysBrowseShowsPageOneAndFetchesTheRestInTheBackground(t *testing.T)
 		})
 	}
 }
+
+// TestOldBoysBrowseDoesNotHoldTheListForASlowFirstPage pins that a stream list
+// stops waiting for a queued OldBoys first page, reports the provider as still
+// loading, and that the page keeps loading so the next open includes it.
+func TestOldBoysBrowseDoesNotHoldTheListForASlowFirstPage(t *testing.T) {
+	previous := oldBoysBrowseFirstPageWait
+	oldBoysBrowseFirstPageWait = 50 * time.Millisecond
+	t.Cleanup(func() { oldBoysBrowseFirstPageWait = previous })
+	release := make(chan struct{})
+	var requests atomic.Int32
+	transport := oldBoysPageTransport(func(r *http.Request) (*http.Response, error) {
+		requests.Add(1)
+		<-release
+		body := `{"data":[{"id":"101","attributes":{"name":"Example.2020.1080p.WEB-DL.DANiSH-GRP","category_id":1}}]}`
+		return &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+	})
+	scheduler := indexers.NewScheduler(1, nil)
+	id := uuid.NewV7()
+	if err := scheduler.Configure(id.String(), indexers.Budget{MinimumInterval: time.Millisecond, FailureBackoff: time.Second, MaximumBackoff: time.Minute, QueryLimit: 100, GrabLimit: 10, LimitWindow: time.Hour}); err != nil {
+		t.Fatal(err)
+	}
+	client, err := oldboys.New(id, oldboyscredentials.Credentials{APIToken: "token", PassKey: "pid", RSSKey: "rid"}, scheduler, transport, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := BrowseInput{Kind: catalog.KindMovie, IMDb: "tt0000123", Title: "Example", Year: 2020}
+	service := &BrowseService{}
+	// The viewer's request ends right after the list is shown; the page must
+	// keep loading anyway.
+	ctx, cancel := context.WithCancel(context.Background())
+	started := time.Now()
+	rows, partial, err := service.oldBoysBrowseObservations(ctx, client, id.String(), in)
+	cancel()
+	if err != nil || len(rows) != 0 || !partial || time.Since(started) > 2*time.Second {
+		t.Fatalf("slow first page: rows=%d partial=%v err=%v after %s", len(rows), partial, err, time.Since(started))
+	}
+	// A list built while the page was loading is dropped once it arrives.
+	service.mu.Lock()
+	service.cache = map[BrowseInput]browseCache{in: {until: time.Now().Add(time.Minute)}}
+	service.mu.Unlock()
+	close(release)
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		rows, partial, err = service.oldBoysBrowseObservations(context.Background(), client, id.String(), in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(rows) == 1 && !partial {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the first page never arrived: rows=%d partial=%v", len(rows), partial)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	service.mu.Lock()
+	_, stale := service.cache[in]
+	service.mu.Unlock()
+	if stale || requests.Load() != 1 {
+		t.Fatalf("stale list kept=%v requests=%d", stale, requests.Load())
+	}
+}
