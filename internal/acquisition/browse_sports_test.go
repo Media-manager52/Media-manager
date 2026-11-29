@@ -142,3 +142,29 @@ func TestSportsEpisodeSearchAsksForTheUSAirDate(t *testing.T) {
 		t.Fatalf("q=%q", query)
 	}
 }
+
+// The library saves WWE Raw as "Raw" (TMDB's name); the viewer's IMDb name
+// still marks it as a wrestling show searched by air date.
+func TestSportsEpisodeUsesTheViewerNameForALibraryItemSavedAsRaw(t *testing.T) {
+	year := uint16(1993)
+	in := BrowseInput{Kind: catalog.KindSeries, IMDb: "tt0185103", Title: "WWE Monday Night RAW", Year: 1993, Season: 34, Episode: 47, AiredAt: "2026-11-24T04:00:00.000Z"}
+	media := catalog.MediaItem{Kind: catalog.KindSeries, Title: "Raw", Year: &year, Identities: in.identities()}
+	if sportsTitle(media, in) != "WWE Monday Night RAW" {
+		t.Fatalf("sports title %q", sportsTitle(media, in))
+	}
+	for title, want := range map[string]bool{
+		"WWE.RAW.2026.11.23.NF.iNT.1080p.WEB-DL.HFR.H.265-PNiX":  true,
+		"WWE.Monday.Night.RAW.2026.11.23.480p.WEBRip.H.264-Star": true,
+		"WWE.RAW.2026.11.16.1080p.WEB.h264-HEEL":                 false,
+	} {
+		o := releases.InferTitleFacts(releases.Observation{Title: title}, time.Now())
+		if got := browseMatches(o, media, in); got != want {
+			t.Errorf("%s: match=%v want=%v", title, got, want)
+		}
+	}
+	plain := in
+	plain.Title = "Raw"
+	if sportsTitle(media, plain) != "" {
+		t.Fatal("bare Raw must not count as wrestling")
+	}
+}

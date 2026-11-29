@@ -495,8 +495,8 @@ func (s *BrowseService) searchSportsEvent(ctx context.Context, client *newznab.C
 // searchSportsEpisode asks for a weekly wrestling show by its air date
 // ("WWE SmackDown 2026 11 27" finds WWE.Friday.Night.SmackDown.2026.11.27 too),
 // in place of the season and episode searches, which never match those names.
-func (s *BrowseService) searchSportsEpisode(ctx context.Context, client *newznab.Client, media catalog.MediaItem, date string) ([]releases.Observation, error) {
-	query := strings.Join(sportsEpisodeKeyWords(media.Title), " ") + " " + strings.ReplaceAll(date, "-", " ")
+func (s *BrowseService) searchSportsEpisode(ctx context.Context, client *newznab.Client, title, date string) ([]releases.Observation, error) {
+	query := strings.Join(sportsEpisodeKeyWords(title), " ") + " " + strings.ReplaceAll(date, "-", " ")
 	request := newznab.SearchRequest{Mode: "search", Params: []newznab.Param{{Name: "q", Value: query}}, Categories: sportsEventCategories, Limit: defaultSearchPageLimit, Extended: true}
 	return client.BrowseSearch(ctx, request)
 }
@@ -505,8 +505,8 @@ func (s *BrowseService) browseNewznab(ctx context.Context, client *newznab.Clien
 	if in.Kind == catalog.KindMovie && sportsEventTitle.MatchString(strings.TrimSpace(media.Title)) {
 		return s.searchSportsEvent(ctx, client, media)
 	}
-	if dates := in.airDates(); in.Kind == catalog.KindSeries && len(dates) > 0 && sportsEventTitle.MatchString(strings.TrimSpace(media.Title)) {
-		return s.searchSportsEpisode(ctx, client, media, dates[0])
+	if dates := in.airDates(); in.Kind == catalog.KindSeries && len(dates) > 0 && sportsTitle(media, in) != "" {
+		return s.searchSportsEpisode(ctx, client, sportsTitle(media, in), dates[0])
 	}
 	if in.Kind != catalog.KindSeries || in.Season < 1 {
 		return s.searchNewznab(ctx, client, i, c, search)
@@ -735,7 +735,8 @@ var sportsEpisodeDate = regexp.MustCompile(`(?:^|[^0-9])((?:19|20)\d{2})[._ -](\
 // ok is false when the name has no single date and normal matching applies.
 func sportsEpisodeMatches(o releases.Observation, media catalog.MediaItem, in BrowseInput) (match, ok bool) {
 	dates := in.airDates()
-	if in.Kind != catalog.KindSeries || len(dates) == 0 || !sportsEventTitle.MatchString(strings.TrimSpace(media.Title)) {
+	name := sportsTitle(media, in)
+	if in.Kind != catalog.KindSeries || len(dates) == 0 || name == "" {
 		return false, false
 	}
 	found := sportsEpisodeDate.FindAllStringSubmatchIndex(o.Title, -1)
@@ -760,7 +761,7 @@ func sportsEpisodeMatches(o releases.Observation, media catalog.MediaItem, in Br
 		}
 	}
 	words := strings.Fields(strings.ToLower(releases.SearchQueryTitle(o.Title[:m[2]])))
-	title := strings.Fields(strings.ToLower(releases.SearchQueryTitle(media.Title)))
+	title := strings.Fields(strings.ToLower(releases.SearchQueryTitle(name)))
 	key := sportsEpisodeKeyWords(strings.Join(title, " "))
 	if len(key) == 0 || len(words) == 0 || words[0] != key[0] || words[len(words)-1] != key[len(key)-1] {
 		return false, true
@@ -776,6 +777,19 @@ func sportsEpisodeMatches(o releases.Observation, media catalog.MediaItem, in Br
 		}
 	}
 	return extra <= 1, true
+}
+
+// sportsTitle is the first name that marks a wrestling or fight-sport title:
+// the viewer's name, then the saved ones. A library item can be saved under a
+// bare name (TMDB calls WWE Raw "Raw") while the viewer sends IMDb's
+// "WWE Monday Night RAW".
+func sportsTitle(media catalog.MediaItem, in BrowseInput) string {
+	for _, title := range append([]string{in.Title, media.Title}, media.SavedTitles()...) {
+		if title = strings.TrimSpace(title); sportsEventTitle.MatchString(title) {
+			return title
+		}
+	}
+	return ""
 }
 
 // sportsEpisodeKeyWords shortens a weekly show's name to its first and last
