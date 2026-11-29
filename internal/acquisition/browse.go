@@ -475,8 +475,18 @@ func (s *BrowseService) enrichObservation(ctx context.Context, client *newznab.C
 // (category 5060) without an IMDb id, so a movie search never finds them.
 var sportsEventTitle = regexp.MustCompile(`(?i)^(WWE|AEW|NXT|TNA|ROH|NJPW|UFC|Bellator|PFL)\b`)
 
-// sportsEventExtra marks the separate pre/post shows uploaded next to an event.
-var sportsEventExtra = regexp.MustCompile(`(?i)[. _-](pre|post)[. _-]?show|[. _-]kick[. _-]?off\b`)
+// sportsEventExtra marks the separate shows uploaded next to an event: pre and
+// post shows, WWE kickoffs, AEW Zero Hour and Buy-In, countdowns, UFC
+// Embedded vlogs, press conferences, weigh-ins and media days.
+var sportsEventExtra = regexp.MustCompile(`(?i)(?:^|[. _-])(?:(?:pre|post)[. _-]?show|kick[. _-]?off|zero[. _-]?hour|buy[. _-]?in|countdown|embedded|vlog|press[. _-]?conference|weigh[. _-]?ins?|media[. _-]?day)(?:[. _-]|$)`)
+
+// sportsEventFullShow is an upload of the whole event that includes its
+// pre-show ("AEW.Revolution.2026.PPV.with.Zero.Hour"); it is not an extra.
+var sportsEventFullShow = regexp.MustCompile(`(?i)[. _-]with[. _-](?:the[. _-])?(?:zero[. _-]?hour|buy[. _-]?in|pre[. _-]?show|kick[. _-]?off)`)
+
+func sportsExtra(title string) bool {
+	return sportsEventExtra.MatchString(sportsEventFullShow.ReplaceAllString(title, " "))
+}
 
 // sportsEventCategories is the Newznab TV root; it includes TV/Sport (5060).
 var sportsEventCategories = []int{5000}
@@ -484,6 +494,10 @@ var sportsEventCategories = []int{5000}
 // searchSportsEvent replaces the movie search for an event title: one free-text
 // search in the TV categories, so it costs no extra API request.
 func (s *BrowseService) searchSportsEvent(ctx context.Context, client *newznab.Client, media catalog.MediaItem) ([]releases.Observation, error) {
+	if card, ok := parseFightCard(media.Title); ok {
+		request := newznab.SearchRequest{Mode: "search", Params: []newznab.Param{{Name: "q", Value: card.query()}}, Categories: sportsEventCategories, Limit: defaultSearchPageLimit, Extended: true}
+		return client.BrowseSearch(ctx, request)
+	}
 	query := releases.SearchQueryTitle(media.Title)
 	if media.Year != nil && !strings.Contains(query, strconv.Itoa(int(*media.Year))) {
 		query = fmt.Sprintf("%s %d", query, *media.Year)
@@ -748,17 +762,11 @@ func sportsEpisodeMatches(o releases.Observation, media catalog.MediaItem, in Br
 	if date != dates[0] && (len(dates) < 2 || date != dates[1]) {
 		return false, true
 	}
-	if sportsEventExtra.MatchString(o.Title[m[1]-1:]) {
+	if sportsExtra(o.Title[m[1]-1:]) {
 		return false, true
 	}
-	for _, f := range o.Facts {
-		if f.Name == "imdb_id" && f.State == releases.FactObserved && in.IMDb != "" {
-			for _, v := range f.Values {
-				if !providerIdentityEqual("imdb_id", v, in.IMDb) {
-					return false, true
-				}
-			}
-		}
+	if conflictingIMDb(o, in) {
+		return false, true
 	}
 	words := strings.Fields(strings.ToLower(releases.SearchQueryTitle(o.Title[:m[2]])))
 	title := strings.Fields(strings.ToLower(releases.SearchQueryTitle(name)))
@@ -807,12 +815,17 @@ func browseMatches(o releases.Observation, media catalog.MediaItem, in BrowseInp
 	if match, ok := sportsEpisodeMatches(o, media, in); ok {
 		return match
 	}
+	if card, ok := parseFightCard(media.Title); ok && in.Kind == catalog.KindMovie {
+		// UFC uploads carry the card number or the fighters, rarely the year
+		// and never the IMDb title, so the normal title/year check cannot apply.
+		return card.matches(o.Title) && !sportsExtra(o.Title) && !conflictingIMDb(o, in)
+	}
 	verdict := constrainMediaMatch(o, releases.Evaluation{Verdict: releases.VerdictEligible}, media)
 	if verdict.Verdict != releases.VerdictEligible {
 		return false
 	}
 	if in.Kind == catalog.KindMovie {
-		return !sportsEventTitle.MatchString(strings.TrimSpace(media.Title)) || !sportsEventExtra.MatchString(o.Title)
+		return !sportsEventTitle.MatchString(strings.TrimSpace(media.Title)) || !sportsExtra(o.Title)
 	}
 	season, episode, pack := false, false, false
 	for _, f := range o.Facts {
@@ -941,4 +954,18 @@ func logBrowseTimings(in BrowseInput, total time.Duration, timings []browseTimin
 		parts = append(parts, fmt.Sprintf("%s=%dms/%s", timing.name, timing.elapsed.Milliseconds(), timing.state))
 	}
 	slog.Info("stream search", "kind", string(in.Kind), "elapsed_ms", total.Milliseconds(), "providers", strings.Join(parts, ", "))
+}
+
+// conflictingIMDb reports an upload the indexer tied to another IMDb title.
+func conflictingIMDb(o releases.Observation, in BrowseInput) bool {
+	for _, f := range o.Facts {
+		if f.Name == "imdb_id" && f.State == releases.FactObserved && in.IMDb != "" {
+			for _, v := range f.Values {
+				if !providerIdentityEqual("imdb_id", v, in.IMDb) {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
