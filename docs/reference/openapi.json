@@ -9,6 +9,9 @@
           "episode": {
             "type": "integer"
           },
+          "event_id": {
+            "type": "string"
+          },
           "imdb_id": {
             "type": "string"
           },

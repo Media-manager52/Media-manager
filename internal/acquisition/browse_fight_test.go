@@ -74,3 +74,23 @@ func TestSportsExtrasKeepFullShowsWithTheirPreShow(t *testing.T) {
 		}
 	}
 }
+
+func TestBrowseInputAcceptsEventIdentityOnlyForFightCards(t *testing.T) {
+	night := BrowseInput{Kind: catalog.KindMovie, Event: "ufc:2026-11-21", Title: "UFC Fight Night: Procházka vs. Stirling", Year: 2026}
+	if !night.Valid() {
+		t.Fatal("a Fight Night with an event id was rejected")
+	}
+	if night.identities() != nil || night.identityKey() != "event:ufc:2026-11-21" {
+		t.Fatalf("identities = %v, key = %q", night.identities(), night.identityKey())
+	}
+	for name, in := range map[string]BrowseInput{
+		"not a fight card": {Kind: catalog.KindMovie, Event: "ufc:2026-11-21", Title: "Some Movie", Year: 2026},
+		"series":           {Kind: catalog.KindSeries, Event: "ufc:2026-11-21", Title: "UFC 334", Year: 2026, Season: 1, Episode: 1},
+		"bad id":           {Kind: catalog.KindMovie, Event: "ufc:latest", Title: "UFC 334", Year: 2026},
+		"with imdb":        {Kind: catalog.KindMovie, Event: "ufc:2026-11-21", IMDb: "tt47660488", Title: "UFC 334", Year: 2026},
+	} {
+		if in.Valid() {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
