@@ -46,6 +46,12 @@ func TestFightCardQueryAndMatches(t *testing.T) {
 			"UFC.on.ABC.9.Taira.vs.Park.1080p.WEB.h264-GRP":           false,
 			"UFC.322.Taira.vs.Park.1080p.WEB.h264-GRP":                false,
 		}},
+		{"UFC Freedom 250", "UFC freedom 250", map[string]bool{
+			"UFC.Freedom.250.Topuria.vs.Gaethje.PPV.1080p.WEB.h264-TRUMP": true,
+			"UFC.Freedom.250.Lewis.vs.Hokit.1080p.x264.AAC-SOk":           true,
+			"UFC.Freedom.25.Topuria.vs.Gaethje.1080p":                     false,
+			"UFC.334.Gane.vs.Hokit.1080p.WEB-DL":                          false,
+		}},
 		{"UFC: Fight Night 7", "UFC Fight Night 7", map[string]bool{
 			"UFC.Fight.Night.7.DVDRip.x264-GRP":  true,
 			"UFC.Fight.Night.70.DVDRip.x264-GRP": false,

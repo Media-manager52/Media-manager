@@ -27,6 +27,7 @@ func TestBoxingCardQueryAndMatches(t *testing.T) {
 		"Boxing.2025.05.03.Canelo.Alvarez.vs.William.Scull.1080p.WEB.h264-VERUM":      false,
 		"Boxing.2026.10.31.Canelo.Alvarez.vs.Christian.Mbilli.Press.Conference.1080p": false,
 		"Zuffa.Boxing.13.Canelo.Alvarez.vs.Christian.Mbilli.1080p.WEB.h264-GRP":       true,
+		"Divorce.Court.S20E01.Alvarez.vs.Mbilli.1080p.HULU.WEB-DL.AAC2.0.H.264-QOQ":   false,
 		"Canelo.Alvarez.Mbilli.Highlights.2026.1080p":                                 false,
 		"Boxing.2024.09.14.Canelo.Alvarez.vs.Edgar.Berlanga.1080p":                    false,
 	} {

@@ -30,6 +30,7 @@ var boxingCategories = []int{5000, 2000}
 var (
 	boxingFighters = regexp.MustCompile(`(?i)^(?:[^:]*:\s*)?(.+?)\s+vs\.?\s+(.+?)\s*$`)
 	boxingDate     = regexp.MustCompile(`(?:^|[ ])((?:19|20)\d{2}) (\d{2}) (\d{2})(?:[ ]|$)`)
+	boxingEpisode  = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])s\d{1,3}e\d{1,4}(?:[^0-9]|$)`)
 	boxingYear     = regexp.MustCompile(`(?:^|[ ])((?:19|20)\d{2})(?:[ ]|$)`)
 )
 
@@ -58,6 +59,9 @@ func (c boxingCard) query() string { return strings.Join(c.surnames, " ") }
 // whose date is within a day of the fight (time zones) or, without a date,
 // whose year is the fight's; an upload with neither is accepted.
 func (c boxingCard) matches(releaseTitle string) bool {
+	if boxingEpisode.MatchString(releaseTitle) {
+		return false // a TV episode titled "Flores vs. Flores"
+	}
 	text := " " + strings.Join(strings.Fields(strings.ToLower(releases.SearchQueryTitle(foldAccents(releaseTitle)))), " ") + " "
 	words := strings.Fields(text)
 	position := func(word string) int {

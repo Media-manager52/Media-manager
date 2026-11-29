@@ -27,6 +27,10 @@ type fightCard struct {
 	network  string
 	number   int
 	surnames []string
+	// named is a special card without a number of its own, "UFC Freedom
+	// 250": the words after UFC that every upload starts with
+	// (UFC.Freedom.250.Topuria.vs.Gaethje), searched without a year.
+	named []string
 }
 
 var (
@@ -34,6 +38,7 @@ var (
 	ufcFightNight       = regexp.MustCompile(`(?i)^UFC\s*:?\s*Fight\s+Night\b`)
 	ufcNumber           = regexp.MustCompile(`(?i)^UFC\s*:?\s*(\d{1,3})\b`)
 	ufcOnNetwork        = regexp.MustCompile(`(?i)^UFC\s+on\s+(ESPN|ABC|FOX)\b`)
+	ufcNamedCard        = regexp.MustCompile(`(?i)^UFC\s+([A-Za-z][^:]*?)\s*(?::.*)?$`)
 	fightersInTitle     = regexp.MustCompile(`(?i)^[^:]*:\s*(.+?)\s+vs\.?\s+(.+?)\s*$`)
 )
 
@@ -62,6 +67,12 @@ func parseFightCard(title string) (fightCard, bool) {
 	if m := ufcNumber.FindStringSubmatch(title); m != nil {
 		n, _ := strconv.Atoi(m[1])
 		return fightCard{number: n}, n > 0
+	}
+	if m := ufcNamedCard.FindStringSubmatch(title); m != nil {
+		words := strings.Fields(strings.ToLower(releases.SearchQueryTitle(foldAccents(m[1]))))
+		if len(words) >= 2 && len(words) <= 5 {
+			return fightCard{named: words}, true
+		}
 	}
 	return fightCard{}, false
 }
@@ -94,6 +105,8 @@ func foldAccents(text string) string {
 // query is the one free-text search for the card.
 func (c fightCard) query() string {
 	switch {
+	case len(c.named) > 0:
+		return "UFC " + strings.Join(c.named, " ")
 	case c.fightNight && c.number > 0:
 		return "UFC Fight Night " + strconv.Itoa(c.number)
 	case c.network != "":
@@ -111,6 +124,17 @@ func (c fightCard) matches(releaseTitle string) bool {
 	words := strings.Fields(strings.ToLower(releases.SearchQueryTitle(foldAccents(releaseTitle))))
 	if len(words) < 2 || words[0] != "ufc" {
 		return false
+	}
+	if len(c.named) > 0 {
+		if len(words) < 1+len(c.named) {
+			return false
+		}
+		for i, word := range c.named {
+			if words[1+i] != word {
+				return false
+			}
+		}
+		return true
 	}
 	fightNight := len(words) >= 3 && words[1] == "fight" && words[2] == "night"
 	if c.network != "" && len(words) >= 3 && words[1] == "on" && words[2] == c.network {
