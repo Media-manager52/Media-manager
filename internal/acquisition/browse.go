@@ -57,12 +57,33 @@ type BrowseInput struct {
 	Year    uint16 `json:"year"`
 	Season  uint16 `json:"season"`
 	Episode uint16 `json:"episode"`
+	// AiredAt is the episode's broadcast time (RFC 3339) from the viewer's
+	// metadata. Wrestling shows are uploaded by air date, not by episode.
+	AiredAt string `json:"aired_at,omitempty"`
 }
 
 func (in BrowseInput) Valid() bool {
 	identified := browseIMDb.MatchString(in.IMDb) || (in.IMDb == "" && in.TMDB > 0 && in.TMDB <= 1_000_000_000)
 	return identified && len(strings.TrimSpace(in.Title)) > 0 && len(in.Title) <= 250 && in.Year >= 1880 && in.Year <= 2200 &&
-		((in.Kind == catalog.KindMovie && in.Season == 0 && in.Episode == 0) || (in.Kind == catalog.KindSeries && in.Season > 0 && in.Season <= 999 && in.Episode > 0 && in.Episode <= 9999))
+		((in.Kind == catalog.KindMovie && in.Season == 0 && in.Episode == 0) || (in.Kind == catalog.KindSeries && in.Season > 0 && in.Season <= 999 && in.Episode > 0 && in.Episode <= 9999)) &&
+		(in.AiredAt == "" || (in.Kind == catalog.KindSeries && len(in.AiredAt) <= 40 && len(in.airDates()) > 0))
+}
+
+// airDates are the calendar dates an episode can be named by: the US Eastern
+// date first (WWE, AEW and UFC are American broadcasts; SmackDown on Friday
+// night is 04:00 UTC on Saturday), then the UTC date.
+func (in BrowseInput) airDates() []string {
+	aired, err := time.Parse(time.RFC3339, strings.TrimSpace(in.AiredAt))
+	if err != nil || aired.Year() < 1900 || aired.Year() > 2200 {
+		return nil
+	}
+	dates := []string{aired.UTC().Format("2006-01-02")}
+	if eastern, err := time.LoadLocation("America/New_York"); err == nil {
+		if local := aired.In(eastern).Format("2006-01-02"); local != dates[0] {
+			dates = []string{local, dates[0]}
+		}
+	}
+	return dates
 }
 
 // identities returns the external identity the viewer supplied: the IMDb id
@@ -471,9 +492,21 @@ func (s *BrowseService) searchSportsEvent(ctx context.Context, client *newznab.C
 	return client.BrowseSearch(ctx, request)
 }
 
+// searchSportsEpisode asks for a weekly wrestling show by its air date
+// ("WWE SmackDown 2026 11 27" finds WWE.Friday.Night.SmackDown.2026.11.27 too),
+// in place of the season and episode searches, which never match those names.
+func (s *BrowseService) searchSportsEpisode(ctx context.Context, client *newznab.Client, media catalog.MediaItem, date string) ([]releases.Observation, error) {
+	query := strings.Join(sportsEpisodeKeyWords(media.Title), " ") + " " + strings.ReplaceAll(date, "-", " ")
+	request := newznab.SearchRequest{Mode: "search", Params: []newznab.Param{{Name: "q", Value: query}}, Categories: sportsEventCategories, Limit: defaultSearchPageLimit, Extended: true}
+	return client.BrowseSearch(ctx, request)
+}
+
 func (s *BrowseService) browseNewznab(ctx context.Context, client *newznab.Client, i postgres.Integration, c indexerConfig, search postgres.SearchContext, media catalog.MediaItem, in BrowseInput) ([]releases.Observation, error) {
 	if in.Kind == catalog.KindMovie && sportsEventTitle.MatchString(strings.TrimSpace(media.Title)) {
 		return s.searchSportsEvent(ctx, client, media)
+	}
+	if dates := in.airDates(); in.Kind == catalog.KindSeries && len(dates) > 0 && sportsEventTitle.MatchString(strings.TrimSpace(media.Title)) {
+		return s.searchSportsEpisode(ctx, client, media, dates[0])
 	}
 	if in.Kind != catalog.KindSeries || in.Season < 1 {
 		return s.searchNewznab(ctx, client, i, c, search)
@@ -692,7 +725,74 @@ func (s *BrowseService) Download(ctx context.Context, token string) ([]byte, str
 	filename := fmt.Sprintf("%s.mm-%x.nzb", title, hash[:12])
 	return nzb.Body, filename, choice.input, nil
 }
+
+var sportsEpisodeDate = regexp.MustCompile(`(?:^|[^0-9])((?:19|20)\d{2})[._ -](\d{2})[._ -](\d{2})(?:[^0-9]|$)`)
+
+// sportsEpisodeMatches accepts a date-named wrestling upload of the requested
+// broadcast. Groups spell the show differently (WWE.SmackDown, WWE.Friday.
+// Night.SmackDown), so the words before the date must start with the title's
+// first word and contain all its words in order, with at most two extra.
+// ok is false when the name has no single date and normal matching applies.
+func sportsEpisodeMatches(o releases.Observation, media catalog.MediaItem, in BrowseInput) (match, ok bool) {
+	dates := in.airDates()
+	if in.Kind != catalog.KindSeries || len(dates) == 0 || !sportsEventTitle.MatchString(strings.TrimSpace(media.Title)) {
+		return false, false
+	}
+	found := sportsEpisodeDate.FindAllStringSubmatchIndex(o.Title, -1)
+	if len(found) != 1 {
+		return false, false
+	}
+	m := found[0]
+	date := o.Title[m[2]:m[3]] + "-" + o.Title[m[4]:m[5]] + "-" + o.Title[m[6]:m[7]]
+	if date != dates[0] && (len(dates) < 2 || date != dates[1]) {
+		return false, true
+	}
+	if sportsEventExtra.MatchString(o.Title[m[1]-1:]) {
+		return false, true
+	}
+	for _, f := range o.Facts {
+		if f.Name == "imdb_id" && f.State == releases.FactObserved && in.IMDb != "" {
+			for _, v := range f.Values {
+				if !providerIdentityEqual("imdb_id", v, in.IMDb) {
+					return false, true
+				}
+			}
+		}
+	}
+	words := strings.Fields(strings.ToLower(releases.SearchQueryTitle(o.Title[:m[2]])))
+	title := strings.Fields(strings.ToLower(releases.SearchQueryTitle(media.Title)))
+	key := sportsEpisodeKeyWords(strings.Join(title, " "))
+	if len(key) == 0 || len(words) == 0 || words[0] != key[0] || words[len(words)-1] != key[len(key)-1] {
+		return false, true
+	}
+	known := map[string]bool{}
+	for _, word := range title {
+		known[word] = true
+	}
+	extra := 0
+	for _, word := range words {
+		if !known[word] {
+			extra++
+		}
+	}
+	return extra <= 1, true
+}
+
+// sportsEpisodeKeyWords shortens a weekly show's name to its first and last
+// word: TMDB says "WWE Friday Night SmackDown" while most uploads are
+// WWE.SmackDown.<date>, and a full-text search needs every word it is given.
+func sportsEpisodeKeyWords(title string) []string {
+	words := strings.Fields(releases.SearchQueryTitle(title))
+	if len(words) > 2 {
+		words = []string{words[0], words[len(words)-1]}
+	}
+	return words
+}
+
 func browseMatches(o releases.Observation, media catalog.MediaItem, in BrowseInput) bool {
+	if match, ok := sportsEpisodeMatches(o, media, in); ok {
+		return match
+	}
 	verdict := constrainMediaMatch(o, releases.Evaluation{Verdict: releases.VerdictEligible}, media)
 	if verdict.Verdict != releases.VerdictEligible {
 		return false

@@ -72,3 +72,73 @@ func TestSportsEventMatchesSkipExtrasAndOtherYears(t *testing.T) {
 		t.Fatal("non-event film rejected")
 	}
 }
+
+// SmackDown airs Friday night US time, which Cinemeta stores as 04:00 UTC on
+// Saturday; uploads are named by the Friday date in several spellings.
+func TestSportsEpisodeMatchesDateNamedUploads(t *testing.T) {
+	year := uint16(1999)
+	media := catalog.MediaItem{Kind: catalog.KindSeries, Title: "WWE Friday Night SmackDown", Year: &year}
+	in := BrowseInput{Kind: catalog.KindSeries, IMDb: "tt0227972", Title: media.Title, Year: 1999, Season: 28, Episode: 48, AiredAt: "2026-11-28T04:00:00.000Z"}
+	media.Identities = in.identities()
+	if !in.Valid() {
+		t.Fatal("aired_at rejected")
+	}
+	if got := in.airDates(); len(got) != 2 || got[0] != "2026-11-27" || got[1] != "2026-11-28" {
+		t.Fatalf("air dates %v", got)
+	}
+	for title, want := range map[string]bool{
+		"WWE.SmackDown.2026.11.27.1080p.WEB.h264-HEEL":                   true,
+		"WWE.Friday.Night.SmackDown.2026.11.27.720p.WEB.H264-JFF":        true,
+		"WWE.Friday.Night.Smackdown.2026.11.27.1080p.WEB-DL.MULTi-SkY":   true,
+		"WWE.SmackDown.2026.11.27.NF.VOD.1080p.WEB.H.265-HEEL":           true,
+		"WWE.SmackDown.2026.11.20.1080p.WEB.h264-HEEL":                   false,
+		"WWE.Monday.Night.RAW.2026.11.27.1080p.WEB.h264-HEEL":            false,
+		"WWE.SmackDown.2026.11.27.Pre.Show.1080p.WEB.h264-HEEL":          false,
+		"WWE.Main.Event.SmackDown.Extra.Words.2026.11.27.1080p.WEB-HEEL": false,
+		"WWE.SmackDown.LowDown.2026.11.27.1080p.WEB.h264-HEEL":           false,
+		"WWE.SmackDown.Live.2026.11.27.1080p.WEB.h264-HEEL":              false,
+		"WWE.Friday.Night.SmackDown.2026.11.28.1080p.WEB.h264-HEEL":      true,
+	} {
+		o := releases.InferTitleFacts(releases.Observation{Title: title}, time.Now())
+		if got := browseMatches(o, media, in); got != want {
+			t.Errorf("%s: match=%v want=%v", title, got, want)
+		}
+	}
+	// Episode-numbered uploads keep the normal season/episode check.
+	o := releases.InferTitleFacts(releases.Observation{Title: "WWE.Friday.Night.SmackDown.S28E48.1080p.WEB.h264-GRP", Facts: []releases.Fact{{Name: "imdb_id", Values: []string{"0227972"}, State: releases.FactObserved}}}, time.Now())
+	if !browseMatches(o, media, in) {
+		t.Fatal("S28E48 rejected")
+	}
+	bad := in
+	bad.AiredAt = "yesterday"
+	if bad.Valid() {
+		t.Fatal("invalid aired_at accepted")
+	}
+}
+
+func TestSportsEpisodeSearchAsksForTheUSAirDate(t *testing.T) {
+	var query string
+	transport := oldBoysPageTransport(func(r *http.Request) (*http.Response, error) {
+		query = r.URL.Query().Get("q")
+		body := `<?xml version="1.0"?><rss><channel></channel></rss>`
+		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/rss+xml"}}, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+	})
+	scheduler := indexers.NewScheduler(1, nil)
+	id := uuid.NewV7()
+	if err := scheduler.Configure(id.String(), indexers.Budget{MinimumInterval: time.Millisecond, FailureBackoff: time.Second, MaximumBackoff: time.Minute, QueryLimit: 100, GrabLimit: 10, LimitWindow: time.Hour}); err != nil {
+		t.Fatal(err)
+	}
+	client, err := newznab.New(newznab.Config{IndexerID: id.String(), BaseURL: "https://indexer.test/api", APIKey: "key", Timeout: time.Second}, scheduler, transport)
+	if err != nil {
+		t.Fatal(err)
+	}
+	year := uint16(1999)
+	in := BrowseInput{Kind: catalog.KindSeries, IMDb: "tt0227972", Title: "WWE Friday Night SmackDown!", Year: 1999, Season: 28, Episode: 48, AiredAt: "2026-11-28T04:00:00Z"}
+	media := catalog.MediaItem{Kind: catalog.KindSeries, Title: in.Title, Year: &year, Identities: in.identities()}
+	if _, err := (&BrowseService{}).browseNewznab(context.Background(), client, postgres.Integration{ID: id}, indexerConfig{}, postgres.SearchContext{Media: media}, media, in); err != nil {
+		t.Fatal(err)
+	}
+	if query != "WWE SmackDown 2026 11 27" {
+		t.Fatalf("q=%q", query)
+	}
+}

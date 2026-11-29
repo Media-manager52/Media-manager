@@ -3,6 +3,9 @@
     "schemas": {
       "Acquisition_BrowseInput": {
         "properties": {
+          "aired_at": {
+            "type": "string"
+          },
           "episode": {
             "type": "integer"
           },
