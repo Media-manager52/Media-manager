@@ -33,6 +33,19 @@ func TestFightCardQueryAndMatches(t *testing.T) {
 			"UFC.Fight.Night.293.Pre-Show.HDTV.H264-RBB":                       false,
 			"UFC.293.Cortes-Acosta.vs.Walker.WEB-DL.H264-FBB":                  false,
 		}},
+		{"UFC Fight Night: Procházka vs. Stirling", "UFC Fight Night prochazka stirling", map[string]bool{
+			"UFC.Fight.Night.294.Prochazka.vs.Stirling.WEB-DL.H.264-FBB": true,
+			"UFC.Fight.Night.Procházka.vs.Stirling.1080p.WEB.h264-GRP":   true,
+		}},
+		{"UFC Fight Night: Rosas Jr. vs. Barcelos", "UFC Fight Night rosas barcelos", map[string]bool{
+			"UFC.Fight.Night.291.Rosas.Jr.vs.Barcelos.1080p.WEB.h264-GRP": true,
+		}},
+		{"UFC on ESPN: Taira vs. Park", "UFC taira park", map[string]bool{
+			"UFC.on.ESPN.70.Taira.vs.Park.1080p.WEB.h264-GRP":         true,
+			"UFC.Fight.Night.Taira.vs.Park.Prelims.720p.WEB.h264-GRP": true,
+			"UFC.on.ABC.9.Taira.vs.Park.1080p.WEB.h264-GRP":           false,
+			"UFC.322.Taira.vs.Park.1080p.WEB.h264-GRP":                false,
+		}},
 		{"UFC: Fight Night 7", "UFC Fight Night 7", map[string]bool{
 			"UFC.Fight.Night.7.DVDRip.x264-GRP":  true,
 			"UFC.Fight.Night.70.DVDRip.x264-GRP": false,
@@ -75,19 +88,22 @@ func TestSportsExtrasKeepFullShowsWithTheirPreShow(t *testing.T) {
 	}
 }
 
-func TestBrowseInputAcceptsEventIdentityOnlyForFightCards(t *testing.T) {
+func TestBrowseInputAcceptsEventIdentityOnlyForSportsEvents(t *testing.T) {
 	night := BrowseInput{Kind: catalog.KindMovie, Event: "ufc:2026-11-21", Title: "UFC Fight Night: Procházka vs. Stirling", Year: 2026}
 	if !night.Valid() {
 		t.Fatal("a Fight Night with an event id was rejected")
+	}
+	if special := (BrowseInput{Kind: catalog.KindMovie, Event: "ufc:2026-06-14", Title: "UFC Freedom 250", Year: 2026}); !special.Valid() {
+		t.Fatal("a UFC event without a card number was rejected")
 	}
 	if night.identities() != nil || night.identityKey() != "event:ufc:2026-11-21" {
 		t.Fatalf("identities = %v, key = %q", night.identities(), night.identityKey())
 	}
 	for name, in := range map[string]BrowseInput{
-		"not a fight card": {Kind: catalog.KindMovie, Event: "ufc:2026-11-21", Title: "Some Movie", Year: 2026},
-		"series":           {Kind: catalog.KindSeries, Event: "ufc:2026-11-21", Title: "UFC 334", Year: 2026, Season: 1, Episode: 1},
-		"bad id":           {Kind: catalog.KindMovie, Event: "ufc:latest", Title: "UFC 334", Year: 2026},
-		"with imdb":        {Kind: catalog.KindMovie, Event: "ufc:2026-11-21", IMDb: "tt47660488", Title: "UFC 334", Year: 2026},
+		"not a sports event": {Kind: catalog.KindMovie, Event: "ufc:2026-11-21", Title: "Some Movie", Year: 2026},
+		"series":             {Kind: catalog.KindSeries, Event: "ufc:2026-11-21", Title: "UFC 334", Year: 2026, Season: 1, Episode: 1},
+		"bad id":             {Kind: catalog.KindMovie, Event: "ufc:latest", Title: "UFC 334", Year: 2026},
+		"with imdb":          {Kind: catalog.KindMovie, Event: "ufc:2026-11-21", IMDb: "tt47660488", Title: "UFC 334", Year: 2026},
 	} {
 		if in.Valid() {
 			t.Errorf("%s: accepted", name)

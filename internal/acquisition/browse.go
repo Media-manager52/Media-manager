@@ -62,8 +62,8 @@ type BrowseInput struct {
 	AiredAt string `json:"aired_at,omitempty"`
 	// Event identifies a sports event that has neither an IMDb nor a TMDB
 	// title (most new UFC Fight Nights), such as "ufc:2026-11-21". It is used
-	// only for a movie whose title is a fight card, which is searched by its
-	// number or fighters, never by an identity.
+	// only for a sports event movie, which is searched by its title (a fight
+	// card by its number or fighters), never by an identity.
 	Event string `json:"event_id,omitempty"`
 }
 
@@ -72,8 +72,8 @@ var browseEvent = regexp.MustCompile(`^[a-z]{2,12}:[0-9]{4}-[0-9]{2}-[0-9]{2}$`)
 func (in BrowseInput) Valid() bool {
 	identified := browseIMDb.MatchString(in.IMDb) || (in.IMDb == "" && in.TMDB > 0 && in.TMDB <= 1_000_000_000)
 	if in.Event != "" {
-		_, card := parseFightCard(in.Title)
-		identified = in.IMDb == "" && in.TMDB == 0 && browseEvent.MatchString(in.Event) && card && in.Kind == catalog.KindMovie
+		identified = in.IMDb == "" && in.TMDB == 0 && browseEvent.MatchString(in.Event) && in.Kind == catalog.KindMovie &&
+			sportsEventTitle.MatchString(strings.TrimSpace(in.Title))
 	}
 	return identified && len(strings.TrimSpace(in.Title)) > 0 && len(in.Title) <= 250 && in.Year >= 1880 && in.Year <= 2200 &&
 		((in.Kind == catalog.KindMovie && in.Season == 0 && in.Episode == 0) || (in.Kind == catalog.KindSeries && in.Season > 0 && in.Season <= 999 && in.Episode > 0 && in.Episode <= 9999)) &&
