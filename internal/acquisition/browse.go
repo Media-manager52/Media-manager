@@ -72,8 +72,9 @@ var browseEvent = regexp.MustCompile(`^[a-z]{2,12}:[0-9]{4}-[0-9]{2}-[0-9]{2}$`)
 func (in BrowseInput) Valid() bool {
 	identified := browseIMDb.MatchString(in.IMDb) || (in.IMDb == "" && in.TMDB > 0 && in.TMDB <= 1_000_000_000)
 	if in.Event != "" {
+		_, boxing := parseBoxingCard(in)
 		identified = in.IMDb == "" && in.TMDB == 0 && browseEvent.MatchString(in.Event) && in.Kind == catalog.KindMovie &&
-			sportsEventTitle.MatchString(strings.TrimSpace(in.Title))
+			(sportsEventTitle.MatchString(strings.TrimSpace(in.Title)) || boxing)
 	}
 	return identified && len(strings.TrimSpace(in.Title)) > 0 && len(in.Title) <= 250 && in.Year >= 1880 && in.Year <= 2200 &&
 		((in.Kind == catalog.KindMovie && in.Season == 0 && in.Episode == 0) || (in.Kind == catalog.KindSeries && in.Season > 0 && in.Season <= 999 && in.Episode > 0 && in.Episode <= 9999)) &&
@@ -487,52 +488,10 @@ func (s *BrowseService) enrichObservation(ctx context.Context, client *newznab.C
 // later episodes. A season query is intentionally attempted first because it
 // can return the complete season or a pack; if that provider only returns
 // episode-specific results, the exact episode request is used as a fallback.
-// sportsEventTitle matches wrestling and fight-sport events that TMDB and IMDb
-// list as movies ("WWE Crown Jewel 2026") while Usenet files them as TV/Sport
-// (category 5060) without an IMDb id, so a movie search never finds them.
-var sportsEventTitle = regexp.MustCompile(`(?i)^(WWE|AEW|NXT|TNA|ROH|NJPW|UFC|Bellator|PFL)\b`)
-
-// sportsEventExtra marks the separate shows uploaded next to an event: pre and
-// post shows, WWE kickoffs, AEW Zero Hour and Buy-In, countdowns, UFC
-// Embedded vlogs, press conferences, weigh-ins and media days.
-var sportsEventExtra = regexp.MustCompile(`(?i)(?:^|[. _-])(?:(?:pre|post)[. _-]?show|kick[. _-]?off|zero[. _-]?hour|buy[. _-]?in|countdown|embedded|vlog|press[. _-]?conference|weigh[. _-]?ins?|media[. _-]?day)(?:[. _-]|$)`)
-
-// sportsEventFullShow is an upload of the whole event that includes its
-// pre-show ("AEW.Revolution.2026.PPV.with.Zero.Hour"); it is not an extra.
-var sportsEventFullShow = regexp.MustCompile(`(?i)[. _-]with[. _-](?:the[. _-])?(?:zero[. _-]?hour|buy[. _-]?in|pre[. _-]?show|kick[. _-]?off)`)
-
-func sportsExtra(title string) bool {
-	return sportsEventExtra.MatchString(sportsEventFullShow.ReplaceAllString(title, " "))
-}
-
-// sportsEventCategories is the Newznab TV root; it includes TV/Sport (5060).
-var sportsEventCategories = []int{5000}
-
-// searchSportsEvent replaces the movie search for an event title: one free-text
-// search in the TV categories, so it costs no extra API request.
-func (s *BrowseService) searchSportsEvent(ctx context.Context, client *newznab.Client, media catalog.MediaItem) ([]releases.Observation, error) {
-	if card, ok := parseFightCard(media.Title); ok {
-		request := newznab.SearchRequest{Mode: "search", Params: []newznab.Param{{Name: "q", Value: card.query()}}, Categories: sportsEventCategories, Limit: defaultSearchPageLimit, Extended: true}
-		return client.BrowseSearch(ctx, request)
-	}
-	query := releases.SearchQueryTitle(media.Title)
-	if media.Year != nil && !strings.Contains(query, strconv.Itoa(int(*media.Year))) {
-		query = fmt.Sprintf("%s %d", query, *media.Year)
-	}
-	request := newznab.SearchRequest{Mode: "search", Params: []newznab.Param{{Name: "q", Value: query}}, Categories: sportsEventCategories, Limit: defaultSearchPageLimit, Extended: true}
-	return client.BrowseSearch(ctx, request)
-}
-
-// searchSportsEpisode asks for a weekly wrestling show by its air date
-// ("WWE SmackDown 2026 11 27" finds WWE.Friday.Night.SmackDown.2026.11.27 too),
-// in place of the season and episode searches, which never match those names.
-func (s *BrowseService) searchSportsEpisode(ctx context.Context, client *newznab.Client, title, date string) ([]releases.Observation, error) {
-	query := strings.Join(sportsEpisodeKeyWords(title), " ") + " " + strings.ReplaceAll(date, "-", " ")
-	request := newznab.SearchRequest{Mode: "search", Params: []newznab.Param{{Name: "q", Value: query}}, Categories: sportsEventCategories, Limit: defaultSearchPageLimit, Extended: true}
-	return client.BrowseSearch(ctx, request)
-}
-
 func (s *BrowseService) browseNewznab(ctx context.Context, client *newznab.Client, i postgres.Integration, c indexerConfig, search postgres.SearchContext, media catalog.MediaItem, in BrowseInput) ([]releases.Observation, error) {
+	if card, ok := parseBoxingCard(in); ok {
+		return s.searchBoxing(ctx, client, card)
+	}
 	if in.Kind == catalog.KindMovie && sportsEventTitle.MatchString(strings.TrimSpace(media.Title)) {
 		return s.searchSportsEvent(ctx, client, media)
 	}
@@ -829,6 +788,9 @@ func sportsEpisodeKeyWords(title string) []string {
 }
 
 func browseMatches(o releases.Observation, media catalog.MediaItem, in BrowseInput) bool {
+	if card, ok := parseBoxingCard(in); ok {
+		return card.matches(o.Title) && !sportsExtra(o.Title)
+	}
 	if match, ok := sportsEpisodeMatches(o, media, in); ok {
 		return match
 	}
