@@ -4,6 +4,14 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Added
+
+- **Viewer stream lists find wrestling, UFC and boxing.** Uploads of sports events are filed as TV/Sport without an IMDb id and named differently from IMDb and TMDB, so the stream list found few or none:
+  - WWE, AEW, NXT and other event titles are searched by name in the TV categories, in the same single request; pre- and post-shows, kickoffs, Zero Hour, Buy-In, countdowns, UFC Embedded vlogs, press conferences, weigh-ins and media days are left out, while a full show "with Zero Hour" stays.
+  - Weekly wrestling shows (Raw, SmackDown) are searched by their US air date. The stream search accepts the episode's broadcast time as `aired_at`.
+  - UFC cards are searched by number (UFC.334, its prelims and early prelims), Fight Nights and the 2025 "UFC on ESPN/ABC" cards by both fighters' surnames (accents folded, Jr. and rematch numbers skipped), and named cards such as UFC Freedom 250 by their name without a year.
+  - A sports event without an IMDb or TMDB title can be asked for by `event_id` (for example `ufc:2026-11-21`). Boxing fights (`boxing:<date>`, title "A vs. B") are searched by both fighters in the TV and movie categories and matched when an upload names both fighters around "vs" with a date within a day of the fight, or its year, or neither; TV episodes are skipped.
+
 ### Fixed
 
 - **Ready queue work no longer waits for an idle poll after every event.** The worker continues immediately after acknowledging an event, including a paced deferral, and waits only when its lane is empty or a store operation fails. Events still run one at a time with the same lifecycle priority, alternating search/discovery order, leases, provider pacing and budgets.
