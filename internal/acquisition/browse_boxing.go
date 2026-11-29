@@ -56,7 +56,7 @@ func (c boxingCard) query() string { return strings.Join(c.surnames, " ") }
 
 // matches accepts an upload naming both fighters with "vs" between them,
 // whose date is within a day of the fight (time zones) or, without a date,
-// whose year is the fight's.
+// whose year is the fight's; an upload with neither is accepted.
 func (c boxingCard) matches(releaseTitle string) bool {
 	text := " " + strings.Join(strings.Fields(strings.ToLower(releases.SearchQueryTitle(foldAccents(releaseTitle)))), " ") + " "
 	words := strings.Fields(text)
@@ -88,7 +88,9 @@ func (c boxingCard) matches(releaseTitle string) bool {
 		}
 		return false
 	}
-	return false
+	// Promotion series name the card by number instead
+	// (Zuffa.Boxing.13.Adames.vs.Warburton): both fighters are enough.
+	return true
 }
 
 func (s *BrowseService) searchBoxing(ctx context.Context, client *newznab.Client, card boxingCard) ([]releases.Observation, error) {
