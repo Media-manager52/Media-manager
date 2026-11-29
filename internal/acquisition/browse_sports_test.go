@@ -168,3 +168,22 @@ func TestSportsEpisodeUsesTheViewerNameForALibraryItemSavedAsRaw(t *testing.T) {
 		t.Fatal("bare Raw must not count as wrestling")
 	}
 }
+
+func TestSportsEventIDRejectsOtherDates(t *testing.T) {
+	year := uint16(2026)
+	media := catalog.MediaItem{Kind: catalog.KindMovie, Title: "WWE Saturday Night's Main Event 2026", Year: &year}
+	in := BrowseInput{Kind: catalog.KindMovie, Event: "wwe:2026-05-23", Title: media.Title, Year: 2026}
+	if !in.Valid() {
+		t.Fatal("event rejected")
+	}
+	for title, want := range map[string]bool{
+		"WWE.Saturday.Nights.Main.Event.2026.05.23.YT.WEB.H264-RBB": true,
+		"WWE Saturday Nights Main Event 2026 05 24 1080p WEB":       true,
+		"WWE.Saturday.Nights.Main.Event.2026.07.18.WEB.H264-RBB":    false,
+	} {
+		o := releases.InferTitleFacts(releases.Observation{Title: title}, time.Now())
+		if got := browseMatches(o, media, in); got != want {
+			t.Errorf("%s: match=%v want=%v", title, got, want)
+		}
+	}
+}

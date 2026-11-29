@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/media-manager/media-manager/internal/adapters/newznab"
 	"github.com/media-manager/media-manager/internal/catalog"
@@ -55,4 +56,31 @@ func (s *BrowseService) searchSportsEpisode(ctx context.Context, client *newznab
 	query := strings.Join(sportsEpisodeKeyWords(title), " ") + " " + strings.ReplaceAll(date, "-", " ")
 	request := newznab.SearchRequest{Mode: "search", Params: []newznab.Param{{Name: "q", Value: query}}, Categories: sportsEventCategories, Limit: defaultSearchPageLimit, Extended: true}
 	return client.BrowseSearch(ctx, request)
+}
+
+// eventDate is the date in an event_id ("wwe:2026-01-24").
+func (in BrowseInput) eventDate() (time.Time, bool) {
+	_, value, ok := strings.Cut(in.Event, ":")
+	if !ok {
+		return time.Time{}, false
+	}
+	date, err := time.Parse("2006-01-02", value)
+	return date, err == nil
+}
+
+// sportsDateConflicts reports an upload dated more than a day from the
+// event: WWE holds several Saturday Night's Main Events a year, all searched
+// by the same name (WWE.Saturday.Nights.Main.Event.2026.05.23).
+func sportsDateConflicts(releaseTitle string, event time.Time) bool {
+	text := " " + strings.Join(strings.Fields(strings.ToLower(releases.SearchQueryTitle(releaseTitle))), " ") + " "
+	m := boxingDate.FindStringSubmatch(text)
+	if m == nil {
+		return false
+	}
+	uploaded, err := time.Parse("2006 01 02", m[1]+" "+m[2]+" "+m[3])
+	if err != nil {
+		return false
+	}
+	difference := uploaded.Sub(event)
+	return difference < -24*time.Hour || difference > 24*time.Hour
 }

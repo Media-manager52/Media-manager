@@ -794,6 +794,9 @@ func browseMatches(o releases.Observation, media catalog.MediaItem, in BrowseInp
 	if match, ok := sportsEpisodeMatches(o, media, in); ok {
 		return match
 	}
+	if date, ok := in.eventDate(); ok && in.Kind == catalog.KindMovie && sportsDateConflicts(o.Title, date) {
+		return false
+	}
 	if card, ok := parseFightCard(media.Title); ok && in.Kind == catalog.KindMovie {
 		// UFC uploads carry the card number or the fighters, rarely the year
 		// and never the IMDb title, so the normal title/year check cannot apply.
