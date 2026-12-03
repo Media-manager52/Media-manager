@@ -18,6 +18,25 @@ func TestOldBoysBrowseRequestUsesDanishSceneScope(t *testing.T) {
 	}
 }
 
+func TestOldBoysBrowsePrefersSavedOriginalTitle(t *testing.T) {
+	in := BrowseInput{Kind: catalog.KindMovie, IMDb: "tt1095403", Title: "Father of Four: Home Field Advantage", Year: 2008}
+	media := catalog.MediaItem{Title: in.Title, Metadata: &catalog.MediaMetadata{OriginalTitle: "Far til fire - på hjemmebane", OriginalLanguage: "da"}}
+	resolved := oldBoysBrowseInput(in, media)
+	request := oldBoysBrowseRequest(resolved)
+	if request.Name != releases.SearchQueryTitle(media.Metadata.OriginalTitle) || resolved.IMDb != in.IMDb || resolved.Year != in.Year {
+		t.Fatalf("translated catalog title lost its original-title search: %+v %+v", resolved, request)
+	}
+	if in.Title != "Father of Four: Home Field Advantage" {
+		t.Fatal("provider-specific search changed the shared browse/cache identity")
+	}
+	for _, missing := range []*catalog.MediaMetadata{nil, {}, {OriginalTitle: "  "}} {
+		media.Metadata = missing
+		if fallback := oldBoysBrowseInput(in, media); fallback != in {
+			t.Fatalf("missing original title changed the client search: %+v", fallback)
+		}
+	}
+}
+
 func TestOldBoysBrowseMatchesExactEpisode(t *testing.T) {
 	media := catalog.MediaItem{Title: "SEAL Team"}
 	in := BrowseInput{Kind: catalog.KindSeries, Season: 1, Episode: 1}
@@ -48,5 +67,37 @@ func TestOldBoysBrowseMatchesExactEpisode(t *testing.T) {
 	observation.Title = "Another Show S01E01 NORDiC 720p WEB-DL DANiSH"
 	if oldBoysBrowseMatches(observation, media, in) {
 		t.Fatal("unrelated title was accepted")
+	}
+}
+
+func TestOldBoysMovieBrowseRejectsAnotherFilmWithTheSameName(t *testing.T) {
+	year := uint16(2026)
+	media := catalog.MediaItem{Kind: catalog.KindMovie, Title: "The Cat in the Hat", Year: &year, Identities: []catalog.ExternalIdentity{{Namespace: "imdb", Value: "tt2321555", State: catalog.IdentityVerified}}}
+	in := BrowseInput{Kind: catalog.KindMovie, IMDb: "tt2321555", Title: media.Title, Year: year}
+	for _, test := range []struct {
+		name, title string
+		facts       []releases.Fact
+		want        bool
+	}{
+		{name: "correct film", title: "The.Cat.in.the.Hat.2026.NORDiC.1080p.WEB-DL", want: true},
+		{name: "2003 Danish release", title: "The.Cat.in.the.Hat.2003.DANiSH.1080p.AMZN.WEB-DL.DDP5.1.H.264-GRANiTEN"},
+		{name: "2003 Nordic release", title: "The.Cat.In.The.Hat.2003.NORDiC.1080p.WEB-DL.H.264.DDP2.0-PiTBULL"},
+		{name: "missing year without an id", title: "The.Cat.in.the.Hat.NORDiC.1080p.WEB-DL"},
+		{name: "wrong year with a misleading matching id", title: "The.Cat.in.the.Hat.2003.NORDiC.1080p.WEB-DL", facts: []releases.Fact{{Name: "imdb_id", State: releases.FactObserved, Values: []string{"tt2321555"}}}},
+		{name: "wrong id with a matching year", title: "The.Cat.in.the.Hat.2026.NORDiC.1080p.WEB-DL", facts: []releases.Fact{{Name: "imdb_id", State: releases.FactObserved, Values: []string{"tt0312528"}}}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			observation := releases.Observation{ParseVersion: "oldboys-v1", Title: test.title, Facts: test.facts}
+			if got := oldBoysBrowseMatches(observation, media, in); got != test.want {
+				t.Fatalf("movie match=%v want=%v", got, test.want)
+			}
+		})
+	}
+	// These exact same releases remain valid for the actual 2003 film.
+	year = 2003
+	media.Identities[0].Value = "tt0312528"
+	in.IMDb, in.Year = "tt0312528", year
+	if !oldBoysBrowseMatches(releases.Observation{ParseVersion: "oldboys-v1", Title: "The.Cat.in.the.Hat.2003.DANiSH.1080p.WEB-DL"}, media, in) {
+		t.Fatal("fix hid the 2003 film under its own identity")
 	}
 }

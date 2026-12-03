@@ -232,6 +232,29 @@ func (server *Server) getMedia(writer http.ResponseWriter, request *http.Request
 }
 
 func (server *Server) listMedia(writer http.ResponseWriter, request *http.Request) {
+	if imdb := strings.ToLower(strings.TrimSpace(request.URL.Query().Get("imdb_id"))); imdb != "" {
+		kind := catalog.MediaKind(request.URL.Query().Get("kind"))
+		identities := []catalog.ExternalIdentity{{Namespace: "imdb", Value: imdb, State: catalog.IdentityVerified}}
+		if kind != catalog.KindMovie && kind != catalog.KindSeries || catalog.ValidateIdentities(kind, identities) != nil {
+			writeError(writer, http.StatusBadRequest, "invalid_identity", "provide kind movie or series and a valid IMDb ID")
+			return
+		}
+		id, found, archived, err := server.store.MediaIDByIdentities(request.Context(), kind, identities)
+		items := []catalog.MediaItem{}
+		if err == nil && found && !archived {
+			var item catalog.MediaItem
+			item, err = server.store.GetMedia(request.Context(), id)
+			if err == nil {
+				items = append(items, item)
+			}
+		}
+		if err != nil {
+			writeError(writer, http.StatusInternalServerError, "database_error", "could not look up media")
+			return
+		}
+		writeJSON(writer, http.StatusOK, dataEnvelope{Data: items, Meta: map[string]int{"count": len(items)}})
+		return
+	}
 	limit, _ := strconv.Atoi(request.URL.Query().Get("limit"))
 	offset, _ := strconv.Atoi(request.URL.Query().Get("offset"))
 	items, err := server.store.ListMedia(request.Context(), limit, offset)

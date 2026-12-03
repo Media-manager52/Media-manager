@@ -47,6 +47,6 @@
   },
   "overrides": {
     "playwright-core": "1.62.1",
-    "@typescript-eslint/typescript-estree": { "minimatch": "11.0.1" }
+    "@typescript-eslint/typescript-estree": { "minimatch": "11.0.10" }
   }
 }

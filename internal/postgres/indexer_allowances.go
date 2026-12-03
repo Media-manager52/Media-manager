@@ -2,11 +2,45 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/media-manager/media-manager/internal/indexers"
 	"github.com/media-manager/media-manager/internal/postgres/commissioningstore"
 )
+
+// StreamingGrabAllowances is the current read-only grab decision for viewer
+// sources, without the historical statistics of the owner indexer dashboard.
+func (store *Store) StreamingGrabAllowances(ctx context.Context, now time.Time) (map[string]IndexerAllowance, error) {
+	integrations, err := store.ListIntegrations(ctx)
+	if err != nil {
+		return nil, err
+	}
+	result := map[string]IndexerAllowance{}
+	for _, integration := range integrations {
+		if integration.Kind != "newznab" && integration.Kind != "oldboys" {
+			continue
+		}
+		result[integration.Name] = IndexerAllowance{Blocked: true}
+		var cfg struct {
+			MinimumIntervalMS int64 `json:"minimum_interval_ms"`
+			QueryLimit        int   `json:"query_limit"`
+			GrabLimit         int   `json:"grab_limit"`
+			WindowSeconds     int64 `json:"budget_window_seconds"`
+			ModeVerified      bool  `json:"mode_verified"`
+		}
+		if !integration.Enabled || json.Unmarshal(integration.Config, &cfg) != nil || integration.Kind == "newznab" && !cfg.ModeVerified {
+			continue
+		}
+		budget := indexers.NewznabBudget(cfg.MinimumIntervalMS, cfg.QueryLimit, cfg.GrabLimit, cfg.WindowSeconds)
+		item := IndexerUsage{ID: integration.ID, Budget: IndexerBudgetView{QueryLimit: budget.QueryLimit, GrabLimit: budget.GrabLimit, WindowSeconds: int64(budget.LimitWindow / time.Second)}}
+		if err := store.populateIndexerAllowances(ctx, &item, now); err != nil {
+			return nil, err
+		}
+		result[integration.Name] = item.EffectiveBudget.Grabs
+	}
+	return result, nil
+}
 
 // IndexerAllowance is the same decision a reservation would make, without
 // reserving anything. Configured budgets and local counts remain separate.

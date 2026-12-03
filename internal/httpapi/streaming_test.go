@@ -85,6 +85,23 @@ func TestStreamingBrowseUsesSharedBudgetAndNeverGrabs(t *testing.T) {
 	if calls.Load() != 1 {
 		t.Fatalf("browsing made %d requests instead of one cached search", calls.Load())
 	}
+	// A cached search must stop offering an indexer after another viewer
+	// consumes its remaining grab allowance. Filtering is a read, not a grab.
+	for range 10 {
+		if retry, err := store.ReserveIndexerRequest(ctx, i.ID.String(), "grab", 10, 24*time.Hour, time.Now().UTC()); err != nil || !retry.IsZero() {
+			t.Fatalf("reserve test allowance: retry=%v err=%v", retry, err)
+		}
+	}
+	budgetRequest := httptest.NewRequest("POST", "/api/v1/streaming/search", strings.NewReader(body))
+	budgetRequest.Header.Set("Authorization", "Bearer "+testOwnerToken)
+	budgetResponse := httptest.NewRecorder()
+	server.Handler().ServeHTTP(budgetResponse, budgetRequest)
+	var exhausted struct {
+		Data acquisition.BrowseResult `json:"data"`
+	}
+	if err := json.Unmarshal(budgetResponse.Body.Bytes(), &exhausted); err != nil || budgetResponse.Code != 200 || len(exhausted.Data.Releases) != 0 || calls.Load() != 1 {
+		t.Fatalf("exhausted cached source still offered or requested: %d %s calls=%d err=%v", budgetResponse.Code, budgetResponse.Body, calls.Load(), err)
+	}
 	var grabs, workflows int
 	_ = store.Pool.QueryRow(ctx, "SELECT count(*) FROM workflows").Scan(&workflows)
 	_ = store.Pool.QueryRow(ctx, "SELECT count(*) FROM altmount_jobs").Scan(&grabs)

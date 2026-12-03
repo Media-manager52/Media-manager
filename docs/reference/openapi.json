@@ -208,6 +208,21 @@
         },
         "type": "object"
       },
+      "Acquisition_SourceProbeResult": {
+        "properties": {
+          "checked_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "samples": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "AltMountServerView": {
         "properties": {
           "enabled": {
@@ -3081,6 +3096,14 @@
         },
         "type": "object"
       },
+      "SourceProbeInput": {
+        "properties": {
+          "path": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "UpdateImportListInput": {
         "properties": {
           "enabled": {
@@ -5282,6 +5305,24 @@
             "required": false,
             "schema": {
               "type": "integer"
+            }
+          },
+          {
+            "description": "Look up one verified IMDb identity; requires kind and returns at most one item.",
+            "in": "query",
+            "name": "imdb_id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "movie or series, required with imdb_id.",
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -8915,6 +8956,77 @@
         ],
         "x-mm-auth": "owner",
         "x-mm-effect": "read"
+      }
+    },
+    "/api/v1/streaming/probe": {
+      "post": {
+        "description": "Reads at most 1536 bytes through AltMount with a four-second deadline and four concurrent probes. Cached success for ten minutes. Status sampled describes only these ranges, not the complete file. Never grabs an NZB or prepares another release; returns no credentials.\n\nSends or queues requests to indexers, Seerr, Plex or metadata services; can spend provider budget.",
+        "operationId": "streamingProbe",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/SourceProbeInput"
+                  }
+                ],
+                "required": [
+                  "path"
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "2XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Acquisition_SourceProbeResult"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success. 202 means the work was queued; 204 means an idempotent no-op."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error with a stable code."
+          }
+        },
+        "security": [
+          {
+            "ownerToken": []
+          },
+          {
+            "playerToken": []
+          }
+        ],
+        "summary": "Sample three bounded byte ranges from the viewer-selected file",
+        "tags": [
+          "streaming"
+        ],
+        "x-mm-auth": "owner_or_player",
+        "x-mm-effect": "provider"
       }
     },
     "/api/v1/streaming/releases/{id}/nzb": {

@@ -321,6 +321,16 @@ func run() error {
 	commissionService := &commissioning.NewznabService{Store: store, Scheduler: scheduler, ResolveSecret: resolveSecret}
 	oldBoysCommission := &commissioning.OldBoysService{Store: store, Scheduler: scheduler, Credentials: oldBoysCredentials}
 	browseService := &acquisition.BrowseService{Search: &acquisition.SearchService{Store: store, Scheduler: scheduler, ResolveSecret: resolveSecret, OldBoysCredentials: oldBoysCredentials}, EnrichDetails: strings.EqualFold(os.Getenv("BROWSE_ENRICH_DETAILS"), "true")}
+	if !strings.EqualFold(os.Getenv("STREAMING_NZB_CACHE"), "off") {
+		cacheDir := strings.TrimSpace(os.Getenv("STREAMING_NZB_CACHE_DIR"))
+		if cacheDir == "" {
+			cacheDir = "/var/lib/media-manager/cache/nzb"
+		}
+		browseService.NZBCache, err = acquisition.NewNZBCache(cacheDir, 64<<20, 1<<30, 7*24*time.Hour)
+		if err != nil {
+			slog.Warn("streaming NZB cache is unavailable; playback will use guarded direct grabs")
+		}
+	}
 	// Viewer playback preparation needs AltMount's API key: its stream endpoint
 	// accepts nothing else. Without the key the route answers 503.
 	streamPreparer := &acquisition.StreamPreparer{Browse: browseService, APIKey: optionalSecret("ALTMOUNT_API_KEY"), Category: acquisition.DefaultStreamCategory, Timeout: 100 * time.Second}
@@ -338,171 +348,175 @@ func run() error {
 	}
 	workerContext, stopWorker := context.WithCancel(context.Background())
 	defer stopWorker()
-	handlers := map[string]platform.Handler{}
-	searchService := &acquisition.SearchService{Store: store, Scheduler: scheduler, ResolveSecret: resolveSecret, OldBoysCredentials: oldBoysCredentials}
-	handlers["workflow.search_requested"] = searchService.Handle
-	handlers["workflow.discovery_rescan_requested"] = searchService.HandleDiscovery
-	retrievalService := &acquisition.RetrievalService{Store: store, Scheduler: scheduler, ResolveSecret: resolveSecret, OldBoysCredentials: oldBoysCredentials}
-	handlers["release.retrieve_requested"] = retrievalService.Handle
-	mediaInfoProbe := mediainfo.NewProbe()
-	altMountReconciler := &acquisition.AltMountReconcileService{Store: store, ResolveSecret: resolveSecret, MediaInfoProbe: mediaInfoProbe}
-	altMountReconciler.EpisodeRuntimes = tmdbSource
-	handlers["altmount.reconcile_requested"] = altMountReconciler.Handle
-	handlers["altmount.output_reverify_requested"] = altMountReconciler.HandleRetainedOutputReverification
-	handlers["altmount.movie_reinspect_requested"] = altMountReconciler.HandleRetainedMovieInspection
-	altMountRepair := &acquisition.AltMountRepairService{Store: store, ResolveSecret: resolveSecret}
-	handlers["altmount.repair_sweep_requested"] = altMountRepair.HandleSweep
-	publicationService := &publication.Service{Store: store}
-	handlers["library.publish_requested"] = publicationService.Handle
-	handlers["library.displaced_remove_requested"] = publicationService.HandleDisplacedRemoval
-	plexService := &publication.PlexService{Store: store, ResolveSecret: resolveSecret}
-	altMountRepair.PlexClientFor = plexService.ClientFor
-	altMountRepair.Metadata = metadataService
-	if seerrEnabled {
-		altMountRepair.Seerr = seerrClient
-	}
-	handlers["library.unmanaged_broken_remove_requested"] = altMountRepair.HandleUnmanagedRemoval
-	handlers["plex.scan_requested"] = plexService.HandleScan
-	handlers["plex.confirm_requested"] = plexService.HandleConfirm
-	handlers["plex.recycle_refresh_requested"] = plexService.HandleRecycleRefresh
-	handlers["plex.folder_refresh_requested"] = plexService.HandleFolderRefresh
-	handlers["media.relocation_resume_requested"] = store.ResumeMediaRelocation
-	handlers["plex.displaced_refresh_requested"] = plexService.HandleDisplacedRefresh
-	handlers["plex.adopted_restore_confirm_requested"] = plexService.HandleAdoptedRestoreConfirm
-	adoptionService := &adoptionexec.Service{Store: store, MediaInfoProbe: mediaInfoProbe, PlexClientFor: func(integration postgres.Integration) (adoptionexec.PlexClient, error) {
-		return plexService.ClientFor(integration)
-	}}
-	handlers["adoption.execute_requested"] = adoptionService.HandleExecute
-	handlers["adoption.plex_confirm_requested"] = adoptionService.HandlePlexConfirm
-	recycleService := &recycle.Service{Store: store}
-	handlers["recycle.move_requested"] = recycleService.HandleMove
-	handlers["recycle.restore_requested"] = recycleService.HandleRestore
-	handlers["recycle.purge_requested"] = recycleService.HandlePurge
-	handlers["workflow.transitioned"] = func(context.Context, postgres.OutboxEvent) error { return nil }
-	notificationService := &notifications.Service{Store: store, ResolveSecret: resolveSecret}
-	handlers["notification.deliver_requested"] = notificationService.Handle
-	backupService := &backups.Service{Store: store, Directory: backupDirectory, ResolveSecret: requiredSecret, Offsite: offsite, OffsitePrefix: offsitePrefix}
-	handlers["backup.create_requested"] = backupService.Handle
-	handlers["backup.offsite_requested"] = backupService.HandleOffsite
-	// Followed MDBList lists are read on their own lane: a read only calls
-	// mdblist.com and TMDB and queues searches, so it never holds up the
-	// main worker that keeps indexer pacing.
-	mdbListClient, err := mdblist.New("", nil)
-	if err != nil {
-		return err
-	}
-	importListService := &intake.ImportListService{Store: store, Lists: mdbListClient, MetadataEnricher: metadataService, PlexTitles: intake.PlexTitlesFromRoots(store, plexService.ClientFor), Discovery: func(ctx context.Context) (metadataservice.DiscoveryProvider, bool) {
-		if seerrClient != nil {
-			return seerrClient, true
+	if backgroundTasksEnabled(os.Getenv("BACKGROUND_TASKS")) {
+		handlers := map[string]platform.Handler{}
+		searchService := &acquisition.SearchService{Store: store, Scheduler: scheduler, ResolveSecret: resolveSecret, OldBoysCredentials: oldBoysCredentials}
+		handlers["workflow.search_requested"] = searchService.Handle
+		handlers["workflow.discovery_rescan_requested"] = searchService.HandleDiscovery
+		retrievalService := &acquisition.RetrievalService{Store: store, Scheduler: scheduler, ResolveSecret: resolveSecret, OldBoysCredentials: oldBoysCredentials}
+		handlers["release.retrieve_requested"] = retrievalService.Handle
+		mediaInfoProbe := mediainfo.NewProbe()
+		altMountReconciler := &acquisition.AltMountReconcileService{Store: store, ResolveSecret: resolveSecret, MediaInfoProbe: mediaInfoProbe}
+		altMountReconciler.EpisodeRuntimes = tmdbSource
+		handlers["altmount.reconcile_requested"] = altMountReconciler.Handle
+		handlers["altmount.output_reverify_requested"] = altMountReconciler.HandleRetainedOutputReverification
+		handlers["altmount.movie_reinspect_requested"] = altMountReconciler.HandleRetainedMovieInspection
+		altMountRepair := &acquisition.AltMountRepairService{Store: store, ResolveSecret: resolveSecret}
+		handlers["altmount.repair_sweep_requested"] = altMountRepair.HandleSweep
+		publicationService := &publication.Service{Store: store}
+		handlers["library.publish_requested"] = publicationService.Handle
+		handlers["library.displaced_remove_requested"] = publicationService.HandleDisplacedRemoval
+		plexService := &publication.PlexService{Store: store, ResolveSecret: resolveSecret}
+		altMountRepair.PlexClientFor = plexService.ClientFor
+		altMountRepair.Metadata = metadataService
+		if seerrEnabled {
+			altMountRepair.Seerr = seerrClient
 		}
-		if tmdbSource.Configured(ctx) {
-			return tmdbSource, true
+		handlers["library.unmanaged_broken_remove_requested"] = altMountRepair.HandleUnmanagedRemoval
+		handlers["plex.scan_requested"] = plexService.HandleScan
+		handlers["plex.confirm_requested"] = plexService.HandleConfirm
+		handlers["plex.recycle_refresh_requested"] = plexService.HandleRecycleRefresh
+		handlers["plex.folder_refresh_requested"] = plexService.HandleFolderRefresh
+		handlers["media.relocation_resume_requested"] = store.ResumeMediaRelocation
+		handlers["plex.displaced_refresh_requested"] = plexService.HandleDisplacedRefresh
+		handlers["plex.adopted_restore_confirm_requested"] = plexService.HandleAdoptedRestoreConfirm
+		adoptionService := &adoptionexec.Service{Store: store, MediaInfoProbe: mediaInfoProbe, PlexClientFor: func(integration postgres.Integration) (adoptionexec.PlexClient, error) {
+			return plexService.ClientFor(integration)
+		}}
+		handlers["adoption.execute_requested"] = adoptionService.HandleExecute
+		handlers["adoption.plex_confirm_requested"] = adoptionService.HandlePlexConfirm
+		recycleService := &recycle.Service{Store: store}
+		handlers["recycle.move_requested"] = recycleService.HandleMove
+		handlers["recycle.restore_requested"] = recycleService.HandleRestore
+		handlers["recycle.purge_requested"] = recycleService.HandlePurge
+		handlers["workflow.transitioned"] = func(context.Context, postgres.OutboxEvent) error { return nil }
+		notificationService := &notifications.Service{Store: store, ResolveSecret: resolveSecret}
+		handlers["notification.deliver_requested"] = notificationService.Handle
+		backupService := &backups.Service{Store: store, Directory: backupDirectory, ResolveSecret: requiredSecret, Offsite: offsite, OffsitePrefix: offsitePrefix}
+		handlers["backup.create_requested"] = backupService.Handle
+		handlers["backup.offsite_requested"] = backupService.HandleOffsite
+		// Followed MDBList lists are read on their own lane: a read only calls
+		// mdblist.com and TMDB and queues searches, so it never holds up the
+		// main worker that keeps indexer pacing.
+		mdbListClient, err := mdblist.New("", nil)
+		if err != nil {
+			return err
 		}
-		return nil, false
-	}}
-	handlers["import_list.sync_requested"] = importListService.Handle
-	if seerrEnabled {
-		service := &intake.SeerrService{Client: seerrClient, Store: store, InstanceID: seerrInstance, MetadataEnricher: metadataService}
-		handlers["seerr.reconcile"] = service.Handle
-		statusService := &intake.SeerrStatusService{Client: seerrClient, Store: store, InstanceID: seerrInstance}
-		handlers["seerr.status_sync_requested"] = statusService.Handle
-	}
-	// A backup dumps and restores the database into an isolated copy, which
-	// can take far longer than any other handler. It works on its own files
-	// and its own database, so it runs in a lane of its own, one at a time,
-	// and searches, publishing and repairs carry on meanwhile. Every other
-	// event stays on the single main worker, which keeps indexer pacing.
-	backupEvents := []string{"backup.create_requested", "backup.offsite_requested"}
-	listEvents := []string{"import_list.sync_requested"}
-	// The repair sweep reads AltMount's whole corrupted list and asks Plex
-	// about files outside Media Manager; a hanging Plex must not stop
-	// searches, downloads and publication, so it runs in its own lane.
-	repairSweepEvents := []string{"altmount.repair_sweep_requested"}
-	handlerLimits := map[string]time.Duration{"backup.create_requested": 3 * time.Hour, "backup.offsite_requested": 3 * time.Hour, "import_list.sync_requested": 3 * time.Hour}
-	lanes := []*platform.Worker{
-		{Store: store, Owner: workerOwner(), Handlers: handlers, Limits: handlerLimits, Lane: postgres.OutboxLane{Except: append(append(append([]string{}, backupEvents...), listEvents...), repairSweepEvents...)}},
-		{Store: store, Owner: workerOwner() + "-backup", Handlers: handlers, Limits: handlerLimits, PollInterval: 10 * time.Second, Lane: postgres.OutboxLane{Only: backupEvents}},
-		{Store: store, Owner: workerOwner() + "-lists", Handlers: handlers, Limits: handlerLimits, PollInterval: 15 * time.Second, Lane: postgres.OutboxLane{Only: listEvents}},
-		{Store: store, Owner: workerOwner() + "-repairs", Handlers: handlers, Limits: handlerLimits, PollInterval: 15 * time.Second, Lane: postgres.OutboxLane{Only: repairSweepEvents}},
-	}
-	for _, worker := range lanes {
+		importListService := &intake.ImportListService{Store: store, Lists: mdbListClient, MetadataEnricher: metadataService, PlexTitles: intake.PlexTitlesFromRoots(store, plexService.ClientFor), Discovery: func(ctx context.Context) (metadataservice.DiscoveryProvider, bool) {
+			if seerrClient != nil {
+				return seerrClient, true
+			}
+			if tmdbSource.Configured(ctx) {
+				return tmdbSource, true
+			}
+			return nil, false
+		}}
+		handlers["import_list.sync_requested"] = importListService.Handle
+		if seerrEnabled {
+			service := &intake.SeerrService{Client: seerrClient, Store: store, InstanceID: seerrInstance, MetadataEnricher: metadataService}
+			handlers["seerr.reconcile"] = service.Handle
+			statusService := &intake.SeerrStatusService{Client: seerrClient, Store: store, InstanceID: seerrInstance}
+			handlers["seerr.status_sync_requested"] = statusService.Handle
+		}
+		// A backup dumps and restores the database into an isolated copy, which
+		// can take far longer than any other handler. It works on its own files
+		// and its own database, so it runs in a lane of its own, one at a time,
+		// and searches, publishing and repairs carry on meanwhile. Every other
+		// event stays on the single main worker, which keeps indexer pacing.
+		backupEvents := []string{"backup.create_requested", "backup.offsite_requested"}
+		listEvents := []string{"import_list.sync_requested"}
+		// The repair sweep reads AltMount's whole corrupted list and asks Plex
+		// about files outside Media Manager; a hanging Plex must not stop
+		// searches, downloads and publication, so it runs in its own lane.
+		repairSweepEvents := []string{"altmount.repair_sweep_requested"}
+		handlerLimits := map[string]time.Duration{"backup.create_requested": 3 * time.Hour, "backup.offsite_requested": 3 * time.Hour, "import_list.sync_requested": 3 * time.Hour}
+		lanes := []*platform.Worker{
+			{Store: store, Owner: workerOwner(), Handlers: handlers, Limits: handlerLimits, Lane: postgres.OutboxLane{Except: append(append(append([]string{}, backupEvents...), listEvents...), repairSweepEvents...)}},
+			{Store: store, Owner: workerOwner() + "-backup", Handlers: handlers, Limits: handlerLimits, PollInterval: 10 * time.Second, Lane: postgres.OutboxLane{Only: backupEvents}},
+			{Store: store, Owner: workerOwner() + "-lists", Handlers: handlers, Limits: handlerLimits, PollInterval: 15 * time.Second, Lane: postgres.OutboxLane{Only: listEvents}},
+			{Store: store, Owner: workerOwner() + "-repairs", Handlers: handlers, Limits: handlerLimits, PollInterval: 15 * time.Second, Lane: postgres.OutboxLane{Only: repairSweepEvents}},
+		}
+		for _, worker := range lanes {
+			go func() {
+				if workerErr := worker.Run(workerContext); workerErr != nil && !errors.Is(workerErr, context.Canceled) {
+					slog.Error("outbox worker stopped", "error", workerErr)
+				}
+			}()
+		}
+		if !strings.EqualFold(strings.TrimSpace(os.Getenv("FEED_WATCH")), "off") {
+			// Reads each indexer's newest uploads and brings the search of
+			// matching waiting titles forward. FEED_WATCH=off leaves only the
+			// scheduled searches. With FEED_OPEN_ROUNDS on (the default) the
+			// watcher also opens the next round of a used-up title once a new
+			// upload or its own rescan found an eligible release, at most once a
+			// day per title; FEED_OPEN_ROUNDS=off keeps every new round the
+			// owner's action.
+			openRounds := !strings.EqualFold(strings.TrimSpace(os.Getenv("FEED_OPEN_ROUNDS")), "off")
+			// FEED_SPLIT=off reads every indexer's newest uploads with the one
+			// ordinary request again, also where a movie and a series request
+			// carry more (newznab.FeedStreams).
+			var feedStreams acquisition.FeedStreamDecision
+			if strings.EqualFold(strings.TrimSpace(os.Getenv("FEED_SPLIT")), "off") {
+				feedStreams = acquisition.SingleFeedRequest
+			}
+			go (&acquisition.FeedWatcher{Search: searchService, OpenRounds: openRounds, Streams: feedStreams}).Run(workerContext)
+		}
 		go func() {
-			if workerErr := worker.Run(workerContext); workerErr != nil && !errors.Is(workerErr, context.Canceled) {
-				slog.Error("outbox worker stopped", "error", workerErr)
+			_, _ = store.PlanDueRecyclePurges(workerContext, time.Now().UTC(), 100)
+			_ = store.DeleteExpiredSearchPartialRetries(workerContext, time.Now().UTC())
+			_, _ = store.DeleteExpiredSeasonResponses(workerContext, time.Now().UTC().Add(-24*time.Hour))
+			_, _ = store.DeleteExpiredRecentSearchAnswers(workerContext, time.Now().UTC().Add(-24*time.Hour))
+			_, _ = store.DeleteCompletedOutboxHistory(workerContext, time.Now().UTC().Add(-postgres.OutboxHistoryRetention), outboxHistoryBatchesPerRun)
+			_, _ = store.RequeueSeerrNeedsConfiguration(workerContext, time.Now().UTC())
+			_, _ = store.QueueAltMountRepairSweeps(workerContext, time.Now().UTC())
+			_, _ = store.QueueDueImportListSyncs(workerContext, time.Now().UTC())
+			_, _ = store.ResumeAltMountAttention(workerContext, time.Now().UTC(), altMountResumeBatch)
+			resumeAttention(workerContext, store)
+			if seerrEnabled {
+				_, _ = store.QueueActiveSeerrPolls(workerContext, seerrInstance, time.Now().UTC(), 25)
+				_, _ = store.QueueConfirmedSeerrStatusSyncs(workerContext, seerrInstance, time.Now().UTC(), 25)
+			}
+			purgeTicker := time.NewTicker(time.Hour)
+			seerrTicker := time.NewTicker(5 * time.Minute)
+			repairTicker := time.NewTicker(30 * time.Minute)
+			defer purgeTicker.Stop()
+			defer seerrTicker.Stop()
+			defer repairTicker.Stop()
+			for {
+				select {
+				case <-purgeTicker.C:
+					_, _ = store.PlanDueRecyclePurges(workerContext, time.Now().UTC(), 100)
+					_ = store.DeleteExpiredSearchPartialRetries(workerContext, time.Now().UTC())
+					_, _ = store.DeleteExpiredSeasonResponses(workerContext, time.Now().UTC().Add(-24*time.Hour))
+					_, _ = store.DeleteExpiredRecentSearchAnswers(workerContext, time.Now().UTC().Add(-24*time.Hour))
+					// Superseded, completed queue events older than a week; at most
+					// a bounded number of small batches per hour.
+					_, _ = store.DeleteCompletedOutboxHistory(workerContext, time.Now().UTC().Add(-postgres.OutboxHistoryRetention), outboxHistoryBatchesPerRun)
+				case <-repairTicker.C:
+					// AltMount marks files whose Usenet articles disappeared as
+					// corrupted; Media Manager acquires their replacement itself.
+					_, _ = store.QueueAltMountRepairSweeps(workerContext, time.Now().UTC())
+				case <-seerrTicker.C:
+					// Followed lists are due every few hours; checking which are
+					// due is a cheap database query.
+					_, _ = store.QueueDueImportListSyncs(workerContext, time.Now().UTC())
+					// Failed AltMount imports that stopped at owner attention are
+					// handed to the automatic retry, a few at a time.
+					_, _ = store.ResumeAltMountAttention(workerContext, time.Now().UTC(), altMountResumeBatch)
+					resumeAttention(workerContext, store)
+					_, _ = store.RequeueSeerrNeedsConfiguration(workerContext, time.Now().UTC())
+					if seerrEnabled {
+						_, _ = store.QueueActiveSeerrPolls(workerContext, seerrInstance, time.Now().UTC(), 25)
+						_, _ = store.QueueConfirmedSeerrStatusSyncs(workerContext, seerrInstance, time.Now().UTC(), 25)
+					}
+				case <-workerContext.Done():
+					return
+				}
 			}
 		}()
+	} else {
+		slog.Info("background tasks disabled; serving library and viewer playback only")
 	}
-	if !strings.EqualFold(strings.TrimSpace(os.Getenv("FEED_WATCH")), "off") {
-		// Reads each indexer's newest uploads and brings the search of
-		// matching waiting titles forward. FEED_WATCH=off leaves only the
-		// scheduled searches. With FEED_OPEN_ROUNDS on (the default) the
-		// watcher also opens the next round of a used-up title once a new
-		// upload or its own rescan found an eligible release, at most once a
-		// day per title; FEED_OPEN_ROUNDS=off keeps every new round the
-		// owner's action.
-		openRounds := !strings.EqualFold(strings.TrimSpace(os.Getenv("FEED_OPEN_ROUNDS")), "off")
-		// FEED_SPLIT=off reads every indexer's newest uploads with the one
-		// ordinary request again, also where a movie and a series request
-		// carry more (newznab.FeedStreams).
-		var feedStreams acquisition.FeedStreamDecision
-		if strings.EqualFold(strings.TrimSpace(os.Getenv("FEED_SPLIT")), "off") {
-			feedStreams = acquisition.SingleFeedRequest
-		}
-		go (&acquisition.FeedWatcher{Search: searchService, OpenRounds: openRounds, Streams: feedStreams}).Run(workerContext)
-	}
-	go func() {
-		_, _ = store.PlanDueRecyclePurges(workerContext, time.Now().UTC(), 100)
-		_ = store.DeleteExpiredSearchPartialRetries(workerContext, time.Now().UTC())
-		_, _ = store.DeleteExpiredSeasonResponses(workerContext, time.Now().UTC().Add(-24*time.Hour))
-		_, _ = store.DeleteExpiredRecentSearchAnswers(workerContext, time.Now().UTC().Add(-24*time.Hour))
-		_, _ = store.DeleteCompletedOutboxHistory(workerContext, time.Now().UTC().Add(-postgres.OutboxHistoryRetention), outboxHistoryBatchesPerRun)
-		_, _ = store.RequeueSeerrNeedsConfiguration(workerContext, time.Now().UTC())
-		_, _ = store.QueueAltMountRepairSweeps(workerContext, time.Now().UTC())
-		_, _ = store.QueueDueImportListSyncs(workerContext, time.Now().UTC())
-		_, _ = store.ResumeAltMountAttention(workerContext, time.Now().UTC(), altMountResumeBatch)
-		resumeAttention(workerContext, store)
-		if seerrEnabled {
-			_, _ = store.QueueActiveSeerrPolls(workerContext, seerrInstance, time.Now().UTC(), 25)
-			_, _ = store.QueueConfirmedSeerrStatusSyncs(workerContext, seerrInstance, time.Now().UTC(), 25)
-		}
-		purgeTicker := time.NewTicker(time.Hour)
-		seerrTicker := time.NewTicker(5 * time.Minute)
-		repairTicker := time.NewTicker(30 * time.Minute)
-		defer purgeTicker.Stop()
-		defer seerrTicker.Stop()
-		defer repairTicker.Stop()
-		for {
-			select {
-			case <-purgeTicker.C:
-				_, _ = store.PlanDueRecyclePurges(workerContext, time.Now().UTC(), 100)
-				_ = store.DeleteExpiredSearchPartialRetries(workerContext, time.Now().UTC())
-				_, _ = store.DeleteExpiredSeasonResponses(workerContext, time.Now().UTC().Add(-24*time.Hour))
-				_, _ = store.DeleteExpiredRecentSearchAnswers(workerContext, time.Now().UTC().Add(-24*time.Hour))
-				// Superseded, completed queue events older than a week; at most
-				// a bounded number of small batches per hour.
-				_, _ = store.DeleteCompletedOutboxHistory(workerContext, time.Now().UTC().Add(-postgres.OutboxHistoryRetention), outboxHistoryBatchesPerRun)
-			case <-repairTicker.C:
-				// AltMount marks files whose Usenet articles disappeared as
-				// corrupted; Media Manager acquires their replacement itself.
-				_, _ = store.QueueAltMountRepairSweeps(workerContext, time.Now().UTC())
-			case <-seerrTicker.C:
-				// Followed lists are due every few hours; checking which are
-				// due is a cheap database query.
-				_, _ = store.QueueDueImportListSyncs(workerContext, time.Now().UTC())
-				// Failed AltMount imports that stopped at owner attention are
-				// handed to the automatic retry, a few at a time.
-				_, _ = store.ResumeAltMountAttention(workerContext, time.Now().UTC(), altMountResumeBatch)
-				resumeAttention(workerContext, store)
-				_, _ = store.RequeueSeerrNeedsConfiguration(workerContext, time.Now().UTC())
-				if seerrEnabled {
-					_, _ = store.QueueActiveSeerrPolls(workerContext, seerrInstance, time.Now().UTC(), 25)
-					_, _ = store.QueueConfirmedSeerrStatusSyncs(workerContext, seerrInstance, time.Now().UTC(), 25)
-				}
-			case <-workerContext.Done():
-				return
-			}
-		}
-	}()
 	address := os.Getenv("LISTEN_ADDR")
 	if address == "" {
 		address = "0.0.0.0:8080"
@@ -523,6 +537,12 @@ func run() error {
 		return nil
 	}
 	return err
+}
+
+// backgroundTasksEnabled permits API-only playback without starting queue
+// workers, import-list syncing, feed reads, automatic repairs or cleanup.
+func backgroundTasksEnabled(value string) bool {
+	return !strings.EqualFold(strings.TrimSpace(value), "off")
 }
 
 // connectionSecretResolver resolves a connection's secret reference: a key

@@ -51,8 +51,13 @@ func TestStreamingChoiceSurvivesARestart(t *testing.T) {
 	})
 	// Each call builds a fresh BrowseService: a new process with no memory of
 	// earlier stream lists, sharing only the database.
+	cacheDir := t.TempDir()
 	restart := func() *Server {
-		browse := &acquisition.BrowseService{Search: &acquisition.SearchService{Store: store, Scheduler: indexers.NewScheduler(4, store), ResolveSecret: func(string) (string, error) { return "indexer-key", nil }, Transport: transport}}
+		cache, cacheErr := acquisition.NewNZBCache(cacheDir, 0, 1<<20, time.Hour)
+		if cacheErr != nil {
+			t.Fatal(cacheErr)
+		}
+		browse := &acquisition.BrowseService{NZBCache: cache, Search: &acquisition.SearchService{Store: store, Scheduler: indexers.NewScheduler(4, store), ResolveSecret: func(string) (string, error) { return "indexer-key", nil }, Transport: transport}}
 		server, err := New(Config{OwnerToken: testOwnerToken, Streaming: browse}, store)
 		if err != nil {
 			t.Fatal(err)
@@ -107,6 +112,28 @@ func TestStreamingChoiceSurvivesARestart(t *testing.T) {
 	}
 	if searches.Load() != 1 || downloads.Load() != 1 {
 		t.Fatalf("searches=%d downloads=%d, want one each", searches.Load(), downloads.Load())
+	}
+
+	// A fresh choice for the same provider release after another process
+	// restart reuses validated disk bytes instead of consuming another grab.
+	w = call(restart(), "/api/v1/streaming/search", `{"kind":"movie","imdb_id":"tt0000123","title":"Example","year":2020}`)
+	var again struct {
+		Data acquisition.BrowseResult `json:"data"`
+	}
+	if json.Unmarshal(w.Body.Bytes(), &again) != nil || len(again.Data.Releases) != 1 || again.Data.Releases[0].ID == id {
+		t.Fatalf("fresh choice: %s", w.Body)
+	}
+	if w = download(restart(), again.Data.Releases[0].ID); w.Code != 200 || downloads.Load() != 1 {
+		t.Fatalf("cache missed across choices/restart: status=%d grabs=%d", w.Code, downloads.Load())
+	}
+	if _, err = store.Pool.Exec(ctx, `UPDATE integration_instances SET enabled=false WHERE id=$1`, indexer.ID.String()); err != nil {
+		t.Fatal(err)
+	}
+	if w = call(restart(), "/api/v1/streaming/releases/"+id+"/nzb", ""); w.Code != 410 {
+		t.Fatalf("cache bypassed disabled provider: %d", w.Code)
+	}
+	if _, err = store.Pool.Exec(ctx, `UPDATE integration_instances SET enabled=true WHERE id=$1`, indexer.ID.String()); err != nil {
+		t.Fatal(err)
 	}
 
 	// An expired list asks for a refresh, also after a restart.

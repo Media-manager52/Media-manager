@@ -60,8 +60,11 @@ services:
       AUTO_MIGRATE: "true"
       ACQUISITION_ATTEMPTS_PER_ROUND: ${ACQUISITION_ATTEMPTS_PER_ROUND:-2}
       ACQUISITION_RETAINED_OUTPUT_LIMIT: ${ACQUISITION_RETAINED_OUTPUT_LIMIT:-4}
+      BACKGROUND_TASKS: ${BACKGROUND_TASKS:-on}
       FEED_WATCH: ${FEED_WATCH:-on}
       FEED_OPEN_ROUNDS: ${FEED_OPEN_ROUNDS:-on}
+      STREAMING_NZB_CACHE: ${STREAMING_NZB_CACHE:-on}
+      STREAMING_NZB_CACHE_DIR: /var/lib/media-manager/cache/nzb
       LISTEN_ADDR: 0.0.0.0:8080
       SEERR_BASE_URL: ${SEERR_BASE_URL:-}
       SEERR_API_KEY: ${SEERR_API_KEY:-}
@@ -98,6 +101,7 @@ services:
       # routing). Defaults to an empty project directory when unset.
       - ${MEDIA_LIBRARY_HOST_PATH:-./data}:/srv/media:rw
       - ./data/backups:/var/lib/media-manager/backups:rw
+      - streaming-cache:/var/lib/media-manager/cache:rw
     ports:
       - "127.0.0.1:${MEDIA_MANAGER_API_PORT:-28081}:8080"
     networks: [frontend, backend, integrations]
@@ -122,6 +126,7 @@ services:
 
 volumes:
   postgres-data:
+  streaming-cache:
 
 secrets:
   media_manager_tmdb_token:

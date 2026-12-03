@@ -28,6 +28,7 @@ type StreamPreparer struct {
 	Timeout   time.Duration
 	Transport http.RoundTripper
 	flights   singleflight.Group
+	probes    streamProbeCache
 }
 
 var (

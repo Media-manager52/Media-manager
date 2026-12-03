@@ -150,10 +150,11 @@ type browseCache struct {
 	until  time.Time
 }
 type BrowseService struct {
-	Search  *SearchService
-	mu      sync.Mutex
-	choices map[string]browseChoice
-	cache   map[BrowseInput]browseCache
+	Search   *SearchService
+	NZBCache *NZBCache
+	mu       sync.Mutex
+	choices  map[string]browseChoice
+	cache    map[BrowseInput]browseCache
 	// OldBoys is queried by title only, so its rows are shared by every
 	// episode in that season/title. Cache them separately from the exact
 	// Newznab episode searches.
@@ -188,18 +189,22 @@ func (s *BrowseService) Browse(ctx context.Context, in BrowseInput) (BrowseResul
 		return BrowseResult{}, ErrBrowseInput
 	}
 	in.Title = strings.TrimSpace(in.Title)
+	allowances, err := s.Search.Store.StreamingGrabAllowances(ctx, time.Now().UTC())
+	if err != nil {
+		return BrowseResult{}, err
+	}
 	s.mu.Lock()
 	cached, ok := s.cache[in]
 	s.mu.Unlock()
 	if ok && time.Now().Before(cached.until) {
-		return cached.result, nil
+		return filterBrowseGrabBudgets(cached.result, allowances), nil
 	}
 	key, _ := json.Marshal(in)
 	result := s.flights.DoChan(string(key), func() (any, error) {
 		// A single disconnected viewer must not cancel a shared bounded search.
 		work, cancel := context.WithTimeout(context.Background(), 35*time.Second)
 		defer cancel()
-		return s.search(work, in)
+		return s.search(work, in, allowances)
 	})
 	select {
 	case <-ctx.Done():
@@ -208,10 +213,10 @@ func (s *BrowseService) Browse(ctx context.Context, in BrowseInput) (BrowseResul
 		if r.Err != nil {
 			return BrowseResult{}, r.Err
 		}
-		return r.Val.(BrowseResult), nil
+		return filterBrowseGrabBudgets(r.Val.(BrowseResult), allowances), nil
 	}
 }
-func (s *BrowseService) search(ctx context.Context, in BrowseInput) (BrowseResult, error) {
+func (s *BrowseService) search(ctx context.Context, in BrowseInput, allowances map[string]postgres.IndexerAllowance) (BrowseResult, error) {
 	s.mu.Lock()
 	if s.active >= 4 {
 		s.mu.Unlock()
@@ -224,17 +229,9 @@ func (s *BrowseService) search(ctx context.Context, in BrowseInput) (BrowseResul
 	if err != nil {
 		return BrowseResult{}, err
 	}
-	media := catalog.MediaItem{Kind: in.Kind, Title: in.Title, Year: &in.Year, Identities: in.identities()}
-	// Prefer saved verified identity, original title and aliases when available.
-	id, found, archived, err := s.Search.Store.MediaIDByIdentities(ctx, in.Kind, media.Identities)
+	media, err := s.browseMedia(ctx, in)
 	if err != nil {
 		return BrowseResult{}, err
-	}
-	if found && !archived {
-		media, err = s.Search.Store.GetMedia(ctx, id)
-		if err != nil {
-			return BrowseResult{}, err
-		}
 	}
 	search := postgres.SearchContext{Media: media, Variant: "default"}
 	if in.Kind == catalog.KindSeries {
@@ -256,6 +253,12 @@ func (s *BrowseService) search(ctx context.Context, in BrowseInput) (BrowseResul
 			continue
 		}
 		if integration.Kind == "newznab" && !cfg.ModeVerified {
+			continue
+		}
+		if allowance, ok := allowances[integration.Name]; ok && allowance.Blocked {
+			mu.Lock()
+			result.Providers = append(result.Providers, BrowseProvider{Name: integration.Name, State: "budget_exhausted"})
+			mu.Unlock()
 			continue
 		}
 		wg.Add(1)
@@ -284,7 +287,7 @@ func (s *BrowseService) search(ctx context.Context, in BrowseInput) (BrowseResul
 					if clientErr != nil {
 						e = clientErr
 					} else {
-						observations, oldBoysPartial, e = s.oldBoysBrowseObservations(ctx, native, i.ID.String(), in)
+						observations, oldBoysPartial, e = s.oldBoysBrowseObservations(ctx, native, i.ID.String(), oldBoysBrowseInput(in, media))
 					}
 				}
 			} else {
@@ -619,7 +622,7 @@ func oldBoysBrowseMatches(observation releases.Observation, media catalog.MediaI
 		return false
 	}
 	if in.Kind == catalog.KindMovie {
-		return true
+		return browseMatches(observation, media, in)
 	}
 	match := oldBoysEpisodeTag.FindStringSubmatch(observation.Title)
 	if len(match) == 3 {
@@ -665,6 +668,19 @@ func (s *BrowseService) Download(ctx context.Context, token string) ([]byte, str
 	if !ok || time.Now().After(choice.expires) {
 		return nil, "", BrowseInput{}, ErrBrowseExpired
 	}
+	// Old persisted choices predate the movie identity/year check. Recheck
+	// them before reserving a grab or asking the provider for any bytes.
+	if choice.integration.Kind == "oldboys" && choice.input.Kind == catalog.KindMovie {
+		media, err := s.browseMedia(ctx, choice.input)
+		if err != nil {
+			return nil, "", BrowseInput{}, err
+		}
+		observation := choice.observation
+		observation.ParseVersion = "oldboys-v1"
+		if !oldBoysBrowseMatches(observation, media, choice.input) {
+			return nil, "", BrowseInput{}, ErrBrowseExpired
+		}
+	}
 	guard := func(ctx context.Context) error {
 		all, e := s.Search.Store.ListIntegrations(ctx)
 		if e != nil {
@@ -672,6 +688,9 @@ func (s *BrowseService) Download(ctx context.Context, token string) ([]byte, str
 		}
 		for _, i := range all {
 			if i.ID == choice.integration.ID && i.Enabled && i.SecretRef == choice.integration.SecretRef && string(i.Config) == string(choice.integration.Config) {
+				if i.Kind == "oldboys" {
+					return s.Search.Store.ValidateOldBoysSnapshot(ctx, i, false)
+				}
 				return nil
 			}
 		}
@@ -684,26 +703,16 @@ func (s *BrowseService) Download(ctx context.Context, token string) ([]byte, str
 	if e := json.Unmarshal(choice.integration.Config, &cfg); e != nil {
 		return nil, "", BrowseInput{}, e
 	}
-	var nzb newznab.NZBPackage
-	var e error
-	if choice.integration.Kind == "oldboys" {
-		client, clientErr := newOldBoysClient(ctx, s.Search.Store, s.Search.Scheduler, s.Search.OldBoysCredentials, choice.integration, s.Search.Transport)
-		if clientErr != nil {
-			return nil, "", BrowseInput{}, clientErr
-		}
-		nzb, e = client.GetNZBPackageGuarded(ctx, choice.observation.NativeGUID, guard)
-	} else {
-		client, clientErr := s.client(choice.integration, cfg)
-		if clientErr != nil {
-			return nil, "", BrowseInput{}, clientErr
-		}
-		native, idErr := newznab.RetrievalID(choice.observation.NativeGUID, cfg.BaseURL)
-		if idErr != nil {
-			return nil, "", BrowseInput{}, idErr
-		}
-		nzb, e = client.GetNZBPackageFromLocatorGuarded(ctx, native, choice.locator, guard)
-	}
+	key := fmt.Sprintf("%s|%v|%s|%s", choice.integration.ID, postgres.IntegrationFingerprint(choice.integration), choice.observation.NativeGUID, choice.locator)
+	nzb, e := s.NZBCache.Get(ctx, key, func(work context.Context) (newznab.NZBPackage, error) {
+		return s.downloadChoice(work, choice, cfg, guard)
+	})
 	if e != nil {
+		return nil, "", BrowseInput{}, e
+	}
+	// A cache hit never bypasses a disabled/changed provider or a concurrent
+	// credential rotation. It simply avoids reserving another real grab.
+	if e := guard(ctx); e != nil {
 		return nil, "", BrowseInput{}, e
 	}
 	// Stable across searches and restarts, distinct for different exact payloads.
