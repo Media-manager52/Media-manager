@@ -53,6 +53,7 @@ The [changelog](../CHANGELOG.md) summarizes changes; the
 
 | Release record | Changes |
 | --- | --- |
+| [releases/v0.1.0-beta.38.md](releases/v0.1.0-beta.38.md) | Thirty-eighth public beta (2026-12-03): sports events, OldBoys and NZB reuse in viewer stream lists; queue waits fixed |
 | [releases/v0.1.0-beta.37.md](releases/v0.1.0-beta.37.md) | Thirty-seventh public beta (2026-11-16): Eight fixes for quota recovery, missing imports, concurrent Usenet changes, backups and owner status (schema 72). |
 | [releases/v0.1.0-beta.36.md](releases/v0.1.0-beta.36.md) | Thirty-sixth public beta (2026-11-16): abNZB's newest uploads are read as a movie and a series request, indexers' own stated usage counters make Media Manager more careful, and the queue reports where the time goes (schema 71). |
 | [releases/v0.1.0-beta.35.md](releases/v0.1.0-beta.35.md) | Thirty-fifth public beta (2026-11-14): The web UI has a dark green look with a faint green glow. |
