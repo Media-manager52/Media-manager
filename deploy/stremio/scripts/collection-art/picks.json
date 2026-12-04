@@ -1,0 +1,163 @@
+{
+  "_comment": "Well-known titles shown on each library tile, in order (first = front poster and hero backdrop). Names as in the addon catalogs; missing names are skipped and the best-rated titles fill the gap.",
+  "mm-danish-movies": [
+    "Druk",
+    "Jagten",
+    "Bastarden",
+    "Adams æbler",
+    "Festen"
+  ],
+  "mm-classic-danish-movies": [
+    "Olsen-banden ser rødt",
+    "Babettes gæstebud",
+    "Pelle Erobreren",
+    "Zappa"
+  ],
+  "mm-christmas-movies": [
+    "Klaus",
+    "The Nightmare Before Christmas",
+    "Home Alone 2: Lost in New York",
+    "It's a Wonderful Life"
+  ],
+  "mm-kids-movies": [
+    "Coco",
+    "Up",
+    "Toy Story",
+    "Inside Out"
+  ],
+  "mm-english-movies": [
+    "The Dark Knight",
+    "Inception",
+    "The Godfather",
+    "Project Hail Mary"
+  ],
+  "mm-danish-series": [
+    "Matador",
+    "Borgen",
+    "Forbrydelsen",
+    "Badehotellet"
+  ],
+  "mm-christmas-calendars": [
+    "The Julekalender",
+    "Pyrus: Alletiders Jul",
+    "Nissebanden",
+    "Jul i Juleland"
+  ],
+  "mm-english-series": [
+    "Breaking Bad",
+    "Game of Thrones",
+    "Chernobyl",
+    "The Office"
+  ],
+  "_titles": {
+    "_comment": "Optional tile text per tile; U+00AD (soft hyphen) marks where a long single word may break.",
+    "mm-christmas-calendars": "Jule­kalendere"
+  },
+  "mm-kids-film": [
+    "Coco",
+    "Toy Story",
+    "Løvernes konge",
+    "The Lion King",
+    "Inside Out",
+    "Inderst inde",
+    "Shrek",
+    "Monsters, Inc.",
+    "Monsters, Inc."
+  ],
+  "mm-kids-dk-film": [
+    "Hjælp, jeg er en fisk",
+    "Jungledyret Hugo 2: Den store filmhelt",
+    "Far til fire og ulveungerne",
+    "Den utrolige historie om den kæmpestore pære",
+    "Valhalla"
+  ],
+  "mm-kids-serier": [
+    "Paw Patrol",
+    "PAW Patrol",
+    "Peppa Pig",
+    "Gurli Gris",
+    "SpongeBob SquarePants",
+    "SvampeBob Firkant",
+    "Pokémon",
+    "Miraculous: Tales of Ladybug & Cat Noir"
+  ],
+  "mm-kids-dk-serier": [
+    "Tinka og Kongespillet",
+    "Hullet i hækken",
+    "Pagten",
+    "Jesus & Josefine"
+  ],
+  "mm-kids-jul": [
+    "The Grinch",
+    "Grinchen",
+    "Klaus",
+    "The Polar Express",
+    "Polarekspressen",
+    "Arthur Christmas",
+    "Arthurs Juleeventyr"
+  ],
+  "mm-kids-julekalendere": [
+    "Tidsrejsen - Arven efter Drago",
+    "Tinka og Sjælens Spejl",
+    "Jesus & Josefine",
+    "Pagten"
+  ],
+  "_colors": {
+    "mm-kids-film": "#2f8cff",
+    "mm-kids-dk-film": "#ef3b4f",
+    "mm-kids-serier": "#8b5cf6",
+    "mm-kids-dk-serier": "#ff8a1f",
+    "mm-kids-jul": "#16a35a",
+    "mm-kids-julekalendere": "#1e3a8a",
+    "mm-unge-film": "#e0357b",
+    "mm-unge-serier": "#0f9f9a",
+    "mm-kids-filmserier": "#f59e0b",
+    "mm-kids-studier": "#0284c7",
+    "mm-kids-kanaler": "#4f46e5"
+  },
+  "mm-unge-film": [
+    "Harry Potter og de vises sten",
+    "Spider-Man: No Way Home",
+    "Avengers: Endgame",
+    "Ternet Ninja"
+  ],
+  "mm-unge-serier": [
+    "Avatar: Legenden om Korra",
+    "SPY x FAMILY",
+    "Young Sheldon",
+    "One Piece",
+    "Klassen"
+  ],
+  "mm-kids-filmserier": [
+    "Toy Story",
+    "Frost",
+    "Shrek",
+    "Grusomme mig"
+  ],
+  "mm-kids-studier": [
+    "Min nabo Totoro",
+    "Op",
+    "Wallace & Gromit: Varulvens forbandelse",
+    "Coco"
+  ],
+  "mm-kids-kanaler": [
+    "Paw Patrol",
+    "Rita og krokodille",
+    "SvampeBob Firkant"
+  ],
+  "mm-filmserier": [
+    "Star Wars",
+    "Harry Potter and the Philosopher's Stone",
+    "The Lord of the Rings: The Fellowship of the Ring"
+  ],
+  "mm-studier": [
+    "Avengers: Endgame",
+    "Spirited Away",
+    "Toy Story"
+  ],
+  "mm-streaming": [
+    "Stranger Things",
+    "Game of Thrones",
+    "Borgen"
+  ]
+}

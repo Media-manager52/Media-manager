@@ -1,0 +1,145 @@
+{
+ "_note": "Nuvio stream badge rules for Media Manager's stream cards. imageURL paths are relative to the addon's public base URL; the push script makes them absolute. The patterns match the words in cards.go.",
+ "filters": [
+  {
+   "id": "mm-ready",
+   "groupId": "mm",
+   "name": "Klar",
+   "pattern": "Starter med det samme|Ligger klar|I dit bibliotek",
+   "imageURL": "/assets/badges/ready.png",
+   "isEnabled": true,
+   "tagColor": "",
+   "tagStyle": "",
+   "textColor": "",
+   "borderColor": ""
+  },
+  {
+   "id": "mm-4k",
+   "groupId": "mm",
+   "name": "4K",
+   "pattern": "(?:^|· )4K\\b",
+   "imageURL": "/assets/badges/4k.png",
+   "isEnabled": true,
+   "tagColor": "",
+   "tagStyle": "",
+   "textColor": "",
+   "borderColor": ""
+  },
+  {
+   "id": "mm-1080p",
+   "groupId": "mm",
+   "name": "1080p",
+   "pattern": "(?:^|· )1080p\\b",
+   "imageURL": "/assets/badges/1080p.png",
+   "isEnabled": true,
+   "tagColor": "",
+   "tagStyle": "",
+   "textColor": "",
+   "borderColor": ""
+  },
+  {
+   "id": "mm-dolby-vision",
+   "groupId": "mm",
+   "name": "Dolby Vision",
+   "pattern": "Dolby Vision",
+   "imageURL": "/assets/badges/dolby-vision.png",
+   "isEnabled": true,
+   "tagColor": "",
+   "tagStyle": "",
+   "textColor": "",
+   "borderColor": ""
+  },
+  {
+   "id": "mm-hdr10plus",
+   "groupId": "mm",
+   "name": "HDR10+",
+   "pattern": "(?:4K|1440p|1080p|720p) HDR10\\+",
+   "imageURL": "/assets/badges/hdr10plus.png",
+   "isEnabled": true,
+   "tagColor": "",
+   "tagStyle": "",
+   "textColor": "",
+   "borderColor": ""
+  },
+  {
+   "id": "mm-hdr",
+   "groupId": "mm",
+   "name": "HDR",
+   "pattern": "(?:4K|1440p|1080p|720p) HDR(?!10)",
+   "imageURL": "/assets/badges/hdr.png",
+   "isEnabled": true,
+   "tagColor": "",
+   "tagStyle": "",
+   "textColor": "",
+   "borderColor": ""
+  },
+  {
+   "id": "mm-atmos",
+   "groupId": "mm",
+   "name": "Atmos",
+   "pattern": "(?i)\\batmos\\b",
+   "imageURL": "/assets/badges/atmos.png",
+   "isEnabled": true,
+   "tagColor": "",
+   "tagStyle": "",
+   "textColor": "",
+   "borderColor": ""
+  },
+  {
+   "id": "mm-remux",
+   "groupId": "mm",
+   "name": "Remux",
+   "pattern": "Blu-ray i fuld kvalitet|(?i:\\bremux\\b)",
+   "imageURL": "/assets/badges/remux.png",
+   "isEnabled": true,
+   "tagColor": "",
+   "tagStyle": "",
+   "textColor": "",
+   "borderColor": ""
+  },
+  {
+   "id": "mm-dansk-tale",
+   "groupId": "mm",
+   "name": "Dansk tale",
+   "pattern": "Dansk tale",
+   "imageURL": "/assets/badges/dansk-tale.png",
+   "isEnabled": true,
+   "tagColor": "",
+   "tagStyle": "",
+   "textColor": "",
+   "borderColor": ""
+  },
+  {
+   "id": "mm-dansk-tekst",
+   "groupId": "mm",
+   "name": "Dansk tekst",
+   "pattern": "Danske undertekster",
+   "imageURL": "/assets/badges/dansk-tekst.png",
+   "isEnabled": true,
+   "tagColor": "",
+   "tagStyle": "",
+   "textColor": "",
+   "borderColor": ""
+  },
+  {
+   "id": "mm-dansk-tekst-maaske",
+   "groupId": "mm",
+   "name": "Dansk tekst?",
+   "pattern": "(?:Sandsynligvis|Måske) danske undertekster",
+   "imageURL": "/assets/badges/dansk-tekst-maaske.png",
+   "isEnabled": true,
+   "tagColor": "",
+   "tagStyle": "",
+   "textColor": "",
+   "borderColor": ""
+  }
+ ],
+ "groups": [
+  {
+   "id": "mm",
+   "name": "Media Manager",
+   "color": "#1f8a4c",
+   "isExpanded": true
+  }
+ ]
+}

@@ -77,6 +77,9 @@ services:
       SIMKL_CLIENT_ID_FILE: /run/secrets/media_manager_simkl_client_id
     env_file:
       - .env.integrations
+      # The built-in Stremio/Nuvio addon (STREMIO_ADDON_TOKEN, ...); optional.
+      - path: .env.stremio
+        required: false
     secrets:
       - media_manager_tmdb_token
       - media_manager_tvdb_key
@@ -102,8 +105,13 @@ services:
       - ${MEDIA_LIBRARY_HOST_PATH:-./data}:/srv/media:rw
       - ./data/backups:/var/lib/media-manager/backups:rw
       - streaming-cache:/var/lib/media-manager/cache:rw
+      # The built-in Stremio/Nuvio addon's state, catalog settings and
+      # catalog snapshots (state, state-kids, config, catalog, kids-catalog).
+      - ${STREMIO_DATA_HOST_PATH:-./data/stremio}:/var/lib/media-manager/stremio:rw
     ports:
       - "127.0.0.1:${MEDIA_MANAGER_API_PORT:-28081}:8080"
+      # The built-in Stremio/Nuvio addon (only answers with STREMIO_ADDON_TOKEN).
+      - "127.0.0.1:${STREMIO_ADDON_PORT:-28095}:7000"
     networks: [frontend, backend, integrations]
     labels:
       cosmos-icon: https://raw.githubusercontent.com/Media-manager52/Media-manager/main/deploy/cosmos/MediaManager/icon.png

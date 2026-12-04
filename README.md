@@ -41,6 +41,7 @@ checks the actual output and confirms the exact file in Plex.
 | **Respects indexer limits** | Uses persisted pacing, provider quotas, cooldowns and bounded recovery probes. Recent search results are reused only when their scope and evidence remain valid. |
 | **Keeps requests moving** | Supports Seerr, MDBList imports, missing-episode discovery and guarded recovery of broken files. Every attempt and owner action remains visible. |
 | **Supports Danish libraries** | Verifies required audio or subtitles from the release itself, learns from measured release-group results and includes a native OldBoys adapter. |
+| **Plays in Stremio and Nuvio** | A [built-in addon](deploy/stremio/README.md) shows your library and curated catalogs, streams Usenet releases for any title through AltMount, takes requests and has a kids profile. |
 
 An [OpenAPI reference](docs/reference/openapi.json),
 [MCP server](docs/operations/ai-agents.md) and scoped streaming API support

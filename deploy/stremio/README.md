@@ -1,0 +1,422 @@
+# Stremio and Nuvio addon
+
+Media Manager has a built-in addon for [Stremio](https://www.stremio.com/) and
+[Nuvio](https://nuvioapp.space/). Media Manager serves it on its own port (7000 in the
+container), in the same process as the API, so it needs no second container and its calls to
+Media Manager never leave the process. It is off until `STREMIO_ADDON_TOKEN` is set.
+
+- **Catalogs:** rows for the Media Manager library, and optionally curated rows (Danish movies,
+  series, franchises, studios, kids sections) from a nightly catalog snapshot.
+- **Streams for any title:** the stream list shows your verified library copy and Usenet releases
+  from Media Manager's commissioned indexers, ranked and described in plain Danish (resolution,
+  audio and subtitle languages, Danish speech first). Choosing a release has Media Manager prepare
+  it in AltMount; it then plays straight from the read-only AltMount mount with HTTP range
+  requests, so seeking works. Nothing is downloaded first and nothing is added to Plex.
+- **Requests:** for titles you don't have, "Request this movie" or "Request season N" adds them
+  through Media Manager's normal workflow.
+- **Profiles:** an adult profile and an optional kids profile (own token, own catalog, age limits,
+  an optional teen section) in the same server.
+
+## How it fits
+
+```
+Stremio/Nuvio ──HTTPS──▶ reverse proxy route (no login) ──▶ Media Manager :7000  addon
+                                                              │  in-process API calls
+                                                              ├──▶ Media Manager API handler
+                                                              └──▶ /mnt/altmount (read-only)
+```
+
+Stremio clients cannot log in to a reverse proxy, so the addon has its own guard: every path
+starts with a long random token (`/<token>/manifest.json`). A wrong token returns 404. The token
+is redacted from logs, and pages send `Referrer-Policy: no-referrer`. **Treat the install URL
+like a password**: anyone who has it can watch your library and request titles.
+
+The addon calls Media Manager's own HTTP API, answered in-process, with the player token
+(`PLAYER_TOKEN`) or, without one, the owner token. It keeps a copy of the library index, read at
+start and refreshed in the background every five minutes, so catalogs never wait for it.
+
+## Setup
+
+1. **Settings.** Put the addon's settings in `.env.stremio` next to Media Manager's `.env`
+   (Compose reads it into the API container when it exists):
+
+   ```sh
+   STREMIO_ADDON_TOKEN=<at least 32 random URL-safe characters, e.g. openssl rand -hex 24>
+   STREMIO_PUBLIC_BASE_URL=https://stremio.<your-domain>
+   STREMIO_USENET_ENABLED=true
+   STREMIO_PLAYBACK_READY_FIRST=true
+   ```
+
+   Optional: `STREMIO_KIDS_ENABLED=true`, `STREMIO_KIDS_ADDON_TOKEN` and
+   `STREMIO_KIDS_PUBLIC_BASE_URL` for the kids profile; `STREMIO_MDBLIST_API_KEY` for MDBList
+   rows in the curated catalogs; `STREMIO_PLEX_SHARE_URL`, `STREMIO_PLEX_SHARE_TOKEN` and
+   `STREMIO_PLEX_SHARE_NAME` for a Plex server someone shared with you. The addon reuses Media
+   Manager's TMDB and TVDB keys; `STREMIO_TMDB_ACCESS_TOKEN(_FILE)` and
+   `STREMIO_TVDB_API_KEY(_FILE)` override them.
+
+2. **Data folder.** The addon keeps its state in `/var/lib/media-manager/stremio` in the
+   container, mounted from `STREMIO_DATA_HOST_PATH` (default `data/stremio` in the checkout).
+   Inside it: `state/` and `state-kids/` (prepared streams, release health, watch history, tile
+   art), `config/` (`catalogs.json`, `catalogs-kids.json`; copies of [config](config) are a good
+   start), `catalog/` and `kids-catalog/` (the curated catalog snapshots). Create it owned by the
+   API's user (`MEDIA_MANAGER_UID`). Without catalog settings the addon shows only the library
+   rows.
+
+3. **Start it:** `docker compose up -d api`. The addon listens on `127.0.0.1:28095` on the host
+   (`STREMIO_ADDON_PORT`) and on port 7000 on Media Manager's Docker networks.
+
+4. **Route.** Give the addon an HTTPS address without login. In Cosmos: a route with host
+   `stremio.<your-domain>`, target `http://media-manager-api-1:7000` (the API container's name)
+   and authentication **off**; the token is the guard. Don't inject headers. Playback streams for
+   as long as a film runs, so keep the route's timeout long.
+
+5. **Install.** Paste `https://stremio.<your-domain>/<token>/manifest.json` into Stremio's or
+   Nuvio's addon search, or open `/<token>/configure` for the install and collection links.
+
+6. **Curated catalogs (optional).** Build the snapshots once and then nightly:
+
+   ```sh
+   deploy/stremio/scripts/refresh-catalog-snapshot.sh main
+   deploy/stremio/scripts/refresh-catalog-snapshot.sh kids
+   # cron: 45 3 * * * <checkout>/deploy/stremio/scripts/refresh-catalog-snapshot.sh main
+   ```
+
+   The addon reloads a new snapshot within 30 seconds.
+
+## Notes and limits
+
+- Stremio identifies titles by IMDb id; `tmdb:` ids work too (TMDB search rows, titles IMDb does
+  not know yet).
+- Files are served as-is. MKV, HEVC and AC3 are marked `notWebReady`, so Stremio routes them
+  through its own streaming server; native apps play them directly.
+- Requests map the IMDb id to TMDB and refuse when the ids disagree. Specials (season 0) are added
+  from the Media Manager website.
+- With a TVDB key the addon's series metadata appends episodes TheTVDB already lists but IMDb does
+  not yet, only when the numbering and air dates agree. Apps use it when the addon sits above
+  Cinemeta in their addon order.
+
+## Features in detail
+
+### Nuvio release picker
+
+Set `STREMIO_PLAYBACK_READY_FIRST=true` to rank prepared releases first and find library
+files with an exact identity lookup. Current library files and saved season packs
+remain visible alongside the indexer alternatives. Library lookups and indexer
+searches run concurrently; listing sources does not retrieve an NZB or start a
+library acquisition. A new release is prepared only when the viewer selects it.
+Source lists are cached briefly to avoid repeating searches. No quality, language,
+identity or playback checks are relaxed.
+
+Set `USENET_ENABLED=true` in the private `.env.stremio` and create `state` owned
+by the addon UID before starting Compose. The addon holds **no AltMount
+credential**: Media Manager prepares releases with AltMount (it needs
+`ALTMOUNT_API_KEY` in its own `.env.stremio`, and AltMount's Stremio integration must be
+enabled). `MM_OWNER_TOKEN` should be Media Manager's `PLAYER_TOKEN`, which opens
+only the playback routes.
+
+This requires Media Manager's `/api/v1/streaming/search`,
+`/api/v1/streaming/releases/{id}/nzb` (availability probe) and
+`/api/v1/streaming/releases/{id}/prepare` APIs. It searches through Media
+Manager's commissioned Newznab providers and shared request budgets. Opening a
+title does not create an acquisition workflow or download an NZB. Clicking a
+release asks Media Manager to prepare that exact release; Media Manager answers
+with the file's path on the read-only AltMount mount, and the addon serves it
+from the mount with HTTP Range support. It does not publish into Plex.
+
+Install the same private HTTPS manifest URL in Nuvio's addon settings. Version
+3.2.0 keeps the existing addon IDs and private install URLs. In snapshot mode it serves curated catalogs only; playback searches indexers. If the app
+has cached the old manifest or stream list, refresh/reinstall the addon.
+
+Main's release rows are ordered quality-first: resolution, source (REMUX/BluRay/
+WEB-DL/WEBRip), HDR/Dolby Vision, audio, then bitrate or file size. Prepared,
+verified and Danish-evidence rows win ties. Kids puts releases reporting Danish
+speech first, with the existing quality order within each language group, before
+the result limit is applied. `NORDiC` alone never counts as Danish speech.
+
+Stream cards (3.9.0) speak plain Danish: a bold line with the picture
+("★ Anbefalet · 4K Dolby Vision") and one line saying what you get ("Engelsk
+tale · Danske undertekster · Dolby Atmos 7.1 · Blu-ray i fuld kvalitet").
+Each file is shown once: copies of the same release on several indexers, and
+the same file posted under two names (same resolution, size within 0.1 %),
+become one card, taken from the copy with the best Danish subtitle evidence.
+The other copies stay registered as that card's playback fallback.
+
+The top of the list is chosen for the viewer: **★ Anbefalet** is the best
+resolution, preferring a file with Danish speech or Danish subtitles;
+**⚡ Starter med det samme** marks up to two prepared files (with
+`STREMIO_PLAYBACK_READY_FIRST` they come first); **Mindre fil** is the smallest
+1080p WEB/Blu-ray copy at most 60 % of the recommended size, with Danish text
+if the recommended file has it. After those, at most 10 4K, 10 1080p and 4
+other files follow, and files that would look identical on screen appear at
+most twice; 24 cards in all. Kids keeps Danish speech first.
+
+Subtitles are only mentioned for Danish: **Danske undertekster** (reported by
+the indexer or measured), **Sandsynligvis danske undertekster** (release
+name tag such as NORDiC), **Måske danske undertekster** (conflicting).
+Unknown says nothing. The full filename and size remain in `behaviorHints`;
+`bingeGroup` is `media-manager-<resolution>` so Nuvio's next-episode
+autoplay keeps the resolution.
+
+The manifest logo and Nuvio badge images are public files in `assets/`
+(`/assets/logo.png`, `/assets/badges/*.png`, rendered by
+`scripts/badges/render.mjs`). `assets/badges.json` holds Nuvio stream badge
+rules whose patterns match the card words above; the words in `cards.go`
+and the patterns must change together.
+Season-pack metadata is labeled as such and is not verification of every episode.
+
+Selections expire after six hours or a provider configuration change. Current
+Media Manager persists choices across API restarts. Refresh the list if a
+selection expires. Prepared stream paths survive addon restarts for up to
+24 hours; records from before 3.0.37 (AltMount stream URLs) still play and are
+rewritten without AltMount's download key when loaded. An interrupted preparation is not automatically submitted again.
+AltMount must return exactly one video for the requested movie or episode;
+ambiguous packs fail visibly instead of playing the first file. Normal numbered
+episodes and commissioned native OldBoys browsing are supported; specials are
+not yet exposed by this picker. Existing library playback remains available.
+
+Clients that prepare a release before their player starts (the Kodi add-on)
+send `GET /{token}/usenet/{release}` with `X-MM-Prepare: 1`. The addon runs the
+same preparation, fallback and health checks, answers `204` without sending
+the file and does not record a playback; failures keep their 503/502 texts.
+Requests without the header behave as before.
+
+Tests use fake Media Manager responses and a temporary mount directory; they
+cover subtitle provenance, preparation coalescing, restarts, legacy state,
+credential boundaries and seeking.
+
+
+### Curated Nuvio catalogs
+
+`config/catalogs.json` defines the row layout and filters. `catalog/catalog-snapshot.json`
+is the prebuilt catalog data served to Nuvio: 110 non-empty rows and 2,998
+titles, generated from TMDB discovery with IMDb ratings and votes from MDBList.
+The addon serves that snapshot directly and never asks Plex or the Media Manager
+library which titles exist. Selecting a title calls the stream handler, which
+searches the Usenet indexers through Media Manager.
+
+The snapshot is deliberately independent of local availability. Rows include
+Danske film, Danske klassikere, Julefilm, Børnefilm, Engelske film, Danske
+serier, Julekalendere and Engelske serier, with genre, decade, studio, network
+and franchise rows where the metadata source supports them. Rows that need
+Plex watch history, Plex availability, or unsupported score data stay disabled.
+
+The live snapshot is `catalog/catalog-snapshot.json`, outside git, and a
+nightly cron job rebuilds it, so new films and series show up in the rows by
+themselves. It installs the new snapshot only if it kept at least 90% of the
+rows and 80% of the titles; the running addon reloads it within 30 seconds,
+without a restart. Its log is `catalog/refresh.log`.
+The first run installs the first snapshot:
+
+```cron
+45 3 * * * /path/to/media-manager/deploy/stremio/scripts/refresh-catalog-snapshot.sh main
+```
+
+To rebuild by hand, run `scripts/refresh-catalog-snapshot.sh main`. To update
+the committed seed instead:
+
+```sh
+python3 scripts/gen_catalog_snapshot.py
+```
+
+The generator needs the private TMDB token (the same provider secret Media
+Manager uses) and `STREMIO_MDBLIST_API_KEY` in `.env.stremio`. Set `CATALOG_SNAPSHOT` to another
+path inside the container to use a different snapshot.
+
+Compose mounts `config/` read-only at `/config` and `catalog` at
+`/catalog`. Editing `catalogs.json` changes row names/order/enabled flags (restart
+the addon); a new snapshot changes the titles. Nuvio
+caches the manifest for an hour, so reinstall/refresh after a large change.
+
+Release-health entries are now scoped to an individual indexer copy (title,
+size and group), so one dead duplicate cannot hide a working copy. Titles with
+`NORDiC`, `NorTekst` or `DANSUB` tags are shown as "Mulig dansk tekst · Filnavn"
+rather than being treated as verified subtitle tracks. Indexer-reported Danish
+subtitles show "Indekser"; an indexer listing only other languages shows
+"Dansk ikke oplyst", which does not assert that Danish is absent.
+
+### Kids addon
+
+One container serves Main and Kids when `STREMIO_KIDS_ENABLED=true`, using separate
+tokens, catalogs and state directories. Kids remains a separate addon
+(`community.media-manager.kids`, "Media Manager Børn")
+with its own install URL, so a kids profile or a kids Nuvio account can have
+it without ever seeing the owner's URL.
+
+- **Catalogs:** `config/catalogs-kids.json` defines eight libraries:
+  Børnefilm, Danske børnefilm, Børneserier, Danske børneserier, Jul for
+  børn, Julekalendere, and a teen section ("Unge") with Film for unge and
+  Serier for unge. Each library has its own rows, plus an "Alle A–Å" row
+  with every approved title. Search stays inside these catalogs. Candidates
+  come from TMDB discovery, from the MDBList lists in a library's `mdblist`
+  field (the owner's Common Sense Media lists "Børnefilm · 0–6 år" and
+  "Børneserier · 0–9 år"), and from hand-picked TMDB ids. Every candidate
+  passes the same age check.
+- **Collection:** `collections.json` serves one Nuvio collection, "Børn", with
+  a tile per library, the same way the owner addon serves "Biblioteker".
+- **Without the teen section:** libraries with `"teen": true` (Film for unge,
+  Serier for unge) can be left out per profile. Install
+  `<base>/<kids token>/uden-unge/manifest.json` instead of the normal manifest
+  URL: the teen rows, search and tiles disappear, titles only the teen section
+  has are dropped from every other row (also "Nye afsnit") and get no streams
+  or metadata. History and settings are shared with the normal URL. The setup
+  page (`/configure`) shows both URLs.
+- **Playback:** streams are offered only for titles in the kids snapshot.
+  A title reached any other way gets no streams: from Nuvio's TMDB
+  recommendations, a studio page, a deep link, or a `tmdb:` id. Library files
+  and Usenet releases play as usual for allowed titles. Set
+  `STREMIO_KIDS_USENET_ENABLED=false` to allow only Media Manager's verified library
+  files.
+- **Left out:** request buttons and pages, the shared Plex server, and the
+  catalogs that list the whole library. The owner's watch history isn't
+  available either; kids get their own in `state-kids`.
+
+### Age limit
+
+The top-level `match` in `catalogs-kids.json` applies to every library
+(Horror is excluded everywhere). Each library's `match` sets its own ages:
+
+- `max_age` is the highest allowed age: 9 for children's series and 7 for
+  children's films.
+- `min_age` is the lowest age of a rated title. The teen section uses it so
+  it doesn't repeat what the youngest already have: Film for unge is 8–13,
+  Serier for unge 10–14. Unrated titles never pass `min_age`; the one
+  exception is DR Ultra (`unrated_networks_ok`), whose shows are rarely
+  rated. Teen series must be Kids/Family, Common Sense-approved Animation, or
+  DR Ultra, from 1989 on, and not Crime, Reality, Talk, News or Soap.
+- A `"union": true` row ("Alle A–Å" in the teen section) lists every title
+  from its library's other rows instead of running its own TMDB query.
+- When MDBList has a Common Sense Media age, the strictest of these decides:
+  that age, the Danish rating, and MDBList's certification. Ratings from
+  other countries don't count, since Common Sense reviews the exact age.
+  MDBList's `age_rating` is only Common Sense's when `commonsense` is true.
+  Otherwise it is often wrong, so it is ignored. The certification check
+  catches the rest: an adult series with a Common Sense age of 2 but a TV-MA
+  certification is excluded. The dynamic MDBList lists themselves contain
+  such titles ("Louie", "Matador", "Ørnen"), which is why every list title is
+  checked again here.
+- Without Common Sense, a Danish rating decides on its own. Without that, the
+  strictest rating from SE, NO, DE, GB, US or MDBList's certification decides,
+  so one lenient country can't let a title through. US/GB PG counts as
+  Danish 7.
+- Titles without any rating are kept only when they have a genre in
+  `unrated_genres_ok` (TMDB's `Kids`) and aren't from a network in
+  `unrated_networks_not_ok` (`DR Ultra`, which is for ages 10–14).
+- A series must have the `Kids` genre, or be Animation and either Family or
+  Common Sense-approved, or be a Common Sense-approved Documentary. A Common
+  Sense age only says a show is suitable, not that it is made for children.
+  These rules keep out quiz, talent and property shows (Jeopardy!, America's
+  Got Talent) and teen anime whose only rating is a US TV-PG.
+- A row can be stricter (`"max_age": 4` for "For de mindste").
+- Julekalendere is a hand-picked list of TMDB ids (`curated`). These may be
+  unrated, but a rating above the limit still excludes them.
+
+Titles without an IMDb id are left out, since Stremio and Nuvio need one.
+
+The live kids snapshot is `kids-catalog/catalog-snapshot-kids.json`,
+outside git, and a nightly cron job refreshes it at 04:15. It rebuilds the
+snapshot, which picks up new titles on the MDBList lists. It installs the new
+snapshot only if it kept at least 90% of the rows and 80% of the titles, then
+the running addon reloads it within 30 seconds. It keeps the last valid snapshot
+if a replacement is unreadable, and playback continues during reload. Its log is
+`kids-catalog/refresh.log`:
+
+```cron
+15 4 * * * /path/to/media-manager/deploy/stremio/scripts/refresh-catalog-snapshot.sh kids
+```
+
+To rebuild by hand, run `scripts/refresh-catalog-snapshot.sh kids`
+(`scripts/refresh-catalog-snapshot.sh kids` does the same). To update the
+committed seed instead, rebuild it after changing the config or when the MDBList lists
+have grown. It needs `STREMIO_MDBLIST_API_KEY` for the lists and the Common Sense
+ages; without it, the lists are skipped and only TMDB ratings count:
+
+```sh
+python3 scripts/gen_catalog_snapshot.py --config config/catalogs-kids.json --out kids-catalog/catalog-snapshot-kids.json
+```
+
+### Designed collection tiles
+
+`scripts/collection-art/render.sh` draws each collection tile (1280x720 JPEG:
+three posters from the library in a fan, the name on a dark green background)
+and a title logo (880x400 PNG; Nuvio shows the focused tile's logo above the
+rows, at most 220x100 dp) into `state/art`. Library tiles use the titles
+in `picks.json`; fight-sport tiles use the newest event posters, so re-run the
+script now and then to refresh them. The addon serves the files at
+`/<token>/art/`, points `coverImageUrl`/`titleLogoUrl` at them, and uses
+`art.json`'s hero backdrop when focused. Tiles without files keep the plain
+backdrop. The script needs python3, node and Playwright (`PLAYWRIGHT_DIR`,
+default `~/tools/pw`). Nuvio keeps an imported copy of a collection, so
+re-import the collections URL after the first run.
+
+`PROFILE=kids render.sh` draws the kids profile's "Børn" tiles into
+`state-kids/art` in a brighter style: a colour per folder
+(`picks.json` `_colors`), posters as white-edged stickers and the round
+Fredoka font (SIL OFL, `fonts/OFL-Fredoka.txt`). The kids catalog config sets
+`"danish_titles": true`, so the kids snapshot uses TMDB's Danish titles and
+descriptions ("Løvernes Konge"); children read and search in Danish. On the
+kids profile, kids' series also get "Nye afsnit" rows; the main profile leaves
+them out.
+
+### New and upcoming episodes
+
+The rows "Nye afsnit" and "Kommende afsnit" work like the owner's Plex rows
+in personal-media-index. A series row with `"episodes": "new"` or
+`"episodes": "upcoming"` in `config/catalogs.json` turns into an episode row.
+`days` sets the window: 30 days back for new episodes and 365 days ahead for
+upcoming ones. The addon also serves two home rows, `new-episodes` and
+`upcoming-episodes`, which cover every series library that has episode rows.
+
+How the data is fetched:
+- For each series in those libraries, the addon asks TMDB's `/tv/{id}` (in
+  Danish) for the last aired episode and the next announced one.
+- Shows that still run are checked daily, the rest weekly, and failed checks
+  again after an hour.
+- A pass stops after five failures in a row.
+- The schedule is saved to `episode-schedule.json` in the state directory.
+
+What the rows show:
+- New episodes are listed newest first and upcoming ones soonest first.
+- When several shows have the same date, they keep library order, so Danish
+  series come first.
+- A Nuvio card is a series, not an episode, so the date and the episode go in
+  `releaseInfo` ("I morgen · S2 E5").
+- Nuvio prints `releaseInfo` under the poster when Settings → Layout → Poster
+  labels is on.
+- An announced episode moves to "Nye afsnit" the day after it airs, without
+  another TMDB check.
+
+### Provider alternatives and bounded playback diagnostics (3.2.0)
+
+Since 3.9.0 the list shows each file once (see the stream cards above); every
+provider's copy is still registered as a choice. Subtitle/audio evidence stays
+with its provider: the card shows the evidence of the copy it plays. No universal device/codec
+filter is imposed; Kids retains its Danish speech preference.
+
+On a definitive retrieval or missing-article failure, the addon may prepare
+**one** alternative provider for the same normalized release, title identity,
+year, season and episode, preserving explicit Danish subtitle/audio requirements.
+The attempt is saved before contacting the backup; retries and restarts cannot
+walk through additional providers. Ambiguous submissions, timeouts, cancellation
+and configuration errors do not trigger new preparation. An already prepared,
+exact-target release with Danish subtitle evidence can also be reused. Successful
+fallback binds the original URL to the actual file and provider across restarts.
+There is no seamless midstream source switching.
+
+Compose defaults `STREMIO_PLAYBACK_SOURCE_PROBE=true`. After actual playback starts,
+small byte samples run asynchronously through Media Manager's
+`POST /api/v1/streaming/probe`, so playback does not wait for them. Listing sources
+and HEAD requests do not sample files. Recent samples are reused for seeks;
+checks have bounded time and concurrency. A sample is diagnostic, never proof
+that a complete file or every device codec works. Unavailable checks do not hide
+or replace the source. Set the variable to `false` to disable sampling.
+
+The private `/{token}/sources` page (linked from configure) displays the last 50
+searches' per-provider status, raw matches and eligible choices before the
+version limit. It distinguishes no matches, quota, deferral and temporary errors.
+It does not trigger searches or grabs. Main and Kids keep separate reports;
+Kids rechecks its current catalog before showing them. Reports reset on restart.
+
+Media Manager's persistent NZB cache avoids repeated provider grabs for the same
+release across viewer choices and restarts. It does not preload media or
+re-enable automatic library downloads.
+

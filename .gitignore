@@ -46,6 +46,7 @@ next-env.d.ts
 /data/backups/*
 !/data/backups/.gitkeep
 /data/provider-secrets/
+/data/stremio/
 /work/
 
 # Server-local Claude Code notes (paths, launch commands); never committed

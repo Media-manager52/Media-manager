@@ -1,0 +1,96 @@
+package stremio
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestNuvioCollectionHasOneTilePerLibrary(t *testing.T) {
+	dir := t.TempDir()
+	configPath := filepath.Join(dir, "catalogs.json")
+	snapshotPath := filepath.Join(dir, "snapshot.json")
+	if err := os.WriteFile(configPath, []byte(`{"libraries":[
+		{"id":"danish-movies","name":"Danske film","type":"movie","rows":[{"id":"dk-new","name":"Nye danske film","home":true},{"id":"dk-comedy","name":"Komedier"},{"id":"dk-empty","name":"Tom"}]},
+		{"id":"danish-series","name":"Danske serier","type":"series","rows":[{"id":"dks-new","name":"Nye serier"}]},
+		{"id":"nothing","name":"Ingenting","type":"movie","rows":[{"id":"none","name":"Ingen"}]}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(snapshotPath, []byte(`{"source":"test","catalogs":{
+		"dk-new":[{"id":"tt1","type":"movie","name":"Druk"},{"id":"tt2","type":"movie","name":"Retfærdighedens ryttere"}],
+		"dk-comedy":[{"id":"tt2","type":"movie","name":"Retfærdighedens ryttere"},{"id":"tt3","type":"movie","name":"Klovn"}],
+		"dks-new":[{"id":"tt9","type":"series","name":"Borgen"}]}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tmdb := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/find/tt1":
+			_, _ = io.WriteString(w, `{"movie_results":[{"backdrop_path":"/druk.jpg"}],"tv_results":[]}`)
+		case "/find/tt9":
+			_, _ = io.WriteString(w, `{"movie_results":[],"tv_results":[{"backdrop_path":""}]}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer tmdb.Close()
+	cfg := config{AddonToken: testToken, CatalogConfig: configPath, CatalogSnapshot: snapshotPath}
+	a := newAddon(cfg, nil, cinemeta{})
+	a.tmdb = newTMDBResolver(tmdb.URL, "token")
+	server := httptest.NewServer(a.routes())
+	defer server.Close()
+
+	response, body := get(t, server.URL+"/"+testToken+"/collections.json")
+	if response.StatusCode != 200 {
+		t.Fatalf("collections: %d %s", response.StatusCode, body)
+	}
+	var collections []nuvioCollection
+	// Biblioteker, then the Wrestling collection (TMDB is configured).
+	if err := json.Unmarshal([]byte(body), &collections); err != nil || len(collections) != 2 || collections[1].ID != nuvioWrestlingCollectionID {
+		t.Fatalf("collections=%s err=%v", body, err)
+	}
+	c := collections[0]
+	if c.ID != nuvioCollectionID || c.Title != "Biblioteker" || !c.PinToTop || c.ViewMode != "TABBED_GRID" || len(c.Folders) != 2 {
+		t.Fatalf("collection=%+v", c)
+	}
+	movies, series := c.Folders[0], c.Folders[1]
+	if movies.Title != "Danske film" || movies.CoverImageURL != tmdbImageBase+"/druk.jpg" || movies.TileShape != "LANDSCAPE" {
+		t.Fatalf("movie folder=%+v", movies)
+	}
+	if len(movies.Sources) != 2 || movies.Sources[0].CatalogID != "dk-new" || movies.Sources[1].CatalogID != "dk-comedy" || movies.Sources[0].AddonID != addonID || movies.Sources[0].Provider != "addon" {
+		t.Fatalf("movie sources=%+v (empty rows must be left out)", movies.Sources)
+	}
+	if series.CoverImageURL != "" || series.CoverEmoji != "📺" || series.Sources[0].Type != "series" {
+		t.Fatalf("series folder without backdrop=%+v", series)
+	}
+
+	// The manifest only lists rows the snapshot has, plus each library's search.
+	_, body = get(t, server.URL+"/"+testToken+"/manifest.json")
+	for _, want := range []string{`"id":"dk-new"`, `"id":"danish-movies-search"`, `"id":"danish-series-search"`} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("manifest lacks %s: %s", want, body)
+		}
+	}
+	if strings.Contains(body, `"id":"dk-empty"`) || strings.Contains(body, `"id":"nothing-search"`) {
+		t.Fatalf("manifest lists empty catalogs: %s", body)
+	}
+
+	// A library search covers all its rows once, and needs a query.
+	_, body = get(t, server.URL+"/"+testToken+"/catalog/movie/danish-movies-search/search=r.json")
+	// "r" matches Druk and Retfærdighedens ryttere (in two rows), not Klovn.
+	if strings.Count(body, `"id":"tt2"`) != 1 || !strings.Contains(body, `"id":"tt1"`) || strings.Contains(body, `"id":"tt3"`) {
+		t.Fatalf("library search: %s", body)
+	}
+	_, body = get(t, server.URL+"/"+testToken+"/catalog/movie/danish-movies-search.json")
+	if !strings.Contains(body, `"metas":[]`) {
+		t.Fatalf("search without query: %s", body)
+	}
+	_, body = get(t, server.URL+"/"+testToken+"/catalog/series/danish-movies-search/search=r.json")
+	if strings.Contains(body, "tt2") {
+		t.Fatalf("wrong type served: %s", body)
+	}
+}

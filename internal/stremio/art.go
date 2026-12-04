@@ -1,0 +1,64 @@
+package stremio
+
+import (
+	"encoding/json"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+)
+
+// Collection art: designed tile images and title logos for the Nuvio
+// collection tiles, rendered by scripts/collection-art into <state>/art.
+// A folder gets <folder id>.jpg as its tile and <folder id>-logo.png as the
+// logo Nuvio shows above the rows when the tile is focused. art.json may name
+// a hero backdrop per folder. Folders without files keep their plain artwork.
+var artFileName = regexp.MustCompile(`^[a-z0-9-]+\.(jpg|png)$`)
+
+type artEntry struct {
+	Hero string `json:"hero"`
+}
+
+func (a *addon) artDir() string { return filepath.Join(a.cfg.UsenetStateDir, "art") }
+
+func (a *addon) applyArt(collections []nuvioCollection) {
+	if a.cfg.PublicBaseURL == "" {
+		return
+	}
+	manifest := map[string]artEntry{}
+	if raw, err := os.ReadFile(filepath.Join(a.artDir(), "art.json")); err == nil {
+		_ = json.Unmarshal(raw, &manifest)
+	}
+	for c := range collections {
+		for f := range collections[c].Folders {
+			folder := &collections[c].Folders[f]
+			if a.artExists(folder.ID + ".jpg") {
+				folder.CoverImageURL = a.baseURL() + "/art/" + folder.ID + ".jpg"
+				folder.CoverEmoji = ""
+			}
+			if a.artExists(folder.ID + "-logo.png") {
+				folder.TitleLogoURL = a.baseURL() + "/art/" + folder.ID + "-logo.png"
+			}
+			if hero := manifest[folder.ID].Hero; hero != "" {
+				folder.HeroBackdropURL = hero
+			}
+		}
+	}
+}
+
+func (a *addon) artExists(name string) bool {
+	info, err := os.Stat(filepath.Join(a.artDir(), name))
+	return err == nil && info.Mode().IsRegular()
+}
+
+func (a *addon) artFile(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("file")
+	if !artFileName.MatchString(name) || !a.artExists(name) {
+		http.NotFound(w, r)
+		return
+	}
+	// The URL stays the same when the art is re-rendered, so let clients
+	// refresh it daily instead of keeping it forever.
+	w.Header().Set("Cache-Control", "public, max-age=86400")
+	http.ServeFile(w, r, filepath.Join(a.artDir(), name))
+}

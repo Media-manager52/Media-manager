@@ -1,0 +1,483 @@
+package stremio
+
+import (
+	"fmt"
+	"math"
+	"strings"
+)
+
+// Stream cards say in plain Danish what the viewer gets: one bold line with
+// the picture ("★ Anbefalet · 4K Dolby Vision") and one line of text
+// ("Engelsk tale · Danske undertekster · Dolby Atmos 7.1 · Blu-ray i fuld
+// kvalitet"). Nuvio shows `name` and `title`; Kodi shows both too.
+//
+// The same words are what the owner's Nuvio badge rules look for
+// (assets/badges.json), so keep them stable: "Danske undertekster" (capital
+// D) only for reported or measured Danish subtitles, "Dansk tale", "Atmos",
+// "Dolby Vision", "Blu-ray i fuld kvalitet", "Starter med det samme" and
+// "Ligger klar".
+
+type cardRole int
+
+const (
+	cardPlain cardRole = iota
+	// The first card: the best file, Danish text preferred.
+	cardRecommended
+	// A prepared file that starts at once.
+	cardReady
+	// A lighter 1080p copy for a slow connection.
+	cardSmaller
+)
+
+type streamCard struct {
+	release usenetRelease
+	role    cardRole
+	ready   bool
+	kids    bool
+	// pack replaces the season-pack words, e.g. for a saved pack.
+	pack string
+	// place replaces the first words, e.g. "I dit bibliotek".
+	place string
+}
+
+const (
+	readyNow       = "Starter med det samme"
+	readyOnServer  = "Ligger klar"
+	smallerFile    = "Mindre fil"
+	slowConnection = "God hvis nettet driller"
+)
+
+func (c streamCard) name() string {
+	r := c.release
+	picture := joinNonEmpty(" ", displayQuality(qualityFromFacts(r)), friendlyRange(r))
+	if picture == "" && c.role == cardPlain {
+		picture = "Ukendt kvalitet"
+	}
+	if c.kids && hasDanishAudio(r) {
+		// Kids' lists put Danish speech first; orderProfileStreams reads it here.
+		picture = danishAudioBadge + " · " + picture
+	}
+	switch c.role {
+	case cardRecommended:
+		picture = joinNonEmpty(" · ", "★ Anbefalet", picture)
+	case cardReady:
+		picture = joinNonEmpty(" · ", "⚡ "+readyNow, picture)
+	case cardSmaller:
+		picture = joinNonEmpty(" · ", picture, smallerFile)
+	}
+	return joinNonEmpty(" · ", fightPartLabel(r.Title), picture)
+}
+
+func (c streamCard) text() string {
+	r := c.release
+	lead := c.place
+	switch {
+	case lead != "":
+	case c.ready && c.role == cardReady:
+		lead = readyOnServer
+	case c.ready:
+		lead = readyNow
+	case c.role == cardSmaller:
+		lead = slowConnection
+	}
+	speech := speechLabel(r)
+	if c.kids && hasDanishAudio(r) {
+		speech = "" // the name says it
+	}
+	pack := c.pack
+	if pack == "" {
+		pack = friendlyPack(r)
+	}
+	subtitles := friendlySubtitles(r)
+	if hasDanishAudio(r) && subtitles != "Danske undertekster" {
+		// DANiSH or "Dansk" in a dubbed release's name is about the speech.
+		subtitles = ""
+	}
+	return joinNonEmpty(" · ", lead, speech, subtitles, friendlySound(r), friendlySource(r), pack)
+}
+
+// friendlyRange spells the picture format out; Dolby Vision releases nearly
+// always carry an HDR10 base layer, so only the best one is named.
+func friendlyRange(r usenetRelease) string {
+	if label := dynamicRangeLabel(r); label == "DV" {
+		return "Dolby Vision"
+	} else {
+		return label
+	}
+}
+
+// speechLabel is "Engelsk tale", "Engelsk og tysk tale" or "Engelsk tale
+// (+2 sprog)". Danish speech always comes first.
+func speechLabel(r usenetRelease) string {
+	if hasDanishAudio(r) {
+		return "Dansk tale"
+	}
+	values := r.values("audio_languages")
+	if len(values) == 0 {
+		values = r.values("language")
+	}
+	multi, dual := false, false
+	if len(values) == 0 {
+		values, multi, dual = titleAudioCodes(r.Title)
+	}
+	names := []string{}
+	if list := languageNames(values); list != "" {
+		for _, name := range strings.Split(list, ", ") {
+			if da := danishLanguageNames[name]; da != "" && name != "None" {
+				names = append(names, da)
+			}
+		}
+	}
+	switch {
+	case len(names) == 0 && multi:
+		return "Flere sprog"
+	case len(names) == 0 && dual:
+		return "To sprog"
+	case len(names) == 0:
+		return ""
+	case len(names) == 1 && multi:
+		return capitalize(names[0]) + " tale (+ flere sprog)"
+	case len(names) == 1:
+		return capitalize(names[0]) + " tale"
+	case len(names) == 2:
+		return capitalize(names[0]) + " og " + names[1] + " tale"
+	}
+	return fmt.Sprintf("%s tale (+%d sprog)", capitalize(names[0]), len(names)-1)
+}
+
+func capitalize(s string) string {
+	if s == "" {
+		return s
+	}
+	runes := []rune(s)
+	return strings.ToUpper(string(runes[0])) + string(runes[1:])
+}
+
+// titleAudioCodes reads audio languages from scene tags after the title.
+func titleAudioCodes(title string) (codes []string, multi, dual bool) {
+	rest := title
+	if loc := releaseTagStart.FindStringIndex(title); loc != nil {
+		rest = title[loc[0]:]
+	}
+	for _, token := range releaseTokenSep.Split(strings.ToLower(rest), -1) {
+		switch token {
+		case "multi":
+			multi = true
+		case "dual":
+			dual = true
+		}
+		if code := titleLanguages[token]; code != "" {
+			codes = append(codes, code)
+		}
+	}
+	return codes, multi, dual
+}
+
+// friendlySubtitles only speaks about Danish subtitles, and only when there
+// is something to say. Unknown is the normal case and is left out.
+func friendlySubtitles(r usenetRelease) string {
+	label := r.subtitleLabel()
+	switch {
+	case strings.Contains(label, "Conflicting"):
+		return "Måske danske undertekster"
+	case strings.Contains(label, "Release tag"):
+		return "Sandsynligvis danske undertekster"
+	case strings.HasPrefix(label, "🇩🇰"):
+		return "Danske undertekster"
+	}
+	return ""
+}
+
+// friendlySound is "Dolby Atmos 7.1", "DTS-HD 5.1" or "AAC stereo".
+// Only the first (main) track is described.
+func friendlySound(r usenetRelease) string {
+	codec := firstPart(releaseDetail("audio_codec", r.value("audio_codec")))
+	if codec == "" {
+		codec = titleAudioLabel(r.Title)
+	}
+	if atmosTag.MatchString(r.Title) && !strings.Contains(codec, "Atmos") {
+		codec = joinNonEmpty(" ", codec, "Atmos")
+	}
+	channels := firstPart(releaseDetail("audio_channels", r.value("audio_channels")))
+	if channels == "" {
+		channels = titleChannelsLabel(r.Title)
+	}
+	if strings.Contains(codec, "Atmos") {
+		// "DTS-HD MA Atmos" is a name listing two tracks; Atmos is the one
+		// the viewer cares about.
+		codec = "Atmos"
+	}
+	codec = soundNames.Replace(codec)
+	switch {
+	case channels == "2.0" && codec == "":
+		return "Stereo"
+	case channels == "2.0":
+		return codec + " stereo"
+	case codec == "" && channels != "":
+		return channels + " lyd"
+	}
+	return joinNonEmpty(" ", codec, channels)
+}
+
+func firstPart(value string) string {
+	first, _, _ := strings.Cut(value, " / ")
+	return strings.TrimSpace(first)
+}
+
+var soundNames = strings.NewReplacer(
+	"TrueHD Atmos", "Dolby Atmos", "EAC3 Atmos", "Dolby Atmos", "TrueHD", "Dolby TrueHD",
+	"DTS-HD MA", "DTS-HD", "EAC3", "Dolby Digital+", "AC3", "Dolby Digital", "Atmos", "Dolby Atmos",
+)
+
+// friendlySource says where the picture comes from.
+func friendlySource(r usenetRelease) string {
+	switch max(sourceRankFromValue(r.value("source")), titleSourceRank(r.Title)) {
+	case 6:
+		return "Blu-ray i fuld kvalitet"
+	case 5:
+		return "Blu-ray"
+	case 4:
+		return "Streamingtjeneste"
+	case 3:
+		return "Optaget fra streaming"
+	case 2:
+		return "Optaget fra tv"
+	}
+	if camTag.MatchString(r.Title) {
+		return "Filmet i biografen"
+	}
+	return ""
+}
+
+func friendlyPack(r usenetRelease) string {
+	switch {
+	case multiSeasonTag.MatchString(r.Title):
+		return "Flere sæsoner i én pakke"
+	case r.value("release_scope") == "season_pack" || isSeasonPack(r.Title):
+		return "Hele sæsonen i én pakke"
+	}
+	return ""
+}
+
+// releaseBingeGroup lets Nuvio pick the same kind of file for the next
+// episode: library files and indexer releases share the resolution groups.
+func releaseBingeGroup(r usenetRelease) string {
+	if quality := qualityFromFacts(r); quality != "" {
+		return "media-manager-" + quality
+	}
+	return ""
+}
+
+// danishScore: 2 for Danish speech or reported Danish subtitles, 1 for a
+// Danish release tag, 0 otherwise.
+func danishScore(r usenetRelease) int {
+	if hasDanishAudio(r) {
+		return 2
+	}
+	switch subtitleEvidenceRank(r.subtitleLabel()) {
+	case 3:
+		return 2
+	case 2:
+		return 1
+	}
+	return 0
+}
+
+const (
+	maxReadyHighlights = 2
+	// A "Mindre fil" is at most this share of the recommended file's size.
+	smallerShare = 0.6
+)
+
+// highlight puts the best few files at the top of a quality-sorted list and
+// says what each one is for:
+//
+//   - ★ Anbefalet: the best resolution, with Danish speech or Danish
+//     subtitles if any file of that resolution has them.
+//   - ⚡ Starter med det samme: up to two prepared files. With readyFirst
+//     (PLAYBACK_READY_FIRST) they come before the recommended file.
+//   - Mindre fil: the smallest 1080p copy, for a slow connection.
+//
+// The rest keep their order. Kids lists keep their own order (Danish speech
+// first) and only get the names.
+func highlight(entries []streamEntry, kids, readyFirst bool, kind string) ([]streamEntry, []cardRole) {
+	roles := make([]cardRole, len(entries))
+	if len(entries) == 0 {
+		return entries, roles
+	}
+	if kids {
+		roles[0] = cardRecommended
+		for i := 1; i < len(entries); i++ {
+			if entries[i].ready {
+				roles[i] = cardReady
+			}
+		}
+		return entries, roles
+	}
+	pick := recommended(entries)
+	taken := map[int]cardRole{pick: cardRecommended}
+	ready := []int{}
+	for i, entry := range entries {
+		if len(ready) == maxReadyHighlights {
+			break
+		}
+		if i != pick && entry.ready {
+			taken[i] = cardReady
+			ready = append(ready, i)
+		}
+	}
+	order := append([]int{pick}, ready...)
+	if readyFirst {
+		order = append(ready, pick)
+	}
+	if small, ok := smallerCopy(entries, taken, pick, kind); ok {
+		taken[small] = cardSmaller
+		order = append(order, small)
+	}
+	out := make([]streamEntry, 0, len(entries))
+	outRoles := make([]cardRole, 0, len(entries))
+	for _, i := range order {
+		out = append(out, entries[i])
+		outRoles = append(outRoles, taken[i])
+	}
+	for i, entry := range entries {
+		if _, ok := taken[i]; !ok {
+			out = append(out, entry)
+			outRoles = append(outRoles, cardPlain)
+		}
+	}
+	return out, outRoles
+}
+
+// recommended is the first file of the best resolution, preferring Danish
+// speech or reported Danish subtitles, then a Danish release tag. Complete
+// series packs and a fight night's prelims only count when nothing else is
+// there.
+func recommended(entries []streamEntry) int {
+	eligible := func(e streamEntry) bool { return !e.completeSeries && fightPart(e.release.Title) == 0 }
+	found := false
+	top := -1
+	for _, entry := range entries {
+		if eligible(entry) {
+			found = true
+			top = max(top, qualityOrder(entry.release).resolution)
+		}
+	}
+	if !found {
+		return 0
+	}
+	pick, pickScore := -1, -1
+	for i, entry := range entries {
+		if !eligible(entry) || qualityOrder(entry.release).resolution != top {
+			continue
+		}
+		if score := danishScore(entry.release); score > pickScore {
+			pick, pickScore = i, score
+		}
+	}
+	return pick
+}
+
+// smallerCopy finds the smallest WEB or Blu-ray 1080p file that is clearly
+// lighter than the recommended one. If the recommended file has Danish
+// text, so must the lighter one.
+func smallerCopy(entries []streamEntry, taken map[int]cardRole, pick int, kind string) (int, bool) {
+	rec := entries[pick]
+	if rec.size <= 0 || len(entries) < 4 {
+		return 0, false
+	}
+	floor := int64(2 << 30)
+	if kind == "series" {
+		floor = 400 << 20
+	}
+	want := danishScore(rec.release)
+	found, best := -1, int64(0)
+	for i, entry := range entries {
+		if _, ok := taken[i]; ok || entry.completeSeries || entry.size < floor || float64(entry.size) > smallerShare*float64(rec.size) {
+			continue
+		}
+		q := qualityOrder(entry.release)
+		if q.resolution != 4 || q.source < 3 || danishScore(entry.release) < want || fightPart(entry.release.Title) != 0 {
+			continue
+		}
+		if found < 0 || entry.size < best {
+			found, best = i, entry.size
+		}
+	}
+	return found, found >= 0
+}
+
+// Card limits per resolution, after the highlighted cards. A 4K-heavy list
+// still offers 1080p files, and files that would look the same on screen
+// are shown at most twice.
+const (
+	max4KCards    = 10
+	max1080pCards = 10
+	maxOtherCards = 4
+	maxLookAlikes = 2
+)
+
+func trimCards(streams []map[string]any, entries []streamEntry, roles []cardRole, limit int) []map[string]any {
+	out := []map[string]any{}
+	perTier := map[int]int{}
+	looks := map[string]int{}
+	for i, stream := range streams {
+		if len(out) == limit {
+			break
+		}
+		look := fmt.Sprint(stream["name"], "|", stream["title"])
+		if roles[i] != cardPlain {
+			looks[look]++
+			out = append(out, stream)
+			continue
+		}
+		tier, cap := 0, maxOtherCards
+		switch qualityOrder(entries[i].release).resolution {
+		case 6:
+			tier, cap = 6, max4KCards
+		case 4:
+			tier, cap = 4, max1080pCards
+		}
+		if perTier[tier] >= cap || looks[look] >= maxLookAlikes {
+			continue
+		}
+		perTier[tier]++
+		looks[look]++
+		out = append(out, stream)
+	}
+	return out
+}
+
+// sameFileShare: two uploads of the same resolution whose sizes differ by at
+// most this share are the same file posted twice ("-Aisha" and
+// "-Aisha@RFX", or a name without the group). Only the indexer's NZB
+// overhead differs.
+const sameFileShare = 0.001
+
+// mergeSameFiles keeps one card per file when the names differ. The kept
+// card is a prepared one, else the one with the best Danish evidence.
+func mergeSameFiles(entries []streamEntry) []streamEntry {
+	out := make([]streamEntry, 0, len(entries))
+	for _, entry := range entries {
+		dup := -1
+		for i, kept := range out {
+			if entry.size > 0 && kept.size > 0 && qualityFromFacts(entry.release) == qualityFromFacts(kept.release) &&
+				entry.completeSeries == kept.completeSeries &&
+				math.Abs(float64(entry.size-kept.size)) <= sameFileShare*float64(max(entry.size, kept.size)) {
+				dup = i
+				break
+			}
+		}
+		if dup < 0 {
+			out = append(out, entry)
+			continue
+		}
+		kept := out[dup]
+		better := entry.ready && !kept.ready ||
+			entry.ready == kept.ready && danishScore(entry.release) > danishScore(kept.release)
+		if better {
+			out[dup] = entry
+		}
+	}
+	return out
+}
