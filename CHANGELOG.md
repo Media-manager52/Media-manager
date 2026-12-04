@@ -4,6 +4,8 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+## [0.1.0-beta.39] - 2026-12-04
+
 ### Changed
 
 - **The Cosmos market install asks for one address and one folder.** Media Manager's website and API now run as one service (`WEB_ROOT` makes the API serve the built website, with the same files, client-route fallback and security headers as the UI image), so Cosmos creates one route instead of three and shows one address field. The form asks for one folder for movies, TV shows and backups instead of five; the owner token is generated without a field, and the AltMount choice moved under Advanced. The install creates three services instead of four. The separate UI image and the three-route setup keep working for existing installs and the Compose deployment.
@@ -786,6 +788,7 @@ The first public beta: `main` at `0041902`, database schema 51. Everything Media
 - A subtitle-failed season output remained unpublished, undeleted, and visible for owner review as required.
 - The supported Docker stack, schema 30, production UI build, Go race suite, browser suite, and GitLab pipeline have passing evidence.
 
+[0.1.0-beta.39]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.39
 [0.1.0-beta.38]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.38
 [0.1.0-beta.37]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.37
 [0.1.0-beta.36]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.36
