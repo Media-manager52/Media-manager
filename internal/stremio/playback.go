@@ -1,0 +1,377 @@
+package stremio
+
+import (
+	"encoding/json"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+// The playback tracker watches every video answer the addon sends: who
+// (viewer or shared profile link), what, from where, how far and how fast.
+// It is the data behind Media Manager's live playback dashboard. A session
+// is one viewer watching one stream; a player's many range requests for the
+// same stream belong to one session. A session nobody has read for
+// playbackEndAfter moves to the history, which is kept in the data folder.
+
+// PlaybackSession is one viewer watching one stream.
+type PlaybackSession struct {
+	ID              string     `json:"id"`
+	Viewer          string     `json:"viewer"`
+	Profile         string     `json:"profile"`
+	Kind            string     `json:"kind"`
+	Title           string     `json:"title"`
+	Year            int        `json:"year,omitempty"`
+	Season          int        `json:"season,omitempty"`
+	Episode         int        `json:"episode,omitempty"`
+	IMDb            string     `json:"imdb,omitempty"`
+	Poster          string     `json:"poster,omitempty"`
+	Release         string     `json:"release,omitempty"`
+	Source          string     `json:"source"`
+	Quality         string     `json:"quality,omitempty"`
+	SizeBytes       int64      `json:"size_bytes,omitempty"`
+	PositionBytes   int64      `json:"position_bytes"`
+	DurationSeconds float64    `json:"duration_seconds,omitempty"`
+	BytesSent       int64      `json:"bytes_sent"`
+	BitsPerSecond   int64      `json:"bits_per_second"`
+	State           string     `json:"state"`
+	Device          string     `json:"device,omitempty"`
+	Address         string     `json:"address,omitempty"`
+	StartedAt       time.Time  `json:"started_at"`
+	LastActivity    time.Time  `json:"last_activity"`
+	EndedAt         *time.Time `json:"ended_at,omitempty"`
+}
+
+// playbackInfo describes what a media path plays.
+type playbackInfo struct {
+	Kind, Title, IMDb, Poster, Release, Source, Quality string
+	Year, Season, Episode                               int
+	SizeBytes                                           int64
+	DurationSeconds                                     float64
+}
+
+const (
+	playbackPausedAfter = 30 * time.Second
+	playbackEndAfter    = 10 * time.Minute
+	playbackHistoryMax  = 2000
+	playbackHistoryKeep = 90 * 24 * time.Hour
+	playbackRateWindow  = 15 * time.Second
+	// Players read a few kilobytes to look at a file before they play it;
+	// such a look is not a session.
+	playbackMinimumBytes = 1 << 20
+)
+
+type rateSample struct {
+	at    time.Time
+	bytes int64
+}
+
+type liveSession struct {
+	PlaybackSession
+	open    int
+	samples []rateSample
+}
+
+type playbackTracker struct {
+	path string
+	now  func() time.Time
+
+	mu       sync.Mutex
+	sessions map[string]*liveSession
+	history  []PlaybackSession
+	loaded   bool
+	dirty    bool
+}
+
+func newPlaybackTracker(path string) *playbackTracker {
+	return &playbackTracker{path: path, now: time.Now, sessions: map[string]*liveSession{}}
+}
+
+func (tracker *playbackTracker) loadLocked() {
+	if tracker.loaded {
+		return
+	}
+	tracker.loaded = true
+	if tracker.path == "" {
+		return
+	}
+	raw, err := os.ReadFile(tracker.path)
+	if err != nil {
+		return
+	}
+	var file struct {
+		Sessions []PlaybackSession `json:"sessions"`
+	}
+	if json.Unmarshal(raw, &file) == nil {
+		tracker.history = file.Sessions
+	}
+}
+
+// known reports whether a live session already describes key.
+func (tracker *playbackTracker) known(key string) bool {
+	tracker.mu.Lock()
+	defer tracker.mu.Unlock()
+	_, ok := tracker.sessions[key]
+	return ok
+}
+
+// begin notes one video request; the returned function records the bytes it
+// sent and must be called once more, with done=true, when it ends.
+func (tracker *playbackTracker) begin(key string, viewer requestViewer, info playbackInfo, r *http.Request, rangeStart int64) func(sent int64, done bool) {
+	now := tracker.now()
+	tracker.mu.Lock()
+	tracker.loadLocked()
+	tracker.expireLocked(now)
+	session := tracker.sessions[key]
+	if session == nil {
+		session = &liveSession{PlaybackSession: PlaybackSession{
+			ID: key, Viewer: viewer.Name, Profile: viewer.Profile, Kind: info.Kind, Title: info.Title, Year: info.Year,
+			Season: info.Season, Episode: info.Episode, IMDb: info.IMDb, Poster: info.Poster, Release: info.Release,
+			Source: info.Source, Quality: info.Quality, SizeBytes: info.SizeBytes, DurationSeconds: info.DurationSeconds,
+			StartedAt: now,
+		}}
+		tracker.sessions[key] = session
+	}
+	session.open++
+	session.LastActivity = now
+	session.Device, session.Address = deviceName(r.UserAgent()), clientAddress(r)
+	if rangeStart >= 0 {
+		session.PositionBytes = rangeStart
+	}
+	tracker.mu.Unlock()
+	var reported int64
+	return func(sent int64, done bool) {
+		tracker.mu.Lock()
+		defer tracker.mu.Unlock()
+		delta := sent - reported
+		reported = sent
+		at := tracker.now()
+		session.BytesSent += delta
+		if delta > 0 {
+			session.LastActivity = at
+			if rangeStart >= 0 && rangeStart+sent > session.PositionBytes {
+				session.PositionBytes = rangeStart + sent
+			}
+			session.samples = append(session.samples, rateSample{at: at, bytes: session.BytesSent})
+			cut := 0
+			for cut < len(session.samples)-1 && at.Sub(session.samples[cut].at) > playbackRateWindow {
+				cut++
+			}
+			session.samples = session.samples[cut:]
+		}
+		if done {
+			session.open--
+		}
+	}
+}
+
+// expireLocked moves sessions nobody read for playbackEndAfter to the
+// history; short looks at a file are dropped.
+func (tracker *playbackTracker) expireLocked(now time.Time) {
+	for key, session := range tracker.sessions {
+		if session.open > 0 || now.Sub(session.LastActivity) < playbackEndAfter {
+			continue
+		}
+		delete(tracker.sessions, key)
+		if session.BytesSent < playbackMinimumBytes {
+			continue
+		}
+		ended := session.LastActivity
+		finished := session.PlaybackSession
+		finished.EndedAt, finished.State, finished.BitsPerSecond = &ended, "stopped", 0
+		tracker.history = append([]PlaybackSession{finished}, tracker.history...)
+		tracker.dirty = true
+	}
+	if !tracker.dirty {
+		return
+	}
+	keep := tracker.history[:0]
+	for _, session := range tracker.history {
+		if now.Sub(session.StartedAt) <= playbackHistoryKeep && len(keep) < playbackHistoryMax {
+			keep = append(keep, session)
+		}
+	}
+	tracker.history = keep
+	tracker.saveLocked()
+}
+
+func (tracker *playbackTracker) saveLocked() {
+	tracker.dirty = false
+	if tracker.path == "" {
+		return
+	}
+	raw, err := json.Marshal(struct {
+		Sessions []PlaybackSession `json:"sessions"`
+	}{tracker.history})
+	if err != nil {
+		return
+	}
+	_ = os.MkdirAll(filepath.Dir(tracker.path), 0o755)
+	temporary := tracker.path + ".tmp"
+	if os.WriteFile(temporary, raw, 0o600) == nil {
+		_ = os.Rename(temporary, tracker.path)
+	}
+}
+
+// Playback returns the live sessions, newest first, and the history.
+func (tracker *playbackTracker) snapshot() (live []PlaybackSession, history []PlaybackSession) {
+	now := tracker.now()
+	tracker.mu.Lock()
+	defer tracker.mu.Unlock()
+	tracker.loadLocked()
+	tracker.expireLocked(now)
+	for _, session := range tracker.sessions {
+		if session.BytesSent < playbackMinimumBytes && session.open == 0 {
+			continue
+		}
+		view := session.PlaybackSession
+		view.State = "paused"
+		if session.open > 0 && now.Sub(session.LastActivity) < playbackPausedAfter || now.Sub(session.LastActivity) < playbackPausedAfter/3 {
+			view.State = "playing"
+		}
+		if len(session.samples) > 1 && view.State == "playing" {
+			first, last := session.samples[0], session.samples[len(session.samples)-1]
+			if seconds := last.at.Sub(first.at).Seconds(); seconds > 0 {
+				view.BitsPerSecond = int64(float64(last.bytes-first.bytes) * 8 / seconds)
+			}
+		}
+		live = append(live, view)
+	}
+	sort.Slice(live, func(i, j int) bool { return live[i].StartedAt.After(live[j].StartedAt) })
+	return live, append([]PlaybackSession(nil), tracker.history...)
+}
+
+var (
+	resolutionTag = regexp.MustCompile(`(?i)(?:^|[.\s_-])(2160p|4k|uhd|1080p|720p|576p|480p)(?:[.\s_-]|$)`)
+	rangeStartTag = regexp.MustCompile(`^bytes=(\d+)-`)
+)
+
+// qualityLabel turns a release or file name into "4K DV", "1080p HDR", ...
+func qualityLabel(name, resolution string) string {
+	label := ""
+	value := strings.ToLower(resolution)
+	switch {
+	case strings.Contains(value, "2160") || strings.Contains(value, "4k"):
+		label = "4K"
+	case strings.Contains(value, "1080"):
+		label = "1080p"
+	case strings.Contains(value, "720"):
+		label = "720p"
+	case strings.Contains(value, "576"):
+		label = "576p"
+	case strings.Contains(value, "480"):
+		label = "480p"
+	}
+	if label == "" {
+		if match := resolutionTag.FindStringSubmatch(name); match != nil {
+			switch strings.ToLower(match[1]) {
+			case "2160p", "4k", "uhd":
+				label = "4K"
+			default:
+				label = strings.ToLower(match[1])
+			}
+		}
+	}
+	switch {
+	case dolbyVisionTag.MatchString(name):
+		label = strings.TrimSpace(label + " DV")
+	case hdrTag.MatchString(name):
+		label = strings.TrimSpace(label + " HDR")
+	}
+	return label
+}
+
+// rangeStart is the first byte a request asks for; 0 without a Range header.
+func rangeStart(r *http.Request) int64 {
+	header := r.Header.Get("Range")
+	if header == "" {
+		return 0
+	}
+	if match := rangeStartTag.FindStringSubmatch(header); match != nil {
+		if value, err := strconv.ParseInt(match[1], 10, 64); err == nil {
+			return value
+		}
+	}
+	return -1
+}
+
+// deviceName gives a player's user agent a short, readable name.
+func deviceName(agent string) string {
+	lower := strings.ToLower(agent)
+	switch {
+	case agent == "":
+		return ""
+	case strings.Contains(lower, "nuvio"):
+		return "Nuvio"
+	case strings.Contains(lower, "exoplayer") || strings.Contains(lower, "media3"):
+		return "Android-afspiller (Nuvio/Stremio)"
+	case strings.Contains(lower, "stremio"):
+		return "Stremio"
+	case strings.Contains(lower, "mpv") || strings.Contains(lower, "libmpv"):
+		return "mpv"
+	case strings.Contains(lower, "vlc"):
+		return "VLC"
+	case strings.Contains(lower, "iphone") || strings.Contains(lower, "ipad") || strings.Contains(lower, "appletv") || strings.Contains(lower, "applecoremedia"):
+		return "Apple"
+	case strings.Contains(lower, "android"):
+		return "Android"
+	case strings.Contains(lower, "mozilla"):
+		return "Browser"
+	}
+	if name, _, found := strings.Cut(agent, "/"); found && len(name) <= 40 {
+		return name
+	}
+	if len(agent) > 40 {
+		return agent[:40]
+	}
+	return agent
+}
+
+// clientAddress is the viewer's address as the reverse proxy saw it.
+func clientAddress(r *http.Request) string {
+	for _, header := range []string{"X-Forwarded-For", "X-Real-Ip"} {
+		if value := strings.TrimSpace(strings.Split(r.Header.Get(header), ",")[0]); value != "" {
+			return value
+		}
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
+// countingWriter reports every byte of a video answer to the tracker.
+type countingWriter struct {
+	http.ResponseWriter
+	sent   int64
+	report func(sent int64, done bool)
+	last   time.Time
+}
+
+func (writer *countingWriter) Write(data []byte) (int, error) {
+	n, err := writer.ResponseWriter.Write(data)
+	writer.sent += int64(n)
+	// Reporting takes the tracker's lock; once a second is enough for a
+	// live view and keeps big copies fast.
+	if now := time.Now(); now.Sub(writer.last) >= time.Second {
+		writer.last = now
+		writer.report(writer.sent, false)
+	}
+	return n, err
+}
+
+func (writer *countingWriter) Unwrap() http.ResponseWriter { return writer.ResponseWriter }
+
+func (writer *countingWriter) Flush() {
+	if flusher, ok := writer.ResponseWriter.(http.Flusher); ok {
+		flusher.Flush()
+	}
+}

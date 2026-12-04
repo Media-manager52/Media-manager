@@ -1,8 +1,13 @@
-import { useQuery } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { Pencil, Trash2 } from "lucide-react"
+import { useState, type FormEvent } from "react"
 
-import { loadStremioAddon } from "@/api/client"
+import { createStremioViewer, deleteStremioViewer, renameStremioViewer, loadStremioAddon, loadStremioViewers, type APIStremioViewer } from "@/api/client"
+import { chipColor, initials } from "@/components/icon-chip"
+import { fieldClass } from "@/components/setup-forms"
 import { useToast } from "@/components/toast"
 import { Button, Card, CardHeader, Empty, ErrorBox } from "@/components/ui"
+import { errorMessage } from "@/i18n"
 import { ListSkeleton } from "@/pages/overview"
 
 /** stremio:// opens the address in the Stremio app instead of the browser. */
@@ -62,6 +67,74 @@ export function StremioAddonSection() {
     <div className="space-y-6">
       <AddonLinks title="Stremio og Nuvio" description={`Dit bibliotek, kataloger og udgivelser fra Usenet afspillet gennem AltMount. Version ${addon.version ?? ""}.`} manifest={addon.manifest_url} configure={addon.configure_url} />
       {addon.kids_manifest_url ? <AddonLinks title="Børneprofil" description="Kun titler fra børnekataloget; installér den på børnenes profil." manifest={addon.kids_manifest_url} configure={addon.kids_configure_url} /> : null}
+      <ViewersCard kids={Boolean(addon.kids_manifest_url)} />
     </div>
+  )
+}
+
+/** People with their own address, so Afspilning can say who watches what. */
+function ViewersCard({ kids }: { kids: boolean }) {
+  const toast = useToast()
+  const client = useQueryClient()
+  const viewers = useQuery({ queryKey: ["stremio-viewers"], queryFn: ({ signal }) => loadStremioViewers(signal) })
+  const [name, setName] = useState("")
+  const [profile, setProfile] = useState("main")
+  const add = useMutation({
+    mutationFn: () => createStremioViewer(name.trim(), profile),
+    onSuccess: (viewer) => {
+      setName("")
+      void client.invalidateQueries({ queryKey: ["stremio-viewers"] })
+      toast("good", `${viewer.name} har fået sin egen adresse.`)
+    },
+    onError: (error) => toast("bad", errorMessage(error)),
+  })
+  const remove = useMutation({
+    mutationFn: (viewer: APIStremioViewer) => deleteStremioViewer(viewer.name),
+    onSuccess: () => void client.invalidateQueries({ queryKey: ["stremio-viewers"] }),
+    onError: (error) => toast("bad", errorMessage(error)),
+  })
+  const rename = useMutation({
+    mutationFn: ({ viewer, newName }: { viewer: APIStremioViewer; newName: string }) => renameStremioViewer(viewer.name, newName),
+    onSuccess: () => void client.invalidateQueries({ queryKey: ["stremio-viewers"] }),
+    onError: (error) => toast("bad", errorMessage(error)),
+  })
+  const copy = async (viewer: APIStremioViewer) => {
+    try {
+      await navigator.clipboard.writeText(viewer.manifest_url)
+      toast("good", `${viewer.name}s adresse er kopieret.`)
+    } catch {
+      toast("bad", "Browseren tillod ikke kopiering.")
+    }
+  }
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    if (name.trim()) add.mutate()
+  }
+  return (
+    <Card>
+      <CardHeader title="Personer" description="Giv hver person sin egen adresse, så System → Afspilning viser, hvem der ser hvad. Den åbner den samme profil som ovenfor; installér den i personens Nuvio-profil i stedet for den fælles adresse." />
+      {viewers.error ? <div className="px-5 pb-3"><ErrorBox error={viewers.error} retry={() => viewers.refetch()} /></div> : null}
+      <ul className="divide-y divide-line">
+        {(viewers.data ?? []).map((viewer) => (
+          <li key={viewer.name} className="flex items-center gap-3 px-5 py-2.5">
+            <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white" style={{ background: chipColor(viewer.name) }}>{initials(viewer.name)}</span>
+            <div className="min-w-0 flex-1">
+              <div className="font-medium">{viewer.name}</div>
+              <div className="text-xs text-text-3">{viewer.profile === "kids" ? "Børneprofil" : "Voksenprofil"}</div>
+            </div>
+            <Button onClick={() => void copy(viewer)}>Kopiér adresse</Button>
+            <button type="button" aria-label={`Omdøb ${viewer.name}`} onClick={() => { const newName = window.prompt(`Nyt navn til ${viewer.name} (adressen bliver den samme)`, viewer.name)?.trim(); if (newName && newName !== viewer.name) rename.mutate({ viewer, newName }) }} className="rounded-lg p-2 text-text-3 hover:bg-surface-2 hover:text-text"><Pencil className="size-4" /></button>
+            <button type="button" aria-label={`Slet ${viewer.name}`} onClick={() => { if (window.confirm(`Slet ${viewer.name}? Adressen holder op med at virke med det samme.`)) remove.mutate(viewer) }} className="rounded-lg p-2 text-text-3 hover:bg-surface-2 hover:text-bad"><Trash2 className="size-4" /></button>
+          </li>
+        ))}
+      </ul>
+      <form onSubmit={submit} className="flex flex-wrap items-end gap-3 border-t border-line px-5 py-4">
+        <label className="min-w-40 flex-1 text-sm font-medium">Navn<input value={name} onChange={(event) => setName(event.target.value)} maxLength={40} placeholder="Fx Mor eller Liv" className={fieldClass} /></label>
+        {kids ? (
+          <label className="text-sm font-medium">Profil<select value={profile} onChange={(event) => setProfile(event.target.value)} className={fieldClass}><option value="main">Voksen</option><option value="kids">Børn</option></select></label>
+        ) : null}
+        <Button variant="primary" type="submit" busy={add.isPending} disabled={!name.trim()}>Tilføj person</Button>
+      </form>
+    </Card>
   )
 }

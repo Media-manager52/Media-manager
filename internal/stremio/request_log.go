@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-func logProfileRequests(tokens []string, next http.Handler) http.Handler {
+func logProfileRequests(tokens func() []string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		recorder := &statusRecorder{ResponseWriter: w, status: http.StatusOK, started: time.Now(), expected: -1, firstWriteMS: -1}
 		defer func() {
@@ -16,7 +16,7 @@ func logProfileRequests(tokens []string, next http.Handler) http.Handler {
 				return
 			}
 			redacted := r.URL.Path
-			for _, token := range tokens {
+			for _, token := range tokens() {
 				if token != "" {
 					redacted = strings.ReplaceAll(redacted, token, "<token>")
 				}

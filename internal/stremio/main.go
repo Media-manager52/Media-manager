@@ -284,11 +284,72 @@ var inProcess Options
 // work (catalog reloads, the episode schedule) until ctx ends, and returns
 // the HTTP server to run. The server has no write timeout: playback streams
 // for as long as the film runs.
-func NewServer(ctx context.Context, options Options) (*http.Server, Links, error) {
+// Server is the running addon: its HTTP server, its install links, and what
+// Media Manager's website shows and changes (playback, viewers).
+type Server struct {
+	HTTP    *http.Server
+	Links   Links
+	tracker *playbackTracker
+	viewers *viewerStore
+	bases   map[string]string // profile ("main", "kids") -> public base URL
+}
+
+// ViewerLink is a viewer with the address it installs the addon with.
+type ViewerLink struct {
+	Name        string    `json:"name"`
+	Profile     string    `json:"profile"`
+	ManifestURL string    `json:"manifest_url"`
+	CreatedAt   time.Time `json:"created_at"`
+}
+
+// Playback returns the live sessions (newest first) and the finished ones.
+func (server *Server) Playback() (live, history []PlaybackSession) {
+	return server.tracker.snapshot()
+}
+
+// Viewers lists the people with an own install address.
+func (server *Server) Viewers() []ViewerLink {
+	var links []ViewerLink
+	for _, viewer := range server.viewers.list() {
+		if base, ok := server.bases[viewer.Profile]; ok {
+			links = append(links, ViewerLink{Name: viewer.Name, Profile: viewer.Profile, ManifestURL: base + "/" + viewer.Token + "/manifest.json", CreatedAt: viewer.CreatedAt})
+		}
+	}
+	return links
+}
+
+// AddViewer gives a person an own install address for a profile.
+func (server *Server) AddViewer(name, profile string) (ViewerLink, error) {
+	base, ok := server.bases[profile]
+	if !ok {
+		return ViewerLink{}, ErrViewerInvalid
+	}
+	viewer, err := server.viewers.add(name, profile)
+	if err != nil {
+		return ViewerLink{}, err
+	}
+	return ViewerLink{Name: viewer.Name, Profile: viewer.Profile, ManifestURL: base + "/" + viewer.Token + "/manifest.json", CreatedAt: viewer.CreatedAt}, nil
+}
+
+// RenameViewer gives a person a new name; the address stays the same.
+func (server *Server) RenameViewer(name, newName string) (ViewerLink, error) {
+	viewer, err := server.viewers.rename(name, newName)
+	if err != nil {
+		return ViewerLink{}, err
+	}
+	return ViewerLink{Name: viewer.Name, Profile: viewer.Profile, ManifestURL: server.bases[viewer.Profile] + "/" + viewer.Token + "/manifest.json", CreatedAt: viewer.CreatedAt}, nil
+}
+
+// RemoveViewer stops a person's address from working.
+func (server *Server) RemoveViewer(name string) error {
+	return server.viewers.remove(name)
+}
+
+func NewServer(ctx context.Context, options Options) (*Server, error) {
 	inProcess = options
 	configs, err := loadProfileConfigs()
 	if err != nil {
-		return nil, Links{}, err
+		return nil, err
 	}
 	mmClient := &http.Client{Timeout: 45 * time.Second, Transport: options.Transport}
 	apiClient := &http.Client{Timeout: 45 * time.Second}
@@ -304,28 +365,33 @@ func NewServer(ctx context.Context, options Options) (*http.Server, Links, error
 	for _, cfg := range configs {
 		profiles = append(profiles, newAddon(cfg, mm, cinemeta{base: cfg.CinemetaURL, client: apiClient}))
 	}
-	handler, err := newProfileHandler(profiles...)
+	viewers := newViewerStore(dataPath("viewers.json"))
+	tracker := newPlaybackTracker(dataPath("playback-history.json"))
+	handler, err := newProfileHandler(viewers, tracker, profiles...)
 	if err != nil {
-		return nil, Links{}, err
+		return nil, err
 	}
 	for _, profile := range profiles {
 		go profile.watchCatalog(ctx)
 		go profile.runEpisodeSchedule(ctx)
 	}
 	links := Links{Version: addonVersion}
+	bases := map[string]string{}
 	for _, cfg := range configs {
 		base := cfg.PublicBaseURL + "/" + cfg.AddonToken
 		if cfg.KidsMode {
 			links.KidsManifestURL, links.KidsConfigureURL = base+"/manifest.json", base+"/configure"
+			bases["kids"] = cfg.PublicBaseURL
 		} else {
 			links.ManifestURL, links.ConfigureURL = base+"/manifest.json", base+"/configure"
+			bases["main"] = cfg.PublicBaseURL
 		}
 	}
 	log.Printf("Media Manager addon %s ready on %s with %d profile(s)", addonVersion, configs[0].ListenAddr, len(profiles))
-	return &http.Server{
+	return &Server{HTTP: &http.Server{
 		Addr:              configs[0].ListenAddr,
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       2 * time.Minute,
-	}, links, nil
+	}, Links: links, tracker: tracker, viewers: viewers, bases: bases}, nil
 }

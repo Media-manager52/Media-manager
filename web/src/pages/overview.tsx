@@ -11,6 +11,7 @@ import { attentionLabel, stateLabel, stateTone, workflowDisplayState } from "@/i
 import { plexAltMountSummary } from "@/lib/altmount-status"
 import { describeVariant, titleHref, workflowHref } from "@/lib/links"
 import { greeting } from "@/lib/overview-tiles"
+import { NowPlayingCard } from "@/components/playback"
 import { displaySetupSteps } from "@/lib/setup"
 
 export function OverviewPage() {
@@ -32,6 +33,7 @@ export function OverviewPage() {
       {dashboard.error ? <ErrorBox error={dashboard.error} retry={() => dashboard.refetch()} /> : null}
       <SetupBanner />
       <OverviewHero counts={counts} />
+      <NowPlayingCard />
       <RecentlyAdded />
       <div className="mt-6 grid gap-6 xl:grid-cols-[1.4fr_1fr]">
         <div className="flex min-w-0 flex-col gap-6">

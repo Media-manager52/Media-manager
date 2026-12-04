@@ -29,7 +29,7 @@ func TestPlaybackLogsDescribeCompletedAndInterruptedTransfers(t *testing.T) {
 			defer log.SetOutput(previous)
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			handler := logProfileRequests([]string{testToken}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			handler := logProfileRequests(func() []string { return []string{testToken} }, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Length", "3")
 				w.Header().Set("Content-Range", "bytes 2-4/10")
 				w.WriteHeader(http.StatusPartialContent)

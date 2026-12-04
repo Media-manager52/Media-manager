@@ -1,6 +1,13 @@
 package httpapi
 
-import "net/http"
+import (
+	"errors"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/media-manager/media-manager/internal/stremio"
+)
 
 // StremioAddon describes the built-in Stremio/Nuvio addon for the owner. The
 // URLs carry the addon's secret token, so only the owner route returns them.
@@ -23,4 +30,135 @@ func (server *Server) stremioAddon(writer http.ResponseWriter, _ *http.Request) 
 		addon = *server.config.StremioAddon
 	}
 	writeJSON(writer, http.StatusOK, dataEnvelope{Data: addon})
+}
+
+// StremioControl is the running addon's playback and viewer list.
+type StremioControl interface {
+	Playback() (live, history []stremio.PlaybackSession)
+	Viewers() []stremio.ViewerLink
+	AddViewer(name, profile string) (stremio.ViewerLink, error)
+	RenameViewer(name, newName string) (stremio.ViewerLink, error)
+	RemoveViewer(name string) error
+}
+
+// SetStremio connects the running addon; call it before serving requests.
+func (server *Server) SetStremio(control StremioControl) {
+	server.stremio = control
+}
+
+type playbackView struct {
+	Live    []stremio.PlaybackSession `json:"live"`
+	History []stremio.PlaybackSession `json:"history"`
+}
+
+type stremioViewerInput struct {
+	Name    string `json:"name"`
+	Profile string `json:"profile"`
+}
+
+func (server *Server) requireStremio(writer http.ResponseWriter) bool {
+	if server.stremio == nil {
+		writeErrorHint(writer, http.StatusConflict, "stremio_off", "the Stremio and Nuvio addon is not running", "Turn it on under Indstillinger → Stremio og Nuvio.")
+		return false
+	}
+	return true
+}
+
+func (server *Server) stremioPlayback(writer http.ResponseWriter, request *http.Request) {
+	if server.stremio == nil {
+		writeJSON(writer, http.StatusOK, dataEnvelope{Data: playbackView{Live: []stremio.PlaybackSession{}, History: []stremio.PlaybackSession{}}})
+		return
+	}
+	days := 30
+	if value, err := strconv.Atoi(request.URL.Query().Get("days")); err == nil && value > 0 && value <= 90 {
+		days = value
+	}
+	live, history := server.stremio.Playback()
+	since := time.Now().Add(-time.Duration(days) * 24 * time.Hour)
+	recent := []stremio.PlaybackSession{}
+	for _, session := range history {
+		if session.StartedAt.After(since) && len(recent) < 1000 {
+			recent = append(recent, session)
+		}
+	}
+	if live == nil {
+		live = []stremio.PlaybackSession{}
+	}
+	writeJSON(writer, http.StatusOK, dataEnvelope{Data: playbackView{Live: live, History: recent}})
+}
+
+func (server *Server) listStremioViewers(writer http.ResponseWriter, _ *http.Request) {
+	if !server.requireStremio(writer) {
+		return
+	}
+	viewers := server.stremio.Viewers()
+	if viewers == nil {
+		viewers = []stremio.ViewerLink{}
+	}
+	writeJSON(writer, http.StatusOK, dataEnvelope{Data: viewers})
+}
+
+func (server *Server) createStremioViewer(writer http.ResponseWriter, request *http.Request) {
+	if !server.requireStremio(writer) {
+		return
+	}
+	var input stremioViewerInput
+	if err := decodeJSON(request, &input, 4<<10); err != nil {
+		writeError(writer, http.StatusBadRequest, "invalid_json", "request body must be one viewer")
+		return
+	}
+	viewer, err := server.stremio.AddViewer(input.Name, input.Profile)
+	switch {
+	case errors.Is(err, stremio.ErrViewerExists):
+		writeError(writer, http.StatusConflict, "viewer_exists", "a viewer with that name already exists")
+	case errors.Is(err, stremio.ErrViewerInvalid):
+		writeError(writer, http.StatusBadRequest, "invalid_viewer", "a viewer needs a name of 1-40 characters and a profile the addon has (main, or kids when the kids profile is on)")
+	case err != nil:
+		writeError(writer, http.StatusInternalServerError, "viewer_not_saved", "the viewer could not be saved")
+	default:
+		writeJSON(writer, http.StatusCreated, dataEnvelope{Data: viewer})
+	}
+}
+
+func (server *Server) deleteStremioViewer(writer http.ResponseWriter, request *http.Request) {
+	if !server.requireStremio(writer) {
+		return
+	}
+	err := server.stremio.RemoveViewer(request.PathValue("name"))
+	switch {
+	case errors.Is(err, stremio.ErrViewerNotFound):
+		writeError(writer, http.StatusNotFound, "not_found", "no viewer with that name")
+	case err != nil:
+		writeError(writer, http.StatusInternalServerError, "viewer_not_saved", "the viewer could not be removed")
+	default:
+		writer.WriteHeader(http.StatusNoContent)
+	}
+}
+
+type stremioViewerRename struct {
+	Name string `json:"name"`
+}
+
+func (server *Server) renameStremioViewer(writer http.ResponseWriter, request *http.Request) {
+	if !server.requireStremio(writer) {
+		return
+	}
+	var input stremioViewerRename
+	if err := decodeJSON(request, &input, 4<<10); err != nil {
+		writeError(writer, http.StatusBadRequest, "invalid_json", "request body must be the new name")
+		return
+	}
+	viewer, err := server.stremio.RenameViewer(request.PathValue("name"), input.Name)
+	switch {
+	case errors.Is(err, stremio.ErrViewerNotFound):
+		writeError(writer, http.StatusNotFound, "not_found", "no viewer with that name")
+	case errors.Is(err, stremio.ErrViewerExists):
+		writeError(writer, http.StatusConflict, "viewer_exists", "a viewer with that name already exists")
+	case errors.Is(err, stremio.ErrViewerInvalid):
+		writeError(writer, http.StatusBadRequest, "invalid_viewer", "a viewer needs a name of 1-40 characters")
+	case err != nil:
+		writeError(writer, http.StatusInternalServerError, "viewer_not_saved", "the viewer could not be renamed")
+	default:
+		writeJSON(writer, http.StatusOK, dataEnvelope{Data: viewer})
+	}
 }

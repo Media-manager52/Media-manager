@@ -1,0 +1,73 @@
+import { expect, test } from "@playwright/test"
+
+import { mockApi } from "./mock-api"
+
+const live = {
+  id: "kids|Liv|usenet/1", viewer: "Liv", profile: "kids", kind: "series", title: "Phineas and Ferb", year: 2007, season: 1, episode: 2,
+  source: "Usenet", quality: "1080p", size_bytes: 1000, position_bytes: 400, bytes_sent: 400, bits_per_second: 8_000_000, state: "playing",
+  device: "Android-afspiller (Nuvio/Stremio)", address: "203.0.113.5", started_at: new Date(Date.now() - 600_000).toISOString(), last_activity: new Date().toISOString(),
+}
+const finished = { ...live, id: "main||usenet/2", viewer: "", profile: "main", kind: "movie", title: "Marty Supreme", season: undefined, episode: undefined, state: "stopped", ended_at: new Date().toISOString() }
+
+test("Afspilning shows who watches what, live and lately", async ({ page }) => {
+  await mockApi(page)
+  await page.route("**/api/v1/system/playback**", (route) => route.fulfill({ json: { data: { live: [live], history: [finished] } } }))
+  await page.goto("/system/afspilning")
+  const card = page.getByRole("article", { name: "Liv ser Phineas and Ferb" })
+  await expect(card).toBeVisible()
+  await expect(card.getByText("2007 · S1 E2")).toBeVisible()
+  await expect(card.getByText("Spiller", { exact: true })).toBeVisible()
+  await expect(card.getByText("8,0 Mbit/s")).toBeVisible()
+  await expect(card.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "40")
+  const row = page.getByRole("listitem").filter({ hasText: "Marty Supreme" })
+  await expect(row).toBeVisible()
+  await expect(row).toContainText("Voksen (fælles link)")
+})
+
+test("the overview shows who watches right now and hides when nobody does", async ({ page }) => {
+  await mockApi(page)
+  let sessions = [live]
+  await page.route("**/api/v1/system/playback**", (route) => route.fulfill({ json: { data: { live: sessions, history: [] } } }))
+  await page.goto("/")
+  await expect(page.getByRole("heading", { name: "1 ser lige nu" })).toBeVisible()
+  sessions = []
+  await page.reload()
+  await expect(page.getByRole("heading", { name: /ser lige nu/ })).toHaveCount(0)
+})
+
+test("people get their own address under Stremio og Nuvio", async ({ page }) => {
+  const writes = await mockApi(page)
+  await page.route("**/api/v1/settings/stremio", (route) => route.fulfill({ json: { data: { enabled: true, version: "3.12.3", manifest_url: "https://stremio.example.test/t/manifest.json", kids_manifest_url: "https://stremio.example.test/k/manifest.json" } } }))
+  const viewers: Array<{ name: string; profile: string; manifest_url: string; created_at: string }> = []
+  await page.route("**/api/v1/settings/stremio/viewers", async (route) => {
+    if (route.request().method() === "POST") {
+      const body = JSON.parse(route.request().postData() ?? "{}")
+      writes.push({ method: "POST", path: "/api/v1/settings/stremio/viewers", body })
+      viewers.push({ ...body, manifest_url: "https://stremio.example.test/v/manifest.json", created_at: new Date().toISOString() })
+      return route.fulfill({ status: 201, json: { data: viewers[viewers.length - 1] } })
+    }
+    return route.fulfill({ json: { data: viewers } })
+  })
+  await page.goto("/indstillinger/stremio")
+  await page.getByLabel("Navn").fill("Liv")
+  await page.getByLabel("Profil").selectOption("kids")
+  await page.getByRole("button", { name: "Tilføj person" }).click()
+  await expect(page.getByRole("listitem").filter({ hasText: "Liv" })).toContainText("Børneprofil")
+  expect(writes.at(-1)).toEqual({ method: "POST", path: "/api/v1/settings/stremio/viewers", body: { name: "Liv", profile: "kids" } })
+})
+
+test("a person can be renamed without a new address", async ({ page }) => {
+  const writes = await mockApi(page)
+  await page.route("**/api/v1/settings/stremio", (route) => route.fulfill({ json: { data: { enabled: true, manifest_url: "https://stremio.example.test/t/manifest.json" } } }))
+  await page.route("**/api/v1/settings/stremio/viewers**", async (route) => {
+    if (route.request().method() === "PATCH") {
+      writes.push({ method: "PATCH", path: new URL(route.request().url()).pathname, body: JSON.parse(route.request().postData() ?? "{}") })
+      return route.fulfill({ json: { data: { name: "Mor", profile: "main", manifest_url: "https://stremio.example.test/v/manifest.json", created_at: "2026-12-05T00:00:00Z" } } })
+    }
+    return route.fulfill({ json: { data: [{ name: "Main 1", profile: "main", manifest_url: "https://stremio.example.test/v/manifest.json", created_at: "2026-12-05T00:00:00Z" }] } })
+  })
+  page.on("dialog", (dialog) => void dialog.accept("Mor"))
+  await page.goto("/indstillinger/stremio")
+  await page.getByRole("button", { name: "Omdøb Main 1" }).click()
+  await expect.poll(() => writes.at(-1)).toEqual({ method: "PATCH", path: "/api/v1/settings/stremio/viewers/Main%201", body: { name: "Mor" } })
+})

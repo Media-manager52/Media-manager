@@ -6,6 +6,7 @@ import { Link, useParams } from "react-router"
 import { createBackup, loadActivity, loadBackups, loadQueue, loadRecycle, loadRepairs, loadSupportBundle, loadSystemHealth, loadSystemInfo, restoreRecycle, type APIRecycleEntry } from "@/api/client"
 import { AltMountStatusSection } from "@/components/altmount-status"
 import { chipColor, IconChip, initials } from "@/components/icon-chip"
+import { PlaybackSection } from "@/components/playback"
 import { PlexAccessFix } from "@/components/plex-access"
 import { QueueTimings } from "@/components/queue-timings"
 import { useToast } from "@/components/toast"
@@ -21,6 +22,7 @@ import { ListSkeleton } from "@/pages/overview"
 
 const sections = [
   { id: "", label: "Status" },
+  { id: "afspilning", label: "Afspilning" },
   { id: "altmount", label: "AltMount" },
   { id: "koe", label: "Baggrundskø" },
   { id: "backup", label: "Backup" },
@@ -45,6 +47,7 @@ export function SystemPage() {
       <PageHeader title="System" description="Hvordan Media Manager og forbindelserne har det." />
       <PillNav label="System" items={sections.map((entry) => ({ to: entry.id ? `/system/${entry.id}` : "/system", label: entry.label, end: true }))} />
       {section === "" ? <Status /> : null}
+      {section === "afspilning" ? <PlaybackSection /> : null}
       {section === "altmount" ? <AltMountStatusSection /> : null}
       {section === "koe" ? <Queue /> : null}
       {section === "backup" ? <Backups /> : null}

@@ -9,7 +9,7 @@ import (
 
 func TestAssetsArePublicAndBadgeImagesExist(t *testing.T) {
 	a := newAddon(config{AddonToken: testToken, PublicBaseURL: "https://addon.example"}, nil, cinemeta{})
-	handler, err := newProfileHandler(a)
+	handler, err := newProfileHandler(nil, nil, a)
 	if err != nil {
 		t.Fatal(err)
 	}

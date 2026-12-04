@@ -89,6 +89,8 @@ type Server struct {
 	readySince time.Time
 	plexCheck  *plexAltMountCheck
 
+	stremio StremioControl
+
 	usenetStepMu sync.Mutex
 	usenetStep   cachedSetupStep
 }

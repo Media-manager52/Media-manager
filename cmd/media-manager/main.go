@@ -544,7 +544,9 @@ func run() error {
 	defer stopAddon()
 	// The built-in Stremio/Nuvio addon (STREMIO_ADDON_TOKEN) calls the API
 	// handler in-process.
-	if _, err := startStremioAddon(addonContext, api.Handler(), ownerToken, playerToken, stremioInfo); err != nil {
+	if addon, err := startStremioAddon(addonContext, api.Handler(), ownerToken, playerToken, stremioInfo); addon != nil {
+		api.SetStremio(addon)
+	} else if err != nil {
 		// A broken addon setting must not stop Media Manager; the website
 		// shows why the addon is off.
 		slog.Error("the Stremio addon could not start", "error", err)

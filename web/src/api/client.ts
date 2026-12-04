@@ -218,6 +218,18 @@ export const loadLibraryGaps = async (signal?: AbortSignal): Promise<APILibraryG
 }
 export type APIStremioAddon = { enabled: boolean; version?: string; manifest_url?: string; configure_url?: string; kids_manifest_url?: string; kids_configure_url?: string; error?: string }
 export const loadStremioAddon = (signal?: AbortSignal) => requestJSON<APIStremioAddon>("/api/v1/settings/stremio", { signal })
+export type APIPlaybackSession = {
+  id: string; viewer: string; profile: string; kind: string; title: string; year?: number; season?: number; episode?: number; imdb?: string; poster?: string
+  release?: string; source: string; quality?: string; size_bytes?: number; position_bytes: number; duration_seconds?: number; bytes_sent: number
+  bits_per_second: number; state: "playing" | "paused" | "stopped"; device?: string; address?: string; started_at: string; last_activity: string; ended_at?: string
+}
+export type APIPlayback = { live: APIPlaybackSession[]; history: APIPlaybackSession[] }
+export const loadPlayback = (days = 30, signal?: AbortSignal) => requestJSON<APIPlayback>(`/api/v1/system/playback?days=${days}`, { signal })
+export type APIStremioViewer = { name: string; profile: "main" | "kids"; manifest_url: string; created_at: string }
+export const loadStremioViewers = (signal?: AbortSignal) => requestJSON<APIStremioViewer[]>("/api/v1/settings/stremio/viewers", { signal })
+export const createStremioViewer = (name: string, profile: string) => requestJSON<APIStremioViewer>("/api/v1/settings/stremio/viewers", { method: "POST", body: JSON.stringify({ name, profile }) })
+export const renameStremioViewer = (name: string, newName: string) => requestJSON<APIStremioViewer>(`/api/v1/settings/stremio/viewers/${encodeURIComponent(name)}`, { method: "PATCH", body: JSON.stringify({ name: newName }) })
+export const deleteStremioViewer = (name: string) => requestJSON<void>(`/api/v1/settings/stremio/viewers/${encodeURIComponent(name)}`, { method: "DELETE" })
 export const loadMediaStatus = async (signal?: AbortSignal) => await requestJSON<APIMediaStatus[] | null>("/api/v1/media/status", { signal }) ?? []
 export const loadMediaItem = (id: string, signal?: AbortSignal) => requestJSON<APIMedia>(`/api/v1/media/${encodeURIComponent(id)}`, { signal })
 export const loadWorkflows = async (active = true, signal?: AbortSignal) => await requestJSON<APIWorkflow[] | null>(`/api/v1/workflows?limit=300&active=${active}`, { signal }) ?? []
