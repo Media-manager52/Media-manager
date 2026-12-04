@@ -4,6 +4,14 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Added
+
+- **Title search works through Plex without TMDB or Seerr.** With no Seerr and no TMDB token, searching for, adding and listing the seasons of movies and series use Plex's metadata service with the default Plex connection's token. A Plex title is used only when Plex names its TMDB id, and a title looked up by TMDB id only when Plex lists that exact id, so catalogue identities stay TMDB-keyed. Titles are asked for in English like the TMDB and Seerr sources, without the year Plex adds to tell same-named titles apart; the original title is kept, the original language is not known. Kom i gang marks title search as done through Plex, and TMDB becomes optional.
+
+### Changed
+
+- **The Cosmos install form no longer asks for a TMDB token.** It can be added on the website later for richer metadata.
+
 ## [0.1.0-beta.39] - 2026-12-04
 
 ### Changed

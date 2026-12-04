@@ -102,15 +102,15 @@ class CosmosTemplateTest(unittest.TestCase):
         self.assertIn("BACKUP_ENCRYPTION_KEY_FILE=/var/lib/media-manager/state/backup-encryption.key", environment)
 
     def test_form_asks_only_for_what_the_website_cannot_set(self):
-        # Plex, indexer and AltMount secrets are entered, sealed and tested on
-        # the website; the backup and owner keys are generated. Only one
-        # folder, the optional TMDB token, the Plex choice and the advanced
-        # AltMount, ids and network choices remain.
+        # Plex, indexer, AltMount and TMDB secrets are entered, sealed and
+        # tested on the website (title search works through Plex without
+        # TMDB); the backup and owner keys are generated. Only one folder, the
+        # Plex choice and the advanced AltMount, ids and network choices remain.
         names = [field["name"] for field in self.template["cosmos-installer"]["form"]]
-        for removed in ("plexToken", "newznabKey", "altmountSecret", "backupKey", "ownerToken", "moviesPath", "tvPath", "backupPath", "mediaLibraryPath"):
+        for removed in ("plexToken", "newznabKey", "altmountSecret", "backupKey", "ownerToken", "moviesPath", "tvPath", "backupPath", "mediaLibraryPath", "tmdbToken"):
             self.assertNotIn(removed, names)
         questions = [field["name"] for field in self.template["cosmos-installer"]["form"] if field["type"] != "info"]
-        self.assertEqual(questions[:4], ["bundlePlex", "plexClaim", "dataPath", "tmdbToken"])
+        self.assertEqual(questions[:3], ["bundlePlex", "plexClaim", "dataPath"])
         text = TEMPLATE.read_text(encoding="utf-8")
         for name in re.findall(r"\{Context\.(\w+)\}", text):
             self.assertIn(name, names, f"{{Context.{name}}} has no form field")

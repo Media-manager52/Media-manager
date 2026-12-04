@@ -46,6 +46,7 @@ describe("setup texts", () => {
     expect(setupStepDetail({ id: "plex", done: true, optional: false, detail: "Plex hjemme" })).toBe("Plex hjemme")
     expect(setupStepDetail({ id: "indexer", done: true, optional: false, detail: "3 commissioned" })).toBe("3 godkendt")
     expect(setupStepDetail({ id: "indexer", done: false, optional: false, detail: "Add an indexer and commission it" })).toContain("indexer")
+    expect(setupStepDetail({ id: "metadata", done: true, optional: true, detail: "Plex" })).toContain("via Plex")
     expect(setupStepDetail({ id: "usenet", done: true, optional: false, detail: "2 news servers" })).toBe("2 servere klar")
     expect(setupStepDetail({ id: "usenet", done: true, optional: false, detail: "1 news servers" })).toBe("1 server klar")
     expect(setupStepDetail({ id: "usenet", done: false, optional: false, detail: "Add your news-server login under Usenet servers" })).toContain("Usenet-servere")

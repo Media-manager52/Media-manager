@@ -336,6 +336,11 @@ func (server *Server) setupStatus(writer http.ResponseWriter, request *http.Requ
 	case "seerr_fallback":
 		metadataStep.Done, metadataStep.Detail = true, "TMDB via Seerr"
 	}
+	// Without TMDB or Seerr, Plex's metadata service answers title search, so
+	// a TMDB token becomes optional once Plex is connected.
+	if !metadataStep.Done && server.config.PlexDiscovery != nil && server.config.PlexDiscovery.Configured(ctx) {
+		metadataStep.Done, metadataStep.Optional, metadataStep.Detail = true, true, "Plex"
+	}
 	seerrStep := SetupStep{ID: "seerr", Optional: true, Detail: "Connect Seerr to take requests from it"}
 	if integration, ok := defaultConnection("seerr"); ok {
 		seerrStep.Detail = integration.Name

@@ -228,6 +228,11 @@ func run() error {
 	tmdbSource := &metadataproviders.TMDBSource{EnvironmentToken: tmdbToken, Resolve: func(ctx context.Context) (string, error) {
 		return websiteTMDBToken(ctx, store, resolveSecret)
 	}}
+	// Without Seerr or TMDB, title search uses Plex's metadata service with
+	// the default Plex connection's token.
+	plexDiscovery := &metadataproviders.PlexDiscovery{Token: func(ctx context.Context) (string, error) {
+		return websitePlexToken(ctx, store, resolveSecret)
+	}}
 	var tvdbClient *metadataproviders.TVDBClient
 	tvdbKey, tvdbPIN := optionalSecret("TVDB_API_KEY"), optionalSecret("TVDB_SUBSCRIBER_PIN")
 	if tvdbPIN != "" && tvdbKey == "" {
@@ -343,7 +348,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	api, err := httpapi.New(httpapi.Config{PlayerToken: playerToken, Streaming: browseService, StreamPreparer: streamPreparer, OldBoysCredentials: oldBoysCredentials, CommissionOldBoys: oldBoysCommission.Commission, OwnerToken: ownerToken, SeerrEnabled: seerrEnabled, SeerrWebhookSecret: seerrWebhookSecret, SeerrInstanceID: seerrInstance, Version: version, Commit: commit, MetadataProvider: seerrClient, TMDBDiscovery: tmdbSource, TMDBChanged: tmdbSource.Invalidate, MetadataEnricher: metadataService, MetadataProviderStates: metadataProviderStates, CommissionNewznab: commissionService.Commission, BackupConfigured: backupConfigured, BackupKeyFile: backupKeyFile, BackupDirectory: backupDirectory, BackupOffsite: offsite, BackupOffsiteKind: offsiteKind, BackupOffsitePrefix: offsitePrefix, ServarrAPIKey: optionalSecret("SERVARR_API_KEY"), IntegrationSecrets: integrationSecrets, ResolveSecret: resolveSecret, PlexLogin: plexLogin, RecommendedSetup: &quicksetup.Service{Store: store, OpenPlex: quicksetup.OpenPlex(resolveSecret)}, PlexAccess: plexaccess.NewService()}, store)
+	api, err := httpapi.New(httpapi.Config{PlayerToken: playerToken, Streaming: browseService, StreamPreparer: streamPreparer, OldBoysCredentials: oldBoysCredentials, CommissionOldBoys: oldBoysCommission.Commission, OwnerToken: ownerToken, SeerrEnabled: seerrEnabled, SeerrWebhookSecret: seerrWebhookSecret, SeerrInstanceID: seerrInstance, Version: version, Commit: commit, MetadataProvider: seerrClient, TMDBDiscovery: tmdbSource, PlexDiscovery: plexDiscovery, TMDBChanged: tmdbSource.Invalidate, MetadataEnricher: metadataService, MetadataProviderStates: metadataProviderStates, CommissionNewznab: commissionService.Commission, BackupConfigured: backupConfigured, BackupKeyFile: backupKeyFile, BackupDirectory: backupDirectory, BackupOffsite: offsite, BackupOffsiteKind: offsiteKind, BackupOffsitePrefix: offsitePrefix, ServarrAPIKey: optionalSecret("SERVARR_API_KEY"), IntegrationSecrets: integrationSecrets, ResolveSecret: resolveSecret, PlexLogin: plexLogin, RecommendedSetup: &quicksetup.Service{Store: store, OpenPlex: quicksetup.OpenPlex(resolveSecret)}, PlexAccess: plexaccess.NewService()}, store)
 	if err != nil {
 		return err
 	}
@@ -409,6 +414,9 @@ func run() error {
 			}
 			if tmdbSource.Configured(ctx) {
 				return tmdbSource, true
+			}
+			if plexDiscovery.Configured(ctx) {
+				return plexDiscovery, true
 			}
 			return nil, false
 		}}
@@ -719,6 +727,29 @@ func websiteTMDBToken(ctx context.Context, store *postgres.Store, resolveSecret 
 	for index := range integrations {
 		integration := &integrations[index]
 		if integration.Kind != "tmdb" || !integration.Enabled || strings.TrimSpace(integration.SecretRef) == "" {
+			continue
+		}
+		if chosen == nil || integration.Default && !chosen.Default {
+			chosen = integration
+		}
+	}
+	if chosen == nil {
+		return "", nil
+	}
+	return resolveSecret(chosen.SecretRef)
+}
+
+// websitePlexToken returns the token of the enabled default Plex connection
+// (or the only enabled one), or "" when there is none.
+func websitePlexToken(ctx context.Context, store *postgres.Store, resolveSecret func(string) (string, error)) (string, error) {
+	integrations, err := store.ListIntegrations(ctx)
+	if err != nil {
+		return "", err
+	}
+	var chosen *postgres.Integration
+	for index := range integrations {
+		integration := &integrations[index]
+		if integration.Kind != "plex" || !integration.Enabled || strings.TrimSpace(integration.SecretRef) == "" {
 			continue
 		}
 		if chosen == nil || integration.Default && !chosen.Default {
