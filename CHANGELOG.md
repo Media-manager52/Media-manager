@@ -4,6 +4,8 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+## [0.1.0-beta.41] - 2026-12-04
+
 ### Added
 
 - **The Stremio and Nuvio addon is built into Media Manager.** The addon that ran as a separate service (catalogs, Usenet releases for any title, playback from AltMount, requests, kids and teen profiles, curated catalogs, sports events, collection tiles) is now `internal/stremio` and runs inside the Media Manager process on its own listener (port 7000, no write timeout for playback) when `STREMIO_ADDON_TOKEN` is set. Its calls to Media Manager's API are answered in-process by the API handler (`handlerTransport`), so they need no socket, no second container and no token in another service. Settings carry the `STREMIO_` prefix (`.env.stremio`, read by Compose when present); its state, catalog settings and snapshots live in one data folder (`STREMIO_DATA_HOST_PATH`, mounted at `/var/lib/media-manager/stremio`). The addon reuses Media Manager's TMDB and TVDB keys. The catalog snapshot generator, nightly refresh and tile renderer are in `deploy/stremio/scripts`. An architecture rule keeps the addon an API client.
@@ -803,6 +805,7 @@ The first public beta: `main` at `0041902`, database schema 51. Everything Media
 - A subtitle-failed season output remained unpublished, undeleted, and visible for owner review as required.
 - The supported Docker stack, schema 30, production UI build, Go race suite, browser suite, and GitLab pipeline have passing evidence.
 
+[0.1.0-beta.41]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.41
 [0.1.0-beta.40]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.40
 [0.1.0-beta.39]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.39
 [0.1.0-beta.38]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.38
