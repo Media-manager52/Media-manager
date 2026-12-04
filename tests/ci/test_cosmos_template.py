@@ -23,7 +23,7 @@ def render(**context):
     answer and parses the result; other placeholders stay as written."""
     text = TEMPLATE.read_text(encoding="utf-8")
 
-    context = {"mediaUid": "1000", **context}
+    context = {"mediaUid": "1000", "stremioAddon": True, **context}
 
     def apply(match):
         value = bool(context[match.group(2)])
@@ -57,7 +57,7 @@ class CosmosTemplateTest(unittest.TestCase):
 
     def test_wizard_compatible_volume_shape_and_one_writable_library_set(self):
         volumes = self.api["volumes"]
-        self.assertEqual(len(volumes), 6)
+        self.assertEqual(len(volumes), 7)
         # The upstream market wizard calls volume.source.startsWith(...), so
         # PascalCase Source silently crashes the supported install path.
         allowed = {"type", "source", "target", "readOnly", "bindOptions"}
@@ -65,7 +65,7 @@ class CosmosTemplateTest(unittest.TestCase):
             self.assertEqual(set(volume), set(volume) & allowed, volume)
             self.assertIsInstance(volume["source"], str)
             self.assertTrue(volume["source"])
-            self.assertIn(volume["target"], {"/mnt", "/libraries/movies", "/libraries/tv", "/srv/media", "/var/lib/media-manager/backups", "/var/lib/media-manager/state"})
+            self.assertIn(volume["target"], {"/mnt", "/libraries/movies", "/libraries/tv", "/srv/media", "/var/lib/media-manager/backups", "/var/lib/media-manager/state", "/var/lib/media-manager/stremio"})
         library_targets = {"/libraries/movies", "/libraries/tv"}
         for volume in volumes:
             if volume["target"] in library_targets:
@@ -110,7 +110,7 @@ class CosmosTemplateTest(unittest.TestCase):
         for removed in ("plexToken", "newznabKey", "altmountSecret", "backupKey", "ownerToken", "moviesPath", "tvPath", "backupPath", "mediaLibraryPath", "tmdbToken"):
             self.assertNotIn(removed, names)
         questions = [field["name"] for field in self.template["cosmos-installer"]["form"] if field["type"] != "info"]
-        self.assertEqual(questions[:3], ["bundlePlex", "plexClaim", "dataPath"])
+        self.assertEqual(questions[:4], ["bundlePlex", "plexClaim", "stremioAddon", "dataPath"])
         text = TEMPLATE.read_text(encoding="utf-8")
         for name in re.findall(r"\{Context\.(\w+)\}", text):
             self.assertIn(name, names, f"{{Context.{name}}} has no form field")
@@ -118,7 +118,8 @@ class CosmosTemplateTest(unittest.TestCase):
     def test_one_route_serves_the_website_and_the_api(self):
         # One service answers both, so the install asks for one address and
         # the website and API can never end up on different hosts.
-        self.assertEqual(len(self.routes), 1)
+        without = render(bundleAltmount=True, bundlePlex=False, stremioAddon=False)["services"]["{ServiceName}"]["routes"]
+        self.assertEqual(len(without), 1)
         route = self.routes[0]
         self.assertEqual(route["name"], "{ServiceName}")
         self.assertEqual(route["target"], "http://{ServiceName}:8080")
@@ -136,6 +137,36 @@ class CosmosTemplateTest(unittest.TestCase):
         for name, service in self.with_plex["services"].items():
             if name != "{ServiceName}":
                 self.assertNotIn("routes", service, name)
+
+    def test_stremio_addon_gets_its_own_public_route_and_a_generated_token(self):
+        # Stremio and Nuvio cannot log in to Cosmos: the addon route has no
+        # Cosmos auth and no injected owner token; the addon's own secret
+        # token (created by Media Manager in its volume) guards every path.
+        form = {field["name"]: field for field in self.template["cosmos-installer"]["form"]}
+        self.assertIs(form["stremioAddon"]["initialValue"], True)
+        self.assertEqual(len(self.routes), 2)
+        addon = self.routes[1]
+        self.assertEqual(addon["name"], "{ServiceName}-stremio")
+        self.assertEqual(addon["target"], "http://{ServiceName}:7000")
+        self.assertIs(addon["AuthEnabled"], False)
+        self.assertNotIn("ExtraHeaders", addon)
+        self.assertEqual(addon["Timeout"], 0)
+        environment = self.api["environment"]
+        self.assertIn("STREMIO_ENABLED=true", environment)
+        # Cosmos names the route's default host hostPrefix + service name,
+        # and its template language cannot look up hyphenated names in
+        # Hostnames, so the address is built the same way; the addon writes
+        # the host like Cosmos does (lower case).
+        self.assertEqual(addon["hostPrefix"], "stremio-")
+        self.assertEqual(addon["host"], "stremio-{ServiceName}.{RootHostname}")
+        self.assertIn("STREMIO_PUBLIC_BASE_URL=https://stremio-{ServiceName}.{RootHostname}", environment)
+        self.assertFalse([entry for entry in environment if entry.startswith("STREMIO_ADDON_TOKEN")])
+        volume = next(volume for volume in self.api["volumes"] if volume["target"] == "/var/lib/media-manager/stremio")
+        self.assertEqual(volume, {"source": "{ServiceName}-stremio", "target": "/var/lib/media-manager/stremio", "type": "volume"})
+        dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+        self.assertIn("/var/lib/media-manager/stremio", dockerfile)
+        off = render(bundleAltmount=True, bundlePlex=False, stremioAddon=False)
+        self.assertFalse([entry for entry in off["services"]["{ServiceName}"]["environment"] if entry.startswith("STREMIO_")])
 
     def test_altmount_is_installed_by_default_on_the_private_network(self):
         form = {field["name"]: field for field in self.template["cosmos-installer"]["form"]}

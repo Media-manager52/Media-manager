@@ -25,8 +25,10 @@ func loadProfileConfigs() ([]config, error) {
 	}
 	kids := owner
 	kids.KidsMode = true
-	kids.AddonToken = strings.TrimSpace(getenv("KIDS_ADDON_TOKEN"))
-	kids.PublicBaseURL = strings.TrimRight(env("KIDS_PUBLIC_BASE_URL", owner.PublicBaseURL), "/")
+	if kids.AddonToken, err = token("KIDS_ADDON_TOKEN", "kids-addon-token"); err != nil {
+		return nil, err
+	}
+	kids.PublicBaseURL = normalizePublicURL(env("KIDS_PUBLIC_BASE_URL", owner.PublicBaseURL))
 	kids.CatalogConfig = env("KIDS_CATALOG_CONFIG", dataPath("config", "catalogs-kids.json"))
 	kids.CatalogSnapshot = env("KIDS_CATALOG_SNAPSHOT", dataPath("kids-catalog", "catalog-snapshot-kids.json"))
 	kids.UsenetStateDir = env("KIDS_USENET_STATE_DIR", dataPath("state-kids"))

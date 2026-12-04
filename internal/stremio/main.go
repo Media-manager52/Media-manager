@@ -8,6 +8,8 @@ package stremio
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log"
@@ -58,8 +60,8 @@ func loadConfig() (config, error) {
 		UsenetEnabled:    getenv("USENET_ENABLED") == "true",
 		UsenetStateDir:   env("USENET_STATE_DIR", dataPath("state")),
 		ListenAddr:       env("LISTEN_ADDR", "0.0.0.0:7000"),
-		AddonToken:       strings.TrimSpace(getenv("ADDON_TOKEN")),
-		PublicBaseURL:    strings.TrimRight(strings.TrimSpace(getenv("PUBLIC_BASE_URL")), "/"),
+		AddonToken:       "",
+		PublicBaseURL:    normalizePublicURL(getenv("PUBLIC_BASE_URL")),
 		MMBaseURL:        env("MM_API_URL", "http://media-manager-api-1:8080"),
 		MMOwnerToken:     strings.TrimSpace(getenv("MM_OWNER_TOKEN")),
 		AltMountRoot:     env("ALTMOUNT_ROOT", "/mnt/altmount"),
@@ -113,6 +115,11 @@ func loadConfig() (config, error) {
 			return cfg, errors.New("Usenet requires an absolute state directory")
 		}
 	}
+	addonToken, err := token("ADDON_TOKEN", "addon-token")
+	if err != nil {
+		return cfg, err
+	}
+	cfg.AddonToken = addonToken
 	if len(cfg.AddonToken) < 32 || strings.ContainsAny(cfg.AddonToken, "/?#% ") {
 		return cfg, errors.New("ADDON_TOKEN must be at least 32 URL-safe characters")
 	}
@@ -181,6 +188,31 @@ func dataPath(parts ...string) string {
 	return filepath.Join(append([]string{env("DATA_DIR", "/var/lib/media-manager/stremio")}, parts...)...)
 }
 
+// normalizePublicURL writes the host the way Cosmos writes a route's host
+// (lower case, "_" as "-", only letters, digits, "-" and "."), so an address
+// built from the Cosmos service name ("stremio-{ServiceName}.{RootHostname}")
+// matches the route Cosmos creates.
+func normalizePublicURL(raw string) string {
+	raw = strings.TrimRight(strings.TrimSpace(raw), "/")
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.Host == "" {
+		return raw
+	}
+	host, port := parsed.Hostname(), parsed.Port()
+	host = strings.ReplaceAll(strings.ToLower(host), "_", "-")
+	host = strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-' || r == '.' {
+			return r
+		}
+		return -1
+	}, host)
+	if port != "" {
+		host += ":" + port
+	}
+	parsed.Host = host
+	return parsed.String()
+}
+
 func env(name, fallback string) string {
 	if value := strings.TrimSpace(getenv(name)); value != "" {
 		return value
@@ -199,9 +231,49 @@ type Options struct {
 	Token string
 }
 
-// Enabled reports whether the addon is configured (STREMIO_ADDON_TOKEN set).
+// Enabled reports whether the addon should run: STREMIO_ADDON_TOKEN is set,
+// or STREMIO_ENABLED=true asks Media Manager to create and keep the token.
 func Enabled() bool {
-	return strings.TrimSpace(getenv("ADDON_TOKEN")) != ""
+	return strings.TrimSpace(getenv("ADDON_TOKEN")) != "" || getenv("ENABLED") == "true"
+}
+
+// Links are the addresses an owner installs the addon with. They carry the
+// secret token, so only the owner may see them.
+type Links struct {
+	Version          string
+	ManifestURL      string
+	ConfigureURL     string
+	KidsManifestURL  string
+	KidsConfigureURL string
+}
+
+// token returns a profile's token: the setting when it is set, else (with
+// STREMIO_ENABLED=true) one Media Manager created on first start and keeps in
+// the data folder.
+func token(setting, file string) (string, error) {
+	if value := strings.TrimSpace(getenv(setting)); value != "" || getenv("ENABLED") != "true" {
+		return value, nil
+	}
+	path := dataPath(file)
+	if raw, err := os.ReadFile(path); err == nil {
+		if value := strings.TrimSpace(string(raw)); value != "" {
+			return value, nil
+		}
+	} else if !os.IsNotExist(err) {
+		return "", fmt.Errorf("read the addon token: %w", err)
+	}
+	random := make([]byte, 24)
+	if _, err := rand.Read(random); err != nil {
+		return "", err
+	}
+	value := hex.EncodeToString(random)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return "", fmt.Errorf("create the addon data folder: %w", err)
+	}
+	if err := os.WriteFile(path, []byte(value+"\n"), 0o600); err != nil {
+		return "", fmt.Errorf("save the addon token: %w", err)
+	}
+	return value, nil
 }
 
 // inProcess holds the Media Manager connection NewServer was given; settings
@@ -212,11 +284,11 @@ var inProcess Options
 // work (catalog reloads, the episode schedule) until ctx ends, and returns
 // the HTTP server to run. The server has no write timeout: playback streams
 // for as long as the film runs.
-func NewServer(ctx context.Context, options Options) (*http.Server, error) {
+func NewServer(ctx context.Context, options Options) (*http.Server, Links, error) {
 	inProcess = options
 	configs, err := loadProfileConfigs()
 	if err != nil {
-		return nil, err
+		return nil, Links{}, err
 	}
 	mmClient := &http.Client{Timeout: 45 * time.Second, Transport: options.Transport}
 	apiClient := &http.Client{Timeout: 45 * time.Second}
@@ -234,11 +306,20 @@ func NewServer(ctx context.Context, options Options) (*http.Server, error) {
 	}
 	handler, err := newProfileHandler(profiles...)
 	if err != nil {
-		return nil, err
+		return nil, Links{}, err
 	}
 	for _, profile := range profiles {
 		go profile.watchCatalog(ctx)
 		go profile.runEpisodeSchedule(ctx)
+	}
+	links := Links{Version: addonVersion}
+	for _, cfg := range configs {
+		base := cfg.PublicBaseURL + "/" + cfg.AddonToken
+		if cfg.KidsMode {
+			links.KidsManifestURL, links.KidsConfigureURL = base+"/manifest.json", base+"/configure"
+		} else {
+			links.ManifestURL, links.ConfigureURL = base+"/manifest.json", base+"/configure"
+		}
 	}
 	log.Printf("Media Manager addon %s ready on %s with %d profile(s)", addonVersion, configs[0].ListenAddr, len(profiles))
 	return &http.Server{
@@ -246,5 +327,5 @@ func NewServer(ctx context.Context, options Options) (*http.Server, error) {
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       2 * time.Minute,
-	}, nil
+	}, links, nil
 }

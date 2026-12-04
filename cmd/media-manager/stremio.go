@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/media-manager/media-manager/internal/httpapi"
 	"github.com/media-manager/media-manager/internal/stremio"
 )
 
@@ -73,7 +74,7 @@ func (recorder *responseRecorder) Write(data []byte) (int, error) {
 // startStremioAddon runs the built-in addon on its own listener when
 // STREMIO_ADDON_TOKEN is set. It has its own server because playback streams
 // for hours, longer than the API's write timeout allows.
-func startStremioAddon(ctx context.Context, api http.Handler, ownerToken, playerToken string) (*http.Server, error) {
+func startStremioAddon(ctx context.Context, api http.Handler, ownerToken, playerToken string, info *httpapi.StremioAddon) (*http.Server, error) {
 	if !stremio.Enabled() {
 		return nil, nil
 	}
@@ -81,10 +82,11 @@ func startStremioAddon(ctx context.Context, api http.Handler, ownerToken, player
 	if token == "" {
 		token = ownerToken
 	}
-	server, err := stremio.NewServer(ctx, stremio.Options{Transport: handlerTransport{handler: api}, Token: token})
+	server, links, err := stremio.NewServer(ctx, stremio.Options{Transport: handlerTransport{handler: api}, Token: token})
 	if err != nil {
 		return nil, err
 	}
+	*info = httpapi.StremioAddon{Enabled: true, Version: links.Version, ManifestURL: links.ManifestURL, ConfigureURL: links.ConfigureURL, KidsManifestURL: links.KidsManifestURL, KidsConfigureURL: links.KidsConfigureURL}
 	go func() {
 		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			slog.Error("the Stremio addon stopped", "error", err)

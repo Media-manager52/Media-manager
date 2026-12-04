@@ -37,17 +37,25 @@ start and refreshed in the background every five minutes, so catalogs never wait
 
 ## Setup
 
+**Installed from the Cosmos market?** Leave **Stremio and Nuvio addon** ticked in the install
+form (it is on by default). Cosmos then creates the address `stremio-<app name>.<your domain>`
+without login, Media Manager creates the secret token itself, and the website shows the install
+link under **Indstillinger → Stremio og Nuvio**. Nothing else to do; the steps below are for a
+Compose install.
+
 1. **Settings.** Put the addon's settings in `.env.stremio` next to Media Manager's `.env`
    (Compose reads it into the API container when it exists):
 
    ```sh
-   STREMIO_ADDON_TOKEN=<at least 32 random URL-safe characters, e.g. openssl rand -hex 24>
+   STREMIO_ENABLED=true            # Media Manager creates and keeps the token
    STREMIO_PUBLIC_BASE_URL=https://stremio.<your-domain>
    STREMIO_USENET_ENABLED=true
    STREMIO_PLAYBACK_READY_FIRST=true
    ```
 
-   Optional: `STREMIO_KIDS_ENABLED=true`, `STREMIO_KIDS_ADDON_TOKEN` and
+   With `STREMIO_ENABLED=true` the token is created on the first start and kept in the data
+   folder (`addon-token`); `STREMIO_ADDON_TOKEN` sets your own instead (at least 32 URL-safe
+   characters). Optional: `STREMIO_KIDS_ENABLED=true`, `STREMIO_KIDS_ADDON_TOKEN` and
    `STREMIO_KIDS_PUBLIC_BASE_URL` for the kids profile; `STREMIO_MDBLIST_API_KEY` for MDBList
    rows in the curated catalogs; `STREMIO_PLEX_SHARE_URL`, `STREMIO_PLEX_SHARE_TOKEN` and
    `STREMIO_PLEX_SHARE_NAME` for a Plex server someone shared with you. The addon reuses Media
@@ -70,8 +78,11 @@ start and refreshed in the background every five minutes, so catalogs never wait
    and authentication **off**; the token is the guard. Don't inject headers. Playback streams for
    as long as a film runs, so keep the route's timeout long.
 
-5. **Install.** Paste `https://stremio.<your-domain>/<token>/manifest.json` into Stremio's or
-   Nuvio's addon search, or open `/<token>/configure` for the install and collection links.
+5. **Install.** **Indstillinger → Stremio og Nuvio** on the website shows the install address,
+   a button that opens it in Stremio and the configure page with the collection links. Paste the
+   address into Nuvio (Settings → Addons) or Stremio's addon search. If the addon could not start
+   (for example a missing public address), that page says why; Media Manager itself keeps
+   running.
 
 6. **Curated catalogs (optional).** Build the snapshots once and then nightly:
 

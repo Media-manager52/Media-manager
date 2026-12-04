@@ -12,6 +12,7 @@ import { AdoptionGuide } from "@/components/adoption-guide"
 import { OptionPicker } from "@/components/option-picker"
 import { AddNotificationDialog, AddProfileDialog, AddRootDialog, ConnectionsSection, DeleteSettingDialog, EditProfileDialog, fieldClass } from "@/components/setup-forms"
 import { useToast } from "@/components/toast"
+import { StremioAddonSection } from "@/components/stremio-addon"
 import { UsenetServersSection } from "@/components/usenet-servers"
 import { Badge, Button, Card, CardHeader, Dialog, Empty, ErrorBox, PageHeader, PillNav } from "@/components/ui"
 import { formatNumber, formatRelative, pluralize } from "@/format"
@@ -27,6 +28,7 @@ const sections = [
   { id: "notifikationer", label: "Notifikationer" },
   { id: "forbindelser", label: "Forbindelser" },
   { id: "usenet-servere", label: "Usenet-servere" },
+  { id: "stremio", label: "Stremio og Nuvio" },
   { id: "overtag", label: "Overtag bibliotek" },
 ]
 
@@ -42,6 +44,7 @@ export function SettingsPage() {
       {section === "notifikationer" ? <Notifications /> : null}
       {section === "forbindelser" ? <ConnectionsSection /> : null}
       {section === "usenet-servere" ? <UsenetServersSection /> : null}
+      {section === "stremio" ? <StremioAddonSection /> : null}
       {section === "overtag" ? <AdoptionGuide /> : null}
     </>
   )

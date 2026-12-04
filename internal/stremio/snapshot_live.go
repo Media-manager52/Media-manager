@@ -3,7 +3,9 @@ package stremio
 import (
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"os"
 	"time"
@@ -60,7 +62,7 @@ func (a *addon) watchCatalog(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if err := a.reloadSnapshot(); err != nil {
+			if err := a.reloadSnapshot(); err != nil && !errors.Is(err, fs.ErrNotExist) {
 				log.Printf("catalog refresh: keeping the previous snapshot: %v", err)
 			}
 		}

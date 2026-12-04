@@ -3104,6 +3104,32 @@
         },
         "type": "object"
       },
+      "StremioAddon": {
+        "properties": {
+          "configure_url": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          },
+          "kids_configure_url": {
+            "type": "string"
+          },
+          "kids_manifest_url": {
+            "type": "string"
+          },
+          "manifest_url": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "UpdateImportListInput": {
         "properties": {
           "enabled": {
@@ -8246,6 +8272,52 @@
         ],
         "x-mm-auth": "owner",
         "x-mm-effect": "write"
+      }
+    },
+    "/api/v1/settings/stremio": {
+      "get": {
+        "description": "enabled is false when the addon is off (no STREMIO_ADDON_TOKEN and no STREMIO_ENABLED=true). The manifest and configure URLs carry the addon's secret token.\n\nNo state change and no provider contact. Always safe.",
+        "operationId": "stremioAddon",
+        "responses": {
+          "2XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/StremioAddon"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success. 202 means the work was queued; 204 means an idempotent no-op."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error with a stable code."
+          }
+        },
+        "summary": "The built-in Stremio/Nuvio addon and its install addresses",
+        "tags": [
+          "settings"
+        ],
+        "x-mm-auth": "owner",
+        "x-mm-effect": "read"
       }
     },
     "/api/v1/settings/usenet-servers": {
