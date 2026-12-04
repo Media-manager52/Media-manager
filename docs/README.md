@@ -54,6 +54,7 @@ The [changelog](../CHANGELOG.md) summarizes changes; the
 
 | Release record | Changes |
 | --- | --- |
+| [releases/v0.1.0-beta.41.md](releases/v0.1.0-beta.41.md) | Forty-first public beta (2026-12-04): Stremio and Nuvio addon built into Media Manager |
 | [releases/v0.1.0-beta.40.md](releases/v0.1.0-beta.40.md) | Fortieth public beta (2026-12-04): title search through Plex without TMDB |
 | [releases/v0.1.0-beta.39.md](releases/v0.1.0-beta.39.md) | Thirty-ninth public beta (2026-12-04): one-address Cosmos install, Usenet step on Kom i gang |
 | [releases/v0.1.0-beta.38.md](releases/v0.1.0-beta.38.md) | Thirty-eighth public beta (2026-12-03): sports events, OldBoys and NZB reuse in viewer stream lists; queue waits fixed |
