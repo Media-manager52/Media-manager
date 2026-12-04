@@ -33,3 +33,13 @@ func TestCheckMountRejectsMissingOrRelativeRoot(t *testing.T) {
 		}
 	}
 }
+
+// A new AltMount has an attached but empty drive until its first job finishes.
+func TestCheckMountAcceptsEmptyFUSERoot(t *testing.T) {
+	original := isFUSE
+	t.Cleanup(func() { isFUSE = original })
+	isFUSE = func(string) bool { return true }
+	if err := CheckMount(t.TempDir()); err != nil {
+		t.Fatalf("CheckMount = %v, want nil for an empty FUSE root", err)
+	}
+}

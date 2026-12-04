@@ -4,6 +4,15 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Changed
+
+- **The Cosmos market install asks for one address and one folder.** Media Manager's website and API now run as one service (`WEB_ROOT` makes the API serve the built website, with the same files, client-route fallback and security headers as the UI image), so Cosmos creates one route instead of three and shows one address field. The form asks for one folder for movies, TV shows and backups instead of five; the owner token is generated without a field, and the AltMount choice moved under Advanced. The install creates three services instead of four. The separate UI image and the three-route setup keep working for existing installs and the Compose deployment.
+- **Kom i gang lists the news-server login and fewer steps.** A new step shows whether AltMount has an enabled Usenet server with a password (read from AltMount, cached for a minute and refreshed after a change). The four library and profile steps show as one, which **Brug anbefalet opsætning** completes. Connections that were never tested, such as the AltMount installed with Media Manager, are tested once when the page opens.
+
+### Fixed
+
+- **A new AltMount's empty drive no longer shows as unavailable.** An empty AltMount root counts as attached when it is itself a FUSE filesystem, so a fresh install does not warn "AltMount er utilgængeligt" before its first download. A detached mount point still counts as unavailable.
+
 ## [0.1.0-beta.38] - 2026-12-03
 
 ### Added

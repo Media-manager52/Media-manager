@@ -11,6 +11,14 @@ ARG VERSION=development
 ARG COMMIT=unknown
 RUN --mount=type=cache,target=/root/.cache/go-build go build -trimpath -ldflags "-s -w -X main.version=${VERSION} -X main.commit=${COMMIT}" -o /out/media-manager ./cmd/media-manager
 
+FROM node:24-alpine AS ui-build
+WORKDIR /web
+COPY web/package.json web/package-lock.json web/.npmrc ./
+RUN --mount=type=cache,target=/root/.npm npm ci
+COPY web/ ./
+# CI checks out source with a private umask; the runtime user must read the build.
+RUN npm run build && chmod -R a+rX /web/dist && chmod a+r /web/server.mjs
+
 FROM alpine:3.23 AS api
 ARG VERSION=development
 ARG COMMIT=unknown
@@ -24,6 +32,9 @@ RUN apk add --no-cache ca-certificates ffmpeg postgresql18-client tzdata
 COPY --from=api-build /out/media-manager /usr/local/bin/media-manager
 COPY LICENSE THIRD_PARTY_NOTICES.md /usr/share/doc/media-manager/
 COPY third_party /usr/share/doc/media-manager/third_party
+# The website, served by this process only when WEB_ROOT points here (the
+# one-service Cosmos install); otherwise the UI image serves it.
+COPY --from=ui-build /web/dist /usr/share/media-manager/web
 # A fresh named volume mounted here copies this folder's mode, so the API can
 # create its generated key file whatever user an installer runs it as (the key
 # file itself is 0600). The sticky bit stops other users removing it.
@@ -33,14 +44,6 @@ EXPOSE 8080
 HEALTHCHECK --interval=15s --timeout=4s --start-period=15s --retries=4 CMD ["/usr/local/bin/media-manager", "healthcheck"]
 ENTRYPOINT ["/usr/local/bin/media-manager"]
 CMD ["serve"]
-
-FROM node:24-alpine AS ui-build
-WORKDIR /web
-COPY web/package.json web/package-lock.json web/.npmrc ./
-RUN --mount=type=cache,target=/root/.npm npm ci
-COPY web/ ./
-# CI checks out source with a private umask; the runtime user must read the build.
-RUN npm run build && chmod -R a+rX /web/dist && chmod a+r /web/server.mjs
 
 FROM ui-build AS ui-test
 RUN npx vitest run

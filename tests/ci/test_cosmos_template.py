@@ -23,6 +23,8 @@ def render(**context):
     answer and parses the result; other placeholders stay as written."""
     text = TEMPLATE.read_text(encoding="utf-8")
 
+    context = {"mediaUid": "1000", **context}
+
     def apply(match):
         value = bool(context[match.group(2)])
         if match.group(1):
@@ -43,13 +45,13 @@ class CosmosTemplateTest(unittest.TestCase):
         cls.own_altmount = render(bundleAltmount=False, bundlePlex=False)
         cls.with_plex = render(bundleAltmount=True, bundlePlex=True)
         cls.description = json.loads(DESCRIPTION.read_text(encoding="utf-8"))
-        cls.api = cls.template["services"]["{ServiceName}-api"]
-        cls.routes = cls.template["services"]["{ServiceName}"]["routes"]
+        cls.api = cls.template["services"]["{ServiceName}"]
+        cls.routes = cls.api["routes"]
 
     def test_altmount_parent_is_read_only_with_rslave_propagation(self):
         altmount = next(volume for volume in self.api["volumes"] if volume["target"] == "/mnt")
         self.assertEqual(altmount["type"], "bind")
-        self.assertEqual(altmount["source"], "{Context.altmountParentPath}")
+        self.assertEqual(altmount["source"], "{Context.altmountPath}")
         self.assertIs(altmount["readOnly"], True)
         self.assertEqual(altmount["bindOptions"]["propagation"], "rslave")
 
@@ -89,7 +91,7 @@ class CosmosTemplateTest(unittest.TestCase):
         self.assertEqual(state, {"source": "{ServiceName}-api-state", "target": "/var/lib/media-manager/state", "type": "volume"})
         self.assertIn("{ServiceName}-api-state", self.template["volumes"])
         for name, service in self.template["services"].items():
-            if name != "{ServiceName}-api":
+            if name != "{ServiceName}":
                 self.assertFalse(any(volume.get("source") == "{ServiceName}-api-state" for volume in service.get("volumes", [])), name)
         dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
         self.assertIn("install -d -m 1777 /var/lib/media-manager/state", dockerfile)
@@ -101,73 +103,39 @@ class CosmosTemplateTest(unittest.TestCase):
 
     def test_form_asks_only_for_what_the_website_cannot_set(self):
         # Plex, indexer and AltMount secrets are entered, sealed and tested on
-        # the website; the backup key is generated. Only host paths, ids, the
-        # network, the AltMount choice, the generated owner token and the
-        # optional TMDB token remain.
+        # the website; the backup and owner keys are generated. Only one
+        # folder, the optional TMDB token, the Plex choice and the advanced
+        # AltMount, ids and network choices remain.
         names = [field["name"] for field in self.template["cosmos-installer"]["form"]]
-        for removed in ("plexToken", "newznabKey", "altmountSecret", "backupKey"):
+        for removed in ("plexToken", "newznabKey", "altmountSecret", "backupKey", "ownerToken", "moviesPath", "tvPath", "backupPath", "mediaLibraryPath"):
             self.assertNotIn(removed, names)
+        questions = [field["name"] for field in self.template["cosmos-installer"]["form"] if field["type"] != "info"]
+        self.assertEqual(questions[:4], ["bundlePlex", "plexClaim", "dataPath", "tmdbToken"])
         text = TEMPLATE.read_text(encoding="utf-8")
         for name in re.findall(r"\{Context\.(\w+)\}", text):
             self.assertIn(name, names, f"{{Context.{name}}} has no form field")
 
-    def test_routes_are_declared_api_health_then_ui(self):
-        # Cosmos prepends entries; this declaration order is intentionally the
-        # reverse of the stored UI, health, API precedence.
-        self.assertEqual([route["name"] for route in self.routes], [
-            "{ServiceName}-api",
-            "{ServiceName}-health",
-            "{ServiceName}",
-        ])
-        api, health, ui = self.routes
-        self.assertEqual(api["PathPrefix"], "/api")
-        self.assertEqual(api["target"], "http://{ServiceName}-api:8080")
-        self.assertIs(api["AuthEnabled"], True)
-        self.assertEqual(api["ExtraHeaders"]["Authorization"], "Bearer {Context.ownerToken}")
-        self.assertEqual(health["PathPrefix"], "/health")
-        self.assertEqual(health["target"], "http://{ServiceName}-api:8080")
-        self.assertIs(health["AuthEnabled"], True)
-        self.assertEqual(ui["target"], "http://{ServiceName}:3000")
-        self.assertEqual(ui["host"], api["host"])
-        self.assertIs(ui["AuthEnabled"], True)
-
-    def test_all_routes_are_host_bound_and_owner_only(self):
-        hosts = set()
-        for route in self.routes:
-            self.assertIs(route["useHost"], True, route["name"])
-            self.assertIs(route["AuthEnabled"], True, route["name"])
-            self.assertIs(route["AdminOnly"], True, route["name"])
-            self.assertIn("host", route, route["name"])
-            self.assertTrue(route["host"], route["name"])
-            hosts.add(route["host"])
-        self.assertEqual(len(hosts), 1, hosts)
-        api, health, ui = self.routes
-        self.assertIn("ExtraHeaders", api)
-        self.assertNotIn("ExtraHeaders", health)
-        self.assertNotIn("ExtraHeaders", ui)
-
-    def test_unintended_hosts_do_not_match_any_route(self):
-        intended = self.routes[0]["host"]
-        other = "other-cosmos-service.invalid"
-
-        def matches(route, host, path):
-            if route.get("useHost") and route["host"] != host:
-                return False
-            if route.get("usePathPrefix") and not path.startswith(route["PathPrefix"]):
-                return False
-            return True
-
-        def first_match(host, path):
-            # This is the effective API/health/UI order after Cosmos expands the
-            # declarations in reverse. The API and health paths must win over
-            # the UI catch-all on the intended host.
-            return next((route["name"] for route in self.routes if matches(route, host, path)), None)
-
-        self.assertEqual(first_match(intended, "/api/v1/dashboard"), "{ServiceName}-api")
-        self.assertEqual(first_match(intended, "/health/ready"), "{ServiceName}-health")
-        self.assertEqual(first_match(intended, "/library"), "{ServiceName}")
-        for path in ("/api/v1/dashboard", "/health/ready", "/"):
-            self.assertIsNone(first_match(other, path), path)
+    def test_one_route_serves_the_website_and_the_api(self):
+        # One service answers both, so the install asks for one address and
+        # the website and API can never end up on different hosts.
+        self.assertEqual(len(self.routes), 1)
+        route = self.routes[0]
+        self.assertEqual(route["name"], "{ServiceName}")
+        self.assertEqual(route["target"], "http://{ServiceName}:8080")
+        self.assertNotIn("usePathPrefix", route)
+        self.assertIs(route["useHost"], True)
+        self.assertIs(route["AuthEnabled"], True)
+        self.assertIs(route["AdminOnly"], True)
+        self.assertEqual(route["host"], "{Hostnames.{ServiceName}.{ServiceName}.host}")
+        token = next(entry.split("=", 1)[1] for entry in self.api["environment"] if entry.startswith("OWNER_TOKEN="))
+        self.assertEqual(route["ExtraHeaders"]["Authorization"], "Bearer " + token)
+        self.assertEqual(token, "{Passwords.1}{Passwords.2}")
+        self.assertIn("WEB_ROOT=/usr/share/media-manager/web", self.api["environment"])
+        dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+        self.assertIn("COPY --from=ui-build /web/dist /usr/share/media-manager/web", dockerfile)
+        for name, service in self.with_plex["services"].items():
+            if name != "{ServiceName}":
+                self.assertNotIn("routes", service, name)
 
     def test_altmount_is_installed_by_default_on_the_private_network(self):
         form = {field["name"]: field for field in self.template["cosmos-installer"]["form"]}
@@ -182,7 +150,7 @@ class CosmosTemplateTest(unittest.TestCase):
         # AltMount mounts its drive inside the folder Media Manager reads at
         # /mnt; rshared lets the mount reach the host and the API container.
         mount = next(volume for volume in altmount["volumes"] if volume["target"] == "/mnt")
-        self.assertEqual(mount["source"], "{Context.altmountParentPath}")
+        self.assertEqual(mount["source"], "{Context.altmountPath}")
         self.assertEqual(mount["bindOptions"]["propagation"], "rshared")
         self.assertNotIn("readOnly", mount)
         config = next(volume for volume in altmount["volumes"] if volume["target"] == "/config")
@@ -192,9 +160,9 @@ class CosmosTemplateTest(unittest.TestCase):
 
     def test_own_altmount_leaves_the_bundled_one_out(self):
         services = self.own_altmount["services"]
-        self.assertEqual(set(services), {"{ServiceName}", "{ServiceName}-api", "{ServiceName}-postgres"})
+        self.assertEqual(set(services), {"{ServiceName}", "{ServiceName}-postgres"})
         self.assertNotIn("{ServiceName}-altmount-config", self.own_altmount["volumes"])
-        api = services["{ServiceName}-api"]
+        api = services["{ServiceName}"]
         self.assertFalse([entry for entry in api["environment"] if entry.startswith("BUNDLED_ALTMOUNT_URL=")])
         self.assertEqual(api["volumes"], self.api["volumes"])
 
@@ -204,9 +172,12 @@ class CosmosTemplateTest(unittest.TestCase):
         # drop privileges, so they name the media user: whichever service
         # Cosmos creates first, the API can then write the library folders.
         text = TEMPLATE.read_text(encoding="utf-8")
-        self.assertEqual(text.count('"UID": {Context.mediaUid},'), 2)
-        self.assertEqual(text.count('"GID": {Context.mediaGid},'), 2)
-        for service in (self.with_plex["services"]["{ServiceName}-plex"], self.with_plex["services"]["{ServiceName}-altmount"]):
+        # The first render happens before the form has values, so the
+        # always-present service only names the user once there is one.
+        self.assertIn('{if Context.mediaUid}"UID": {Context.mediaUid},', text)
+        self.assertEqual(text.count('"UID": {Context.mediaUid},'), 3)
+        self.assertEqual(text.count('"GID": {Context.mediaGid},'), 3)
+        for service in (self.with_plex["services"]["{ServiceName}-plex"], self.with_plex["services"]["{ServiceName}-altmount"], self.with_plex["services"]["{ServiceName}"]):
             self.assertEqual((service["UID"], service["GID"]), (1000, 1000))
         self.assertEqual(self.api["user"], "{Context.mediaUid}:{Context.mediaGid}")
 
@@ -224,7 +195,7 @@ class CosmosTemplateTest(unittest.TestCase):
         volumes = {volume["target"]: volume for volume in plex["volumes"]}
         # The same paths as the API, so the recommended setup proves them and
         # can create Plex's libraries itself.
-        api = {volume["target"]: volume for volume in self.with_plex["services"]["{ServiceName}-api"]["volumes"]}
+        api = {volume["target"]: volume for volume in self.with_plex["services"]["{ServiceName}"]["volumes"]}
         for target in ("/mnt", "/libraries/movies", "/libraries/tv", "/srv/media"):
             self.assertEqual(volumes[target]["source"], api[target]["source"], target)
             self.assertIs(volumes[target]["readOnly"], True, target)

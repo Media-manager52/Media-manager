@@ -139,6 +139,7 @@ func (server *Server) createUsenetServer(writer http.ResponseWriter, request *ht
 	}
 	defer unlock()
 	defer client.Logout(ctx)
+	defer server.forgetUsenetStep()
 	created, err := client.CreateProvider(ctx, input)
 	if err != nil {
 		writeUsenetServerError(writer, err)
@@ -178,6 +179,7 @@ func (server *Server) updateUsenetServer(writer http.ResponseWriter, request *ht
 			return
 		}
 	}
+	defer server.forgetUsenetStep()
 	updated, err := client.UpdateProvider(ctx, id, input)
 	if err != nil {
 		writeUsenetServerError(writer, err)
@@ -222,6 +224,7 @@ func (server *Server) deleteUsenetServer(writer http.ResponseWriter, request *ht
 		writeLastActiveUsenetServer(writer)
 		return
 	}
+	defer server.forgetUsenetStep()
 	if err := client.DeleteProvider(ctx, id); err != nil {
 		writeUsenetServerError(writer, err)
 		return
@@ -258,6 +261,7 @@ func (server *Server) reorderUsenetServers(writer http.ResponseWriter, request *
 	}
 	defer unlock()
 	defer client.Logout(ctx)
+	defer server.forgetUsenetStep()
 	if err := client.ReorderProviders(ctx, input.IDs); err != nil {
 		writeUsenetServerError(writer, err)
 		return

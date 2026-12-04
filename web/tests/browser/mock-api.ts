@@ -95,6 +95,7 @@ const routes: Array<[RegExp, (url: URL) => unknown]> = [
     complete: false, secret_storage_enabled: true, servarr_enabled: false, seerr_intake_enabled: true,
     steps: [
       { id: "plex", done: true, optional: false, detail: "Plex" }, { id: "altmount", done: false, optional: false, detail: "Add AltMount" },
+      { id: "usenet", done: true, optional: false, detail: "1 news servers" },
       { id: "indexer", done: true, optional: false, detail: "1 commissioned" }, { id: "movie_root", done: true, optional: false, detail: "Film" },
       { id: "series_root", done: false, optional: false, detail: "Add a library folder and make it the default" }, { id: "movie_profile", done: true, optional: false, detail: "Movie Danish Subs" },
       { id: "series_profile", done: false, optional: false, detail: "Choose a default quality profile" }, { id: "metadata", done: false, optional: true, detail: "Set TMDB_ACCESS_TOKEN" },

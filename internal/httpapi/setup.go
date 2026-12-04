@@ -291,6 +291,10 @@ func (server *Server) setupStatus(writer http.ResponseWriter, request *http.Requ
 	if integration, ok := defaultConnection("altmount"); ok {
 		altMountStep.Done, altMountStep.Detail = true, integration.Name
 	}
+	usenetStep := SetupStep{ID: "usenet", Detail: "Add your news-server login under Usenet servers"}
+	if integration, ok := defaultConnection("altmount"); ok {
+		usenetStep = server.usenetSetupStep(ctx, integration)
+	}
 	indexerStep := SetupStep{ID: "indexer", Detail: "Add an indexer and commission it"}
 	commissioned := 0
 	for _, integration := range integrations {
@@ -340,7 +344,7 @@ func (server *Server) setupStatus(writer http.ResponseWriter, request *http.Requ
 			seerrStep.Detail = integration.Name + " is saved; Seerr intake starts after the API restarts with it configured"
 		}
 	}
-	status.Steps = []SetupStep{plexStep, altMountStep, indexerStep,
+	status.Steps = []SetupStep{plexStep, altMountStep, usenetStep, indexerStep,
 		rootStep(catalog.KindMovie, "movie_root"), rootStep(catalog.KindSeries, "series_root"),
 		profileStep(catalog.KindMovie, "movie_profile"), profileStep(catalog.KindSeries, "series_profile"),
 		metadataStep, seerrStep}
@@ -351,4 +355,53 @@ func (server *Server) setupStatus(writer http.ResponseWriter, request *http.Requ
 		}
 	}
 	writeJSON(writer, http.StatusOK, dataEnvelope{Data: status})
+}
+
+// usenetSetupStep asks the default AltMount whether it has an enabled news
+// server with a password. Without one nothing can be downloaded. The answer is
+// cached for a minute because the overview reads setup status on every visit
+// and each read is an AltMount login.
+func (server *Server) usenetSetupStep(ctx context.Context, integration postgres.Integration) SetupStep {
+	server.usenetStepMu.Lock()
+	defer server.usenetStepMu.Unlock()
+	cached := server.usenetStep
+	if cached.integration == integration.ID && cached.updatedAt.Equal(integration.UpdatedAt) && time.Since(cached.checkedAt) < time.Minute {
+		return cached.step
+	}
+	step := SetupStep{ID: "usenet", Detail: "AltMount did not answer; open Usenet servers to check"}
+	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	if client, err := acquisition.AltMountProviderClient(ctx, integration, server.resolveSecret, nil); err == nil {
+		servers, listErr := client.ListProviders(ctx)
+		client.Logout(ctx)
+		if listErr == nil {
+			step.Detail = "Add your news-server login under Usenet servers"
+			ready := 0
+			for _, candidate := range servers {
+				if candidate.Enabled && candidate.PasswordSet {
+					ready++
+				}
+			}
+			if ready > 0 {
+				step.Done, step.Detail = true, strconv.Itoa(ready)+" news servers"
+			}
+		}
+	}
+	server.usenetStep = cachedSetupStep{step: step, integration: integration.ID, updatedAt: integration.UpdatedAt, checkedAt: time.Now()}
+	return step
+}
+
+type cachedSetupStep struct {
+	step        SetupStep
+	integration uuid.UUID
+	updatedAt   time.Time
+	checkedAt   time.Time
+}
+
+// forgetUsenetStep drops the cached Usenet step after a server change, so the
+// next setup status asks AltMount again.
+func (server *Server) forgetUsenetStep() {
+	server.usenetStepMu.Lock()
+	server.usenetStep = cachedSetupStep{}
+	server.usenetStepMu.Unlock()
 }

@@ -3,9 +3,11 @@ package altmount
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -34,7 +36,9 @@ var (
 
 // CheckMount reports whether the AltMount read-only root can be listed. A
 // healthy root always has entries once AltMount has completed any job, so an
-// empty root means the FUSE mount is not attached at that path. Results are
+// empty root means the FUSE mount is not attached at that path, unless the
+// empty root is itself a FUSE filesystem: that is a new AltMount that has not
+// finished a job yet, and its drive is attached and working. Results are
 // cached briefly and at most one probe per root runs at a time, because a
 // read of a hung FUSE mount can block in the kernel indefinitely.
 func CheckMount(root string) error {
@@ -85,7 +89,24 @@ func listMountRoot(root string) error {
 	defer directory.Close()
 	entries, err := directory.ReadDir(1)
 	if err != nil && len(entries) == 0 {
+		if errors.Is(err, io.EOF) && isFUSE(root) {
+			return nil
+		}
 		return fmt.Errorf("%w: %s is empty or unreadable (%v); the mount is not attached", ErrMountUnavailable, root, err)
 	}
 	return nil
+}
+
+// fuseSuperMagic is the statfs type of every FUSE filesystem (FUSE_SUPER_MAGIC).
+const fuseSuperMagic = 0x65735546
+
+// isFUSE reports whether path is the root or inside a FUSE filesystem. The bare
+// mount-point directory of a detached drive lives on the parent's ordinary
+// filesystem, so it never matches. Tests replace it.
+var isFUSE = func(path string) bool {
+	var stat syscall.Statfs_t
+	if err := syscall.Statfs(path, &stat); err != nil {
+		return false
+	}
+	return int64(stat.Type) == fuseSuperMagic
 }

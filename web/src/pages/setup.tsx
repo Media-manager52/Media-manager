@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query"
 import { CheckCircle2, Circle } from "lucide-react"
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Link } from "react-router"
 
 import { checkIntegration, loadSetupStatus, loadSystemHealth, type APIConnectionCheck } from "@/api/client"
@@ -8,12 +8,13 @@ import { RecommendedSetupCard } from "@/components/recommended-setup"
 import { Badge, Button, Card, CardHeader, ErrorBox, PageHeader, Progress } from "@/components/ui"
 import { formatDateTime } from "@/format"
 import { errorMessage } from "@/i18n"
-import { checkText, connectionStepKinds, setupStepDetail, setupStepText } from "@/lib/setup"
+import { checkText, connectionStepKinds, displaySetupSteps, setupStepDetail, setupStepText } from "@/lib/setup"
 import { ListSkeleton } from "@/pages/overview"
 
 export function SetupPage() {
   const query = useQuery({ queryKey: ["setup", "status"], queryFn: ({ signal }) => loadSetupStatus(signal) })
-  const required = query.data?.steps.filter((step) => !step.optional) ?? []
+  const steps = query.data ? displaySetupSteps(query.data.steps) : []
+  const required = steps.filter((step) => !step.optional)
   const done = required.filter((step) => step.done).length
   const stepDone = (id: string) => query.data?.steps.some((step) => step.id === id && step.done) ?? false
   const librariesMissing = query.data ? ["movie_root", "series_root", "movie_profile", "series_profile"].some((id) => !stepDone(id)) : false
@@ -37,6 +38,16 @@ export function SetupPage() {
       }
     })).then((results) => new Map(results)),
   })
+  // A connection that was never tested (such as the AltMount installed with
+  // Media Manager) is tested once when the page opens, so a working setup
+  // shows green without a click.
+  const autoChecked = useRef(false)
+  const untested = checkTargets.some((target) => !target.connection.last_check_at)
+  useEffect(() => {
+    if (autoChecked.current || !untested || checks.isPending) return
+    autoChecked.current = true
+    checks.mutate()
+  }, [untested, checks])
   return (
     <>
       <PageHeader title="Kom i gang" description="Grønt viser gemt opsætning. Tryk Test forbindelser for at se, om de svarer lige nu, og kontrollér en første titel i Plex for at afprøve hele forløbet." />
@@ -52,7 +63,7 @@ export function SetupPage() {
           />
           <div className="px-5 pb-2"><Progress value={done} max={Math.max(required.length, 1)} tone={query.data.complete ? "good" : "info"} label="Trin sat op" /></div>
           <ol className="divide-y divide-line">
-            {query.data.steps.map((step) => {
+            {steps.map((step) => {
               const text = setupStepText[step.id]
               const check = checks.data?.get(step.id)
               const target = checkTargets.find((entry) => entry.step === step.id)

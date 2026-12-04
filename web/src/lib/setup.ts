@@ -78,10 +78,36 @@ export function checkText(detail: string): string {
   return detail
 }
 
-export const setupStepText: Record<APISetupStep["id"], { title: string; todo: string; to?: string }> = {
+/** A setup step as the checklist shows it: the four library and profile steps become one. */
+export type SetupDisplayStep = Omit<APISetupStep, "id"> & { id: APISetupStep["id"] | "libraries" }
+
+const libraryStepIds: string[] = ["movie_root", "series_root", "movie_profile", "series_profile"]
+
+/**
+ * The checklist's steps. "Brug anbefalet opsætning" sets up the default
+ * library folders and quality profiles for movies and TV in one go, so they
+ * show as one step where the first of them was.
+ */
+export function displaySetupSteps(steps: APISetupStep[]): SetupDisplayStep[] {
+  const libraries = steps.filter((step) => libraryStepIds.includes(step.id))
+  if (libraries.length === 0) return steps
+  const done = libraries.every((step) => step.done)
+  const names = [...new Set(libraries.filter((step) => step.done).map((step) => step.detail))]
+  const merged: SetupDisplayStep = { id: "libraries", done, optional: false, detail: done ? names.join(", ") : "" }
+  const result: SetupDisplayStep[] = []
+  for (const step of steps) {
+    if (!libraryStepIds.includes(step.id)) result.push(step)
+    else if (step === libraries[0]) result.push(merged)
+  }
+  return result
+}
+
+export const setupStepText: Record<SetupDisplayStep["id"], { title: string; todo: string; to?: string }> = {
   plex: { title: "Forbind Plex", todo: "Tryk \"Log ind med Plex\" under Forbindelser.", to: "/indstillinger/forbindelser" },
   altmount: { title: "Forbind AltMount", todo: "Tilføj AltMount, som henter filerne.", to: "/indstillinger/forbindelser" },
+  usenet: { title: "Tilføj din Usenet-server", todo: "Skriv login fra din Usenet-udbyder (adresse, brugernavn og adgangskode) under Usenet-servere. Uden den kan intet hentes.", to: "/indstillinger/usenet-servere" },
   indexer: { title: "Tilføj en indexer", todo: "Tilføj mindst én indexer og godkend den.", to: "/kilder" },
+  libraries: { title: "Biblioteker og kvalitet", todo: "Tryk \"Brug anbefalet opsætning\" øverst på siden. Media Manager laver så mapper og kvalitetsprofiler til film og serier.", to: "/indstillinger/biblioteker" },
   movie_root: { title: "Standardmappe til film", todo: "Vælg det Plex-bibliotek, nye film skal i.", to: "/indstillinger/biblioteker" },
   series_root: { title: "Standardmappe til serier", todo: "Vælg det Plex-bibliotek, nye serier skal i.", to: "/indstillinger/biblioteker" },
   movie_profile: { title: "Standardprofil til film", todo: "Vælg, hvilken kvalitet og hvilke sprog film skal have.", to: "/indstillinger/profiler" },
@@ -94,10 +120,13 @@ export const setupStepText: Record<APISetupStep["id"], { title: string; todo: st
 export const connectionStepKinds: Record<string, string> = { plex: "plex", altmount: "altmount", metadata: "tmdb", seerr: "seerr" }
 
 /** What a step shows under its title: the server's name for a done step, a Danish hint otherwise. */
-export function setupStepDetail(step: APISetupStep): string {
+export function setupStepDetail(step: SetupDisplayStep): string {
   if (step.id === "plex" && !step.done && step.detail === "Save the Plex token") return "Plex er tilføjet. Gem dens token."
   if (step.id === "seerr" && !step.done && step.detail.includes(" is saved; ")) return `${step.detail.split(" is saved; ")[0]} er gemt. Media Manager tager imod anmodninger, når API'en er genstartet.`
+  if (step.id === "usenet" && !step.done && step.detail.startsWith("AltMount did not answer")) return "AltMount svarede ikke. Åbn Usenet-servere for at se hvorfor."
   if (!step.done) return setupStepText[step.id]?.todo ?? step.detail
+  const newsServers = step.detail.match(/^(\d+) news servers$/)
+  if (newsServers) return newsServers[1] === "1" ? "1 server klar" : `${newsServers[1]} servere klar`
   const commissioned = step.detail.match(/^(\d+) commissioned$/)
   if (commissioned) return `${commissioned[1]} godkendt`
   return step.detail
