@@ -9,9 +9,9 @@ import (
 	"github.com/media-manager/media-manager/internal/oldboyscredentials"
 	"github.com/media-manager/media-manager/internal/plexlogin"
 	"github.com/media-manager/media-manager/internal/postgres"
-	"github.com/media-manager/media-manager/internal/stremio"
 	"github.com/media-manager/media-manager/internal/quicksetup"
 	"github.com/media-manager/media-manager/internal/releases"
+	"github.com/media-manager/media-manager/internal/stremio"
 )
 
 // apiEffect tells an API client what calling an operation does, so an agent
