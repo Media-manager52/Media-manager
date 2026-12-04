@@ -112,7 +112,7 @@ export const setupStepText: Record<SetupDisplayStep["id"], { title: string; todo
   series_root: { title: "Standardmappe til serier", todo: "Vælg det Plex-bibliotek, nye serier skal i.", to: "/indstillinger/biblioteker" },
   movie_profile: { title: "Standardprofil til film", todo: "Vælg, hvilken kvalitet og hvilke sprog film skal have.", to: "/indstillinger/profiler" },
   series_profile: { title: "Standardprofil til serier", todo: "Vælg, hvilken kvalitet og hvilke sprog serier skal have.", to: "/indstillinger/profiler" },
-  metadata: { title: "Søgning, plakater og beskrivelser (TMDB)", todo: "Tilføj TMDB under Forbindelser. Uden TMDB eller Seerr kan du ikke søge efter film og serier.", to: "/indstillinger/forbindelser" },
+  metadata: { title: "Søgning, plakater og beskrivelser", todo: "Klares af Plex, når du har logget ind med Plex. Ellers tilføj TMDB under Forbindelser.", to: "/indstillinger/forbindelser" },
   seerr: { title: "Anmodninger fra Seerr", todo: "Forbind Seerr, hvis du vil tage imod anmodninger derfra.", to: "/indstillinger/forbindelser" },
 }
 
@@ -125,6 +125,7 @@ export function setupStepDetail(step: SetupDisplayStep): string {
   if (step.id === "seerr" && !step.done && step.detail.includes(" is saved; ")) return `${step.detail.split(" is saved; ")[0]} er gemt. Media Manager tager imod anmodninger, når API'en er genstartet.`
   if (step.id === "usenet" && !step.done && step.detail.startsWith("AltMount did not answer")) return "AltMount svarede ikke. Åbn Usenet-servere for at se hvorfor."
   if (!step.done) return setupStepText[step.id]?.todo ?? step.detail
+  if (step.id === "metadata" && step.detail === "Plex") return "Søgning sker via Plex. Tilføj TMDB, hvis du vil have flere detaljer."
   const newsServers = step.detail.match(/^(\d+) news servers$/)
   if (newsServers) return newsServers[1] === "1" ? "1 server klar" : `${newsServers[1]} servere klar`
   const commissioned = step.detail.match(/^(\d+) commissioned$/)

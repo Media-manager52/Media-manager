@@ -47,6 +47,9 @@ type Config struct {
 	// TMDBDiscovery answers title search and discovery when no Seerr is
 	// connected (MetadataProvider nil); its token may be saved on the website.
 	TMDBDiscovery metadataservice.OptionalDiscovery
+	// PlexDiscovery answers title search from Plex's metadata service when
+	// neither Seerr nor a TMDB token is available; it needs a Plex connection.
+	PlexDiscovery metadataservice.OptionalDiscovery
 	// TMDBChanged is called after a TMDB connection or its token changes.
 	TMDBChanged            func()
 	MetadataEnricher       *metadataservice.Service

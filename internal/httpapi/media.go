@@ -14,16 +14,20 @@ import (
 	"github.com/media-manager/media-manager/internal/postgres"
 )
 
-const metadataUnavailableMessage = "title search needs TMDB: add a TMDB read access token under Settings → Connections (or connect Seerr)"
+const metadataUnavailableMessage = "title search needs Plex, TMDB or Seerr: sign in with Plex or add a TMDB read access token under Settings → Connections"
 
 // discovery returns the provider for title search: Seerr when it is
-// connected, otherwise TMDB directly when a token is available.
+// connected, otherwise TMDB directly when a token is available, otherwise
+// Plex's metadata service through the Plex connection.
 func (server *Server) discovery(ctx context.Context) (metadataservice.DiscoveryProvider, bool) {
 	if server.config.MetadataProvider != nil {
 		return server.config.MetadataProvider, true
 	}
 	if server.config.TMDBDiscovery != nil && server.config.TMDBDiscovery.Configured(ctx) {
 		return server.config.TMDBDiscovery, true
+	}
+	if server.config.PlexDiscovery != nil && server.config.PlexDiscovery.Configured(ctx) {
+		return server.config.PlexDiscovery, true
 	}
 	return nil, false
 }

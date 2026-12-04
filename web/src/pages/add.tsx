@@ -47,7 +47,7 @@ function AddView({ initial }: { initial: string }) {
   }
   return (
     <>
-      <PageHeader title="Tilføj film eller serie" description="Søg i TMDB. Når du vælger en titel, henter Media Manager de præcise oplysninger, før den bliver tilføjet." />
+      <PageHeader title="Tilføj film eller serie" description="Søg efter titlen. Når du vælger en titel, henter Media Manager de præcise oplysninger, før den bliver tilføjet." />
       <form onSubmit={onSubmit} className="mb-6 flex flex-col gap-2 sm:flex-row">
         <label htmlFor="add-search" className="sr-only">Titel</label>
         <div className="relative flex-1">

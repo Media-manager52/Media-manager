@@ -402,7 +402,7 @@ const errorCodes: Record<string, string> = {
   library_root_in_use: "Mappen bruges stadig af titler eller Seerr-regler. En mappe, der har haft titler, kan slås fra, men ikke slettes.",
   library_root_disabled: "Mappen er slået fra.",
   secret_storage_unavailable: "Serveren kan ikke gemme nøgler endnu (SECRET_ENCRYPTION_KEY mangler).",
-  metadata_unavailable: "TMDB er ikke sat op. Tilføj TMDB under Indstillinger → Forbindelser.",
+  metadata_unavailable: "Titelsøgning er ikke sat op. Log ind med Plex (eller tilføj TMDB) under Indstillinger → Forbindelser.",
   seerr_unavailable: "Seerr svarer ikke lige nu. Prøv igen om lidt.",
   invalid_configuration: "Biblioteket og kvalitetsprofilen passer ikke sammen, eller et af dem er slået fra.",
   execution_failed: "Overtagelsen kunne ikke startes, og ingen filer er flyttet. Tjek, at titlerne ikke er i gang med noget andet.",
@@ -472,7 +472,7 @@ const listSyncDetails: Record<string, string> = {
   list_too_long: "Listen har over 5.000 titler. Del den op i mindre lister på MDBList.",
   mdblist_unavailable: "MDBList kunne ikke nås. Media Manager prøver igen om en time.",
   plex_unavailable: "Plex kunne ikke læses, så Media Manager kan ikke se, hvad du allerede har. Intet er tilføjet; listen læses igen om en time.",
-  metadata_unavailable: "Titlerne kan ikke slås op, fordi der mangler forbindelse til TMDB eller Seerr. Tilføj den under Indstillinger → Forbindelser.",
+  metadata_unavailable: "Titlerne kan ikke slås op, fordi der mangler forbindelse til Plex, TMDB eller Seerr. Tilføj den under Indstillinger → Forbindelser.",
 }
 
 /** Why the last read of a followed list did not go through. */

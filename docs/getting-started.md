@@ -12,8 +12,8 @@ architecture as the production deployment.
 
 If your Cosmos market already shows **Media Manager**, install it there and skip
 the source setup below. The market wizard needs nothing but **Next** and
-**Create**: it asks for one choice (**Also install Plex**), one folder for
-movies, TV shows and backups and an optional TMDB token; the rest is under
+**Create**: it asks for one choice (**Also install Plex**) and one folder for
+movies, TV shows and backups; the rest is under
 **Advanced** and can stay as it is. It creates Media Manager (website and API in
 one service), PostgreSQL and AltMount, plus one host-bound Cosmos route that
 injects the owner token server-side. AltMount comes ready, connected and tested:
@@ -59,7 +59,7 @@ also create and search titles directly.
 - AltMount (required for Usenet acquisition), on the same Docker host or
   reachable from it.
 - At least one Newznab-compatible indexer.
-- A TMDB API read access token (recommended; discovery and descriptive
+- A TMDB API read access token (optional; without it title search uses Plex; discovery and descriptive
   metadata).
 - Optional: Seerr/Overseerr/Jellyseerr for requests.
 - Host folders for movies and TV, and the parent folder that contains
@@ -276,8 +276,11 @@ commissioned indexers search; an indexer whose commissioning failed shows
 
 ### Metadata providers
 
-TMDB is the primary source for discovery and descriptive metadata, and title
-search needs it unless Seerr is connected. Create a free TMDB *API Read Access
+TMDB is the primary source for discovery and descriptive metadata. Without
+TMDB or Seerr, title search, adding titles and season lists use Plex's metadata
+service with the default Plex connection's token: a Plex title is used only
+when Plex names its TMDB id, titles are in English like TMDB's, and the
+original language is not known. For richer metadata create a free TMDB *API Read Access
 Token* and add it under **Indstillinger → Forbindelser → Tilføj TMDB**. It is
 stored encrypted, tested, and used at once, without a restart. Alternatively put
 it in `.env.integrations` as `TMDB_ACCESS_TOKEN=...` and recreate the API (the

@@ -18,11 +18,12 @@ https://raw.githubusercontent.com/Media-manager52/Media-manager/main/deploy/cosm
 Then open **Market → Media Manager → Install** and press **Next** and **Create**:
 the defaults work. The form has one choice (**Also install Plex**, off), one
 folder for movies, TV shows and backups (created for you, with the subfolders
-`movies`, `tv`, `backups`, `media` and `usenet`) and an optional TMDB token.
+`movies`, `tv`, `backups`, `media` and `usenet`).
 Everything under **Advanced** (your own AltMount instead of the included one,
 AltMount's folder, user and group ID, and the Docker network shared with Plex and
 Seerr, which is created when it does not exist) can stay as it is. Plex,
-news-server and indexer logins are entered on the website afterwards.
+news-server and indexer logins (and an optional TMDB token) are entered on the
+website afterwards.
 
 The install creates three services: Media Manager (website and API in one), its
 PostgreSQL database and AltMount. Cosmos asks for one address (the website),
@@ -41,8 +42,8 @@ Once accepted it appears without adding a source.
 - A Usenet news-server account (AltMount itself is installed with Media Manager;
   see [AltMount](#altmount)).
 - At least one Newznab-compatible indexer.
-- A TMDB API read access token, unless you use Seerr. It is free; you can enter it
-  in the install form or later on the website.
+- Optional: a free TMDB API read access token, added on the website. Without TMDB
+  or Seerr, title search uses Plex's metadata service through your Plex sign-in.
 - A Docker network shared with Plex and Seerr (default `media-stack`).
 - Host folders for movies, TV, AltMount's files and encrypted backups.
 - `/dev/fuse` on the host (standard on Linux), for AltMount's drive.
@@ -70,8 +71,8 @@ publish.
 
 1. Open the installed Media Manager app from Cosmos (Cosmos OpenID handles the login).
 2. Under **Indstillinger → Forbindelser** choose **Log ind med Plex** and allow
-   Media Manager on Plex. Add **TMDB** unless you use Seerr. AltMount is already
-   connected.
+   Media Manager on Plex. Title search then works through Plex; **TMDB** is
+   optional. AltMount is already connected.
 3. Under **Indstillinger → Usenet-servere** add your news-server login (address,
    user name, password) and choose **Test login**.
 4. Add and commission a **Newznab** indexer under **Kilder**.
