@@ -4,6 +4,11 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Added
+
+- **The Stremio and Nuvio addon is built into Media Manager.** The addon that ran as a separate service (catalogs, Usenet releases for any title, playback from AltMount, requests, kids and teen profiles, curated catalogs, sports events, collection tiles) is now `internal/stremio` and runs inside the Media Manager process on its own listener (port 7000, no write timeout for playback) when `STREMIO_ADDON_TOKEN` is set. Its calls to Media Manager's API are answered in-process by the API handler (`handlerTransport`), so they need no socket, no second container and no token in another service. Settings carry the `STREMIO_` prefix (`.env.stremio`, read by Compose when present); its state, catalog settings and snapshots live in one data folder (`STREMIO_DATA_HOST_PATH`, mounted at `/var/lib/media-manager/stremio`). The addon reuses Media Manager's TMDB and TVDB keys. The catalog snapshot generator, nightly refresh and tile renderer are in `deploy/stremio/scripts`. An architecture rule keeps the addon an API client.
+- **The addon answers catalogs without waiting for the library.** The library index (thousands of titles, about three seconds to read) is read once at start and then refreshed in the background when it is older than five minutes, while requests get the current index at once. The adult and kids profiles share one index.
+
 ## [0.1.0-beta.40] - 2026-12-04
 
 ### Added

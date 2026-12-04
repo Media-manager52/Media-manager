@@ -1,0 +1,73 @@
+package stremio
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+)
+
+// catalogSnapshot is a prebuilt, provider-independent catalog dataset. It is
+// generated from TMDB/MDBList; the addon never asks Plex or Media Manager which
+// titles exist when serving these rows.
+type catalogSnapshot struct {
+	GeneratedAt string                           `json:"generated_at"`
+	Source      string                           `json:"source"`
+	Catalogs    map[string][]catalogSnapshotItem `json:"catalogs"`
+
+	byID map[string]catalogSnapshotItem
+}
+
+type catalogSnapshotItem struct {
+	ID          string   `json:"id"`
+	Type        string   `json:"type"`
+	Name        string   `json:"name"`
+	Poster      string   `json:"poster"`
+	ReleaseInfo string   `json:"releaseInfo"`
+	IMDbRating  *float64 `json:"imdbRating"`
+	Genres      []string `json:"genres"`
+	Description string   `json:"description"`
+	// Language is the original language (ISO 639-1), when the snapshot has it.
+	Language string `json:"language,omitempty"`
+}
+
+func loadCatalogSnapshot(path string) (*catalogSnapshot, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	return parseCatalogSnapshot(raw, path)
+}
+
+func parseCatalogSnapshot(raw []byte, path string) (*catalogSnapshot, error) {
+	var snapshot catalogSnapshot
+	if err := json.Unmarshal(raw, &snapshot); err != nil {
+		return nil, fmt.Errorf("parse %s: %w", path, err)
+	}
+	if len(snapshot.Catalogs) == 0 {
+		return nil, fmt.Errorf("%s contains no catalogs", path)
+	}
+	snapshot.byID = make(map[string]catalogSnapshotItem)
+	for _, items := range snapshot.Catalogs {
+		for _, item := range items {
+			if item.ID != "" {
+				snapshot.byID[item.ID] = item
+			}
+		}
+	}
+	return &snapshot, nil
+}
+
+func (s *catalogSnapshot) Has(id string) bool {
+	if s == nil {
+		return false
+	}
+	return len(s.Catalogs[id]) > 0
+}
+
+func (s *catalogSnapshot) Lookup(id string) (catalogSnapshotItem, bool) {
+	if s == nil {
+		return catalogSnapshotItem{}, false
+	}
+	item, ok := s.byID[id]
+	return item, ok
+}

@@ -39,6 +39,7 @@ var rules = []struct {
 	{"internal/postgres", []string{"internal/adapters/", "internal/prowlarrbackup", "internal/acquisition", "internal/publication", "internal/httpapi", "internal/intake", "internal/adoptionexec", "internal/commissioning", "internal/mcpserver", "internal/platform"}, "storage persists domain types; it must not call providers or services"},
 	{"internal/httpapi", []string{"internal/adapters/"}, "HTTP handlers call services, which own provider calls, pacing and credentials"},
 	{"internal/mcpserver", []string{"internal/"}, "the MCP server is an API client and must only use the public HTTP API"},
+	{"internal/stremio", []string{"internal/"}, "the Stremio addon is an API client (answered in-process) and must only use the public HTTP API"},
 }
 
 type goFile struct {

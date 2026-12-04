@@ -1,0 +1,250 @@
+// Package stremio is Media Manager's Stremio and Nuvio addon, served by the
+// Media Manager process on its own listener. It lists the library as Stremio
+// catalogs, finds Usenet releases for any title, plays verified files straight
+// from the read-only AltMount mount, and lets the owner request missing movies
+// or seasons through Media Manager's normal workflow. It talks to Media
+// Manager only through Media Manager's HTTP API (answered in-process).
+package stremio
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+type config struct {
+	SourceProbe bool
+	ReadyFirst  bool // rank prepared releases first and use exact library lookups
+	// KidsMode serves the kids addon: its own manifest id, catalogs and
+	// collection, streams only for titles in its catalog snapshot, and no
+	// requests, Plex share or library-wide catalogs.
+	KidsMode         bool
+	UsenetEnabled    bool
+	UsenetStateDir   string
+	ListenAddr       string
+	AddonToken       string
+	PublicBaseURL    string
+	MMBaseURL        string
+	MMOwnerToken     string
+	AltMountRoot     string
+	CinemetaURL      string
+	TMDBBaseURL      string
+	TMDBToken        string
+	TVDBBaseURL      string
+	TVDBKey          string
+	UFCEventsURL     string // Wikipedia's List of UFC events; empty turns the UFC tile off
+	WrestlingWikiURL string // Wikipedia's API for WWE's and AEW's event lists; empty keeps TMDB's
+	UFCArtworkURL    string // TheSportsDB eventsday
+	CatalogConfig    string
+	CatalogSnapshot  string
+	// Optional Plex server shared with the owner's Plex account.
+	PlexShareURL   string
+	PlexShareToken string
+	PlexShareName  string
+}
+
+func loadConfig() (config, error) {
+	cfg := config{
+		SourceProbe:      getenv("PLAYBACK_SOURCE_PROBE") == "true",
+		ReadyFirst:       getenv("PLAYBACK_READY_FIRST") == "true",
+		KidsMode:         getenv("KIDS_MODE") == "true",
+		UsenetEnabled:    getenv("USENET_ENABLED") == "true",
+		UsenetStateDir:   env("USENET_STATE_DIR", dataPath("state")),
+		ListenAddr:       env("LISTEN_ADDR", "0.0.0.0:7000"),
+		AddonToken:       strings.TrimSpace(getenv("ADDON_TOKEN")),
+		PublicBaseURL:    strings.TrimRight(strings.TrimSpace(getenv("PUBLIC_BASE_URL")), "/"),
+		MMBaseURL:        env("MM_API_URL", "http://media-manager-api-1:8080"),
+		MMOwnerToken:     strings.TrimSpace(getenv("MM_OWNER_TOKEN")),
+		AltMountRoot:     env("ALTMOUNT_ROOT", "/mnt/altmount"),
+		CinemetaURL:      env("CINEMETA_URL", "https://v3-cinemeta.strem.io"),
+		TMDBBaseURL:      env("TMDB_BASE_URL", "https://api.themoviedb.org/3"),
+		TMDBToken:        strings.TrimSpace(getenv("TMDB_ACCESS_TOKEN")),
+		TVDBBaseURL:      env("TVDB_BASE_URL", "https://api4.thetvdb.com/v4"),
+		TVDBKey:          strings.TrimSpace(getenv("TVDB_API_KEY")),
+		WrestlingWikiURL: env("WRESTLING_EVENTS_URL", "https://en.wikipedia.org/w/api.php"),
+		UFCEventsURL:     env("UFC_EVENTS_URL", "https://en.wikipedia.org/w/api.php?action=parse&page=List_of_UFC_events&prop=wikitext&format=json&formatversion=2"),
+		UFCArtworkURL:    env("UFC_ARTWORK_URL", "https://www.thesportsdb.com/api/v1/json/123/eventsday.php"),
+		CatalogConfig:    env("CATALOG_CONFIG", dataPath("config", "catalogs.json")),
+		CatalogSnapshot:  env("CATALOG_SNAPSHOT", dataPath("catalog", "catalog-snapshot.json")),
+		PlexShareURL:     strings.TrimRight(strings.TrimSpace(getenv("PLEX_SHARE_URL")), "/"),
+		PlexShareToken:   strings.TrimSpace(getenv("PLEX_SHARE_TOKEN")),
+		PlexShareName:    env("PLEX_SHARE_NAME", "Plex share"),
+	}
+	if path := getenv("MM_OWNER_TOKEN_FILE"); path != "" && cfg.MMOwnerToken == "" {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return cfg, fmt.Errorf("read MM_OWNER_TOKEN_FILE: %w", err)
+		}
+		cfg.MMOwnerToken = strings.TrimSpace(string(raw))
+	}
+	if path := strings.TrimSpace(getenv("TMDB_ACCESS_TOKEN_FILE")); path != "" && cfg.TMDBToken == "" {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return cfg, fmt.Errorf("read TMDB_ACCESS_TOKEN_FILE: %w", err)
+		}
+		cfg.TMDBToken = strings.TrimSpace(string(raw))
+	}
+	if path := strings.TrimSpace(getenv("TVDB_API_KEY_FILE")); path != "" && cfg.TVDBKey == "" {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return cfg, fmt.Errorf("read TVDB_API_KEY_FILE: %w", err)
+		}
+		cfg.TVDBKey = strings.TrimSpace(string(raw))
+	}
+	// Inside Media Manager the addon reuses Media Manager's own TMDB and TVDB
+	// keys unless it has its own.
+	if cfg.TMDBToken == "" {
+		cfg.TMDBToken = mediaManagerSecret("TMDB_ACCESS_TOKEN")
+	}
+	if cfg.TVDBKey == "" {
+		cfg.TVDBKey = mediaManagerSecret("TVDB_API_KEY")
+	}
+	if cfg.UsenetEnabled {
+		// Media Manager prepares releases with AltMount; this addon only needs
+		// its own state directory and the read-only mount.
+		if !filepath.IsAbs(cfg.UsenetStateDir) {
+			return cfg, errors.New("Usenet requires an absolute state directory")
+		}
+	}
+	if len(cfg.AddonToken) < 32 || strings.ContainsAny(cfg.AddonToken, "/?#% ") {
+		return cfg, errors.New("ADDON_TOKEN must be at least 32 URL-safe characters")
+	}
+	if cfg.MMOwnerToken == "" {
+		cfg.MMOwnerToken = inProcess.Token
+	}
+	if inProcess.Transport != nil && getenv("MM_API_URL") == "" {
+		// The host only labels requests the in-process transport answers.
+		cfg.MMBaseURL = "http://media-manager.internal"
+	}
+	if cfg.MMOwnerToken == "" {
+		return cfg, errors.New("MM_OWNER_TOKEN or MM_OWNER_TOKEN_FILE is required")
+	}
+	public, err := url.Parse(cfg.PublicBaseURL)
+	if err != nil || public.Host == "" || (public.Scheme != "https" && getenv("ALLOW_HTTP_PUBLIC_URL") != "true") {
+		return cfg, errors.New("PUBLIC_BASE_URL must be the https:// address Stremio uses to reach this addon")
+	}
+	if cfg.KidsMode {
+		// The kids addon never offers the shared Plex server, even when the
+		// shared .env names one.
+		cfg.PlexShareURL, cfg.PlexShareToken = "", ""
+		if cfg.CatalogConfig == "" || cfg.CatalogSnapshot == "" {
+			return cfg, errors.New("KIDS_MODE needs CATALOG_CONFIG and CATALOG_SNAPSHOT")
+		}
+	}
+	if (cfg.PlexShareURL == "") != (cfg.PlexShareToken == "") {
+		return cfg, errors.New("set both PLEX_SHARE_URL and PLEX_SHARE_TOKEN, or neither")
+	}
+	if cfg.PlexShareURL != "" {
+		share, err := url.Parse(cfg.PlexShareURL)
+		if err != nil || share.Scheme != "https" || share.Host == "" || share.Path != "" {
+			return cfg, errors.New("PLEX_SHARE_URL must be the https:// address of the shared Plex server")
+		}
+	}
+	if !filepath.IsAbs(cfg.AltMountRoot) {
+		return cfg, errors.New("ALTMOUNT_ROOT must be an absolute path")
+	}
+	return cfg, nil
+}
+
+// getenv reads one setting. Inside Media Manager every addon setting carries
+// the STREMIO_ prefix, so it never collides with Media Manager's own
+// settings (LISTEN_ADDR, TMDB_ACCESS_TOKEN, ...).
+func getenv(name string) string {
+	return os.Getenv("STREMIO_" + name)
+}
+
+// mediaManagerSecret reads one of Media Manager's own settings (NAME or the
+// file NAME_FILE names), or "" when it is not set or unreadable.
+func mediaManagerSecret(name string) string {
+	if value := strings.TrimSpace(os.Getenv(name)); value != "" {
+		return value
+	}
+	if path := strings.TrimSpace(os.Getenv(name + "_FILE")); path != "" {
+		if raw, err := os.ReadFile(path); err == nil {
+			return strings.TrimSpace(string(raw))
+		}
+	}
+	return ""
+}
+
+// dataPath is a path in the addon's data folder (STREMIO_DATA_DIR, by
+// default /var/lib/media-manager/stremio): state, state-kids, config,
+// catalog and kids-catalog live there unless a setting names another place.
+func dataPath(parts ...string) string {
+	return filepath.Join(append([]string{env("DATA_DIR", "/var/lib/media-manager/stremio")}, parts...)...)
+}
+
+func env(name, fallback string) string {
+	if value := strings.TrimSpace(getenv(name)); value != "" {
+		return value
+	}
+	return fallback
+}
+
+// Options wires the addon into Media Manager.
+type Options struct {
+	// Transport answers the addon's Media Manager API requests. Inside Media
+	// Manager it is the API handler itself, so a request never leaves the
+	// process: no socket, no TLS, no second container.
+	Transport http.RoundTripper
+	// Token authorises those requests: Media Manager's player token, or its
+	// owner token when no player token is set.
+	Token string
+}
+
+// Enabled reports whether the addon is configured (STREMIO_ADDON_TOKEN set).
+func Enabled() bool {
+	return strings.TrimSpace(getenv("ADDON_TOKEN")) != ""
+}
+
+// inProcess holds the Media Manager connection NewServer was given; settings
+// then need no MM_API_URL or MM_OWNER_TOKEN.
+var inProcess Options
+
+// NewServer loads the addon's settings (STREMIO_*), starts its background
+// work (catalog reloads, the episode schedule) until ctx ends, and returns
+// the HTTP server to run. The server has no write timeout: playback streams
+// for as long as the film runs.
+func NewServer(ctx context.Context, options Options) (*http.Server, error) {
+	inProcess = options
+	configs, err := loadProfileConfigs()
+	if err != nil {
+		return nil, err
+	}
+	mmClient := &http.Client{Timeout: 45 * time.Second, Transport: options.Transport}
+	apiClient := &http.Client{Timeout: 45 * time.Second}
+	// One Media Manager client for every profile: they share the library
+	// index, which is read once at start so no viewer waits for it.
+	mm := newMediaManager(configs[0].MMBaseURL, configs[0].MMOwnerToken, mmClient)
+	go func() {
+		if _, err := mm.Library(ctx); err != nil {
+			log.Printf("library: %v", err)
+		}
+	}()
+	profiles := make([]*addon, 0, len(configs))
+	for _, cfg := range configs {
+		profiles = append(profiles, newAddon(cfg, mm, cinemeta{base: cfg.CinemetaURL, client: apiClient}))
+	}
+	handler, err := newProfileHandler(profiles...)
+	if err != nil {
+		return nil, err
+	}
+	for _, profile := range profiles {
+		go profile.watchCatalog(ctx)
+		go profile.runEpisodeSchedule(ctx)
+	}
+	log.Printf("Media Manager addon %s ready on %s with %d profile(s)", addonVersion, configs[0].ListenAddr, len(profiles))
+	return &http.Server{
+		Addr:              configs[0].ListenAddr,
+		Handler:           handler,
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       2 * time.Minute,
+	}, nil
+}

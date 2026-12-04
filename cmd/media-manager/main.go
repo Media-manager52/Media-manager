@@ -538,10 +538,18 @@ func run() error {
 		slog.Info("serving the website", "root", webRoot)
 	}
 	server := &http.Server{Addr: address, Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 60 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 1 << 20}
+	addonContext, stopAddon := context.WithCancel(context.Background())
+	defer stopAddon()
+	// The built-in Stremio/Nuvio addon (STREMIO_ADDON_TOKEN) calls the API
+	// handler in-process.
+	if _, err := startStremioAddon(addonContext, api.Handler(), ownerToken, playerToken); err != nil {
+		return fmt.Errorf("Stremio addon: %w", err)
+	}
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
 	go func() {
 		<-stop
+		stopAddon()
 		stopWorker()
 		shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer shutdownCancel()
