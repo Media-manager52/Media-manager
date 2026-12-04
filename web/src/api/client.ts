@@ -216,6 +216,8 @@ export const loadLibraryGaps = async (signal?: AbortSignal): Promise<APILibraryG
   const data = await requestJSON<APILibraryGaps | null>("/api/v1/media/gaps", { signal })
   return { series: data?.series ?? [], movies: data?.movies ?? [] }
 }
+export type APIStremioAddon = { enabled: boolean; version?: string; manifest_url?: string; configure_url?: string; kids_manifest_url?: string; kids_configure_url?: string; error?: string }
+export const loadStremioAddon = (signal?: AbortSignal) => requestJSON<APIStremioAddon>("/api/v1/settings/stremio", { signal })
 export const loadMediaStatus = async (signal?: AbortSignal) => await requestJSON<APIMediaStatus[] | null>("/api/v1/media/status", { signal }) ?? []
 export const loadMediaItem = (id: string, signal?: AbortSignal) => requestJSON<APIMedia>(`/api/v1/media/${encodeURIComponent(id)}`, { signal })
 export const loadWorkflows = async (active = true, signal?: AbortSignal) => await requestJSON<APIWorkflow[] | null>(`/api/v1/workflows?limit=300&active=${active}`, { signal }) ?? []

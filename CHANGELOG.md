@@ -4,6 +4,15 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Added
+
+- **Stremio and Nuvio in one tick from the Cosmos market.** The install form has **Stremio and Nuvio addon** (on by default): Cosmos creates the address `stremio-<app name>.<domain>` without login (route prefix `stremio-`, no injected owner token), and Media Manager creates and keeps the addon's secret token itself (`STREMIO_ENABLED=true` without `STREMIO_ADDON_TOKEN`; kept in the addon data volume, mode 0600). The public address is written the way Cosmos writes route hosts, so it matches the route.
+- **Indstillinger → Stremio og Nuvio** shows the install address with copy and "Åbn i Stremio" buttons and the configure page (`GET /api/v1/settings/stremio`, owner only).
+
+### Fixed
+
+- **A broken addon setting no longer stops Media Manager.** The addon logs why it could not start and the settings page shows it, while Media Manager keeps running. A missing curated catalog file is no longer logged every 30 seconds.
+
 ## [0.1.0-beta.41] - 2026-12-04
 
 ### Added

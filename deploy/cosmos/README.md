@@ -25,6 +25,11 @@ Seerr, which is created when it does not exist) can stay as it is. Plex,
 news-server and indexer logins (and an optional TMDB token) are entered on the
 website afterwards.
 
+**Stremio and Nuvio addon** (on by default) adds a second address,
+`stremio-<app name>.<your domain>`, without Cosmos login: Stremio and Nuvio cannot log in, so
+the addon's own secret token, created by Media Manager, guards it. The website shows the install
+link under **Indstillinger → Stremio og Nuvio**. See [the addon guide](../stremio/README.md).
+
 The install creates three services: Media Manager (website and API in one), its
 PostgreSQL database and AltMount. Cosmos asks for one address (the website),
 behind your Cosmos login; that route injects the generated owner token

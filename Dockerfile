@@ -38,7 +38,7 @@ COPY --from=ui-build /web/dist /usr/share/media-manager/web
 # A fresh named volume mounted here copies this folder's mode, so the API can
 # create its generated key file whatever user an installer runs it as (the key
 # file itself is 0600). The sticky bit stops other users removing it.
-RUN install -d -m 1777 /var/lib/media-manager/state /var/lib/media-manager/cache
+RUN install -d -m 1777 /var/lib/media-manager/state /var/lib/media-manager/cache /var/lib/media-manager/stremio
 USER 65532:65532
 EXPOSE 8080
 HEALTHCHECK --interval=15s --timeout=4s --start-period=15s --retries=4 CMD ["/usr/local/bin/media-manager", "healthcheck"]

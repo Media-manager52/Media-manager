@@ -4,7 +4,9 @@ import (
 	"context"
 	"crypto/subtle"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"net/http"
 	"net/url"
@@ -168,15 +170,21 @@ func newAddon(cfg config, mm *mediaManager, meta cinemeta) *addon {
 		a.boxing.path = filepath.Join(cfg.UsenetStateDir, "boxing-days.json")
 	}
 	if cfg.CatalogConfig != "" {
+		// Without curated catalog settings the addon shows the library rows;
+		// a missing file is normal and not logged.
 		if catalogs, err := loadCatalogSet(cfg.CatalogConfig); err != nil {
-			log.Printf("catalog config: %v", err)
+			if !errors.Is(err, fs.ErrNotExist) {
+				log.Printf("catalog config: %v", err)
+			}
 		} else {
 			a.catalogs = catalogs
 		}
 	}
 	if cfg.CatalogSnapshot != "" {
 		if snapshot, err := loadCatalogSnapshot(cfg.CatalogSnapshot); err != nil {
-			log.Printf("catalog snapshot: %v", err)
+			if !errors.Is(err, fs.ErrNotExist) {
+				log.Printf("catalog snapshot: %v", err)
+			}
 		} else {
 			a.snapshot.Store(snapshot)
 			log.Printf("catalog snapshot: %d catalogs from %s", len(snapshot.Catalogs), snapshot.Source)
