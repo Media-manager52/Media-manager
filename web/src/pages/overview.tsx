@@ -11,6 +11,7 @@ import { attentionLabel, stateLabel, stateTone, workflowDisplayState } from "@/i
 import { plexAltMountSummary } from "@/lib/altmount-status"
 import { describeVariant, titleHref, workflowHref } from "@/lib/links"
 import { greeting } from "@/lib/overview-tiles"
+import { displaySetupSteps } from "@/lib/setup"
 
 export function OverviewPage() {
   const dashboard = useQuery({ queryKey: ["dashboard"], queryFn: ({ signal }) => loadDashboard(signal), refetchInterval: 60_000 })
@@ -55,7 +56,7 @@ function summary(attention: number, active: number): string {
 function SetupBanner() {
   const query = useQuery({ queryKey: ["setup", "status"], queryFn: ({ signal }) => loadSetupStatus(signal) })
   if (!query.data || query.data.complete) return null
-  const required = query.data.steps.filter((step) => !step.optional)
+  const required = displaySetupSteps(query.data.steps).filter((step) => !step.optional)
   return (
     <Link to="/kom-i-gang" className="mb-6 flex items-center gap-3 rounded-xl border border-info/30 bg-info-soft p-4 text-sm hover:bg-surface-2">
       <div className="min-w-0 flex-1">

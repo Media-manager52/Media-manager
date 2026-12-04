@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import type { APILibraryRoot } from "@/api/client"
-import { checkText, recommendedText, setupStepDetail, suggestDestination, suggestSourceRoot } from "@/lib/setup"
+import { checkText, displaySetupSteps, recommendedText, setupStepDetail, suggestDestination, suggestSourceRoot } from "@/lib/setup"
 
 const root = (plex: string, destination: string, source = "/mnt/altmount"): APILibraryRoot => ({
   id: plex, media_kind: "movie", name: plex, destination_root: destination, plex_visible_root: plex, source_visible_root: source, is_default: false, enabled: true,
@@ -46,6 +46,10 @@ describe("setup texts", () => {
     expect(setupStepDetail({ id: "plex", done: true, optional: false, detail: "Plex hjemme" })).toBe("Plex hjemme")
     expect(setupStepDetail({ id: "indexer", done: true, optional: false, detail: "3 commissioned" })).toBe("3 godkendt")
     expect(setupStepDetail({ id: "indexer", done: false, optional: false, detail: "Add an indexer and commission it" })).toContain("indexer")
+    expect(setupStepDetail({ id: "usenet", done: true, optional: false, detail: "2 news servers" })).toBe("2 servere klar")
+    expect(setupStepDetail({ id: "usenet", done: true, optional: false, detail: "1 news servers" })).toBe("1 server klar")
+    expect(setupStepDetail({ id: "usenet", done: false, optional: false, detail: "Add your news-server login under Usenet servers" })).toContain("Usenet-servere")
+    expect(setupStepDetail({ id: "usenet", done: false, optional: false, detail: "AltMount did not answer; open Usenet servers to check" })).toContain("AltMount svarede ikke")
     expect(setupStepDetail({ id: "seerr", done: false, optional: true, detail: "Seerr is saved; Seerr intake starts after the API restarts with it configured" })).toContain("genstartet")
   })
 })
@@ -61,5 +65,20 @@ describe("recommendedText", () => {
     expect(recommendedText({ id: "movie_root", state: "blocked", reason: "folder_not_shared", detail: "/data/movies" })).toContain("(/data/movies)")
     expect(recommendedText({ id: "movie_profile", state: "created", name: "Dansk tekst eller tale" })).toBe("Oprettet \"Dansk tekst eller tale\" som standard: kræver danske undertekster eller dansk tale.")
     expect(recommendedText({ id: "movie_profile", state: "exists", name: "Min profil" })).toBe("Findes allerede: Min profil. Den bliver ikke ændret.")
+  })
+})
+
+describe("setup checklist", () => {
+  const step = (id: string, done: boolean, detail = "") => ({ id, done, optional: false, detail }) as Parameters<typeof displaySetupSteps>[0][number]
+  it("shows the four library and profile steps as one", () => {
+    const steps = [step("plex", true), step("indexer", false), step("movie_root", true, "Film"), step("series_root", false), step("movie_profile", true, "Dansk"), step("series_profile", false), step("metadata", false)]
+    const shown = displaySetupSteps(steps)
+    expect(shown.map((entry) => entry.id)).toEqual(["plex", "indexer", "libraries", "metadata"])
+    expect(shown[2].done).toBe(false)
+    expect(setupStepDetail(shown[2])).toContain("Brug anbefalet opsætning")
+  })
+  it("is done when all four are done and names what was set up", () => {
+    const shown = displaySetupSteps([step("movie_root", true, "Film"), step("series_root", true, "Serier"), step("movie_profile", true, "Dansk"), step("series_profile", true, "Dansk")])
+    expect(shown).toEqual([{ id: "libraries", done: true, optional: false, detail: "Film, Serier, Dansk" }])
   })
 })

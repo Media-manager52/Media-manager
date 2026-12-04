@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 	"uuid"
 
@@ -82,6 +83,9 @@ type Server struct {
 	mux        *http.ServeMux
 	readySince time.Time
 	plexCheck  *plexAltMountCheck
+
+	usenetStepMu sync.Mutex
+	usenetStep   cachedSetupStep
 }
 
 type errorEnvelope struct {

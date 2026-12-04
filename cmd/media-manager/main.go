@@ -37,6 +37,7 @@ import (
 	"github.com/media-manager/media-manager/internal/publication"
 	"github.com/media-manager/media-manager/internal/quicksetup"
 	"github.com/media-manager/media-manager/internal/recycle"
+	"github.com/media-manager/media-manager/internal/webui"
 )
 
 var version = "development"
@@ -521,7 +522,14 @@ func run() error {
 	if address == "" {
 		address = "0.0.0.0:8080"
 	}
-	server := &http.Server{Addr: address, Handler: api.Handler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 60 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 1 << 20}
+	handler := api.Handler()
+	// WEB_ROOT serves the website from this process too, so a one-service
+	// install (the Cosmos market app) needs only one address.
+	if webRoot := strings.TrimSpace(os.Getenv("WEB_ROOT")); webRoot != "" {
+		handler = webui.New(webRoot, handler)
+		slog.Info("serving the website", "root", webRoot)
+	}
+	server := &http.Server{Addr: address, Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 60 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 1 << 20}
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
 	go func() {
