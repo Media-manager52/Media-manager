@@ -77,6 +77,12 @@ func TestQualityAndDeviceNames(t *testing.T) {
 			t.Errorf("qualityLabel(%q) = %q, want %q", name, got, want)
 		}
 	}
+	if got := qualityLabel("x.mkv", "1920x720"); got != "1080p" {
+		t.Errorf("wide 1080p film = %q", got)
+	}
+	if got := qualityLabel("x.mkv", "3840x1600"); got != "4K" {
+		t.Errorf("wide 4K film = %q", got)
+	}
 	if got := qualityLabel("x.mkv", "1920x1080"); got != "1080p" {
 		t.Errorf("1080 fact = %q", got)
 	}

@@ -257,17 +257,34 @@ var (
 func qualityLabel(name, resolution string) string {
 	label := ""
 	value := strings.ToLower(resolution)
-	switch {
-	case strings.Contains(value, "2160") || strings.Contains(value, "4k"):
-		label = "4K"
-	case strings.Contains(value, "1080"):
-		label = "1080p"
-	case strings.Contains(value, "720"):
-		label = "720p"
-	case strings.Contains(value, "576"):
-		label = "576p"
-	case strings.Contains(value, "480"):
-		label = "480p"
+	// A measured "1920x800" is a wide 1080p film: the width decides, since
+	// cinema formats are letterboxed to less height.
+	if width, height, ok := strings.Cut(value, "x"); ok {
+		w, _ := strconv.Atoi(strings.TrimSpace(width))
+		h, _ := strconv.Atoi(strings.TrimSpace(height))
+		switch {
+		case w >= 3200 || h >= 2000:
+			label = "4K"
+		case w >= 1800 || h >= 1000:
+			label = "1080p"
+		case w >= 1200 || h >= 700:
+			label = "720p"
+		case w > 0:
+			label = strconv.Itoa(h) + "p"
+		}
+	} else {
+		switch {
+		case strings.Contains(value, "2160") || strings.Contains(value, "4k"):
+			label = "4K"
+		case strings.Contains(value, "1080"):
+			label = "1080p"
+		case strings.Contains(value, "720"):
+			label = "720p"
+		case strings.Contains(value, "576"):
+			label = "576p"
+		case strings.Contains(value, "480"):
+			label = "480p"
+		}
 	}
 	if label == "" {
 		if match := resolutionTag.FindStringSubmatch(name); match != nil {
