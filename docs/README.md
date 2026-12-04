@@ -53,6 +53,7 @@ The [changelog](../CHANGELOG.md) summarizes changes; the
 
 | Release record | Changes |
 | --- | --- |
+| [releases/v0.1.0-beta.40.md](releases/v0.1.0-beta.40.md) | Fortieth public beta (2026-12-04): title search through Plex without TMDB |
 | [releases/v0.1.0-beta.39.md](releases/v0.1.0-beta.39.md) | Thirty-ninth public beta (2026-12-04): one-address Cosmos install, Usenet step on Kom i gang |
 | [releases/v0.1.0-beta.38.md](releases/v0.1.0-beta.38.md) | Thirty-eighth public beta (2026-12-03): sports events, OldBoys and NZB reuse in viewer stream lists; queue waits fixed |
 | [releases/v0.1.0-beta.37.md](releases/v0.1.0-beta.37.md) | Thirty-seventh public beta (2026-11-16): Eight fixes for quota recovery, missing imports, concurrent Usenet changes, backups and owner status (schema 72). |

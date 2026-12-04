@@ -4,6 +4,8 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+## [0.1.0-beta.40] - 2026-12-04
+
 ### Added
 
 - **Title search works through Plex without TMDB or Seerr.** With no Seerr and no TMDB token, searching for, adding and listing the seasons of movies and series use Plex's metadata service with the default Plex connection's token. A Plex title is used only when Plex names its TMDB id, and a title looked up by TMDB id only when Plex lists that exact id, so catalogue identities stay TMDB-keyed. Titles are asked for in English like the TMDB and Seerr sources, without the year Plex adds to tell same-named titles apart; the original title is kept, the original language is not known. Kom i gang marks title search as done through Plex, and TMDB becomes optional.
@@ -796,6 +798,7 @@ The first public beta: `main` at `0041902`, database schema 51. Everything Media
 - A subtitle-failed season output remained unpublished, undeleted, and visible for owner review as required.
 - The supported Docker stack, schema 30, production UI build, Go race suite, browser suite, and GitLab pipeline have passing evidence.
 
+[0.1.0-beta.40]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.40
 [0.1.0-beta.39]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.39
 [0.1.0-beta.38]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.38
 [0.1.0-beta.37]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.37
