@@ -4,6 +4,8 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+## [0.1.0-beta.42] - 2026-12-04
+
 ### Added
 
 - **Stremio and Nuvio in one tick from the Cosmos market.** The install form has **Stremio and Nuvio addon** (on by default): Cosmos creates the address `stremio-<app name>.<domain>` without login (route prefix `stremio-`, no injected owner token), and Media Manager creates and keeps the addon's secret token itself (`STREMIO_ENABLED=true` without `STREMIO_ADDON_TOKEN`; kept in the addon data volume, mode 0600). The public address is written the way Cosmos writes route hosts, so it matches the route.
@@ -814,6 +816,7 @@ The first public beta: `main` at `0041902`, database schema 51. Everything Media
 - A subtitle-failed season output remained unpublished, undeleted, and visible for owner review as required.
 - The supported Docker stack, schema 30, production UI build, Go race suite, browser suite, and GitLab pipeline have passing evidence.
 
+[0.1.0-beta.42]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.42
 [0.1.0-beta.41]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.41
 [0.1.0-beta.40]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.40
 [0.1.0-beta.39]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.39
