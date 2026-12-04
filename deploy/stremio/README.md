@@ -94,6 +94,24 @@ Compose install.
 
    The addon reloads a new snapshot within 30 seconds.
 
+## Who watches what
+
+**System → Afspilning** on the website is a live playback dashboard, refreshed every two seconds:
+each stream someone watches through the addon, with poster, title and episode, the person, quality,
+source (library, Usenet, shared Plex), how far they are (as time when the running time is known),
+playing or paused, bandwidth, player and address. Below it, the last 30 days of playback per person.
+The overview shows a "ser lige nu" card while someone watches.
+
+To see *who* watches, give each person an own address under **Indstillinger → Stremio og Nuvio →
+Personer** and install that address in their Nuvio profile instead of the shared one. A person's
+address opens the same profile (adult or kids); every address the addon hands out to that person
+carries their token, so their playback is shown under their name. Removing a person stops their
+address at once. Playback through a profile's shared address is shown as "Voksen (fælles link)" or
+"Børn (fælles link)". The people are kept in `viewers.json` and the history in
+`playback-history.json` (90 days, at most 2000 sessions) in the data folder. A stream counts after
+1 MB, so a player's quick look at a file is not a session; a stream nobody reads for ten minutes
+ends.
+
 ## Notes and limits
 
 - Stremio identifies titles by IMDb id; `tmdb:` ids work too (TMDB search rows, titles IMDb does

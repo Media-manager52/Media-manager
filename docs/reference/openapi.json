@@ -1207,6 +1207,23 @@
         },
         "type": "object"
       },
+      "PlaybackView": {
+        "properties": {
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/Stremio_PlaybackSession"
+            },
+            "type": "array"
+          },
+          "live": {
+            "items": {
+              "$ref": "#/components/schemas/Stremio_PlaybackSession"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "PlexAccessInput": {
         "properties": {
           "apply": {
@@ -3125,6 +3142,115 @@
             "type": "string"
           },
           "version": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "StremioViewerInput": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "profile": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Stremio_PlaybackSession": {
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "bits_per_second": {
+            "type": "integer"
+          },
+          "bytes_sent": {
+            "type": "integer"
+          },
+          "device": {
+            "type": "string"
+          },
+          "duration_seconds": {
+            "type": "number"
+          },
+          "ended_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "episode": {
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "imdb": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "last_activity": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "position_bytes": {
+            "type": "integer"
+          },
+          "poster": {
+            "type": "string"
+          },
+          "profile": {
+            "type": "string"
+          },
+          "quality": {
+            "type": "string"
+          },
+          "release": {
+            "type": "string"
+          },
+          "season": {
+            "type": "integer"
+          },
+          "size_bytes": {
+            "type": "integer"
+          },
+          "source": {
+            "type": "string"
+          },
+          "started_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "viewer": {
+            "type": "string"
+          },
+          "year": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "Stremio_ViewerLink": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "manifest_url": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "profile": {
             "type": "string"
           }
         },
@@ -8320,6 +8446,161 @@
         "x-mm-effect": "read"
       }
     },
+    "/api/v1/settings/stremio/viewers": {
+      "get": {
+        "description": "The manifest URLs carry each viewer's secret token. 409 stremio_off when the addon is not running.\n\nNo state change and no provider contact. Always safe.",
+        "operationId": "listStremioViewers",
+        "responses": {
+          "2XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "items": {
+                            "$ref": "#/components/schemas/Stremio_ViewerLink"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success. 202 means the work was queued; 204 means an idempotent no-op."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error with a stable code."
+          }
+        },
+        "summary": "People with an own Stremio/Nuvio install address",
+        "tags": [
+          "settings"
+        ],
+        "x-mm-auth": "owner",
+        "x-mm-effect": "read"
+      },
+      "post": {
+        "description": "profile is main or kids (kids only with the kids profile on). The address opens the same profile; playback through it is shown under the person's name. 409 viewer_exists for a name already in use.\n\nChanges Media Manager state or queues local work. Audited.",
+        "operationId": "createStremioViewer",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/StremioViewerInput"
+                  }
+                ],
+                "required": [
+                  "name",
+                  "profile"
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "2XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Stremio_ViewerLink"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success. 202 means the work was queued; 204 means an idempotent no-op."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error with a stable code."
+          }
+        },
+        "summary": "Give a person an own Stremio/Nuvio install address",
+        "tags": [
+          "settings"
+        ],
+        "x-mm-auth": "owner",
+        "x-mm-effect": "write"
+      }
+    },
+    "/api/v1/settings/stremio/viewers/{name}": {
+      "delete": {
+        "description": "The address stops working at once.\n\nChanges Media Manager state or queues local work. Audited.",
+        "operationId": "deleteStremioViewer",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Success. 202 means the work was queued; 204 means an idempotent no-op."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error with a stable code."
+          }
+        },
+        "summary": "Stop a person's Stremio/Nuvio install address",
+        "tags": [
+          "settings"
+        ],
+        "x-mm-auth": "owner",
+        "x-mm-effect": "write"
+      }
+    },
     "/api/v1/settings/usenet-servers": {
       "get": {
         "description": "Read from the enabled default AltMount connection; the servers and their passwords live in AltMount only. password_set says whether AltMount holds a password; a password is never returned. 409 altmount_not_configured without one enabled AltMount connection; 502 altmount_unavailable when AltMount does not answer or refuses Media Manager's login.\n\nSends or queues requests to indexers, Seerr, Plex or metadata services; can spend provider budget.",
@@ -9461,6 +9742,63 @@
           }
         },
         "summary": "Version, commit and schema",
+        "tags": [
+          "system"
+        ],
+        "x-mm-auth": "owner",
+        "x-mm-effect": "read"
+      }
+    },
+    "/api/v1/system/playback": {
+      "get": {
+        "description": "live lists sessions read in the last ten minutes (state playing or paused, bits_per_second while playing); history lists finished sessions, newest first, at most 1000. viewer is empty for the profile's shared link. Empty lists when the addon is off.\n\nNo state change and no provider contact. Always safe.",
+        "operationId": "stremioPlayback",
+        "parameters": [
+          {
+            "description": "History window in days (1-90, default 30).",
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/PlaybackView"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success. 202 means the work was queued; 204 means an idempotent no-op."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error with a stable code."
+          }
+        },
+        "summary": "Who watches what through the Stremio/Nuvio addon, live and recently",
         "tags": [
           "system"
         ],

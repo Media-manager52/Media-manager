@@ -4,6 +4,11 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Added
+
+- **A live playback dashboard (System → Afspilning).** Every stream watched through the built-in Stremio/Nuvio addon shows live (refreshed every two seconds): poster, title and episode, who watches, quality, source, progress (as time when the running time is known), playing or paused, bandwidth, player and address, plus the last 30 days of playback per person and a "ser lige nu" card on the overview (`GET /api/v1/system/playback`). The addon counts the bytes of each video answer; a stream nobody reads for ten minutes moves to the history (`playback-history.json`, 90 days).
+- **Own addresses per person.** Indstillinger → Stremio og Nuvio → Personer gives a person an own install address for the adult or kids profile (`/api/v1/settings/stremio/viewers`). It opens the same profile, every address the addon hands back carries the person's token, so playback is shown under their name; removing the person stops the address at once.
+
 ## [0.1.0-beta.42] - 2026-12-04
 
 ### Added

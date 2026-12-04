@@ -68,7 +68,7 @@ func validateProfiles(profiles []config) error {
 	return nil
 }
 
-func newProfileHandler(profiles ...*addon) (http.Handler, error) {
+func newProfileHandler(viewers *viewerStore, tracker *playbackTracker, profiles ...*addon) (http.Handler, error) {
 	if len(profiles) == 0 {
 		return nil, errors.New("at least one addon profile is required")
 	}
@@ -89,7 +89,16 @@ func newProfileHandler(profiles ...*addon) (http.Handler, error) {
 	if err := validateProfiles(configs); err != nil {
 		return nil, err
 	}
-	return logProfileRequests(tokens, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	allTokens := func() []string {
+		list := append([]string(nil), tokens...)
+		if viewers != nil {
+			for _, viewer := range viewers.list() {
+				list = append(list, viewer.Token)
+			}
+		}
+		return list
+	}
+	return logProfileRequests(allTokens, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/healthz" && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
 			_, _ = w.Write([]byte("ok\n"))
 			return
@@ -106,9 +115,53 @@ func newProfileHandler(profiles ...*addon) (http.Handler, error) {
 				selected = i
 			}
 		}
+		identity := requestViewer{}
+		if selected < 0 && viewers != nil {
+			// A viewer's own token opens its profile under its own name.
+			if viewer, ok := viewers.lookup(token); ok {
+				for i, cfg := range configs {
+					if cfg.KidsMode == (viewer.Profile == "kids") {
+						selected = i
+					}
+				}
+				if selected >= 0 {
+					identity.Name = viewer.Name
+					inner := r.Clone(withViewer(r.Context(), requestViewer{Name: viewer.Name, Profile: viewer.Profile}))
+					inner.URL.Path = "/" + tokens[selected] + strings.TrimPrefix(r.URL.Path, "/"+token)
+					inner.URL.RawPath = ""
+					rest := strings.TrimPrefix(inner.URL.Path, "/"+tokens[selected]+"/")
+					if !isMediaPath(rest) {
+						rewriter := &tokenRewriter{ResponseWriter: w, from: tokens[selected], to: token}
+						defer rewriter.finish()
+						w = rewriter
+					}
+					r, token = inner, tokens[selected]
+				}
+			}
+		}
 		if selected < 0 {
 			http.NotFound(w, r)
 			return
+		}
+		if identity.Name == "" {
+			profile := "main"
+			if configs[selected].KidsMode {
+				profile = "kids"
+			}
+			r = r.Clone(withViewer(r.Context(), requestViewer{Profile: profile}))
+		}
+		// Video answers feed the playback dashboard.
+		if rest := strings.TrimPrefix(r.URL.Path, "/"+token+"/"); tracker != nil && isMediaPath(rest) && r.Method == http.MethodGet && r.Header.Get(prepareOnlyHeader) == "" {
+			viewer := viewerFrom(r.Context())
+			key := playbackKey(viewer, rest)
+			info := playbackInfo{}
+			if !tracker.known(key) {
+				info = profiles[selected].describePlayback(r.Context(), rest)
+			}
+			report := tracker.begin(key, viewer, info, r, rangeStart(r))
+			counter := &countingWriter{ResponseWriter: w, report: report}
+			defer func() { report(counter.sent, true) }()
+			w = counter
 		}
 		// <token>/uden-unge/... is the kids addon without its teen section.
 		if rest, ok := strings.CutPrefix(r.URL.Path, "/"+token+"/"+noTeenSegment+"/"); ok && noTeen[selected] != nil {

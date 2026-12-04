@@ -843,7 +843,7 @@ func writeJSON(w http.ResponseWriter, status, maxAge int, value any) {
 
 // logRequests logs one line per request with the secret token removed.
 func logRequests(token string, next http.Handler) http.Handler {
-	return logProfileRequests([]string{token}, next)
+	return logProfileRequests(func() []string { return []string{token} }, next)
 }
 
 // snapshotCatalog serves a prebuilt catalog. Search and skip use the standard

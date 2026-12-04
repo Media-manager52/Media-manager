@@ -35,7 +35,7 @@ func newTeenKidsServer(t *testing.T) *httptest.Server {
 	t.Cleanup(mmServer.Close)
 	cfg := config{KidsMode: true, AddonToken: testToken, PublicBaseURL: "https://kids.example.test", AltMountRoot: root, CatalogConfig: configPath, CatalogSnapshot: snapshotPath}
 	a := newAddon(cfg, newMediaManager(mmServer.URL, "owner-token", mmServer.Client()), cinemeta{})
-	handler, err := newProfileHandler(a)
+	handler, err := newProfileHandler(nil, nil, a)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -22,7 +22,7 @@ func TestOneServerServesIsolatedProfilesAndExistingURLs(t *testing.T) {
 	kids.cfg.UsenetEnabled, kids.cfg.UsenetStateDir = true, t.TempDir()
 	kids.usenet = newUsenet(kids)
 	owner := newAddon(config{AddonToken: testToken, PublicBaseURL: "https://owner.example.test", AltMountRoot: kids.cfg.AltMountRoot, UsenetEnabled: true, UsenetStateDir: t.TempDir()}, kids.mm, cinemeta{})
-	handler, err := newProfileHandler(owner, kids)
+	handler, err := newProfileHandler(nil, nil, owner, kids)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +102,7 @@ func TestProfileValidationRejectsSharedTokensAndStateAndMissingAllowlist(t *test
 			t.Fatal("unsafe profile config accepted")
 		}
 	}
-	if _, err := newProfileHandler(newAddon(owner, nil, cinemeta{}), newAddon(kids, nil, cinemeta{})); err == nil {
+	if _, err := newProfileHandler(nil, nil, newAddon(owner, nil, cinemeta{}), newAddon(kids, nil, cinemeta{})); err == nil {
 		t.Fatal("missing kids allowlist accepted")
 	}
 }
@@ -129,7 +129,7 @@ func TestProfileLogsRedactEveryToken(t *testing.T) {
 	previous := log.Writer()
 	log.SetOutput(&output)
 	defer log.SetOutput(previous)
-	handler := logProfileRequests([]string{testToken, kidsTestToken}, http.NotFoundHandler())
+	handler := logProfileRequests(func() []string { return []string{testToken, kidsTestToken} }, http.NotFoundHandler())
 	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/"+testToken+"/"+kidsTestToken+"?secret="+testToken, nil))
 	if strings.Contains(output.String(), testToken) || strings.Contains(output.String(), kidsTestToken) {
 		t.Fatal("profile token leaked into logs")
