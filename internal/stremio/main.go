@@ -331,6 +331,15 @@ func (server *Server) AddViewer(name, profile string) (ViewerLink, error) {
 	return ViewerLink{Name: viewer.Name, Profile: viewer.Profile, ManifestURL: base + "/" + viewer.Token + "/manifest.json", CreatedAt: viewer.CreatedAt}, nil
 }
 
+// RenameViewer gives a person a new name; the address stays the same.
+func (server *Server) RenameViewer(name, newName string) (ViewerLink, error) {
+	viewer, err := server.viewers.rename(name, newName)
+	if err != nil {
+		return ViewerLink{}, err
+	}
+	return ViewerLink{Name: viewer.Name, Profile: viewer.Profile, ManifestURL: server.bases[viewer.Profile] + "/" + viewer.Token + "/manifest.json", CreatedAt: viewer.CreatedAt}, nil
+}
+
 // RemoveViewer stops a person's address from working.
 func (server *Server) RemoveViewer(name string) error {
 	return server.viewers.remove(name)

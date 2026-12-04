@@ -105,8 +105,7 @@ The overview shows a "ser lige nu" card while someone watches.
 To see *who* watches, give each person an own address under **Indstillinger → Stremio og Nuvio →
 Personer** and install that address in their Nuvio profile instead of the shared one. A person's
 address opens the same profile (adult or kids); every address the addon hands out to that person
-carries their token, so their playback is shown under their name. Removing a person stops their
-address at once. Playback through a profile's shared address is shown as "Voksen (fælles link)" or
+carries their token, so their playback is shown under their name. Renaming a person keeps their address; removing a person stops it at once. Playback through a profile's shared address is shown as "Voksen (fælles link)" or
 "Børn (fælles link)". The people are kept in `viewers.json` and the history in
 `playback-history.json` (90 days, at most 2000 sessions) in the data folder. A stream counts after
 1 MB, so a player's quick look at a file is not a session; a stream nobody reads for ten minutes

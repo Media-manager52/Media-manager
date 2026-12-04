@@ -155,6 +155,38 @@ func (store *viewerStore) add(name, profile string) (Viewer, error) {
 	return viewer, nil
 }
 
+// rename gives a viewer a new name; the token, and so the address, stays.
+func (store *viewerStore) rename(name, newName string) (Viewer, error) {
+	newName = strings.TrimSpace(newName)
+	if newName == "" || len([]rune(newName)) > 40 || strings.ContainsAny(newName, "\n\r\t") {
+		return Viewer{}, ErrViewerInvalid
+	}
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	store.checkedAt = time.Time{}
+	store.reloadLocked()
+	index := -1
+	for i, existing := range store.viewers {
+		if strings.EqualFold(existing.Name, strings.TrimSpace(name)) {
+			index = i
+		} else if strings.EqualFold(existing.Name, newName) {
+			return Viewer{}, ErrViewerExists
+		}
+	}
+	if index < 0 {
+		return Viewer{}, ErrViewerNotFound
+	}
+	store.viewers[index].Name = newName
+	renamed := store.viewers[index]
+	sort.SliceStable(store.viewers, func(i, j int) bool {
+		return strings.ToLower(store.viewers[i].Name) < strings.ToLower(store.viewers[j].Name)
+	})
+	if err := store.saveLocked(); err != nil {
+		return Viewer{}, fmt.Errorf("save viewers: %w", err)
+	}
+	return renamed, nil
+}
+
 func (store *viewerStore) remove(name string) error {
 	store.mu.Lock()
 	defer store.mu.Unlock()

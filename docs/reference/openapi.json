@@ -3158,6 +3158,14 @@
         },
         "type": "object"
       },
+      "StremioViewerRename": {
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "Stremio_PlaybackSession": {
         "properties": {
           "address": {
@@ -8594,6 +8602,77 @@
           }
         },
         "summary": "Stop a person's Stremio/Nuvio install address",
+        "tags": [
+          "settings"
+        ],
+        "x-mm-auth": "owner",
+        "x-mm-effect": "write"
+      },
+      "patch": {
+        "description": "Earlier playback keeps the old name. 409 viewer_exists for a name already in use.\n\nChanges Media Manager state or queues local work. Audited.",
+        "operationId": "renameStremioViewer",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/StremioViewerRename"
+                  }
+                ],
+                "required": [
+                  "name"
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "2XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Stremio_ViewerLink"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success. 202 means the work was queued; 204 means an idempotent no-op."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error with a stable code."
+          }
+        },
+        "summary": "Rename a person; their address stays the same",
         "tags": [
           "settings"
         ],

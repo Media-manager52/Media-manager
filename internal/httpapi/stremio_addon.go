@@ -37,6 +37,7 @@ type StremioControl interface {
 	Playback() (live, history []stremio.PlaybackSession)
 	Viewers() []stremio.ViewerLink
 	AddViewer(name, profile string) (stremio.ViewerLink, error)
+	RenameViewer(name, newName string) (stremio.ViewerLink, error)
 	RemoveViewer(name string) error
 }
 
@@ -131,5 +132,33 @@ func (server *Server) deleteStremioViewer(writer http.ResponseWriter, request *h
 		writeError(writer, http.StatusInternalServerError, "viewer_not_saved", "the viewer could not be removed")
 	default:
 		writer.WriteHeader(http.StatusNoContent)
+	}
+}
+
+type stremioViewerRename struct {
+	Name string `json:"name"`
+}
+
+func (server *Server) renameStremioViewer(writer http.ResponseWriter, request *http.Request) {
+	if !server.requireStremio(writer) {
+		return
+	}
+	var input stremioViewerRename
+	if err := decodeJSON(request, &input, 4<<10); err != nil {
+		writeError(writer, http.StatusBadRequest, "invalid_json", "request body must be the new name")
+		return
+	}
+	viewer, err := server.stremio.RenameViewer(request.PathValue("name"), input.Name)
+	switch {
+	case errors.Is(err, stremio.ErrViewerNotFound):
+		writeError(writer, http.StatusNotFound, "not_found", "no viewer with that name")
+	case errors.Is(err, stremio.ErrViewerExists):
+		writeError(writer, http.StatusConflict, "viewer_exists", "a viewer with that name already exists")
+	case errors.Is(err, stremio.ErrViewerInvalid):
+		writeError(writer, http.StatusBadRequest, "invalid_viewer", "a viewer needs a name of 1-40 characters")
+	case err != nil:
+		writeError(writer, http.StatusInternalServerError, "viewer_not_saved", "the viewer could not be renamed")
+	default:
+		writeJSON(writer, http.StatusOK, dataEnvelope{Data: viewer})
 	}
 }

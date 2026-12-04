@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Trash2 } from "lucide-react"
+import { Pencil, Trash2 } from "lucide-react"
 import { useState, type FormEvent } from "react"
 
-import { createStremioViewer, deleteStremioViewer, loadStremioAddon, loadStremioViewers, type APIStremioViewer } from "@/api/client"
+import { createStremioViewer, deleteStremioViewer, renameStremioViewer, loadStremioAddon, loadStremioViewers, type APIStremioViewer } from "@/api/client"
 import { chipColor, initials } from "@/components/icon-chip"
 import { fieldClass } from "@/components/setup-forms"
 import { useToast } from "@/components/toast"
@@ -93,6 +93,11 @@ function ViewersCard({ kids }: { kids: boolean }) {
     onSuccess: () => void client.invalidateQueries({ queryKey: ["stremio-viewers"] }),
     onError: (error) => toast("bad", errorMessage(error)),
   })
+  const rename = useMutation({
+    mutationFn: ({ viewer, newName }: { viewer: APIStremioViewer; newName: string }) => renameStremioViewer(viewer.name, newName),
+    onSuccess: () => void client.invalidateQueries({ queryKey: ["stremio-viewers"] }),
+    onError: (error) => toast("bad", errorMessage(error)),
+  })
   const copy = async (viewer: APIStremioViewer) => {
     try {
       await navigator.clipboard.writeText(viewer.manifest_url)
@@ -118,6 +123,7 @@ function ViewersCard({ kids }: { kids: boolean }) {
               <div className="text-xs text-text-3">{viewer.profile === "kids" ? "Børneprofil" : "Voksenprofil"}</div>
             </div>
             <Button onClick={() => void copy(viewer)}>Kopiér adresse</Button>
+            <button type="button" aria-label={`Omdøb ${viewer.name}`} onClick={() => { const newName = window.prompt(`Nyt navn til ${viewer.name} (adressen bliver den samme)`, viewer.name)?.trim(); if (newName && newName !== viewer.name) rename.mutate({ viewer, newName }) }} className="rounded-lg p-2 text-text-3 hover:bg-surface-2 hover:text-text"><Pencil className="size-4" /></button>
             <button type="button" aria-label={`Slet ${viewer.name}`} onClick={() => { if (window.confirm(`Slet ${viewer.name}? Adressen holder op med at virke med det samme.`)) remove.mutate(viewer) }} className="rounded-lg p-2 text-text-3 hover:bg-surface-2 hover:text-bad"><Trash2 className="size-4" /></button>
           </li>
         ))}
