@@ -126,6 +126,8 @@ func subtitleEvidenceRank(label string) int {
 		return 2
 	case strings.Contains(label, "Conflicting"):
 		return 0
+	case strings.Contains(label, "Not listed by indexer"):
+		return -1
 	default:
 		return 1
 	}
@@ -170,6 +172,9 @@ func (u *usenetService) loadPreparedTitles() {
 			}
 			continue
 		}
+		if p.Choice != nil && (p.Choice.SeasonPack || isSeasonPack(p.Choice.Release)) {
+			continue
+		}
 		if title := releaseTitleFromURL(p.URL); title != "" && !isSeasonPack(title) {
 			u.preparedTitles[normalizeReleaseTitle(title)] = p.URL
 		}
@@ -181,7 +186,7 @@ func (u *usenetService) rememberChoice(release usenetRelease, t target, displayT
 	if len(u.choices) >= 5000 {
 		u.choices = map[string]choiceInfo{}
 	}
-	u.choices[release.ID] = choiceInfo{media: t.Kind + ":" + t.IMDb, indexer: release.Indexer, title: release.Title, displayTitle: displayTitle, evidence: release.subtitleLabel(), size: size, healthKey: releaseHealthKey(release), year: year, target: t, seasonPack: isSeasonPack(release.Title), danishAudio: hasDanishAudio(release)}
+	u.choices[release.ID] = choiceInfo{media: t.Kind + ":" + t.IMDb, indexer: release.Indexer, title: release.Title, displayTitle: displayTitle, evidence: release.subtitleLabel(), size: size, healthKey: releaseHealthKey(release), year: year, target: t, seasonPack: release.value("release_scope") == "season_pack" || isSeasonPack(release.Title), danishAudio: hasDanishAudio(release)}
 	info := u.choices[release.ID]
 	u.mu.Unlock()
 	var raw string
@@ -377,10 +382,11 @@ func blockablePrepareError(err error) bool {
 	return !strings.Contains(message, "expired") && !strings.Contains(message, "interrupted")
 }
 func (u *usenetService) rememberPrepared(raw, title string) {
+	urlTitle := releaseTitleFromURL(raw)
 	if title == "" {
-		title = releaseTitleFromURL(raw)
+		title = urlTitle
 	}
-	if title == "" || isSeasonPack(title) {
+	if title == "" || isSeasonPack(title) || (urlTitle != "" && isSeasonPack(urlTitle)) {
 		return
 	}
 	u.mu.Lock()
@@ -626,7 +632,7 @@ func (u *usenetService) search(ctx context.Context, t target) ([]map[string]any,
 		}
 		size, _ := strconv.ParseInt(release.value("size"), 10, 64)
 		ready := false
-		if isSeasonPack(release.Title) {
+		if release.value("release_scope") == "season_pack" || isSeasonPack(release.Title) {
 			_, ready = u.packedEpisode(choiceInfo{title: release.Title, target: t, seasonPack: true})
 		} else {
 			ready = u.isPrepared(release.Title)
@@ -684,47 +690,11 @@ func (u *usenetService) search(ctx context.Context, t target) ([]map[string]any,
 	}
 	entries = mergeSameFiles(entries)
 	// Kids prefer Danish speech before quality and before applying the limit.
-	// Main keeps its existing quality ordering.
-	less := func(i, j int) bool {
-		if u.a.cfg.KidsMode {
-			di, dj := hasDanishAudio(entries[i].release), hasDanishAudio(entries[j].release)
-			if di != dj {
-				return di
-			}
-		}
-		if u.a.cfg.ReadyFirst && entries[i].ready != entries[j].ready {
-			return entries[i].ready
-		}
-		// A complete-series collection is valid, but an episode stream should
-		// prefer a season pack or single episode. Keep complete collections
-		// available at the bottom so they can still be tried.
-		if entries[i].completeSeries != entries[j].completeSeries {
-			return !entries[i].completeSeries
-		}
-		// A fight night's main card before its prelims and early prelims.
-		if pi, pj := fightPart(entries[i].release.Title), fightPart(entries[j].release.Title); pi != pj {
-			return pi < pj
-		}
-		// Quality first: resolution, source, HDR, audio and bitrate/size.
-		if cmp := compareQuality(qualityOrder(entries[i].release), qualityOrder(entries[j].release)); cmp != 0 {
-			return cmp > 0
-		}
-		// For equal quality, prefer a prepared/verified copy, then Danish
-		// evidence, then the larger file.
-		if entries[i].ready != entries[j].ready {
-			return entries[i].ready
-		}
-		if entries[i].verified != entries[j].verified {
-			return entries[i].verified
-		}
-		ri := subtitleEvidenceRank(entries[i].release.subtitleLabel())
-		rj := subtitleEvidenceRank(entries[j].release.subtitleLabel())
-		if ri != rj {
-			return ri > rj
-		}
-		return entries[i].size > entries[j].size
-	}
-	sort.SliceStable(entries, less)
+	// Main keeps its resolution order, preferring Danish evidence within each
+	// resolution tier.
+	sort.SliceStable(entries, func(i, j int) bool {
+		return entryLess(entries[i], entries[j], u.a.cfg.KidsMode, u.a.cfg.ReadyFirst)
+	})
 	// One card per file. The same file from other indexers stays registered
 	// (rememberChoice above) as the playback fallback, see alternateChoice.
 	entries, roles := highlight(entries, u.a.cfg.KidsMode, u.a.cfg.ReadyFirst, t.Kind)

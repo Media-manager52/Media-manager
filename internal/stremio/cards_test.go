@@ -1,0 +1,323 @@
+package stremio
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestRecommendedPrefersDanishOverHigherResolution(t *testing.T) {
+	danishObserved := []releaseFact{{Name: "subtitle_languages", Values: []string{"da", "en"}, State: "observed"}}
+	entry := func(id, title string, facts []releaseFact) streamEntry {
+		return streamEntry{release: usenetRelease{ID: id, Title: title, Facts: facts}}
+	}
+
+	// 1080p with Danish subtitles beats 4K without Danish.
+	entries := []streamEntry{
+		entry("4k-plain", "Movie.2024.2160p.BluRay.REMUX", nil),
+		entry("1080p-tag", "Movie.2024.1080p.BluRay.NORDiC", nil),
+		entry("1080p-da", "Movie.2024.1080p.WEB-DL", danishObserved),
+		entry("720p-da", "Movie.2024.720p.WEB-DL", danishObserved),
+	}
+	if got := recommended(entries); entries[got].release.ID != "1080p-da" {
+		t.Fatalf("recommended = %s, want 1080p-da", entries[got].release.ID)
+	}
+
+	// Among equal danishScore, highest resolution wins.
+	bothDanish := []streamEntry{
+		entry("1080p-da", "Movie.2024.1080p.BluRay", danishObserved),
+		entry("4k-da", "Movie.2024.2160p.WEB-DL", danishObserved),
+	}
+	if got := recommended(bothDanish); bothDanish[got].release.ID != "4k-da" {
+		t.Fatalf("recommended = %s, want 4k-da", bothDanish[got].release.ID)
+	}
+
+	// Release tag (score 1) beats higher-resolution unknown (score 0).
+	tagVs4K := []streamEntry{
+		entry("4k-plain", "Movie.2024.2160p.BluRay.REMUX", nil),
+		entry("1080p-tag", "Movie.2024.1080p.WEB-DL.NORDiC", nil),
+	}
+	if got := recommended(tagVs4K); tagVs4K[got].release.ID != "1080p-tag" {
+		t.Fatalf("recommended = %s, want 1080p-tag", tagVs4K[got].release.ID)
+	}
+
+	// Equal danishScore and resolution preserves existing order.
+	tied := []streamEntry{
+		entry("first", "Movie.2024.1080p.BluRay", danishObserved),
+		entry("second", "Movie.2024.1080p.WEB-DL", danishObserved),
+	}
+	if got := recommended(tied); tied[got].release.ID != "first" {
+		t.Fatalf("recommended = %s, want first", tied[got].release.ID)
+	}
+}
+
+func TestEntryLessOrdersDanishAheadOfSourceAndDemotesObservedWithoutDanish(t *testing.T) {
+	daSubs := []releaseFact{{Name: "subtitle_languages", Values: []string{"da", "en"}, State: "observed"}}
+	enOnly := []releaseFact{{Name: "subtitle_languages", Values: []string{"en", "de"}, State: "observed"}}
+
+	// Rank observed-without-Danish below unknown without adding card text.
+	notListed := usenetRelease{Title: "Movie.2024.2160p.REMUX", Facts: enOnly}
+	unknown := usenetRelease{Title: "Movie.2024.2160p.WEB-DL"}
+	if subtitleEvidenceRank(notListed.subtitleLabel()) >= subtitleEvidenceRank(unknown.subtitleLabel()) {
+		t.Fatalf("notListed rank %d should be below unknown rank %d", subtitleEvidenceRank(notListed.subtitleLabel()), subtitleEvidenceRank(unknown.subtitleLabel()))
+	}
+	if got := friendlySubtitles(notListed); got != "" {
+		t.Fatalf("observed without Danish must not add label text, got %q", got)
+	}
+
+	// Within the same resolution: Danish observed > Danish tag > unknown > observed without Danish (ahead of REMUX).
+	entries := []streamEntry{
+		{release: usenetRelease{ID: "4k-remux-en", Title: "Movie.2024.2160p.BluRay.REMUX", Facts: enOnly}},
+		{release: usenetRelease{ID: "4k-web-unknown", Title: "Movie.2024.2160p.WEB-DL"}},
+		{release: usenetRelease{ID: "4k-web-tag", Title: "Movie.2024.2160p.WEB-DL.NORDiC"}},
+		{release: usenetRelease{ID: "4k-web-da", Title: "Movie.2024.2160p.WEB-DL", Facts: daSubs}},
+		{release: usenetRelease{ID: "1080p-da", Title: "Movie.2024.1080p.BluRay", Facts: daSubs}},
+	}
+	sort.SliceStable(entries, func(i, j int) bool {
+		return entryLess(entries[i], entries[j], false, false)
+	})
+	got := make([]string, len(entries))
+	for i, e := range entries {
+		got[i] = e.release.ID
+	}
+	want := "4k-web-da,4k-web-tag,4k-web-unknown,4k-remux-en,1080p-da"
+	if strings.Join(got, ",") != want {
+		t.Fatalf("order = %s, want %s", strings.Join(got, ","), want)
+	}
+
+	// Kids mode still places Danish audio ahead of higher resolution.
+	kidsEntries := []streamEntry{
+		{release: usenetRelease{ID: "4k-da-sub", Title: "Movie.2024.2160p.WEB-DL", Facts: daSubs}},
+		{release: usenetRelease{ID: "720p-dkdub", Title: "Movie.2024.720p.WEB-DL.DKDUB"}},
+	}
+	sort.SliceStable(kidsEntries, func(i, j int) bool {
+		return entryLess(kidsEntries[i], kidsEntries[j], true, false)
+	})
+	if kidsEntries[0].release.ID != "720p-dkdub" {
+		t.Fatalf("kids mode did not keep Danish dub first: %s", kidsEntries[0].release.ID)
+	}
+}
+
+func TestFriendlySizeAndLibraryCardDisplay(t *testing.T) {
+	const (
+		kb int64 = 1 << 10
+		mb int64 = 1 << 20
+		gb int64 = 1 << 30
+	)
+	for _, tc := range []struct {
+		bytes int64
+		want  string
+	}{
+		{0, ""},
+		{10, ""},
+		{mb - 1, ""},
+		{mb, "1 MB"},
+		{850 * mb, "850 MB"},
+		{1023*mb + 615*kb, "1,0 GB"},
+		{gb, "1,0 GB"},
+		{42 * gb / 10, "4,2 GB"},
+		{994 * gb / 100, "9,9 GB"},
+		{996 * gb / 100, "10 GB"},
+		{10 * gb, "10 GB"},
+		{14 * gb, "14 GB"},
+		{67000000000, "62 GB"},
+	} {
+		if got := friendlySize(tc.bytes); got != tc.want {
+			t.Errorf("friendlySize(%d) = %q, want %q", tc.bytes, got, tc.want)
+		}
+	}
+
+	a := newAddon(config{PublicBaseURL: "https://addon.example", AddonToken: testToken}, nil, cinemeta{})
+	stream := a.fileStream(managedFile{
+		ID:                  "f1",
+		DestinationRelative: "Movie (2024)/Movie (2024) [1080p].mkv",
+		SourceSizeBytes:     42 * gb / 10,
+		QualityEvidence: &fileQualityEvidence{Facts: qualityFacts{
+			Resolution:        "1080p",
+			AudioCodecs:       []string{"ac3"},
+			AudioLanguages:    []string{"en"},
+			SubtitleLanguages: []string{"da"},
+		}},
+	})
+	title := stream["title"].(string)
+	if !strings.HasSuffix(title, " · 4,2 GB") {
+		t.Fatalf("library card title = %q, want suffix %q", title, " · 4,2 GB")
+	}
+}
+
+func TestBadgesJSONPatternsUnchangedWithFileSizes(t *testing.T) {
+	raw, err := assetFiles.ReadFile("assets/badges.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rules struct {
+		Filters []struct {
+			ID      string `json:"id"`
+			Pattern string `json:"pattern"`
+		} `json:"filters"`
+	}
+	if err := json.Unmarshal(raw, &rules); err != nil || len(rules.Filters) == 0 {
+		t.Fatalf("badges.json: %v", err)
+	}
+
+	hdrBase := regexp.MustCompile(`(?:4K|1440p|1080p|720p) HDR`)
+	hdr10 := regexp.MustCompile(`(?:4K|1440p|1080p|720p) HDR10`)
+	compiled := make(map[string]*regexp.Regexp, len(rules.Filters))
+	for _, f := range rules.Filters {
+		if f.ID == "mm-hdr" {
+			// Uses PCRE negative lookahead (?!10) for Nuvio; matched below.
+			continue
+		}
+		re, err := regexp.Compile(f.Pattern)
+		if err != nil {
+			t.Fatalf("badge %s pattern %q: %v", f.ID, f.Pattern, err)
+		}
+		compiled[f.ID] = re
+	}
+
+	matchBadges := func(card streamCard) string {
+		text := card.name() + "\n" + card.text()
+		var matched []string
+		for _, f := range rules.Filters {
+			var ok bool
+			if f.ID == "mm-hdr" {
+				ok = hdrBase.MatchString(text) && !hdr10.MatchString(text)
+			} else {
+				ok = compiled[f.ID].MatchString(text)
+			}
+			if ok {
+				matched = append(matched, f.ID)
+			}
+		}
+		return strings.Join(matched, ",")
+	}
+
+	cases := []streamCard{
+		{
+			release: usenetRelease{
+				Title: "Movie.2024.2160p.BluRay.REMUX.DV.HDR.TrueHD.7.1.Atmos",
+				Facts: []releaseFact{{Name: "subtitle_languages", Values: []string{"da"}, State: "observed"}},
+			},
+			role:  cardReady,
+			ready: true,
+		},
+		{
+			release: usenetRelease{
+				Title: "Movie.2024.1080p.WEB-DL.HDR.DKDUB",
+			},
+			role: cardRecommended,
+		},
+		{
+			release: usenetRelease{
+				Title: "Movie.2024.1080p.WEB-DL.HDR10Plus.NORDiC",
+			},
+			role: cardPlain,
+		},
+		{
+			release: usenetRelease{
+				Title: "Movie.2024.720p.WEB-DL",
+			},
+			role:  cardReady,
+			ready: true,
+			place: "I dit bibliotek",
+		},
+	}
+
+	const (
+		mb int64 = 1 << 20
+		gb int64 = 1 << 30
+	)
+	for i, base := range cases {
+		withoutSize := matchBadges(base)
+		for _, sz := range []int64{850 * mb, 42 * gb / 10, 14 * gb} {
+			withSize := base
+			withSize.size = sz
+			if got := matchBadges(withSize); got != withoutSize {
+				t.Errorf("case %d (size=%d): badges=%q, want %q (text=%q)", i, sz, got, withoutSize, withSize.text())
+			}
+		}
+	}
+}
+
+func TestLoadStreamsDeduplicatesSavedPackFromUsenetResults(t *testing.T) {
+	mm, root := fixture(t)
+	_, a := newTestAddon(t, mm, root)
+	const packSize = int64(14 << 30)
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && r.URL.Path == "/api/v1/streaming/search" {
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": usenetResults{Releases: []usenetRelease{
+				{
+					ID:      choiceID,
+					Title:   "Show S05 1080p WEB-DL-GRP", // same release title as saved pack (spaces vs dots)
+					Indexer: "NZBFinder",
+					Facts: []releaseFact{
+						{Name: "subtitle_languages", Values: []string{"da"}, State: "observed"},
+						{Name: "size", Values: []string{"15032385536"}, State: "observed"},
+					},
+				},
+				{
+					ID:      "22222222-2222-4222-8222-222222222222",
+					Title:   "Show.S05.2160p.WEB-DL-OTHER",
+					Indexer: "NZBFinder",
+				},
+			}}})
+			return
+		}
+		mm.handler(t).ServeHTTP(w, r)
+	}))
+	defer upstream.Close()
+
+	a.mm.base = upstream.URL
+	a.cfg.ReadyFirst, a.cfg.UsenetEnabled = true, true
+	a.cfg.UsenetStateDir = t.TempDir()
+	a.usenet = newUsenet(a)
+
+	packPath := "/nuvio/Show.S05.1080p.WEB-DL-GRP/Show.S05E13.mkv"
+	full := filepath.Join(root, filepath.FromSlash(strings.TrimPrefix(packPath, "/")))
+	if err := os.MkdirAll(filepath.Dir(full), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(full, []byte("pack"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	a.usenet.history.Packs = []savedPack{{
+		Kind:       "series",
+		IMDb:       "tt0388595",
+		Season:     5,
+		Episode:    13,
+		Release:    "Show.S05.1080p.WEB-DL-GRP",
+		URL:        packPath,
+		Path:       packPath,
+		PreparedAt: time.Now(),
+		Evidence:   "🇩🇰 Danish subtitles · Indexer reported",
+		Size:       packSize,
+	}}
+
+	streams, err := a.streamsFor(context.Background(), target{Kind: "series", IMDb: "tt0388595", Season: 5, Episode: 13})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Expect: saved pack card + library file + other 2160p release (duplicate search result dropped).
+	if len(streams) != 3 {
+		t.Fatalf("streams = %d (%v), want 3", len(streams), streams)
+	}
+	if !strings.Contains(streams[0]["title"].(string), "Danske undertekster") || !strings.Contains(streams[0]["title"].(string), "14 GB") {
+		t.Fatalf("saved pack card missing persisted facts: %q", streams[0]["title"])
+	}
+	for _, s := range streams {
+		if strings.HasSuffix(s["url"].(string), "/usenet/"+choiceID) {
+			t.Fatalf("duplicate Usenet search result for saved pack was not removed: %v", streams)
+		}
+	}
+	if !strings.HasSuffix(streams[2]["url"].(string), "/usenet/22222222-2222-4222-8222-222222222222") {
+		t.Fatalf("other Usenet release missing: %v", streams)
+	}
+}

@@ -50,6 +50,9 @@ type savedPack struct {
 	Path           string    `json:"path"`
 	Episode        int       `json:"episode"`
 	PreparedAt     time.Time `json:"prepared_at"`
+	Evidence       string    `json:"evidence,omitempty"`
+	DanishAudio    bool      `json:"danish_audio,omitempty"`
+	Size           int64     `json:"size,omitempty"`
 }
 
 type watchHistory struct {
@@ -60,12 +63,22 @@ type watchHistory struct {
 }
 
 var (
-	seasonPackTag = regexp.MustCompile(`(?i)(?:^|[.\s_-])S([0-9]{1,2})(?:[.\s_-]|$)`)
-	episodeTag    = regexp.MustCompile(`(?i)(?:^|[.\s_-])S[0-9]{1,3}E[0-9]{1,4}(?:[.\s_-]|$)`)
+	seasonPackTag     = regexp.MustCompile(`(?i)(?:^|[.\s_-])S([0-9]{1,2})(?:[.\s_-]|$)`)
+	episodeTag        = regexp.MustCompile(`(?i)(?:^|[.\s_-])S[0-9]{1,3}[.\s_-]?E[0-9]{1,4}(?:[.\s_-]|$)`)
+	episodeRangeTag   = regexp.MustCompile(`(?i)(?:^|[.\s_-])S[0-9]{1,3}[.\s_-]?E[0-9]{1,4}(?:[.\s_-]*-[.\s_-]*[Ee][0-9]{1,4}|-[0-9]{1,3}|E[0-9]{1,4})(?:[.\s_-]|$)`)
+	completeSeasonTag = regexp.MustCompile(`(?i)(?:^|[.\s_-])(?:complete[.\s_-]+(?:(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|[0-9]{1,2}(?:st|nd|rd|th)?)[.\s_-]+)?seasons?|season[.\s_-]+(?:[0-9]{1,2}[.\s_-]+)?complete|complete[.\s_-]+series)(?:[.\s_-]|$)`)
+	namedSeasonTag    = regexp.MustCompile(`(?i)(?:^|[.\s_-])season[.\s_-]+[0-9]{1,2}(?:[.\s_-]|$)`)
+	namedEpisodeTag   = regexp.MustCompile(`(?i)(?:^|[.\s_-])episode[.\s_-]+[0-9]{1,4}(?:[.\s_-]|$)`)
 )
 
 func isSeasonPack(title string) bool {
-	return seasonPackTag.MatchString(title) && !episodeTag.MatchString(title)
+	if episodeRangeTag.MatchString(title) || completeSeasonTag.MatchString(title) {
+		return true
+	}
+	if episodeTag.MatchString(title) || namedEpisodeTag.MatchString(title) {
+		return false
+	}
+	return seasonPackTag.MatchString(title) || namedSeasonTag.MatchString(title)
 }
 
 func (u *usenetService) historyPath() string {
@@ -195,11 +208,23 @@ func (u *usenetService) rememberPack(info choiceInfo, raw string) {
 		Path:           packPath,
 		Episode:        info.target.Episode,
 		PreparedAt:     time.Now().UTC(),
+		Evidence:       info.evidence,
+		DanishAudio:    info.danishAudio,
+		Size:           info.size,
 	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	for i, existing := range u.history.Packs {
 		if existing.Kind == pack.Kind && existing.IMDb == pack.IMDb && existing.Season == pack.Season && existing.CompleteSeries == pack.CompleteSeries && normalizeReleaseTitle(existing.Release) == normalizeReleaseTitle(pack.Release) {
+			if pack.Evidence == "" {
+				pack.Evidence = existing.Evidence
+			}
+			if !pack.DanishAudio {
+				pack.DanishAudio = existing.DanishAudio
+			}
+			if pack.Size == 0 {
+				pack.Size = existing.Size
+			}
 			pack.PreparedAt = time.Now().UTC()
 			u.history.Packs[i] = pack
 			u.saveWatchHistoryLocked()
@@ -233,8 +258,103 @@ func (u *usenetService) packedEpisode(info choiceInfo) (string, bool) {
 	return u.episodeFromPack(pack, info.target.Season, info.target.Episode)
 }
 
-func episodeFilePattern(season, episode int) *regexp.Regexp {
-	return regexp.MustCompile(fmt.Sprintf(`(?i)(?:^|[^0-9])S0?%dE0?%d(?:[^0-9]|$)`, season, episode))
+var (
+	packEpisodeToken   = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])S0*([0-9]{1,3})[.\s_-]?E0*([0-9]{1,4})((?:[.\s_-]*-[.\s_-]*(?:E0*[0-9]{1,4}|0*[0-9]{1,3})|[.\s_-]*E0*[0-9]{1,4})*)(?:[^a-z0-9]|$)`)
+	packEpisodeTail    = regexp.MustCompile(`(?i)(-[.\s_-]*E?|E)0*([0-9]{1,4})`)
+	packAlwaysExtraTag = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])(?:samples?|featurettes?)(?:$|[^a-z0-9])`)
+	packNamedExtraTag  = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])(?:trailers?|extras?)(?:$|[^a-z0-9])`)
+)
+
+func isPackExtraDir(name string) bool {
+	switch strings.ToLower(strings.TrimSpace(name)) {
+	case "sample", "samples", "trailer", "trailers", "extra", "extras", "featurette", "featurettes":
+		return true
+	}
+	return false
+}
+
+func isPackExtraFile(name, release string, matchStart int) bool {
+	stem := strings.TrimSuffix(name, path.Ext(name))
+	if packAlwaysExtraTag.MatchString(stem) {
+		return true
+	}
+	if matchStart >= 0 && matchStart <= len(stem) && packNamedExtraTag.MatchString(stem[matchStart:]) {
+		return true
+	}
+	return packNamedExtraTag.MatchString(stem) && !packNamedExtraTag.MatchString(release)
+}
+
+func matchPackEpisode(name string, season, episode int) (bool, int) {
+	stem := strings.TrimSuffix(name, path.Ext(name))
+	for offset := 0; offset < len(stem); {
+		loc := packEpisodeToken.FindStringSubmatchIndex(stem[offset:])
+		if loc == nil {
+			return false, -1
+		}
+		s, sErr := strconv.Atoi(stem[offset+loc[2] : offset+loc[3]])
+		first, eErr := strconv.Atoi(stem[offset+loc[4] : offset+loc[5]])
+		tail := stem[offset+loc[6] : offset+loc[7]]
+		if sErr == nil && eErr == nil && s == season && episodeRangeContains(first, tail, episode) {
+			return true, offset + loc[0]
+		}
+		next := offset + loc[5]
+		if loc[7] > loc[5] {
+			next = offset + loc[7]
+		}
+		if next <= offset {
+			next = offset + 1
+		}
+		offset = next
+	}
+	return false, -1
+}
+
+func episodeRangeContains(first int, tail string, want int) bool {
+	if want == first {
+		return true
+	}
+	if tail == "" {
+		return false
+	}
+	for _, match := range packEpisodeTail.FindAllStringSubmatch(tail, -1) {
+		sep := strings.ToLower(match[1])
+		num, err := strconv.Atoi(match[2])
+		if err != nil || num <= first {
+			continue
+		}
+		if strings.HasPrefix(sep, "-") {
+			if !strings.Contains(sep, "e") && num-first > 30 {
+				continue
+			}
+			if first <= want && want <= num {
+				return true
+			}
+		} else if want == num {
+			return true
+		}
+	}
+	return false
+}
+
+func savedPackRelease(pack savedPack) usenetRelease {
+	release := usenetRelease{Title: pack.Release}
+	switch {
+	case strings.Contains(pack.Evidence, "Indexer reported") || strings.Contains(pack.Evidence, "Verified"):
+		release.Facts = append(release.Facts, releaseFact{Name: "subtitle_languages", Values: []string{"da"}, State: "observed"})
+	case strings.Contains(pack.Evidence, "Release tag"):
+		release.Facts = append(release.Facts, releaseFact{Name: "subtitle_languages", Values: []string{"da"}, State: "inferred"})
+	case strings.Contains(pack.Evidence, "Conflicting"):
+		release.Facts = append(release.Facts, releaseFact{Name: "subtitle_languages", Values: []string{"da"}, State: "conflicting"})
+	case strings.Contains(pack.Evidence, "Not listed by indexer"):
+		release.Facts = append(release.Facts, releaseFact{Name: "subtitle_languages", Values: []string{"und"}, State: "observed"})
+	}
+	if pack.DanishAudio {
+		release.Facts = append(release.Facts, releaseFact{Name: "audio_languages", Values: []string{"da"}, State: "observed"})
+	}
+	if pack.Size > 0 {
+		release.Facts = append(release.Facts, releaseFact{Name: "size", Values: []string{strconv.FormatInt(pack.Size, 10)}, State: "observed"})
+	}
+	return release
 }
 
 func (u *usenetService) historyEntries(kind string) []watchEntry {
@@ -278,7 +398,7 @@ func (u *usenetService) savedPackStreams(t target) ([]map[string]any, bool) {
 			continue
 		}
 		id := readyChoiceID(t, prepared)
-		info := choiceInfo{media: t.Kind + ":" + t.IMDb, indexer: pack.Indexer, title: pack.Release, displayTitle: pack.Title, year: pack.Year, target: t, seasonPack: true}
+		info := choiceInfo{media: t.Kind + ":" + t.IMDb, indexer: pack.Indexer, title: pack.Release, displayTitle: pack.Title, evidence: pack.Evidence, size: pack.Size, year: pack.Year, target: t, seasonPack: true, danishAudio: pack.DanishAudio}
 		// Save before exposing the URL: the player can make its first request
 		// after this process restarts, without preparing the pack again.
 		if err := u.persistReadyChoice(id, prepared, t, info); err != nil {
@@ -294,9 +414,12 @@ func (u *usenetService) savedPackStreams(t target) ([]map[string]any, bool) {
 		if !pack.CompleteSeries {
 			packLabel = fmt.Sprintf("Hele sæson %d i én pakke", pack.Season)
 		}
-		release := usenetRelease{Title: pack.Release}
-		card := streamCard{release: release, role: cardReady, ready: true, kids: u.a.cfg.KidsMode, pack: packLabel}
+		release := savedPackRelease(pack)
+		card := streamCard{release: release, role: cardReady, ready: true, kids: u.a.cfg.KidsMode, size: pack.Size, pack: packLabel}
 		hints := map[string]any{"notWebReady": true, "filename": pack.Release + ".mkv"}
+		if pack.Size > 0 {
+			hints["videoSize"] = pack.Size
+		}
 		if group := releaseBingeGroup(release); group != "" {
 			hints["bingeGroup"] = group
 		}
@@ -337,24 +460,37 @@ func (u *usenetService) episodeFromPack(pack savedPack, season, episode int) (st
 	if err != nil {
 		return "", false
 	}
-	want := episodeFilePattern(season, episode)
 	found := ""
+	bestSize := int64(-1)
 	err = filepath.WalkDir(packRoot, func(current string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return nil
 		}
 		if entry.IsDir() {
+			if current != packRoot && isPackExtraDir(entry.Name()) {
+				return filepath.SkipDir
+			}
 			relativeToRoot, relErr := filepath.Rel(packRoot, current)
 			if relErr == nil && strings.Count(relativeToRoot, string(filepath.Separator)) > 3 {
 				return filepath.SkipDir
 			}
 			return nil
 		}
-		if videoTypes[strings.ToLower(path.Ext(entry.Name()))] == "" || !want.MatchString(entry.Name()) {
+		if videoTypes[strings.ToLower(path.Ext(entry.Name()))] == "" {
 			return nil
 		}
-		found = current
-		return fs.SkipAll
+		matched, matchStart := matchPackEpisode(entry.Name(), season, episode)
+		if !matched || isPackExtraFile(entry.Name(), pack.Release, matchStart) {
+			return nil
+		}
+		info, infoErr := entry.Info()
+		if infoErr != nil || !info.Mode().IsRegular() {
+			return nil
+		}
+		if found == "" || info.Size() > bestSize {
+			found, bestSize = current, info.Size()
+		}
+		return nil
 	})
 	if err != nil || found == "" {
 		return "", false
