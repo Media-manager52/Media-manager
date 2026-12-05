@@ -512,7 +512,7 @@ def danish_poster(details: dict) -> str:
     danish = [p for p in posters if p.get("iso_639_1") == "da" and p.get("file_path")]
     if not danish:
         return ""
-    danish.sort(key=lambda p: (-(p.get("vote_average") or 0), -(p.get("vote_count") or 0)))
+    danish.sort(key=lambda p: -(float(p.get("vote_average") or 0) * 10 + int(p.get("vote_count") or 0)))
     return danish[0]["file_path"]
 
 
@@ -662,9 +662,11 @@ def sort_key(item: dict, order: str):
     if order == "year_asc":
         return (item["year"], norm(item["name"]))
     if order == "year_desc":
-        return (-item["year"], norm(item["name"]))
+        return (-item["year"], -item["popularity"], -(item["imdb_votes"] or item["votes"]), norm(item["name"]))
     if order == "release_desc":
-        return (item["release_date"], item["year"], norm(item["name"]))
+        raw_date = (item.get("release_date") or "").replace("-", "")
+        date_key = -int(raw_date) if len(raw_date) == 8 and raw_date.isdigit() else 0
+        return (date_key, -item["year"], -item["popularity"], norm(item["name"]))
     if order == "title":
         return (norm(item["name"]),)
     return (-item["popularity"], -item["year"], norm(item["name"]))

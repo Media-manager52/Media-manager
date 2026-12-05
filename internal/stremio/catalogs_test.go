@@ -111,4 +111,42 @@ func TestCatalogManifestKeepsLibraryRowsOffTheFrontPage(t *testing.T) {
 	}
 }
 
+func TestCatalogRowPrefixOverrideAvoidsDoubleNames(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "catalogs.json")
+	body := `{"libraries":[{"id":"danish","name":"Danske film","type":"movie","prefix":true,"rows":[
+		{"id":"new","name":"Nye danske film","prefix":false,"home":true},
+		{"id":"crime","name":"Krimi og mystik","home":true}
+	]}]}`
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	set, err := loadCatalogSet(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byID := map[string]map[string]any{}
+	for _, entry := range set.Manifest() {
+		byID[entry["id"].(string)] = entry
+	}
+	if got := byID["new"]["name"]; got != "Nye danske film" {
+		t.Fatalf("row with prefix=false got %q, want %q", got, "Nye danske film")
+	}
+	if got := byID["crime"]["name"]; got != "Danske film · Krimi og mystik" {
+		t.Fatalf("row inheriting library prefix got %q, want %q", got, "Danske film · Krimi og mystik")
+	}
+}
+
+func TestSortCatalogYearDescPrefersPopularWithinSameYear(t *testing.T) {
+	items := []mediaItem{
+		{Title: "Aphaca", Year: 2026, Metadata: &mediaMetadata{Ratings: []metadataRating{{Source: "imdb", Value: 7.0, Votes: 20}}}},
+		{Title: "Klassefesten 4", Year: 2026, Metadata: &mediaMetadata{Ratings: []metadataRating{{Source: "imdb", Value: 6.5, Votes: 4200}}}},
+		{Title: "Ældre hit", Year: 2025, Metadata: &mediaMetadata{Ratings: []metadataRating{{Source: "imdb", Value: 8.1, Votes: 9000}}}},
+	}
+	sortCatalog(items, "year_desc")
+	if items[0].Title != "Klassefesten 4" || items[1].Title != "Aphaca" || items[2].Title != "Ældre hit" {
+		t.Fatalf("unexpected year_desc order: %s, %s, %s", items[0].Title, items[1].Title, items[2].Title)
+	}
+}
+
 func intPtr(value int) *int { return &value }

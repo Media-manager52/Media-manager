@@ -46,6 +46,7 @@
         {
           "id": "danish-movies-nye-danske-film",
           "name": "Nye danske film",
+          "prefix": false,
           "enabled": true,
           "match": {
             "year_min": 2015
@@ -386,6 +387,7 @@
         {
           "id": "christmas-movies-familiejulefilm",
           "name": "Familiejulefilm",
+          "prefix": false,
           "enabled": true,
           "match": {
             "genres_any": [
@@ -506,6 +508,7 @@
         {
           "id": "kids-movies-nye-brnefilm",
           "name": "Nye børnefilm",
+          "prefix": false,
           "enabled": true,
           "match": {
             "year_min": 2015
@@ -698,6 +701,7 @@
         {
           "id": "english-movies-populre-film-lige-nu",
           "name": "Populære film lige nu",
+          "prefix": false,
           "enabled": true,
           "sort": "votes_desc",
           "limit": 100,
@@ -1780,6 +1784,7 @@
         {
           "id": "danish-series-nyeste-danske-serier",
           "name": "Nyeste danske serier",
+          "prefix": false,
           "enabled": true,
           "sort": "year_desc",
           "limit": 100,
@@ -2237,6 +2242,7 @@
         {
           "id": "english-series-populre-serier-lige-nu",
           "name": "Populære serier lige nu",
+          "prefix": false,
           "enabled": true,
           "sort": "votes_desc",
           "limit": 100,

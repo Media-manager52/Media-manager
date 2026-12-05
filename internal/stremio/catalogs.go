@@ -36,6 +36,7 @@ type catalogRow struct {
 	ID      string        `json:"id"`
 	Name    string        `json:"name"`
 	Enabled *bool         `json:"enabled"`
+	Prefix  *bool         `json:"prefix"`
 	Match   catalogFilter `json:"match"`
 	Sort    string        `json:"sort"`
 	Limit   int           `json:"limit"`
@@ -146,7 +147,11 @@ func loadCatalogSet(path string) (*catalogSet, error) {
 			}
 			name := strings.TrimSpace(row.Name)
 			short := strings.TrimPrefix(name, library.Name+" · ")
-			if prefix && !strings.HasPrefix(name, library.Name+" · ") {
+			rowPrefix := prefix
+			if row.Prefix != nil {
+				rowPrefix = *row.Prefix
+			}
+			if rowPrefix && !strings.HasPrefix(name, library.Name+" · ") {
 				name = library.Name + " · " + name
 			}
 			filter := catalogFilter{All: []catalogFilter{library.Match, row.Match}}
@@ -495,6 +500,16 @@ func sortCatalog(items []mediaItem, order string) {
 					return a.Year < b.Year
 				}
 				return a.Year > b.Year
+			}
+			if order == "year_desc" {
+				_, ac, aok := bestRating(a.Metadata)
+				_, bc, bok := bestRating(b.Metadata)
+				if aok != bok {
+					return aok
+				}
+				if ac != bc {
+					return ac > bc
+				}
 			}
 			return strings.ToLower(a.Title) < strings.ToLower(b.Title)
 		case "release_desc":
