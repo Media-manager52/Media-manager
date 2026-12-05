@@ -23,9 +23,9 @@ export type ResolutionRequirement = "none" | "2160p" | "1080p" | "720p" | "custo
 export type AudioRequirement = "none" | "custom"
 // "none" keeps whatever preferences are stored; there is no "remove" because an
 // owner replaces a ladder (Best available) rather than deleting it.
-export type PreferenceChoice = "best_available" | "none"
+type PreferenceChoice = "best_available" | "none"
 
-export type QualitySelections = {
+type QualitySelections = {
   resolutionRequirement: ResolutionRequirement
   resolutionPreference: PreferenceChoice
   audioRequirement: AudioRequirement
@@ -96,11 +96,11 @@ export function audioRequirement(rules: RuleRecord[]): AudioRequirement {
   return requiredRules(rules, "audio_codec").length ? "custom" : "none"
 }
 
-export function resolutionPreference(rules: RuleRecord[]): PreferenceChoice {
+function resolutionPreference(rules: RuleRecord[]): PreferenceChoice {
   return hasLadder(rules, "resolution", bestAvailableResolutionRules) ? "best_available" : "none"
 }
 
-export function audioPreference(rules: RuleRecord[]): PreferenceChoice {
+function audioPreference(rules: RuleRecord[]): PreferenceChoice {
   return hasLadder(rules, "audio_codec", bestAvailableAudioRules) ? "best_available" : "none"
 }
 

@@ -15,9 +15,8 @@ import (
 // with every root folder observed on persisted Seerr requests, so the owner
 // can see and complete the mapping.
 func (server *Server) listSeerrRoutes(writer http.ResponseWriter, request *http.Request) {
-	instanceID, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_request", "integration id is invalid")
+	instanceID, ok := pathUUID(writer, request, "integration")
+	if !ok {
 		return
 	}
 	integration, err := server.store.Integration(request.Context(), instanceID)
@@ -47,9 +46,8 @@ func (server *Server) listSeerrRoutes(writer http.ResponseWriter, request *http.
 // saveSeerrRoute creates or replaces the mapping for one Seerr root folder and
 // then requeues any request that was paused waiting for configuration.
 func (server *Server) saveSeerrRoute(writer http.ResponseWriter, request *http.Request) {
-	instanceID, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_request", "integration id is invalid")
+	instanceID, ok := pathUUID(writer, request, "integration")
+	if !ok {
 		return
 	}
 	integration, err := server.store.Integration(request.Context(), instanceID)
@@ -96,9 +94,8 @@ func (server *Server) saveSeerrRoute(writer http.ResponseWriter, request *http.R
 }
 
 func (server *Server) deleteSeerrRoute(writer http.ResponseWriter, request *http.Request) {
-	instanceID, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_request", "integration id is invalid")
+	instanceID, ok := pathUUID(writer, request, "integration")
+	if !ok {
 		return
 	}
 	routeID, err := uuid.Parse(request.PathValue("route"))

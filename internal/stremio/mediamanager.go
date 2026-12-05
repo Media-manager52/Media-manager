@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -271,7 +270,7 @@ func (mm *mediaManager) refreshLibrary() {
 	defer mm.mu.Unlock()
 	mm.refreshing = false
 	if err != nil {
-		log.Printf("library refresh: %v", err)
+		logf("library refresh: %v", err)
 		return
 	}
 	mm.library, mm.libraryAt = index, time.Now()

@@ -237,67 +237,6 @@ func TestUsenetFallsBackToPreparedRelease(t *testing.T) {
 	}
 }
 
-func TestUsenetPreflightPersistsUnavailableRelease(t *testing.T) {
-	mm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasSuffix(r.URL.Path, "/bad/nzb") {
-			http.Error(w, `{"error":{"code":"release_not_found"}}`, http.StatusNotFound)
-			return
-		}
-		_, _ = w.Write([]byte("<nzb/>"))
-	}))
-	defer mm.Close()
-	cfg := config{UsenetEnabled: true, UsenetStateDir: t.TempDir(), MMBaseURL: mm.URL, MMOwnerToken: "owner"}
-	a := newAddon(cfg, nil, cinemeta{})
-	badKey := healthKey("NZBFinder", "Bad.Release", "", "")
-	goodKey := healthKey("NZBFinder", "Good.Release", "", "")
-	a.usenet.preflight(context.Background(), []probeCandidate{
-		{id: "bad", indexer: "NZBFinder", title: "Bad.Release", key: badKey},
-		{id: "good", indexer: "NZBFinder", title: "Good.Release", key: goodKey},
-	})
-	if !a.usenet.isBlocked(badKey) {
-		t.Fatal("failed probe did not hide the release")
-	}
-	if a.usenet.isBlocked(goodKey) {
-		t.Fatal("successful probe hid the release")
-	}
-	restarted := newAddon(cfg, nil, cinemeta{})
-	if !restarted.usenet.isBlocked(badKey) {
-		t.Fatal("release health did not survive restart")
-	}
-}
-
-func TestUsenetDeadProbeBlocksOnlyItsCopy(t *testing.T) {
-	mm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.Error(w, `{"error":{"code":"release_not_found"}}`, http.StatusNotFound)
-	}))
-	defer mm.Close()
-	cfg := config{UsenetEnabled: true, UsenetStateDir: t.TempDir(), MMBaseURL: mm.URL, MMOwnerToken: "owner"}
-	a := newAddon(cfg, nil, cinemeta{})
-	dead := healthKey("NZBFinder", "Dead.Release", "100", "group-a")
-	live := healthKey("NZBFinder", "Dead.Release", "200", "group-b")
-	a.usenet.preflight(context.Background(), []probeCandidate{
-		{id: "dead", indexer: "NZBFinder", title: "Dead.Release", key: dead},
-		{id: "live", indexer: "NZBFinder", title: "Dead.Release", key: live},
-	})
-	if !a.usenet.isBlocked(dead) || !a.usenet.isBlocked(live) {
-		t.Fatal("dead 503 copies were not hidden")
-	}
-}
-
-func TestUsenetTransientProbeKeepsRelease(t *testing.T) {
-	mm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.Error(w, `{"error":{"code":"streaming_retrieval_unavailable"}}`, http.StatusServiceUnavailable)
-	}))
-	defer mm.Close()
-	cfg := config{UsenetEnabled: true, UsenetStateDir: t.TempDir(), MMBaseURL: mm.URL, MMOwnerToken: "owner"}
-	a := newAddon(cfg, nil, cinemeta{})
-	key := healthKey("NZBFinder", "Live.Release", "100", "group")
-	a.usenet.preflight(context.Background(), []probeCandidate{{id: "live", indexer: "NZBFinder", title: "Live.Release", key: key}})
-	if a.usenet.isBlocked(key) {
-		t.Fatal("a transient 503 hid the release")
-	}
-}
-
 func TestUsenetReleasePresentationIsCompact(t *testing.T) {
 	a := newAddon(config{UsenetEnabled: true, PublicBaseURL: "https://addon.example", AddonToken: strings.Repeat("t", 32)}, nil, cinemeta{})
 	r := usenetRelease{ID: choiceID, Title: "Example.2026.1080p", Indexer: "NZBFinder", Sources: 3, Facts: []releaseFact{
@@ -406,29 +345,25 @@ func TestReleaseNameDetection(t *testing.T) {
 		source     int
 		dynamic    int
 		audio      int
-		codec      string
 	}
 	cases := []struct {
 		title string
 		want  want
 	}{
-		{"Movie.2024.2160p.UHD.BluRay.REMUX.DV.HDR10.DTS-HD.MA.7.1.Atmos", want{6, 6, 3, 9, ""}},
-		{"Movie.2024.1080p.WEB-DL.DDP5.1.H.264", want{4, 4, 0, 5, "AVC"}},
-		{"Movie.2024.720p.HDTV.x264.AAC", want{3, 2, 0, 2, "AVC"}},
-		{"Movie.2024.2160p.WEBRip.HDR10Plus.EAC3.Atmos", want{6, 3, 2, 6, ""}},
-		{"Movie.2024.1080p.BluRay.x264.DD5.1", want{4, 5, 0, 4, "AVC"}},
-		{"Movie.2024.1080p.WEB-DL.HDRip", want{4, 4, 0, 0, ""}},
-		{"Movie.2024.2160p.UHD.REMUX.HEVC.TrueHD.Atmos.7.1", want{6, 6, 0, 10, "HEVC"}},
-		{"Movie.2024.1080p.WEB-DL.DTS-HD.MA.5.1", want{4, 4, 0, 8, ""}},
-		{"Movie.2024.720p.HDCAM", want{0, 0, 0, 0, ""}},
+		{"Movie.2024.2160p.UHD.BluRay.REMUX.DV.HDR10.DTS-HD.MA.7.1.Atmos", want{6, 6, 3, 9}},
+		{"Movie.2024.1080p.WEB-DL.DDP5.1.H.264", want{4, 4, 0, 5}},
+		{"Movie.2024.720p.HDTV.x264.AAC", want{3, 2, 0, 2}},
+		{"Movie.2024.2160p.WEBRip.HDR10Plus.EAC3.Atmos", want{6, 3, 2, 6}},
+		{"Movie.2024.1080p.BluRay.x264.DD5.1", want{4, 5, 0, 4}},
+		{"Movie.2024.1080p.WEB-DL.HDRip", want{4, 4, 0, 0}},
+		{"Movie.2024.2160p.UHD.REMUX.HEVC.TrueHD.Atmos.7.1", want{6, 6, 0, 10}},
+		{"Movie.2024.1080p.WEB-DL.DTS-HD.MA.5.1", want{4, 4, 0, 8}},
+		{"Movie.2024.720p.HDCAM", want{0, 0, 0, 0}},
 	}
 	for _, tc := range cases {
 		q := qualityOrder(usenetRelease{Title: tc.title})
 		if q.resolution != tc.want.resolution || q.source != tc.want.source || q.dynamic != tc.want.dynamic || q.audio != tc.want.audio {
 			t.Errorf("%s: got res=%d source=%d dynamic=%d audio=%d, want %+v", tc.title, q.resolution, q.source, q.dynamic, q.audio, tc.want)
-		}
-		if codec := titleVideoCodec(tc.title); codec != tc.want.codec {
-			t.Errorf("%s: codec=%q, want %q", tc.title, codec, tc.want.codec)
 		}
 	}
 }
@@ -498,9 +433,6 @@ func TestReleaseNameHDRAndAudioTags(t *testing.T) {
 	}
 	if label := titleAudioLabel("Movie.1080p.DDP5.1"); label != "EAC3" {
 		t.Errorf("DDP label = %q", label)
-	}
-	if label := titleVideoCodec("Movie.1080p.H.265"); label != "HEVC" {
-		t.Errorf("H.265 codec = %q", label)
 	}
 }
 

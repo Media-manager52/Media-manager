@@ -2,7 +2,6 @@ package stremio
 
 import (
 	"context"
-	"log"
 	"net/http"
 	"sync"
 	"time"
@@ -67,7 +66,7 @@ func (a *addon) sampleSource(r *http.Request, raw string) {
 			a.probes.active--
 			close(entry.done)
 			a.probes.mu.Unlock()
-			log.Printf("Playback source sample: status=%s ranges=%d", result.Status, result.Samples)
+			logf("Playback source sample: status=%s ranges=%d", result.Status, result.Samples)
 		}()
 		return
 	}

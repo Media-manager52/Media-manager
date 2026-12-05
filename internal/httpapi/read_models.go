@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"uuid"
 
 	"github.com/media-manager/media-manager/internal/postgres"
 )
@@ -132,9 +131,8 @@ func (server *Server) listManagedFiles(writer http.ResponseWriter, request *http
 }
 
 func (server *Server) getManagedFile(writer http.ResponseWriter, request *http.Request) {
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "managed file ID is invalid")
+	id, ok := pathUUID(writer, request, "managed file")
+	if !ok {
 		return
 	}
 	item, err := server.store.ManagedFile(request.Context(), id)

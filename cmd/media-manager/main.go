@@ -226,12 +226,12 @@ func run() error {
 		}
 	}
 	tmdbSource := &metadataproviders.TMDBSource{EnvironmentToken: tmdbToken, Resolve: func(ctx context.Context) (string, error) {
-		return websiteTMDBToken(ctx, store, resolveSecret)
+		return websiteSecret(ctx, store, resolveSecret, "tmdb")
 	}}
 	// Without Seerr or TMDB, title search uses Plex's metadata service with
 	// the default Plex connection's token.
 	plexDiscovery := &metadataproviders.PlexDiscovery{Token: func(ctx context.Context) (string, error) {
-		return websitePlexToken(ctx, store, resolveSecret)
+		return websiteSecret(ctx, store, resolveSecret, "plex")
 	}}
 	var tvdbClient *metadataproviders.TVDBClient
 	tvdbKey, tvdbPIN := optionalSecret("TVDB_API_KEY"), optionalSecret("TVDB_SUBSCRIBER_PIN")
@@ -727,56 +727,34 @@ func workerOwner() string {
 	return fmt.Sprintf("%s-%d", hostname, os.Getpid())
 }
 
+// websiteSecret returns the secret of the enabled connection of kind ("tmdb",
+// "plex") saved on the website: the default one, else the first, or "" when
+// there is none.
+func websiteSecret(ctx context.Context, store *postgres.Store, resolveSecret func(string) (string, error), kind string) (string, error) {
+	integrations, err := store.ListIntegrations(ctx)
+	if err != nil {
+		return "", err
+	}
+	var chosen *postgres.Integration
+	for index := range integrations {
+		integration := &integrations[index]
+		if integration.Kind != kind || !integration.Enabled || strings.TrimSpace(integration.SecretRef) == "" {
+			continue
+		}
+		if chosen == nil || integration.Default && !chosen.Default {
+			chosen = integration
+		}
+	}
+	if chosen == nil {
+		return "", nil
+	}
+	return resolveSecret(chosen.SecretRef)
+}
+
 // newMetadataService wires only the direct metadata providers that are
 // configured. An unconfigured provider stays a nil interface: storing a nil
 // client pointer would make the interface non-nil, so enrichment would call
 // Lookup on a nil client and crash the worker.
-// websiteTMDBToken returns the token of the enabled TMDB connection saved on
-// the website (the default one when several exist), or "" when there is none.
-func websiteTMDBToken(ctx context.Context, store *postgres.Store, resolveSecret func(string) (string, error)) (string, error) {
-	integrations, err := store.ListIntegrations(ctx)
-	if err != nil {
-		return "", err
-	}
-	var chosen *postgres.Integration
-	for index := range integrations {
-		integration := &integrations[index]
-		if integration.Kind != "tmdb" || !integration.Enabled || strings.TrimSpace(integration.SecretRef) == "" {
-			continue
-		}
-		if chosen == nil || integration.Default && !chosen.Default {
-			chosen = integration
-		}
-	}
-	if chosen == nil {
-		return "", nil
-	}
-	return resolveSecret(chosen.SecretRef)
-}
-
-// websitePlexToken returns the token of the enabled default Plex connection
-// (or the only enabled one), or "" when there is none.
-func websitePlexToken(ctx context.Context, store *postgres.Store, resolveSecret func(string) (string, error)) (string, error) {
-	integrations, err := store.ListIntegrations(ctx)
-	if err != nil {
-		return "", err
-	}
-	var chosen *postgres.Integration
-	for index := range integrations {
-		integration := &integrations[index]
-		if integration.Kind != "plex" || !integration.Enabled || strings.TrimSpace(integration.SecretRef) == "" {
-			continue
-		}
-		if chosen == nil || integration.Default && !chosen.Default {
-			chosen = integration
-		}
-	}
-	if chosen == nil {
-		return "", nil
-	}
-	return resolveSecret(chosen.SecretRef)
-}
-
 func newMetadataService(tmdb *metadataproviders.TMDBSource, tvdb *metadataproviders.TVDBClient, simkl *metadataproviders.SimklClient) *metadataservice.Service {
 	service := &metadataservice.Service{}
 	if tmdb != nil {

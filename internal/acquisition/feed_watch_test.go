@@ -135,33 +135,33 @@ func TestFeedSeenForgetsTheOldestFirst(t *testing.T) {
 
 func TestFeedIntervalFollowsUploadRateWithinBoundsAndBudget(t *testing.T) {
 	roomy := indexers.NewznabBudget(3000, 10000, 0, 86400)
-	if got := feedInterval(0, roomy); got != feedStartInterval {
+	if got := feedStreamInterval(0, roomy, 1); got != feedStartInterval {
 		t.Fatalf("start interval=%s", got)
 	}
-	if got := feedInterval(time.Second, roomy); got != feedMinInterval {
+	if got := feedStreamInterval(time.Second, roomy, 1); got != feedMinInterval {
 		t.Fatalf("lower bound=%s", got)
 	}
-	if got := feedInterval(time.Hour, roomy); got != feedMaxInterval {
+	if got := feedStreamInterval(time.Hour, roomy, 1); got != feedMaxInterval {
 		t.Fatalf("upper bound=%s", got)
 	}
 	// Mostly new: sooner. Mostly known: later. In between and on the first
 	// read: unchanged.
-	if got := nextFeedInterval(9*time.Minute, 70, 100, false, roomy); got != 6*time.Minute {
+	if got := nextFeedStreamInterval(9*time.Minute, 70, 100, false, roomy, 1); got != 6*time.Minute {
 		t.Fatalf("busy indexer interval=%s", got)
 	}
-	if got := nextFeedInterval(10*time.Minute, 10, 100, false, roomy); got != 15*time.Minute {
+	if got := nextFeedStreamInterval(10*time.Minute, 10, 100, false, roomy, 1); got != 15*time.Minute {
 		t.Fatalf("quiet indexer interval=%s", got)
 	}
-	if got := nextFeedInterval(10*time.Minute, 40, 100, false, roomy); got != 10*time.Minute {
+	if got := nextFeedStreamInterval(10*time.Minute, 40, 100, false, roomy, 1); got != 10*time.Minute {
 		t.Fatalf("steady indexer interval=%s", got)
 	}
-	if got := nextFeedInterval(10*time.Minute, 100, 100, true, roomy); got != 10*time.Minute {
+	if got := nextFeedStreamInterval(10*time.Minute, 100, 100, true, roomy, 1); got != 10*time.Minute {
 		t.Fatalf("first read interval=%s", got)
 	}
-	if got := nextFeedInterval(10*time.Minute, 0, 0, false, roomy); got != 10*time.Minute {
+	if got := nextFeedStreamInterval(10*time.Minute, 0, 0, false, roomy, 1); got != 10*time.Minute {
 		t.Fatalf("empty page interval=%s", got)
 	}
-	if got := nextFeedInterval(feedMinInterval, 100, 100, false, roomy); got != feedMinInterval {
+	if got := nextFeedStreamInterval(feedMinInterval, 100, 100, false, roomy, 1); got != feedMinInterval {
 		t.Fatalf("interval fell below the bound: %s", got)
 	}
 
@@ -171,17 +171,17 @@ func TestFeedIntervalFollowsUploadRateWithinBoundsAndBudget(t *testing.T) {
 	// upper bound.
 	tight := indexers.NewznabBudget(3000, 1000, 0, 86400)
 	tightFloor := 86400 * time.Second * feedBudgetPages * feedBudgetShare / 1000
-	if got := feedInterval(time.Minute, tight); got != tightFloor || got != 43*time.Minute+12*time.Second {
+	if got := feedStreamInterval(time.Minute, tight, 1); got != tightFloor || got != 43*time.Minute+12*time.Second {
 		t.Fatalf("budget floor=%s", got)
 	}
-	if got := nextFeedInterval(tightFloor, 100, 100, false, tight); got != tightFloor {
+	if got := nextFeedStreamInterval(tightFloor, 100, 100, false, tight, 1); got != tightFloor {
 		t.Fatalf("a busy indexer broke its budget floor: %s", got)
 	}
 	// Whatever the allowance, a day of reads at the lower bound stays inside
 	// the share even when every read takes all its pages.
 	for _, limit := range []int{1, 7, 10, 250, 1000, 8640, 10000, 30000} {
 		budget := indexers.NewznabBudget(3000, limit, 0, 86400)
-		interval := feedInterval(time.Second, budget)
+		interval := feedStreamInterval(time.Second, budget, 1)
 		reads := int(budget.LimitWindow / interval)
 		if requests := reads * feedBudgetPages; requests*feedBudgetShare > limit {
 			t.Fatalf("limit %d: %d requests a window exceed a tenth", limit, requests)
@@ -191,7 +191,7 @@ func TestFeedIntervalFollowsUploadRateWithinBoundsAndBudget(t *testing.T) {
 		}
 	}
 	// The owner's indexers (10,000 or more a day) keep the five-minute bound.
-	if got := feedInterval(time.Second, indexers.NewznabBudget(3000, 10000, 0, 86400)); got != feedMinInterval {
+	if got := feedStreamInterval(time.Second, indexers.NewznabBudget(3000, 10000, 0, 86400), 1); got != feedMinInterval {
 		t.Fatalf("roomy lower bound=%s", got)
 	}
 }

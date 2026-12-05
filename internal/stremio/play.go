@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"io/fs"
-	"log"
 	"mime"
 	"net/http"
 	"os"
@@ -24,7 +23,7 @@ func (a *addon) play(w http.ResponseWriter, r *http.Request) {
 	file, err := a.currentFile(r.Context(), r.PathValue("file"))
 	if err != nil {
 		if !isNotFound(err) {
-			log.Printf("play: %v", err)
+			logf("play: %v", err)
 		}
 		http.NotFound(w, r)
 		return
@@ -37,14 +36,14 @@ func (a *addon) play(w http.ResponseWriter, r *http.Request) {
 	}
 	full, err := containedPath(a.cfg.AltMountRoot, file.SourceRelative)
 	if err != nil {
-		log.Printf("play %s: %v", file.ID, err)
+		logf("play %s: %v", file.ID, err)
 		http.NotFound(w, r)
 		return
 	}
 	a.sampleSource(r, "/"+strings.TrimPrefix(file.SourceRelative, "/"))
 	handle, err := os.Open(full)
 	if err != nil {
-		log.Printf("play %s: open: %v", file.ID, err)
+		logf("play %s: open: %v", file.ID, err)
 		http.Error(w, "file is not readable on the AltMount mount", http.StatusBadGateway)
 		return
 	}

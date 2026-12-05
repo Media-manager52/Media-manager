@@ -3,7 +3,6 @@ package httpapi
 import (
 	"errors"
 	"net/http"
-	"uuid"
 
 	"github.com/media-manager/media-manager/internal/acquisition"
 	"github.com/media-manager/media-manager/internal/postgres"
@@ -13,9 +12,8 @@ import (
 // stored observations through the acquisition evaluator in memory and never
 // creates a search, download, AltMount job, publication or exclusion.
 func (server *Server) dryRunWorkflowCandidates(writer http.ResponseWriter, request *http.Request) {
-	workflowID, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "workflow ID is invalid")
+	workflowID, ok := pathUUID(writer, request, "workflow")
+	if !ok {
 		return
 	}
 	result, err := acquisition.DryRunWorkflow(request.Context(), server.store, workflowID, 200)

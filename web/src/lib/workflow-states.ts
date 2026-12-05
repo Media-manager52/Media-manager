@@ -76,7 +76,7 @@ export function requiresOwnerAttention(state: string | undefined | null, ownerAc
   return Boolean(state && ownerAttentionStates.has(state))
 }
 
-export type OwnerAttentionEntry = {
+type OwnerAttentionEntry = {
   id: string
   workflowId?: string
   title: string

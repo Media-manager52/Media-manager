@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"strconv"
 	"time"
-	"uuid"
 
 	"github.com/media-manager/media-manager/internal/postgres"
 )
@@ -36,9 +35,8 @@ func (server *Server) createNotificationDestination(writer http.ResponseWriter, 
 }
 
 func (server *Server) setNotificationDestinationState(writer http.ResponseWriter, request *http.Request) {
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "notification destination ID is invalid")
+	id, ok := pathUUID(writer, request, "notification destination")
+	if !ok {
 		return
 	}
 	var input setNotificationDestinationStateInput

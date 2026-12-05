@@ -3,7 +3,6 @@ package stremio
 import (
 	"context"
 	"errors"
-	"log"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -53,7 +52,7 @@ func (a *addon) tmdbSearchCatalog(w http.ResponseWriter, r *http.Request, kind, 
 	}
 	metas, err := a.tmdb.Search(r.Context(), kind, query)
 	if err != nil {
-		log.Printf("TMDB search %s %q: %v", kind, query, err)
+		logf("TMDB search %s %q: %v", kind, query, err)
 		writeJSON(w, http.StatusOK, 0, map[string]any{"metas": []any{}})
 		return true
 	}

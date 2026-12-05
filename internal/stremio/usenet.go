@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
 	"net/http"
 	"os"
 	"path"
@@ -77,12 +76,6 @@ type usenetService struct {
 	client     *http.Client
 	reports    map[target]sourceReport
 	history    watchHistory
-}
-type probeCandidate struct {
-	id      string
-	indexer string
-	title   string
-	key     string
 }
 type streamEntry struct {
 	release        usenetRelease
@@ -196,7 +189,7 @@ func (u *usenetService) rememberChoice(release usenetRelease, t target, displayT
 	}
 	if ready && releaseIDPattern.MatchString(release.ID) && u.validPrepared(raw) {
 		if err := u.persistReadyChoice(release.ID, raw, t, info); err != nil {
-			log.Printf("Could not persist reused stream selection")
+			logf("Could not persist reused stream selection")
 		}
 	}
 }
@@ -291,7 +284,7 @@ func (u *usenetService) markReleaseDead(key, indexer, title string) {
 	if u.a != nil {
 		u.a.invalidateStreams()
 	}
-	log.Printf("Hiding dead release %s from %s for %s", title, indexer, deadReleaseTTL)
+	logf("Hiding dead release %s from %s for %s", title, indexer, deadReleaseTTL)
 }
 func (u *usenetService) clearDead(key string) {
 	if key == "" {
@@ -340,7 +333,7 @@ func (u *usenetService) blockRelease(key, indexer, title string) {
 	if u.a != nil {
 		u.a.invalidateStreams()
 	}
-	log.Printf("Hiding unavailable release %s from %s", title, indexer)
+	logf("Hiding unavailable release %s from %s", title, indexer)
 }
 func (u *usenetService) markReleaseHealthy(key string) {
 	if key == "" {
@@ -363,68 +356,6 @@ func blockablePrepareError(err error) bool {
 	}
 	message := err.Error()
 	return !strings.Contains(message, "expired") && !strings.Contains(message, "interrupted")
-}
-func (u *usenetService) probe(parent context.Context, candidate probeCandidate) {
-	key := candidate.key
-	u.mu.Lock()
-	if u.inflight[key] || u.probed[key].Add(probedReleaseTTL).After(time.Now()) || u.blockedLocked(key) {
-		u.mu.Unlock()
-		return
-	}
-	u.inflight[key] = true
-	u.mu.Unlock()
-	defer func() {
-		u.mu.Lock()
-		delete(u.inflight, key)
-		u.mu.Unlock()
-	}()
-	ctx, cancel := context.WithTimeout(parent, 20*time.Second)
-	defer cancel()
-
-	blockIfStillHealthy := func() {
-		u.mu.Lock()
-		healthy := u.probed[key].Add(probedReleaseTTL).After(time.Now())
-		u.mu.Unlock()
-		if !healthy {
-			u.blockRelease(key, candidate.indexer, candidate.title)
-		}
-	}
-
-	request, err := http.NewRequestWithContext(ctx, "POST", u.a.cfg.MMBaseURL+"/api/v1/streaming/releases/"+candidate.id+"/nzb", nil)
-	if err != nil {
-		return
-	}
-	request.Header.Set("Authorization", "Bearer "+u.a.cfg.MMOwnerToken)
-	response, err := u.client.Do(request)
-	if err != nil {
-		// A transport failure is not evidence that the release is dead.
-		return
-	}
-	_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 2<<20))
-	response.Body.Close()
-	if response.StatusCode == http.StatusOK {
-		u.markReleaseHealthy(key)
-		return
-	}
-	if response.StatusCode == http.StatusNotFound {
-		blockIfStillHealthy()
-	}
-	// Everything else is transient/provider pressure; do not hide the copy.
-}
-
-func (u *usenetService) preflight(ctx context.Context, candidates []probeCandidate) {
-	lanes := make(chan struct{}, 3)
-	var wg sync.WaitGroup
-	for _, candidate := range candidates {
-		wg.Add(1)
-		go func(candidate probeCandidate) {
-			defer wg.Done()
-			lanes <- struct{}{}
-			defer func() { <-lanes }()
-			u.probe(ctx, candidate)
-		}(candidate)
-	}
-	wg.Wait()
 }
 func (u *usenetService) rememberPrepared(raw, title string) {
 	if title == "" {
@@ -944,7 +875,7 @@ func (a *addon) usenetPlay(w http.ResponseWriter, r *http.Request) {
 				a.usenet.rememberPack(info, raw)
 			}
 		} else if fallback, actual, ok := a.usenet.tryFallback(r.Context(), id, prepErr); ok {
-			log.Printf("Usenet release unavailable; using exact-target fallback from %s", actual.indexer)
+			logf("Usenet release unavailable; using exact-target fallback from %s", actual.indexer)
 			raw, info = fallback, actual
 			prepared = true
 		} else {

@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"strings"
 	"time"
-	"uuid"
 
 	"github.com/media-manager/media-manager/internal/importlists"
 	"github.com/media-manager/media-manager/internal/postgres"
@@ -49,9 +48,8 @@ func (server *Server) createImportList(writer http.ResponseWriter, request *http
 }
 
 func (server *Server) getImportList(writer http.ResponseWriter, request *http.Request) {
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "import-list ID is invalid")
+	id, ok := pathUUID(writer, request, "import-list")
+	if !ok {
 		return
 	}
 	item, err := server.store.ImportList(request.Context(), id)
@@ -67,9 +65,8 @@ func (server *Server) getImportList(writer http.ResponseWriter, request *http.Re
 }
 
 func (server *Server) createImportListSnapshot(writer http.ResponseWriter, request *http.Request) {
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "import-list ID is invalid")
+	id, ok := pathUUID(writer, request, "import-list")
+	if !ok {
 		return
 	}
 	mediaType := strings.ToLower(strings.TrimSpace(strings.Split(request.Header.Get("Content-Type"), ";")[0]))
@@ -169,9 +166,8 @@ func (server *Server) createMDBList(writer http.ResponseWriter, request *http.Re
 }
 
 func (server *Server) updateImportList(writer http.ResponseWriter, request *http.Request) {
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "import-list ID is invalid")
+	id, ok := pathUUID(writer, request, "import-list")
+	if !ok {
 		return
 	}
 	var input updateImportListInput
@@ -195,9 +191,8 @@ func (server *Server) updateImportList(writer http.ResponseWriter, request *http
 }
 
 func (server *Server) deleteImportList(writer http.ResponseWriter, request *http.Request) {
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "import-list ID is invalid")
+	id, ok := pathUUID(writer, request, "import-list")
+	if !ok {
 		return
 	}
 	if err := server.store.DeleteImportList(request.Context(), id, time.Now().UTC()); err != nil {
@@ -208,9 +203,8 @@ func (server *Server) deleteImportList(writer http.ResponseWriter, request *http
 }
 
 func (server *Server) syncImportList(writer http.ResponseWriter, request *http.Request) {
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "import-list ID is invalid")
+	id, ok := pathUUID(writer, request, "import-list")
+	if !ok {
 		return
 	}
 	queued, err := server.store.QueueImportListSync(request.Context(), id, time.Now().UTC())
@@ -222,9 +216,8 @@ func (server *Server) syncImportList(writer http.ResponseWriter, request *http.R
 }
 
 func (server *Server) listImportListEntries(writer http.ResponseWriter, request *http.Request) {
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "import-list ID is invalid")
+	id, ok := pathUUID(writer, request, "import-list")
+	if !ok {
 		return
 	}
 	if _, err := server.store.ImportList(request.Context(), id); err != nil {

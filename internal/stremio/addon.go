@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"log"
 	"net/http"
 	"net/url"
 	"path"
@@ -174,7 +173,7 @@ func newAddon(cfg config, mm *mediaManager, meta cinemeta) *addon {
 		// a missing file is normal and not logged.
 		if catalogs, err := loadCatalogSet(cfg.CatalogConfig); err != nil {
 			if !errors.Is(err, fs.ErrNotExist) {
-				log.Printf("catalog config: %v", err)
+				logf("catalog config: %v", err)
 			}
 		} else {
 			a.catalogs = catalogs
@@ -183,11 +182,11 @@ func newAddon(cfg config, mm *mediaManager, meta cinemeta) *addon {
 	if cfg.CatalogSnapshot != "" {
 		if snapshot, err := loadCatalogSnapshot(cfg.CatalogSnapshot); err != nil {
 			if !errors.Is(err, fs.ErrNotExist) {
-				log.Printf("catalog snapshot: %v", err)
+				logf("catalog snapshot: %v", err)
 			}
 		} else {
 			a.snapshot.Store(snapshot)
-			log.Printf("catalog snapshot: %d catalogs from %s", len(snapshot.Catalogs), snapshot.Source)
+			logf("catalog snapshot: %d catalogs from %s", len(snapshot.Catalogs), snapshot.Source)
 		}
 	}
 	if a.catalogs != nil {
@@ -200,10 +199,6 @@ func newAddon(cfg config, mm *mediaManager, meta cinemeta) *addon {
 	}
 	a.usenet = newUsenet(a)
 	return a
-}
-
-func (a *addon) routes() http.Handler {
-	return logRequests(a.cfg.AddonToken, a.routeMux())
 }
 
 func (a *addon) routeMux() http.Handler {
@@ -271,7 +266,7 @@ func (a *addon) manifest(w http.ResponseWriter, r *http.Request) {
 				counts = catalogCounts(a.catalogs, library)
 				loaded = true
 			} else {
-				log.Printf("manifest: catalog counts: %v", err)
+				logf("manifest: catalog counts: %v", err)
 			}
 			for _, entry := range a.catalogs.Manifest() {
 				id, _ := entry["id"].(string)
@@ -312,7 +307,7 @@ func (a *addon) manifest(w http.ResponseWriter, r *http.Request) {
 					libraries = append(libraries, section.Title)
 				}
 			} else {
-				log.Printf("manifest: %v", err)
+				logf("manifest: %v", err)
 			}
 			shareExtra := []map[string]any{{"name": "search"}, {"name": "skip"}}
 			if len(libraries) > 1 {
@@ -410,7 +405,7 @@ func (a *addon) catalog(w http.ResponseWriter, r *http.Request) {
 	skip, _ := strconv.Atoi(extra.Get("skip"))
 	library, err := a.mm.Library(r.Context())
 	if err != nil {
-		log.Printf("catalog: %v", err)
+		logf("catalog: %v", err)
 		writeJSON(w, http.StatusOK, 0, map[string]any{"metas": []any{}})
 		return
 	}
@@ -458,7 +453,7 @@ func (a *addon) stream(w http.ResponseWriter, r *http.Request) {
 	rawID := strings.TrimSuffix(r.PathValue("id"), ".json")
 	id, err := a.tmdb.streamID(r.Context(), r.PathValue("type"), rawID)
 	if err != nil {
-		log.Printf("stream %s: %v", r.PathValue("id"), err)
+		logf("stream %s: %v", r.PathValue("id"), err)
 		writeJSON(w, http.StatusOK, 0, map[string]any{"streams": []any{}})
 		return
 	}
@@ -469,7 +464,7 @@ func (a *addon) stream(w http.ResponseWriter, r *http.Request) {
 	}
 	streams, err := a.streamsFor(r.Context(), t)
 	if err != nil {
-		log.Printf("stream %s: %v", t.stremioID(), err)
+		logf("stream %s: %v", t.stremioID(), err)
 		streams = []map[string]any{}
 	}
 	// The publisher's source is independent of library and indexer availability.
@@ -547,7 +542,7 @@ func (a *addon) loadStreams(ctx context.Context, t target) ([]map[string]any, er
 		}
 		choices, e := a.usenet.search(ctx, t)
 		if e != nil {
-			log.Printf("Usenet search unavailable for %s", t.stremioID())
+			logf("Usenet search unavailable for %s", t.stremioID())
 		}
 		usenet <- choices
 	}()
@@ -581,7 +576,7 @@ func (a *addon) loadStreams(ctx context.Context, t target) ([]map[string]any, er
 	if err != nil {
 		streams = append(streams, extra...)
 		if len(streams) > 0 {
-			log.Printf("stream %s: Media Manager: %v", t.stremioID(), err)
+			logf("stream %s: Media Manager: %v", t.stremioID(), err)
 			return streams, nil
 		}
 		return nil, err
@@ -614,7 +609,7 @@ func (a *addon) shareStreamsFor(ctx context.Context, t target) []map[string]any 
 	defer cancel()
 	copies, err := a.share.Find(ctx, t.Kind, t.IMDb, func() (cinemetaMeta, error) { return a.cinemeta.Meta(ctx, t.Kind, t.IMDb) })
 	if err != nil {
-		log.Printf("share %s: %v", t.stremioID(), err)
+		logf("share %s: %v", t.stremioID(), err)
 		return nil
 	}
 	return a.shareStreams(a.share.Playable(ctx, t, copies))
@@ -633,7 +628,7 @@ func (a *addon) shareCatalog(w http.ResponseWriter, r *http.Request, kind, extra
 		metas, err = a.share.Catalog(r.Context(), kind, extra.Get("genre"), skip)
 	}
 	if err != nil {
-		log.Printf("share catalog: %v", err)
+		logf("share catalog: %v", err)
 	}
 	if metas == nil {
 		metas = []map[string]any{}
@@ -839,11 +834,6 @@ func writeJSON(w http.ResponseWriter, status, maxAge int, value any) {
 	}
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(value)
-}
-
-// logRequests logs one line per request with the secret token removed.
-func logRequests(token string, next http.Handler) http.Handler {
-	return logProfileRequests(func() []string { return []string{token} }, next)
 }
 
 // snapshotCatalog serves a prebuilt catalog. Search and skip use the standard

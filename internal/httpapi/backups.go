@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
-	"uuid"
 
 	"github.com/media-manager/media-manager/internal/backups"
 	"github.com/media-manager/media-manager/internal/postgres"
@@ -85,9 +84,8 @@ const backupDownloadWindow = 2 * time.Hour
 
 func (server *Server) downloadBackup(writer http.ResponseWriter, request *http.Request) {
 	_ = http.NewResponseController(writer).SetWriteDeadline(time.Now().Add(backupDownloadWindow))
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "backup ID is invalid")
+	id, ok := pathUUID(writer, request, "backup")
+	if !ok {
 		return
 	}
 	record, err := server.store.Backup(request.Context(), id)
@@ -204,9 +202,8 @@ func (server *Server) retryBackupOffsite(writer http.ResponseWriter, request *ht
 		writeError(writer, http.StatusConflict, "offsite_not_configured", "off-site backup is not configured")
 		return
 	}
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "backup ID is invalid")
+	id, ok := pathUUID(writer, request, "backup")
+	if !ok {
 		return
 	}
 	record, err := server.store.QueueBackupOffsite(request.Context(), id, time.Now().UTC())

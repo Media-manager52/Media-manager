@@ -1,7 +1,7 @@
 import type { APIManagedFile } from "@/api/client"
 import { languageName } from "@/i18n"
 
-export type FileQuality = { resolution?: string; video?: string; audio: string[]; subtitles: string[] }
+type FileQuality = { resolution?: string; video?: string; audio: string[]; subtitles: string[] }
 
 const codecNames: Record<string, string> = { h264: "H.264", avc: "H.264", hevc: "H.265", h265: "H.265", av1: "AV1", mpeg2video: "MPEG-2", vc1: "VC-1", vp9: "VP9" }
 

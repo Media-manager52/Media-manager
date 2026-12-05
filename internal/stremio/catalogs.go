@@ -3,7 +3,6 @@ package stremio
 import (
 	"encoding/json"
 	"fmt"
-	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -127,7 +126,7 @@ func loadCatalogSet(path string) (*catalogSet, error) {
 	}
 	for _, library := range file.Libraries {
 		if library.Type != "movie" && library.Type != "series" {
-			log.Printf("catalog config: skipping %q: type must be movie or series", library.Name)
+			logf("catalog config: skipping %q: type must be movie or series", library.Name)
 			continue
 		}
 		prefix := library.Prefix == nil || *library.Prefix
@@ -142,7 +141,7 @@ func loadCatalogSet(path string) (*catalogSet, error) {
 				id = strings.TrimSpace(library.ID) + "-" + slug(row.Name)
 			}
 			if _, exists := set.byID[id]; exists {
-				log.Printf("catalog config: duplicate catalog id %q", id)
+				logf("catalog config: duplicate catalog id %q", id)
 				continue
 			}
 			name := strings.TrimSpace(row.Name)
@@ -160,7 +159,7 @@ func loadCatalogSet(path string) (*catalogSet, error) {
 			}
 			episodes := strings.TrimSpace(row.Episodes)
 			if episodes != "" && (library.Type != "series" || (episodes != episodesNew && episodes != episodesUpcoming)) {
-				log.Printf("catalog config: skipping %q: episodes must be %q or %q on a series library", id, episodesNew, episodesUpcoming)
+				logf("catalog config: skipping %q: episodes must be %q or %q on a series library", id, episodesNew, episodesUpcoming)
 				continue
 			}
 			set.defs = append(set.defs, catalogDefinition{ID: id, Type: library.Type, Name: name, Filter: filter, Sort: row.Sort, Limit: limit, ShortName: short, Home: row.Home, Library: info.ID, Episodes: episodes, Days: row.Days})
@@ -172,7 +171,7 @@ func loadCatalogSet(path string) (*catalogSet, error) {
 			continue
 		}
 		if _, exists := set.byID[searchID]; exists {
-			log.Printf("catalog config: duplicate catalog id %q", searchID)
+			logf("catalog config: duplicate catalog id %q", searchID)
 			continue
 		}
 		search := catalogDefinition{ID: searchID, Type: library.Type, Name: info.Name, ShortName: info.Name, Filter: library.Match, Limit: catalogPageSize, Library: info.ID, Search: true}
@@ -522,7 +521,7 @@ func (a *addon) curatedCatalog(w http.ResponseWriter, r *http.Request, def catal
 	skip, _ := strconv.Atoi(extra.Get("skip"))
 	library, err := a.mm.Library(r.Context())
 	if err != nil {
-		log.Printf("catalog %s: %v", def.ID, err)
+		logf("catalog %s: %v", def.ID, err)
 		writeJSON(w, http.StatusOK, 0, map[string]any{"metas": []any{}})
 		return
 	}

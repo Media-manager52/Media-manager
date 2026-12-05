@@ -4,7 +4,7 @@ import type { Tone } from "@/lib/tone"
 /** Where the guide explains how Plex is given AltMount's folder. */
 export const plexAltMountGuide = "https://github.com/Media-manager52/Media-manager/blob/main/deploy/cosmos/README.md#altmount"
 
-export type PlexAltMountLine = { tone: Tone; label: string; detail?: string }
+type PlexAltMountLine = { tone: Tone; label: string; detail?: string }
 
 /** One Plex server's view of AltMount in plain Danish, with the fix when it is wrong. */
 export function plexAltMountLine(view: APIPlexAltMountView): PlexAltMountLine {

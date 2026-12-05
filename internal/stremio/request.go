@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
-	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -30,7 +29,7 @@ func (a *addon) requestPage(w http.ResponseWriter, r *http.Request) {
 	}
 	status, err := a.status(r.Context(), t)
 	if err != nil {
-		log.Printf("request page %s: %v", t.stremioID(), err)
+		logf("request page %s: %v", t.stremioID(), err)
 		view.Error = "Media Manager could not be reached. Try again in a minute."
 	}
 	view.Status = status
@@ -49,7 +48,7 @@ func (a *addon) submitRequest(w http.ResponseWriter, r *http.Request) {
 	view := pageView{Target: t, Title: t.IMDb, Submitted: true}
 	message, err := a.request(r.Context(), t)
 	if err != nil {
-		log.Printf("request %s: %v", t.stremioID(), err)
+		logf("request %s: %v", t.stremioID(), err)
 		view.Error = err.Error()
 	} else {
 		view.Message = message
@@ -258,7 +257,7 @@ func renderPage(w http.ResponseWriter, code int, view pageView) {
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src https:; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
 	w.WriteHeader(code)
 	if err := pageTemplate.Execute(w, view); err != nil {
-		log.Printf("render request page: %v", err)
+		logf("render request page: %v", err)
 	}
 }
 

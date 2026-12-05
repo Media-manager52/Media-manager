@@ -79,7 +79,7 @@ export function checkText(detail: string): string {
 }
 
 /** A setup step as the checklist shows it: the four library and profile steps become one. */
-export type SetupDisplayStep = Omit<APISetupStep, "id"> & { id: APISetupStep["id"] | "libraries" }
+type SetupDisplayStep = Omit<APISetupStep, "id"> & { id: APISetupStep["id"] | "libraries" }
 
 const libraryStepIds: string[] = ["movie_root", "series_root", "movie_profile", "series_profile"]
 

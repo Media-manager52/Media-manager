@@ -30,7 +30,7 @@ const plexErrorText: Record<string, string> = {
 }
 
 /** Danish text for a Plex login error; anything unknown is shown as the server wrote it. */
-export function plexLoginError(error: unknown): string {
+function plexLoginError(error: unknown): string {
   if (error instanceof ApiError && error.code && plexErrorText[error.code]) return plexErrorText[error.code]
   return errorText(error)
 }
@@ -39,7 +39,7 @@ function loginGone(error: unknown): boolean {
   return error instanceof ApiError && (error.code === "plex_login_expired" || error.code === "plex_login_unavailable")
 }
 
-export function addressLabel(address: { uri: string; local: boolean; relay: boolean }): string {
+function addressLabel(address: { uri: string; local: boolean; relay: boolean }): string {
   if (address.uri === "http://plex:32400") return "Plex-containeren på samme netværk"
   if (address.relay) return "Via Plex' relæ (langsom, kun nødløsning)"
   return address.local ? "Lokalt netværk" : "Via internettet"

@@ -49,9 +49,8 @@ type setupStatus struct {
 }
 
 func (server *Server) saveIntegrationSecret(writer http.ResponseWriter, request *http.Request) {
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "integration ID is invalid")
+	id, ok := pathUUID(writer, request, "integration")
+	if !ok {
 		return
 	}
 	if server.config.IntegrationSecrets == nil {
@@ -63,7 +62,7 @@ func (server *Server) saveIntegrationSecret(writer http.ResponseWriter, request 
 		writeError(writer, http.StatusBadRequest, "invalid_request", "send {\"value\": \"...\"}")
 		return
 	}
-	err = server.config.IntegrationSecrets.Save(request.Context(), id, input.Value, time.Now().UTC())
+	err := server.config.IntegrationSecrets.Save(request.Context(), id, input.Value, time.Now().UTC())
 	clear([]byte(input.Value))
 	var refusal postgres.ActionRefusal
 	switch {
@@ -92,9 +91,8 @@ func (server *Server) saveIntegrationSecret(writer http.ResponseWriter, request 
 }
 
 func (server *Server) updateIntegrationConnection(writer http.ResponseWriter, request *http.Request) {
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "integration ID is invalid")
+	id, ok := pathUUID(writer, request, "integration")
+	if !ok {
 		return
 	}
 	var input postgres.IntegrationConnectionPatch
@@ -203,9 +201,8 @@ func safeConnectionError(err error) string {
 }
 
 func (server *Server) checkIntegration(writer http.ResponseWriter, request *http.Request) {
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "integration ID is invalid")
+	id, ok := pathUUID(writer, request, "integration")
+	if !ok {
 		return
 	}
 	integration, err := server.store.Integration(request.Context(), id)
@@ -225,9 +222,8 @@ func (server *Server) checkIntegration(writer http.ResponseWriter, request *http
 }
 
 func (server *Server) listPlexLibraries(writer http.ResponseWriter, request *http.Request) {
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "integration ID is invalid")
+	id, ok := pathUUID(writer, request, "integration")
+	if !ok {
 		return
 	}
 	integration, err := server.store.Integration(request.Context(), id)

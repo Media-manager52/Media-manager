@@ -206,7 +206,7 @@ function ConnectionRow({ integration, secretStorage, seerrRunning }: { integrati
 }
 
 /** Saves a key encrypted, then tests the connection with it (indexers are tested by approving them). */
-export function SecretDialog({ integration, onClose }: { integration: Pick<APIIntegration, "id" | "name" | "kind" | "secret_ref">; onClose: () => void }) {
+function SecretDialog({ integration, onClose }: { integration: Pick<APIIntegration, "id" | "name" | "kind" | "secret_ref">; onClose: () => void }) {
   const toast = useToast()
   const refresh = useRefreshSetup()
   const [values, setValues] = useState(emptySecret)

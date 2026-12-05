@@ -3,7 +3,7 @@ import { formatRelative } from "@/format"
 import { attentionLabel, languageName, translateDetail } from "@/i18n"
 import { candidateReasonText } from "@/lib/candidate-reasons"
 
-export type WorkflowExplanation = { why: string; now: string; you: string }
+type WorkflowExplanation = { why: string; now: string; you: string }
 
 const inFlight: Record<string, string> = {
   searching: "Media Manager søger efter den lige nu.",

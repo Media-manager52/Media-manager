@@ -51,7 +51,7 @@ func TestFeedStreamCategoriesStayInsideTheStreamsRoot(t *testing.T) {
 func TestFeedStreamIntervalKeepsTwoRequestsInsideTheSameShare(t *testing.T) {
 	tight := indexers.NewznabBudget(3000, 2000, 0, 86400)
 	one, two := feedStreamInterval(time.Second, tight, 1), feedStreamInterval(time.Second, tight, 2)
-	if one != feedInterval(time.Second, tight) || two != 2*one {
+	if one != feedStreamInterval(time.Second, tight, 1) || two != 2*one {
 		t.Fatalf("one request every %s, each of two every %s", one, two)
 	}
 	perDay := func(interval time.Duration, requests int) int {

@@ -19,7 +19,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -93,12 +92,12 @@ func newEpisodeSchedule(stateDir string) *episodeSchedule {
 	raw, err := os.ReadFile(s.path)
 	if err != nil {
 		if !errors.Is(err, os.ErrNotExist) {
-			log.Printf("episodes: %v", err)
+			logf("episodes: %v", err)
 		}
 		return s
 	}
 	if err := json.Unmarshal(raw, &s.shows); err != nil {
-		log.Printf("episodes: ignoring %s: %v", s.path, err)
+		logf("episodes: ignoring %s: %v", s.path, err)
 		s.shows = map[string]showSchedule{}
 	}
 	return s
@@ -118,7 +117,7 @@ func (s *episodeSchedule) save() {
 		}
 	}
 	if err != nil {
-		log.Printf("episodes: save: %v", err)
+		logf("episodes: save: %v", err)
 	}
 }
 
@@ -303,9 +302,9 @@ func (a *addon) runEpisodeSchedule(ctx context.Context) {
 			checked, failed, err := a.refreshEpisodes(ctx)
 			switch {
 			case err != nil && ctx.Err() == nil:
-				log.Printf("episodes: %v", err)
+				logf("episodes: %v", err)
 			case checked > 0:
-				log.Printf("episodes: checked %d shows on TMDB (%d failed)", checked, failed)
+				logf("episodes: checked %d shows on TMDB (%d failed)", checked, failed)
 			}
 		}
 		select {
