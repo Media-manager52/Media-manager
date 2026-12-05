@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
 	"net/http"
 	"net/url"
 	"path"
@@ -452,7 +451,7 @@ func (p *plexShare) Playable(ctx context.Context, t target, copies []plexItem) [
 		if t.Kind == "series" {
 			episode, err := p.episodeKey(ctx, key, t.Season, t.Episode)
 			if err != nil {
-				log.Printf("%s: episode lookup: %v", p.name, err)
+				logf("%s: episode lookup: %v", p.name, err)
 				p.markUnavailable()
 				continue
 			}
@@ -465,7 +464,7 @@ func (p *plexShare) Playable(ctx context.Context, t target, copies []plexItem) [
 			Metadata []plexItem `json:"Metadata"`
 		}
 		if err := p.get(ctx, "/library/metadata/"+url.PathEscape(key), &detail); err != nil {
-			log.Printf("%s: metadata: %v", p.name, err)
+			logf("%s: metadata: %v", p.name, err)
 			p.markUnavailable()
 			continue
 		}
@@ -615,7 +614,7 @@ func (a *addon) sharePlay(w http.ResponseWriter, r *http.Request) {
 	response, err := a.share.stream.Do(request)
 	if err != nil {
 		if r.Context().Err() == nil {
-			log.Printf("share play %s: %v", part, redactErr(err, a.share.token))
+			logf("share play %s: %v", part, redactErr(err, a.share.token))
 		}
 		http.Error(w, a.share.name+" is unreachable", http.StatusBadGateway)
 		return

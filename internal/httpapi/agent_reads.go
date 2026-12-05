@@ -6,7 +6,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"uuid"
 
 	"github.com/media-manager/media-manager/internal/postgres"
 )
@@ -30,9 +29,8 @@ func (server *Server) systemQueue(writer http.ResponseWriter, request *http.Requ
 }
 
 func (server *Server) listWorkflowSearches(writer http.ResponseWriter, request *http.Request) {
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "workflow ID is invalid")
+	id, ok := pathUUID(writer, request, "workflow")
+	if !ok {
 		return
 	}
 	limit, _ := strconv.Atoi(request.URL.Query().Get("limit"))
@@ -49,9 +47,8 @@ func (server *Server) listWorkflowSearches(writer http.ResponseWriter, request *
 }
 
 func (server *Server) listWorkflowCandidates(writer http.ResponseWriter, request *http.Request) {
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "workflow ID is invalid")
+	id, ok := pathUUID(writer, request, "workflow")
+	if !ok {
 		return
 	}
 	verdict := request.URL.Query().Get("verdict")
@@ -73,9 +70,8 @@ func (server *Server) listWorkflowCandidates(writer http.ResponseWriter, request
 }
 
 func (server *Server) updateIndexerSettings(writer http.ResponseWriter, request *http.Request) {
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "integration ID is invalid")
+	id, ok := pathUUID(writer, request, "integration")
+	if !ok {
 		return
 	}
 	var input postgres.IndexerSettingsPatch

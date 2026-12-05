@@ -2,7 +2,6 @@ package stremio
 
 import (
 	"context"
-	"log"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -172,7 +171,7 @@ func (a *addon) wrestlingMetas(ctx context.Context, p wrestlingPromotion, kind s
 	}
 	ttl := wrestlingRowTTL
 	if err != nil || len(metas) == 0 {
-		log.Printf("wrestling %s %s: %d titles, err=%v", p.ID, kind, len(metas), err)
+		logf("wrestling %s %s: %d titles, err=%v", p.ID, kind, len(metas), err)
 		ttl = wrestlingErrorTTL
 		if ok && len(cached.metas) > 0 {
 			metas = cached.metas // keep the last good row through a TMDB outage

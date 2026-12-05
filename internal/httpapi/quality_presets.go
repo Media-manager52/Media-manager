@@ -4,8 +4,6 @@ import (
 	"errors"
 	"net/http"
 
-	"uuid"
-
 	"github.com/media-manager/media-manager/internal/postgres"
 	"github.com/media-manager/media-manager/internal/releases"
 )
@@ -19,9 +17,8 @@ func (server *Server) listQualityProfilePresets(writer http.ResponseWriter, requ
 // profile's other policy fields, and it never applies the new policy to an
 // existing acquisition round: the owner still calls apply-policy explicitly.
 func (server *Server) applyQualityProfilePreset(writer http.ResponseWriter, request *http.Request) {
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "quality profile ID is invalid")
+	id, ok := pathUUID(writer, request, "quality profile")
+	if !ok {
 		return
 	}
 	var input applyQualityProfilePresetInput

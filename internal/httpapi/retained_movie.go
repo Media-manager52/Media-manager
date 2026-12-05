@@ -10,9 +10,8 @@ import (
 )
 
 func (server *Server) reinspectRetainedMovie(writer http.ResponseWriter, request *http.Request) {
-	workflowID, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "workflow ID is invalid")
+	workflowID, ok := pathUUID(writer, request, "workflow")
+	if !ok {
 		return
 	}
 	var input reinspectRetainedMovieInput

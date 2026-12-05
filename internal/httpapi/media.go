@@ -118,9 +118,8 @@ func (server *Server) refreshMediaMetadata(writer http.ResponseWriter, request *
 		writeError(writer, http.StatusServiceUnavailable, "metadata_unavailable", metadataUnavailableMessage)
 		return
 	}
-	mediaID, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "media ID is invalid")
+	mediaID, ok := pathUUID(writer, request, "media")
+	if !ok {
 		return
 	}
 	item, err := server.store.GetMedia(request.Context(), mediaID)
@@ -191,9 +190,8 @@ func identityNamespacePresent(identities []catalog.ExternalIdentity, namespace s
 }
 
 func (server *Server) getMediaDetail(writer http.ResponseWriter, request *http.Request) {
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "media ID is invalid")
+	id, ok := pathUUID(writer, request, "media")
+	if !ok {
 		return
 	}
 	detail, err := server.store.MediaDetail(request.Context(), id)
@@ -218,9 +216,8 @@ func (server *Server) getMediaDetail(writer http.ResponseWriter, request *http.R
 }
 
 func (server *Server) getMedia(writer http.ResponseWriter, request *http.Request) {
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "media ID is invalid")
+	id, ok := pathUUID(writer, request, "media")
+	if !ok {
 		return
 	}
 	item, err := server.store.GetMedia(request.Context(), id)
@@ -398,9 +395,8 @@ func hasPublicationIdentity(item catalog.MediaItem) bool {
 // file, AltMount source, or durable history. It refuses when the media has
 // current published files or in-flight work, so legitimate media is protected.
 func (server *Server) archiveMedia(writer http.ResponseWriter, request *http.Request) {
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "media ID is invalid")
+	id, ok := pathUUID(writer, request, "media")
+	if !ok {
 		return
 	}
 	result, err := server.store.ArchiveMedia(request.Context(), id, time.Now().UTC())
@@ -424,9 +420,8 @@ func (server *Server) archiveMedia(writer http.ResponseWriter, request *http.Req
 // unarchiveMedia returns archived media to the active catalog. Workflows the
 // archive cancelled stay cancelled; acquisition starts again only when asked.
 func (server *Server) unarchiveMedia(writer http.ResponseWriter, request *http.Request) {
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "media ID is invalid")
+	id, ok := pathUUID(writer, request, "media")
+	if !ok {
 		return
 	}
 	result, err := server.store.UnarchiveMedia(request.Context(), id, time.Now().UTC())
@@ -448,9 +443,8 @@ func (server *Server) unarchiveMedia(writer http.ResponseWriter, request *http.R
 }
 
 func (server *Server) recycleMedia(writer http.ResponseWriter, request *http.Request) {
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "media ID is invalid")
+	id, ok := pathUUID(writer, request, "media")
+	if !ok {
 		return
 	}
 	if request.URL.Query().Get("cancel_open_work") == "true" {
@@ -477,9 +471,8 @@ func (server *Server) recycleMedia(writer http.ResponseWriter, request *http.Req
 }
 
 func (server *Server) relocateMedia(writer http.ResponseWriter, request *http.Request) {
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "media ID is invalid")
+	id, ok := pathUUID(writer, request, "media")
+	if !ok {
 		return
 	}
 	var input relocateMediaInput
@@ -514,9 +507,8 @@ func (server *Server) listRecycle(writer http.ResponseWriter, request *http.Requ
 }
 
 func (server *Server) restoreRecycle(writer http.ResponseWriter, request *http.Request) {
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "recycle entry ID is invalid")
+	id, ok := pathUUID(writer, request, "recycle entry")
+	if !ok {
 		return
 	}
 	if err := server.store.RequestRecycleRestore(request.Context(), id, time.Now().UTC()); errors.Is(err, postgres.ErrNotFound) {
@@ -530,9 +522,8 @@ func (server *Server) restoreRecycle(writer http.ResponseWriter, request *http.R
 }
 
 func (server *Server) confirmRealFilePurge(writer http.ResponseWriter, request *http.Request) {
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "recycle entry ID is invalid")
+	id, ok := pathUUID(writer, request, "recycle entry")
+	if !ok {
 		return
 	}
 	var input confirmRealFilePurgeInput

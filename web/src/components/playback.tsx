@@ -33,7 +33,7 @@ function titleLine(session: APIPlaybackSession): string {
 }
 
 /** One live session, the way Plex' dashboard shows a stream. */
-export function LiveSessionCard({ session }: { session: APIPlaybackSession }) {
+function LiveSessionCard({ session }: { session: APIPlaybackSession }) {
   const playing = session.state === "playing"
   const percent = progressPercent(session)
   const viewer = viewerLabel(session)

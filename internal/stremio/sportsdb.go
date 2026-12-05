@@ -3,7 +3,6 @@ package stremio
 import (
 	"context"
 	"errors"
-	"log"
 	"net/url"
 	"strings"
 	"sync"
@@ -58,7 +57,7 @@ func (g *sportsDBGate) answered(limited bool) {
 		g.backoff = g.interval
 	}
 	g.next = time.Now().Add(g.backoff)
-	log.Printf("TheSportsDB rate limit, waiting %s", g.backoff)
+	logf("TheSportsDB rate limit, waiting %s", g.backoff)
 }
 
 type sportsDBEvent struct {

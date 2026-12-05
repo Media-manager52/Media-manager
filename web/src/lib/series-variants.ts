@@ -12,7 +12,7 @@ import { isActivelyAcquiring, requiresOwnerAttention } from "@/lib/workflow-stat
  * `^season:\d+$` regexes across screens made episode workflows invisible to the
  * inspector, so every screen and test now goes through this helper.
  */
-export type ParsedSeriesVariant =
+type ParsedSeriesVariant =
   | { kind: "season"; season: number }
   | { kind: "episode"; season: number; episode: number }
   | { kind: "other" }
@@ -172,7 +172,7 @@ export function episodeStatus(episode: { number: number; air_date?: string }, ro
   return { status: "missing", workflow }
 }
 
-export type SeasonAddCheck = { status: "ready" } | { status: "confirm"; message: string } | { status: "blocked"; message: string }
+type SeasonAddCheck = { status: "ready" } | { status: "confirm"; message: string } | { status: "blocked"; message: string }
 
 /**
  * Whether the title page may add a season workflow. A season that already has

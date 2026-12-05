@@ -315,25 +315,6 @@ func titleChannelsLabel(title string) string {
 	return best
 }
 
-func titleVideoCodec(title string) string {
-	t := strings.ToLower(title)
-	switch {
-	case strings.Contains(t, "av1"):
-		return "AV1"
-	case strings.Contains(t, "hevc"), strings.Contains(t, "h265"), strings.Contains(t, "h.265"), strings.Contains(t, "x265"):
-		return "HEVC"
-	case strings.Contains(t, "avc"), strings.Contains(t, "h264"), strings.Contains(t, "h.264"), strings.Contains(t, "x264"):
-		return "AVC"
-	case strings.Contains(t, "vp9"):
-		return "VP9"
-	case strings.Contains(t, "mpeg2"), strings.Contains(t, "mpeg-2"):
-		return "MPEG2"
-	case strings.Contains(t, "xvid"):
-		return "XviD"
-	}
-	return ""
-}
-
 func titleAudioLabel(title string) string {
 	t := strings.ToLower(title)
 	switch {

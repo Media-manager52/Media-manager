@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -324,7 +323,7 @@ func (a *addon) meta(w http.ResponseWriter, r *http.Request) {
 	}
 	body, err := a.contentMeta(r.Context(), kind, id)
 	if err != nil {
-		log.Printf("meta %s: %v", id, err)
+		logf("meta %s: %v", id, err)
 		// Not 404: the app treats any failure as "try the next meta addon".
 		writeJSON(w, http.StatusBadGateway, 0, map[string]any{"err": "meta unavailable"})
 		return
@@ -394,12 +393,12 @@ func (a *addon) contentMeta(ctx context.Context, kind, id string) ([]byte, error
 	added := 0
 	if tvdbErr != nil {
 		// Cinemeta alone is still a complete answer; serve it unextended.
-		log.Printf("meta %s: TVDB: %v", id, tvdbErr)
+		logf("meta %s: TVDB: %v", id, tvdbErr)
 	} else if len(episodes) > 0 {
 		added = addMissingEpisodes(meta, id, episodes, time.Now())
 	}
 	if added > 0 {
-		log.Printf("meta %s: added %d episode(s) from TVDB", id, added)
+		logf("meta %s: added %d episode(s) from TVDB", id, added)
 	}
 	body, err := json.Marshal(map[string]any{"meta": meta})
 	if err != nil {

@@ -254,7 +254,7 @@ func TestRecordResultInstanceFailuresRetainGlobalBackoff(t *testing.T) {
 			if test.retryAt != nil {
 				retryAt = test.retryAt(now)
 			}
-			if err := permit.RecordResult(context.Background(), RecordResult{Outcome: test.outcome, Scope: FailureScopeInstance, RetryAt: retryAt}); err != nil {
+			if err := permit.recordResult(context.Background(), RecordResult{Outcome: test.outcome, Scope: FailureScopeInstance, RetryAt: retryAt}, ""); err != nil {
 				t.Fatal(err)
 			}
 			snapshot := scheduler.Snapshot(indexerID)
@@ -263,83 +263,6 @@ func TestRecordResultInstanceFailuresRetainGlobalBackoff(t *testing.T) {
 			}
 			if snapshot.NextAllowedAt != now.Add(minimum) || snapshot.CooldownUntil != test.want(now, indexerID, budget) {
 				t.Fatalf("unexpected instance pacing: %#v", snapshot)
-			}
-		})
-	}
-}
-
-func TestRecordResultOperationFailureDoesNotBackOffInstance(t *testing.T) {
-	now := time.Unix(375, 0).UTC()
-	minimum := 3 * time.Second
-	priorCooldown := now.Add(-time.Minute)
-	indexerID := "scoped-operation-system"
-	scheduler := NewScheduler(1, nil)
-	scheduler.now = func() time.Time { return now }
-	if err := scheduler.Configure(indexerID, Budget{MinimumInterval: minimum, FailureBackoff: time.Second, MaximumBackoff: time.Minute}); err != nil {
-		t.Fatal(err)
-	}
-	lane := scheduler.getLane(indexerID)
-	lane.mu.Lock()
-	lane.loaded = true
-	lane.snapshot = Snapshot{IndexerID: indexerID, ConsecutiveFailure: 2, CooldownUntil: priorCooldown, LastOutcome: OutcomeSuccess}
-	lane.mu.Unlock()
-
-	permit, err := scheduler.Acquire(context.Background(), indexerID, WorkloadInteractive)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := permit.RecordResult(context.Background(), RecordResult{Outcome: OutcomeSystemFailure, Scope: FailureScopeOperation}); err != nil {
-		t.Fatal(err)
-	}
-	snapshot := scheduler.Snapshot(indexerID)
-	if snapshot.LastOutcome != OutcomeSuccess || snapshot.ConsecutiveFailure != 2 {
-		t.Fatalf("operation failure changed instance-wide health: %#v", snapshot)
-	}
-	if snapshot.CooldownUntil != priorCooldown {
-		t.Fatalf("operation failure changed global cooldown: got %s want %s", snapshot.CooldownUntil, priorCooldown)
-	}
-	if snapshot.NextAllowedAt != now.Add(minimum) {
-		t.Fatalf("operation failure did not advance minimum pacing: got %s want %s", snapshot.NextAllowedAt, now.Add(minimum))
-	}
-}
-
-func TestRecordResultRejectsInvalidScopeClassificationConservatively(t *testing.T) {
-	t.Parallel()
-	for _, result := range []RecordResult{
-		{Outcome: OutcomeRateLimited, Scope: FailureScopeOperation},
-		{Outcome: OutcomeAuthFailed, Scope: FailureScopeOperation},
-		{Outcome: OutcomeSuccess, Scope: FailureScopeInstance},
-		{Outcome: Outcome("unknown"), Scope: FailureScopeNone},
-	} {
-		result := result
-		t.Run(string(result.Outcome)+"-"+string(result.Scope), func(t *testing.T) {
-			t.Parallel()
-			now := time.Unix(390, 0).UTC()
-			indexerID := "invalid-result-" + string(result.Outcome) + "-" + string(result.Scope)
-			scheduler := NewScheduler(1, nil)
-			scheduler.now = func() time.Time { return now }
-			budget := Budget{MinimumInterval: 2 * time.Second, FailureBackoff: time.Second, MaximumBackoff: time.Minute}
-			if err := scheduler.Configure(indexerID, budget); err != nil {
-				t.Fatal(err)
-			}
-			permit, err := scheduler.Acquire(context.Background(), indexerID, WorkloadInteractive)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := permit.RecordResult(context.Background(), result); !errors.Is(err, ErrInvalidResult) {
-				t.Fatalf("invalid result error=%v", err)
-			}
-			snapshot := scheduler.Snapshot(indexerID)
-			if snapshot.LastOutcome != OutcomeSystemFailure || snapshot.ConsecutiveFailure != 1 || snapshot.NextAllowedAt != now.Add(budget.MinimumInterval) || !snapshot.CooldownUntil.After(now) {
-				t.Fatalf("invalid result was not conservatively accounted: %#v", snapshot)
-			}
-			permit, err = scheduler.Acquire(context.Background(), indexerID, WorkloadInteractive)
-			var deferred CooldownError
-			if !errors.As(err, &deferred) {
-				if permit != nil {
-					permit.Close()
-				}
-				t.Fatalf("invalid result did not release and defer its lane: %v", err)
 			}
 		})
 	}

@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strconv"
@@ -73,9 +74,8 @@ func validWorkflowState(value string) bool {
 }
 
 func (server *Server) createMediaWorkflow(writer http.ResponseWriter, request *http.Request) {
-	mediaID, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "media ID is invalid")
+	mediaID, ok := pathUUID(writer, request, "media")
+	if !ok {
 		return
 	}
 	item, err := server.store.GetMedia(request.Context(), mediaID)
@@ -132,9 +132,8 @@ func (server *Server) createMediaWorkflow(writer http.ResponseWriter, request *h
 }
 
 func (server *Server) searchWorkflow(writer http.ResponseWriter, request *http.Request) {
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "workflow ID is invalid")
+	id, ok := pathUUID(writer, request, "workflow")
+	if !ok {
 		return
 	}
 	var input searchWorkflowInput
@@ -155,57 +154,37 @@ func (server *Server) searchWorkflow(writer http.ResponseWriter, request *http.R
 }
 
 func (server *Server) discoverWorkflow(writer http.ResponseWriter, request *http.Request) {
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "workflow ID is invalid")
-		return
-	}
-	if err := server.store.RequestWorkflowDiscovery(request.Context(), id, time.Now().UTC()); errors.Is(err, postgres.ErrNotFound) {
-		writeError(writer, http.StatusNotFound, "not_found", "workflow was not found")
-		return
-	} else if err != nil {
-		writeConflict(writer, err, "discovery_failed", err.Error())
-		return
-	}
-	writeJSON(writer, http.StatusAccepted, dataEnvelope{Data: map[string]string{"status": "discovery_queued", "id": id.String()}})
+	server.queueWorkflowAction(writer, request, server.store.RequestWorkflowDiscovery, "discovery_failed", "discovery_queued")
 }
 
 func (server *Server) openAcquisitionRound(writer http.ResponseWriter, request *http.Request) {
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "workflow ID is invalid")
-		return
-	}
-	if err := server.store.OpenNextAcquisitionRound(request.Context(), id, time.Now().UTC()); errors.Is(err, postgres.ErrNotFound) {
-		writeError(writer, http.StatusNotFound, "not_found", "workflow was not found")
-		return
-	} else if err != nil {
-		writeConflict(writer, err, "round_open_failed", err.Error())
-		return
-	}
-	writeJSON(writer, http.StatusAccepted, dataEnvelope{Data: map[string]string{"status": "round_opened", "id": id.String()}})
+	server.queueWorkflowAction(writer, request, server.store.OpenNextAcquisitionRound, "round_open_failed", "round_opened")
 }
 
 func (server *Server) openKnownAcquisitionRound(writer http.ResponseWriter, request *http.Request) {
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "workflow ID is invalid")
+	server.queueWorkflowAction(writer, request, server.store.OpenKnownAcquisitionRound, "round_open_failed", "round_opened_from_known")
+}
+
+// queueWorkflowAction runs one owner action on the workflow in the path and
+// answers 202 with status, 404 for an unknown workflow, or 409 with failCode.
+func (server *Server) queueWorkflowAction(writer http.ResponseWriter, request *http.Request, action func(context.Context, uuid.UUID, time.Time) error, failCode, status string) {
+	id, ok := pathUUID(writer, request, "workflow")
+	if !ok {
 		return
 	}
-	if err := server.store.OpenKnownAcquisitionRound(request.Context(), id, time.Now().UTC()); errors.Is(err, postgres.ErrNotFound) {
+	if err := action(request.Context(), id, time.Now().UTC()); errors.Is(err, postgres.ErrNotFound) {
 		writeError(writer, http.StatusNotFound, "not_found", "workflow was not found")
 		return
 	} else if err != nil {
-		writeConflict(writer, err, "round_open_failed", err.Error())
+		writeConflict(writer, err, failCode, err.Error())
 		return
 	}
-	writeJSON(writer, http.StatusAccepted, dataEnvelope{Data: map[string]string{"status": "round_opened_from_known", "id": id.String()}})
+	writeJSON(writer, http.StatusAccepted, dataEnvelope{Data: map[string]string{"status": status, "id": id.String()}})
 }
 
 func (server *Server) reviveRejectedArchives(writer http.ResponseWriter, request *http.Request) {
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "workflow ID is invalid")
+	id, ok := pathUUID(writer, request, "workflow")
+	if !ok {
 		return
 	}
 	revived, err := server.store.RevivePreSubmissionRejections(request.Context(), id, time.Now().UTC())
@@ -220,9 +199,8 @@ func (server *Server) reviveRejectedArchives(writer http.ResponseWriter, request
 }
 
 func (server *Server) relocateWorkflowLinks(writer http.ResponseWriter, request *http.Request) {
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "workflow ID is invalid")
+	id, ok := pathUUID(writer, request, "workflow")
+	if !ok {
 		return
 	}
 	var input relocateWorkflowLinksInput
@@ -247,9 +225,8 @@ func (server *Server) relocateWorkflowLinks(writer http.ResponseWriter, request 
 }
 
 func (server *Server) recoverAltMountSubmission(writer http.ResponseWriter, request *http.Request) {
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "workflow ID is invalid")
+	id, ok := pathUUID(writer, request, "workflow")
+	if !ok {
 		return
 	}
 	workflow, err := server.store.GetWorkflow(request.Context(), id)
@@ -278,9 +255,8 @@ func (server *Server) recoverAltMountSubmission(writer http.ResponseWriter, requ
 }
 
 func (server *Server) reconcileAltMount(writer http.ResponseWriter, request *http.Request) {
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "workflow ID is invalid")
+	id, ok := pathUUID(writer, request, "workflow")
+	if !ok {
 		return
 	}
 	if err := server.store.RequestAltMountReconciliation(request.Context(), id, time.Now().UTC()); errors.Is(err, postgres.ErrNotFound) {
@@ -294,9 +270,8 @@ func (server *Server) reconcileAltMount(writer http.ResponseWriter, request *htt
 }
 
 func (server *Server) reconfirmPlex(writer http.ResponseWriter, request *http.Request) {
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "workflow ID is invalid")
+	id, ok := pathUUID(writer, request, "workflow")
+	if !ok {
 		return
 	}
 	scanID, err := server.store.RequestPlexReconfirmation(request.Context(), id, "owner", time.Now().UTC())
@@ -316,9 +291,8 @@ func (server *Server) reconfirmPlex(writer http.ResponseWriter, request *http.Re
 // again" for a release whose Plex confirmation timed out or whose publication
 // failed: for example a broken or wrong release that Plex will never confirm.
 func (server *Server) rejectPublishedRelease(writer http.ResponseWriter, request *http.Request) {
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "workflow ID is invalid")
+	id, ok := pathUUID(writer, request, "workflow")
+	if !ok {
 		return
 	}
 	result, err := server.store.RejectPublishedRelease(request.Context(), id, "owner", "output_verification", postgres.OwnerRejectedPublicationCode,
@@ -336,9 +310,8 @@ func (server *Server) rejectPublishedRelease(writer http.ResponseWriter, request
 }
 
 func (server *Server) reverifyRetainedOutput(writer http.ResponseWriter, request *http.Request) {
-	workflowID, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "workflow ID is invalid")
+	workflowID, ok := pathUUID(writer, request, "workflow")
+	if !ok {
 		return
 	}
 	var input reverifyRetainedOutputInput
@@ -362,9 +335,8 @@ func (server *Server) reverifyRetainedOutput(writer http.ResponseWriter, request
 }
 
 func (server *Server) cancelWorkflow(writer http.ResponseWriter, request *http.Request) {
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "workflow ID is invalid")
+	id, ok := pathUUID(writer, request, "workflow")
+	if !ok {
 		return
 	}
 	workflow, err := server.store.CancelWorkflowForOwner(request.Context(), id, time.Now().UTC())
@@ -380,9 +352,8 @@ func (server *Server) cancelWorkflow(writer http.ResponseWriter, request *http.R
 }
 
 func (server *Server) getWorkflow(writer http.ResponseWriter, request *http.Request) {
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "workflow ID is invalid")
+	id, ok := pathUUID(writer, request, "workflow")
+	if !ok {
 		return
 	}
 	workflow, err := server.store.GetWorkflow(request.Context(), id)

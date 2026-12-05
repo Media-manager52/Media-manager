@@ -1,7 +1,6 @@
 package stremio
 
 import (
-	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -23,10 +22,10 @@ func logProfileRequests(tokens func() []string, next http.Handler) http.Handler 
 			}
 			duration := time.Since(recorder.started).Round(time.Millisecond)
 			if strings.Contains(r.URL.Path, "/play/") || strings.Contains(r.URL.Path, "/usenet/") || strings.Contains(r.URL.Path, "/share/") {
-				log.Printf("%s %s %d %s bytes=%d expected=%d first_write_ms=%d transfer=%s content_range=%q", r.Method, redacted, recorder.status, duration, recorder.bytes, recorder.expected, recorder.firstWriteMS, recorder.transferResult(r), recorder.contentRange)
+				logf("%s %s %d %s bytes=%d expected=%d first_write_ms=%d transfer=%s content_range=%q", r.Method, redacted, recorder.status, duration, recorder.bytes, recorder.expected, recorder.firstWriteMS, recorder.transferResult(r), recorder.contentRange)
 				return
 			}
-			log.Printf("%s %s %d %s", r.Method, redacted, recorder.status, duration)
+			logf("%s %s %d %s", r.Method, redacted, recorder.status, duration)
 		}()
 		next.ServeHTTP(recorder, r)
 	})

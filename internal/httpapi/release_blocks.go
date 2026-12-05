@@ -66,9 +66,8 @@ func (server *Server) createReleaseBlock(writer http.ResponseWriter, request *ht
 }
 
 func (server *Server) deleteReleaseBlock(writer http.ResponseWriter, request *http.Request) {
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "release block ID is invalid")
+	id, ok := pathUUID(writer, request, "release block")
+	if !ok {
 		return
 	}
 	if err := server.store.DeleteReleaseBlock(request.Context(), id, time.Now().UTC()); errors.Is(err, postgres.ErrNotFound) {

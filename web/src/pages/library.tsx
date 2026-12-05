@@ -192,7 +192,7 @@ export function libraryFolders(roots: Array<{ id: string; name: string; media_ki
 }
 
 /** The status shown under a poster; a title that is complete in Plex shows none. */
-export function tileStatus(item: APIMedia, entry?: APIMediaStatus): { tone: "warn" | "info" | "neutral"; text: string } | null {
+function tileStatus(item: APIMedia, entry?: APIMediaStatus): { tone: "warn" | "info" | "neutral"; text: string } | null {
   if (!entry) return null
   if (entry.attention) return { tone: "warn", text: "Kræver handling" }
   if (entry.missing > 0) return { tone: "info", text: item.kind === "series" && entry.in_plex ? "Mangler afsnit" : "Mangler" }

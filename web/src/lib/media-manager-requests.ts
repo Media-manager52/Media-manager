@@ -53,7 +53,7 @@ export function filterRequests(items: APIRequest[], filter: RequestFilter, query
   })
 }
 
-export type RequestFilterCounts = { total: number; active: number; completed: number; attention: number; movie: number; series: number }
+type RequestFilterCounts = { total: number; active: number; completed: number; attention: number; movie: number; series: number }
 
 export function requestFilterCounts(items: APIRequest[]): RequestFilterCounts {
   return {

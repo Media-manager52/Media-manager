@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/http"
 	"time"
-	"uuid"
 
 	"github.com/media-manager/media-manager/internal/acquisition"
 	"github.com/media-manager/media-manager/internal/postgres"
@@ -29,9 +28,8 @@ type configureSeerrWebhookInput struct {
 }
 
 func (server *Server) seerrConnection(writer http.ResponseWriter, request *http.Request) (postgres.Integration, bool) {
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "integration ID is invalid")
+	id, ok := pathUUID(writer, request, "integration")
+	if !ok {
 		return postgres.Integration{}, false
 	}
 	integration, err := server.store.Integration(request.Context(), id)

@@ -289,3 +289,14 @@ func writeJSON(writer http.ResponseWriter, status int, body any) {
 	writer.WriteHeader(status)
 	_ = json.NewEncoder(writer).Encode(body)
 }
+
+// pathUUID reads the {id} path value as a UUID, or writes the standard
+// 400 invalid_id answer ("<subject> ID is invalid") and reports false.
+func pathUUID(writer http.ResponseWriter, request *http.Request, subject string) (uuid.UUID, bool) {
+	id, err := uuid.Parse(request.PathValue("id"))
+	if err != nil {
+		writeError(writer, http.StatusBadRequest, "invalid_id", subject+" ID is invalid")
+		return uuid.UUID{}, false
+	}
+	return id, true
+}

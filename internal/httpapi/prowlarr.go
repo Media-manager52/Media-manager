@@ -48,9 +48,8 @@ func (server *Server) createProwlarrImport(writer http.ResponseWriter, request *
 }
 
 func (server *Server) getProwlarrImport(writer http.ResponseWriter, request *http.Request) {
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "Prowlarr import ID is invalid")
+	id, ok := pathUUID(writer, request, "Prowlarr import")
+	if !ok {
 		return
 	}
 	item, err := server.store.ProwlarrImport(request.Context(), id)
@@ -67,9 +66,8 @@ func (server *Server) getProwlarrImport(writer http.ResponseWriter, request *htt
 }
 
 func (server *Server) approveProwlarrImport(writer http.ResponseWriter, request *http.Request) {
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "Prowlarr import ID is invalid")
+	id, ok := pathUUID(writer, request, "Prowlarr import")
+	if !ok {
 		return
 	}
 	var input approveProwlarrImportInput

@@ -4,6 +4,10 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Changed
+
+- **Cleanup, part 1.** Removed code nothing used: the addon's old availability preflight, the indexer scheduler's unused operation-scoped results, single-stream feed-interval wrappers, an unused codec helper, and unused frontend exports. API handlers read the `{id}` path value through one helper (`pathUUID`, 64 places), so every invalid id answers the same way; the Seerr routing routes now answer `invalid_id` instead of `invalid_request` for a bad integration id. Three identical workflow-action handlers share one helper, and two duplicate website-secret readers became one. The built-in addon logs through Media Manager's structured logger (`component=stremio`), with failures as warnings.
+
 ## [0.1.0-beta.43] - 2026-12-05
 
 ### Added

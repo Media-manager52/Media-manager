@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -125,7 +124,7 @@ func (a *addon) checkBoxingAvailability() {
 		streams, err := c.check(ctx, *next)
 		cancel()
 		if err != nil {
-			log.Printf("boxing availability %s: %v", next.ID, err)
+			logf("boxing availability %s: %v", next.ID, err)
 		} else {
 			c.mu.Lock()
 			for date, day := range c.days {
@@ -225,7 +224,7 @@ func (c *boxingCache) fetch() {
 			continue // the gate waits before the next request
 		}
 		if err != nil {
-			log.Printf("boxing %s: %v", date, err)
+			logf("boxing %s: %v", date, err)
 			time.Sleep(time.Minute)
 			continue
 		}

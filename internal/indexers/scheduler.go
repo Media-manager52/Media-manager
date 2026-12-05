@@ -45,9 +45,8 @@ const (
 type FailureScope string
 
 const (
-	FailureScopeNone      FailureScope = "none"
-	FailureScopeInstance  FailureScope = "instance"
-	FailureScopeOperation FailureScope = "operation"
+	FailureScopeNone     FailureScope = "none"
+	FailureScopeInstance FailureScope = "instance"
 )
 
 // RecordResult contains only protocol-neutral scheduling information. RetryAt
@@ -139,7 +138,6 @@ type Permit struct {
 var (
 	ErrIndexerIDRequired = errors.New("indexer ID is required")
 	ErrInvalidBudget     = errors.New("invalid indexer budget")
-	ErrInvalidResult     = errors.New("invalid indexer scheduling result")
 )
 
 const (
@@ -366,32 +364,6 @@ func (permit *Permit) Record(ctx context.Context, outcome Outcome, headers http.
 	return permit.recordResult(ctx, RecordResult{Outcome: outcome, Scope: scope}, headers.Get("Retry-After"))
 }
 
-// RecordResult records a protocol-neutral result. Every result consumes the
-// request and advances minimum pacing, but only an instance-scoped failure may
-// change the shared failure count or cooldown.
-func (permit *Permit) RecordResult(ctx context.Context, result RecordResult) error {
-	if !validRecordResult(result) {
-		recordErr := permit.recordResult(ctx, RecordResult{Outcome: OutcomeSystemFailure, Scope: FailureScopeInstance}, "")
-		return errors.Join(ErrInvalidResult, recordErr)
-	}
-	return permit.recordResult(ctx, result, "")
-}
-
-func validRecordResult(result RecordResult) bool {
-	switch result.Outcome {
-	case OutcomeSuccess, OutcomeNoResults, OutcomeCancelled:
-		return result.Scope == FailureScopeNone && result.RetryAt.IsZero()
-	case OutcomeRateLimited:
-		return result.Scope == FailureScopeInstance
-	case OutcomeAuthFailed:
-		return result.Scope == FailureScopeInstance && result.RetryAt.IsZero()
-	case OutcomeSystemFailure:
-		return (result.Scope == FailureScopeInstance || result.Scope == FailureScopeOperation) && result.RetryAt.IsZero()
-	default:
-		return false
-	}
-}
-
 func (permit *Permit) recordResult(ctx context.Context, result RecordResult, retryAfter string) error {
 	var recordErr error
 	permit.once.Do(func() {
@@ -417,10 +389,8 @@ func computeOutcomeEffectLocked(start Snapshot, budget Budget, indexerID string,
 	now = now.UTC()
 	snapshot := start
 	snapshot.IndexerID = indexerID
-	if result.Scope != FailureScopeOperation {
-		snapshot.LastOutcome = result.Outcome
-		snapshot.LastOutcomeAt = now
-	}
+	snapshot.LastOutcome = result.Outcome
+	snapshot.LastOutcomeAt = now
 	snapshot.UpdatedAt = now
 	snapshot.MinimumInterval = budget.MinimumInterval
 	snapshot.NextAllowedAt = now.Add(budget.MinimumInterval)

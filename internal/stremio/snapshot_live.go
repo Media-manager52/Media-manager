@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"log"
 	"os"
 	"time"
 )
@@ -63,7 +62,7 @@ func (a *addon) watchCatalog(ctx context.Context) {
 			return
 		case <-ticker.C:
 			if err := a.reloadSnapshot(); err != nil && !errors.Is(err, fs.ErrNotExist) {
-				log.Printf("catalog refresh: keeping the previous snapshot: %v", err)
+				logf("catalog refresh: keeping the previous snapshot: %v", err)
 			}
 		}
 	}

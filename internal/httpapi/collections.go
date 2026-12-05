@@ -107,9 +107,8 @@ func (server *Server) createCollection(writer http.ResponseWriter, request *http
 }
 
 func (server *Server) deleteCollection(writer http.ResponseWriter, request *http.Request) {
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "collection ID is invalid")
+	id, ok := pathUUID(writer, request, "collection")
+	if !ok {
 		return
 	}
 	if err := server.store.DeleteCollection(request.Context(), id, time.Now().UTC()); errors.Is(err, postgres.ErrNotFound) {

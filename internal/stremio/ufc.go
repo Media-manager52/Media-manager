@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -157,7 +156,7 @@ func (a *addon) ufcEvents(ctx context.Context) ([]ufcEvent, error) {
 	}
 	ttl := ufcRowTTL
 	if err != nil {
-		log.Printf("ufc events: %v", err)
+		logf("ufc events: %v", err)
 		ttl = ufcErrorTTL
 		parsed = events // keep the last good list through an outage
 	}
@@ -333,7 +332,7 @@ func (c *ufcCache) artworkNow(ctx context.Context, event ufcEvent) {
 	}
 	art, err := c.lookupArtwork(ctx, event)
 	if err != nil {
-		log.Printf("ufc artwork %s: %v", event.Date, err)
+		logf("ufc artwork %s: %v", event.Date, err)
 		return
 	}
 	c.store(event.Date, art)
@@ -357,7 +356,7 @@ func (c *ufcCache) fetchArtwork() {
 		delete(c.queued, event.Date)
 		c.mu.Unlock()
 		if err != nil {
-			log.Printf("ufc artwork %s: %v", event.Date, err)
+			logf("ufc artwork %s: %v", event.Date, err)
 		} else {
 			c.store(event.Date, art)
 		}

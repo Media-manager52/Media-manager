@@ -12,7 +12,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -358,7 +357,7 @@ func NewServer(ctx context.Context, options Options) (*Server, error) {
 	mm := newMediaManager(configs[0].MMBaseURL, configs[0].MMOwnerToken, mmClient)
 	go func() {
 		if _, err := mm.Library(ctx); err != nil {
-			log.Printf("library: %v", err)
+			logf("library: %v", err)
 		}
 	}()
 	profiles := make([]*addon, 0, len(configs))
@@ -387,7 +386,7 @@ func NewServer(ctx context.Context, options Options) (*Server, error) {
 			bases["main"] = cfg.PublicBaseURL
 		}
 	}
-	log.Printf("Media Manager addon %s ready on %s with %d profile(s)", addonVersion, configs[0].ListenAddr, len(profiles))
+	logf("Media Manager addon %s ready on %s with %d profile(s)", addonVersion, configs[0].ListenAddr, len(profiles))
 	return &Server{HTTP: &http.Server{
 		Addr:              configs[0].ListenAddr,
 		Handler:           handler,

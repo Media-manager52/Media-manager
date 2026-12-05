@@ -49,9 +49,8 @@ func (server *Server) commissionIntegration(writer http.ResponseWriter, request 
 		writeError(writer, http.StatusServiceUnavailable, "commissioning_unavailable", "Newznab commissioning is unavailable")
 		return
 	}
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "integration ID is invalid")
+	id, ok := pathUUID(writer, request, "integration")
+	if !ok {
 		return
 	}
 	integration, err := server.config.CommissionNewznab(request.Context(), id)
@@ -137,9 +136,8 @@ func (server *Server) createLibraryRoot(writer http.ResponseWriter, request *htt
 }
 
 func (server *Server) updateLibraryRoot(writer http.ResponseWriter, request *http.Request) {
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "library root ID is invalid")
+	id, ok := pathUUID(writer, request, "library root")
+	if !ok {
 		return
 	}
 	var input postgres.LibraryRootPatch
@@ -193,9 +191,8 @@ func (server *Server) createQualityProfile(writer http.ResponseWriter, request *
 }
 
 func (server *Server) updateQualityProfile(writer http.ResponseWriter, request *http.Request) {
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "quality profile ID is invalid")
+	id, ok := pathUUID(writer, request, "quality profile")
+	if !ok {
 		return
 	}
 	var item postgres.QualityProfile
@@ -228,9 +225,8 @@ func (server *Server) updateQualityProfile(writer http.ResponseWriter, request *
 }
 
 func (server *Server) deleteQualityProfile(writer http.ResponseWriter, request *http.Request) {
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "quality profile ID is invalid")
+	id, ok := pathUUID(writer, request, "quality profile")
+	if !ok {
 		return
 	}
 	var replaceWith *uuid.UUID
@@ -260,18 +256,16 @@ func (server *Server) deleteQualityProfile(writer http.ResponseWriter, request *
 }
 
 func (server *Server) deleteLibraryRoot(writer http.ResponseWriter, request *http.Request) {
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "library root ID is invalid")
+	id, ok := pathUUID(writer, request, "library root")
+	if !ok {
 		return
 	}
 	server.writeSettingsDelete(writer, server.store.DeleteLibraryRoot(request.Context(), id, "owner", time.Now().UTC()), "library root")
 }
 
 func (server *Server) deleteIntegration(writer http.ResponseWriter, request *http.Request) {
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "integration ID is invalid")
+	id, ok := pathUUID(writer, request, "integration")
+	if !ok {
 		return
 	}
 	server.writeSettingsDelete(writer, server.store.DeleteIntegration(request.Context(), id, "owner", time.Now().UTC()), "integration")
@@ -292,9 +286,8 @@ func (server *Server) writeSettingsDelete(writer http.ResponseWriter, err error,
 }
 
 func (server *Server) applyQualityProfilePolicy(writer http.ResponseWriter, request *http.Request) {
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "quality profile ID is invalid")
+	id, ok := pathUUID(writer, request, "quality profile")
+	if !ok {
 		return
 	}
 	result, err := server.store.ApplyQualityProfilePolicy(request.Context(), id, "owner", time.Now().UTC())

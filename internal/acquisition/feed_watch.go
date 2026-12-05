@@ -438,16 +438,10 @@ func (watcher *FeedWatcher) seenFor(indexerID uuid.UUID, stream string) *feedSee
 	return watcher.seen[key]
 }
 
-// feedInterval is the saved read interval within its bounds. The lower bound
-// also keeps the reads, with every page they may take, inside their share of
-// the indexer's query allowance.
-func feedInterval(saved time.Duration, budget indexers.Budget) time.Duration {
-	return feedStreamInterval(saved, budget, 1)
-}
-
-// feedStreamInterval is feedInterval for an indexer read with several
-// requests: together they stay inside the same share of the allowance, so
-// each one's floor is that many times longer.
+// feedStreamInterval is the saved read interval within its bounds. The lower
+// bound keeps the reads, with every page they may take, inside their share of
+// the indexer's query allowance; a read with several requests (streams) has a
+// floor that many times longer.
 func feedStreamInterval(saved time.Duration, budget indexers.Budget, streams int) time.Duration {
 	if streams < 1 {
 		streams = 1
@@ -474,12 +468,8 @@ func feedStreamInterval(saved time.Duration, budget indexers.Budget, streams int
 	return interval
 }
 
-// nextFeedInterval follows the indexer's upload rate: read sooner when most
-// of the first page is new, later when little of it is.
-func nextFeedInterval(current time.Duration, fresh, pageSize int, firstRead bool, budget indexers.Budget) time.Duration {
-	return nextFeedStreamInterval(current, fresh, pageSize, firstRead, budget, 1)
-}
-
+// nextFeedStreamInterval follows the indexer's upload rate: read sooner when
+// most of the first page is new, later when little of it is.
 func nextFeedStreamInterval(current time.Duration, fresh, pageSize int, firstRead bool, budget indexers.Budget, streams int) time.Duration {
 	next := current
 	switch {

@@ -10,9 +10,8 @@ import (
 )
 
 func (server *Server) retryAccessRejectedRelease(writer http.ResponseWriter, request *http.Request) {
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "workflow ID is invalid")
+	id, ok := pathUUID(writer, request, "workflow")
+	if !ok {
 		return
 	}
 	var input retryAccessRejectedReleaseInput

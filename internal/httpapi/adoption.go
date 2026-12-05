@@ -69,9 +69,8 @@ func (server *Server) createAdoptionBatch(writer http.ResponseWriter, request *h
 }
 
 func (server *Server) getAdoptionBatch(writer http.ResponseWriter, request *http.Request) {
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "adoption batch ID is invalid")
+	id, ok := pathUUID(writer, request, "adoption batch")
+	if !ok {
 		return
 	}
 	item, err := server.store.AdoptionBatch(request.Context(), id)
@@ -119,12 +118,11 @@ func (server *Server) reviewAdoptionItem(writer http.ResponseWriter, request *ht
 }
 
 func (server *Server) approveAdoptionBatch(writer http.ResponseWriter, request *http.Request) {
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "adoption batch ID is invalid")
+	id, ok := pathUUID(writer, request, "adoption batch")
+	if !ok {
 		return
 	}
-	err = server.store.ApproveAdoptionBatch(request.Context(), id, time.Now().UTC())
+	err := server.store.ApproveAdoptionBatch(request.Context(), id, time.Now().UTC())
 	if errors.Is(err, postgres.ErrNotFound) {
 		writeError(writer, http.StatusNotFound, "not_found", "adoption batch was not found")
 		return
@@ -138,9 +136,8 @@ func (server *Server) approveAdoptionBatch(writer http.ResponseWriter, request *
 }
 
 func (server *Server) executeAdoptionBatch(writer http.ResponseWriter, request *http.Request) {
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "adoption batch ID is invalid")
+	id, ok := pathUUID(writer, request, "adoption batch")
+	if !ok {
 		return
 	}
 	var input executeAdoptionBatchInput
@@ -148,7 +145,7 @@ func (server *Server) executeAdoptionBatch(writer http.ResponseWriter, request *
 		writeError(writer, http.StatusBadRequest, "confirmation_required", "exact adoption execution confirmation is required")
 		return
 	}
-	err = server.store.QueueAdoptionExecution(request.Context(), id, input.AdoptedReplacementConfirmation, time.Now().UTC())
+	err := server.store.QueueAdoptionExecution(request.Context(), id, input.AdoptedReplacementConfirmation, time.Now().UTC())
 	if errors.Is(err, postgres.ErrNotFound) {
 		writeError(writer, http.StatusNotFound, "not_found", "adoption batch was not found")
 		return
@@ -166,9 +163,8 @@ func (server *Server) executeAdoptionBatch(writer http.ResponseWriter, request *
 }
 
 func (server *Server) restoreAdoptedFiles(writer http.ResponseWriter, request *http.Request) {
-	id, err := uuid.Parse(request.PathValue("id"))
-	if err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_id", "recycle entry ID is invalid")
+	id, ok := pathUUID(writer, request, "recycle entry")
+	if !ok {
 		return
 	}
 	var input restoreAdoptedFilesInput
