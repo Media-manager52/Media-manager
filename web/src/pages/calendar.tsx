@@ -15,7 +15,7 @@ function localDay(value: string): string {
 }
 
 export function CalendarPage() {
-  const query = useQuery({ queryKey: ["calendar", "all"], queryFn: ({ signal }) => loadCalendar(signal) })
+  const query = useQuery({ queryKey: ["calendar"], queryFn: ({ signal }) => loadCalendar(signal) })
   const today = new Date()
   const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`
   const groups = new Map<string, APICalendarEntry[]>()

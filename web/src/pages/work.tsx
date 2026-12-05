@@ -127,7 +127,7 @@ function WorkRow({ workflow, tab }: { workflow: APIWorkflow; tab: Tab }) {
  * next search is due. Nothing when there is nothing to say.
  */
 function workProgress(workflow: APIWorkflow, tab: Tab): ReactNode {
-  if (workflow.download_percent !== undefined && workflow.state === "queued") {
+  if (workflow.download_percent !== undefined) {
     const percent = Math.max(0, Math.min(100, Math.round(workflow.download_percent)))
     return (
       <div className="flex items-center gap-2">

@@ -161,7 +161,7 @@ export function PlaybackSection() {
 
 /** On the overview: who watches right now; hidden when nobody does. */
 export function NowPlayingCard() {
-  const query = useQuery({ queryKey: ["playback"], queryFn: ({ signal }) => loadPlayback(30, signal), refetchInterval: 5_000 })
+  const query = useQuery({ queryKey: ["playback", "live"], queryFn: ({ signal }) => loadPlayback(1, signal), refetchInterval: 5_000 })
   const live = query.data?.live ?? []
   if (live.length === 0) return null
   return (

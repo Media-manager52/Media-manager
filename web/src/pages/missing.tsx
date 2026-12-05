@@ -121,7 +121,7 @@ export function MissingPage() {
         <Card as="div">
           <ul className="divide-y divide-line">
             {shown.map((gap) => (
-              <GapRow key={gap.media_id} gap={gap} seasons={"season_count" in gap ? seasonsFor(gap) : undefined} state={added[gap.media_id]} onAdd={() => void add(gap).then(async (ok) => { if (ok) await queryClient.invalidateQueries({ queryKey: ["media", gap.media_id] }) })} ready={ready} roots={roots.data ?? []} profiles={profiles.data ?? []} />
+              <GapRow key={gap.media_id} gap={gap} seasons={"season_count" in gap ? seasonsFor(gap) : undefined} state={added[gap.media_id]} onAdd={() => void add(gap).then(async (ok) => { if (ok) await Promise.all([queryClient.invalidateQueries({ queryKey: ["media"] }), queryClient.invalidateQueries({ queryKey: ["dashboard"] })]) })} ready={ready} roots={roots.data ?? []} profiles={profiles.data ?? []} />
             ))}
           </ul>
         </Card>

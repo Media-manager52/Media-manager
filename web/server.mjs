@@ -7,7 +7,7 @@
 import { createReadStream } from "node:fs"
 import { stat } from "node:fs/promises"
 import { createServer } from "node:http"
-import { extname, join, normalize, sep } from "node:path"
+import { extname, join, normalize, relative, sep } from "node:path"
 import { fileURLToPath } from "node:url"
 
 const root = join(fileURLToPath(new URL(".", import.meta.url)), "dist")
@@ -49,6 +49,15 @@ const baseHeaders = {
   "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
 }
 
+const apiPrefixes = ["/api/", "/health/", "/radarr/", "/sonarr/", "/radarr4k/", "/sonarr4k/"]
+
+function isAPIPath(urlPath) {
+  for (const prefix of apiPrefixes) {
+    if (urlPath.startsWith(prefix) || urlPath === prefix.slice(0, -1)) return true
+  }
+  return false
+}
+
 async function resolveFile(urlPath) {
   let decoded
   try {
@@ -60,7 +69,7 @@ async function resolveFile(urlPath) {
   if (candidate !== root && !candidate.startsWith(root + sep)) return null
   try {
     const info = await stat(candidate)
-    if (info.isFile()) return { path: candidate, size: info.size }
+    if (info.isFile()) return { path: candidate, relative: relative(root, candidate).split(sep).join("/"), size: info.size }
   } catch { /* not a file: client route */ }
   return null
 }
@@ -72,15 +81,22 @@ export function createWebServer() {
       response.end()
       return
     }
-    const urlPath = new URL(request.url ?? "/", "http://localhost").pathname
-    if (urlPath.startsWith("/api/") || urlPath.startsWith("/health/")) {
+    let urlPath
+    try {
+      urlPath = new URL(request.url ?? "/", "http://localhost").pathname
+    } catch {
+      response.writeHead(400, { ...baseHeaders, "Content-Type": "text/plain; charset=utf-8" })
+      response.end("Bad request")
+      return
+    }
+    if (isAPIPath(urlPath)) {
       // These belong to the API service; answering here would hide a routing mistake.
       response.writeHead(404, { ...baseHeaders, "Content-Type": "application/json" })
       response.end('{"error":{"code":"not_found","message":"The API is served by the API service."}}')
       return
     }
     let file = await resolveFile(urlPath)
-    const isAsset = Boolean(file) && urlPath.startsWith("/assets/")
+    const isAsset = Boolean(file) && file.relative.startsWith("assets/")
     if (!file) {
       // Unknown file-like paths are a real 404; everything else is a client route.
       if (extname(urlPath) !== "") {
@@ -106,7 +122,13 @@ export function createWebServer() {
       response.end()
       return
     }
-    createReadStream(file.path).pipe(response)
+    const stream = createReadStream(file.path)
+    stream.on("error", () => {
+      if (!response.headersSent) response.writeHead(500, baseHeaders)
+      response.destroy()
+    })
+    response.on("close", () => stream.destroy())
+    stream.pipe(response)
   })
 }
 

@@ -18,7 +18,7 @@ const episodeCode = (season: number, episode: number) => `S${String(season).padS
  */
 export function OverviewHero({ counts }: { counts?: APIDashboard["counts"] }) {
   const recent = useQuery({ queryKey: ["media", "recent"], queryFn: ({ signal }) => loadRecentAdditions(signal), refetchInterval: 60_000 })
-  const calendar = useQuery({ queryKey: ["calendar", "week"], queryFn: ({ signal }) => loadCalendar(signal) })
+  const calendar = useQuery({ queryKey: ["calendar"], queryFn: ({ signal }) => loadCalendar(signal) })
   const newest = recent.data?.[0]
   const tiles = wideTiles(
     calendar.data ?? [], recent.data ?? [], new Date(),

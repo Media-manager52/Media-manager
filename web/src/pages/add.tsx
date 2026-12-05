@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { FolderInput, Inbox, Search, SearchCheck } from "lucide-react"
 import { useState, type FormEvent } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router"
@@ -118,6 +118,7 @@ function addErrorText(error: unknown): string {
 
 function AddFormBody({ detail, onBack }: { detail: APIDiscoveryDetail; onBack: () => void }) {
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const toast = useToast()
   const roots = useQuery({ queryKey: ["settings", "roots"], queryFn: ({ signal }) => loadLibraryRoots(signal) })
   const profiles = useQuery({ queryKey: ["settings", "profiles"], queryFn: ({ signal }) => loadQualityProfiles(signal) })
@@ -162,6 +163,8 @@ function AddFormBody({ detail, onBack }: { detail: APIDiscoveryDetail; onBack: (
       return await createMedia(input)
     },
     onSuccess: (created) => {
+      void queryClient.invalidateQueries({ queryKey: ["media"] })
+      void queryClient.invalidateQueries({ queryKey: ["dashboard"] })
       toast("good", `${detail.title} er tilføjet${searchNow ? ", og søgningen er sat i gang" : ""}.`)
       navigate(titleHref(created.media.id))
     },

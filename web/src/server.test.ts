@@ -48,8 +48,16 @@ describe("static web server", () => {
   })
 
   it("does not answer for the API or accept writes", async () => {
-    expect((await fetch(`${base}/api/v1/dashboard`)).status).toBe(404)
+    for (const path of ["/api", "/api/v1/dashboard", "/health", "/health/ready", "/radarr/api/v3/movie", "/sonarr/api/v3/series", "/radarr4k/api/v3/movie", "/sonarr4k/api/v3/series"]) {
+      expect((await fetch(`${base}${path}`)).status).toBe(404)
+    }
     expect((await fetch(`${base}/`, { method: "POST" })).status).toBe(405)
     expect((await fetch(`${base}/missing.png`)).status).toBe(404)
+  })
+
+  it("never marks index.html as immutable through an /assets/.. traversal", async () => {
+    const response = await fetch(`${base}/assets/%2e%2e/index.html`)
+    expect(response.status).toBe(200)
+    expect(response.headers.get("cache-control")).toBe("no-cache")
   })
 })

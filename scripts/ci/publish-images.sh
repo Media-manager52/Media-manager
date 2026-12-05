@@ -30,10 +30,11 @@ done
 # attempt the metadata PATCH when the package is actually not public.
 public_pull() {
   local package="$1"
+  local repo_path="${GITHUB_REPOSITORY_OWNER,,}/${package}"
   local token
-  token="$(curl -sS --max-time 15 "https://ghcr.io/token?service=ghcr.io&scope=repository:${registry_repo}/${package}:pull" | jq -r '.token // empty')"
+  token="$(curl -sS --max-time 15 "https://ghcr.io/token?service=ghcr.io&scope=repository:${repo_path}:pull" | jq -r '.token // empty')"
   [[ -n "${token}" ]] || return 1
-  curl -sS --fail --max-time 30 -o /dev/null     -H "Authorization: Bearer ${token}"     -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.docker.distribution.manifest.v2+json'     "https://ghcr.io/v2/${registry_repo}/${package}/manifests/main"
+  curl -sS --fail --max-time 30 -o /dev/null     -H "Authorization: Bearer ${token}"     -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.docker.distribution.manifest.v2+json'     "https://ghcr.io/v2/${repo_path}/manifests/main"
 }
 
 for component in api ui; do

@@ -204,7 +204,7 @@ export function Dialog({ open, onClose, title, children, footer }: { open: boole
       ref={ref}
       aria-labelledby={titleId}
       onClose={onClose}
-      onCancel={onClose}
+      onCancel={(event) => { event.preventDefault(); onClose() }}
       className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-2xl border border-line bg-surface p-0 text-text shadow-card backdrop:bg-black/50"
     >
       <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
