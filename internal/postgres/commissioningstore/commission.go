@@ -9,11 +9,10 @@ import (
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/media-manager/media-manager/internal/adapters/newznab"
 	"github.com/media-manager/media-manager/internal/indexers"
 )
 
-func (store *Commissioning) CompleteNewznabCommission(ctx context.Context, integrationID uuid.UUID, caps newznab.CapsSnapshot, dialects newznab.SearchDialects, now time.Time) (dbcore.Integration, error) {
+func (store *Commissioning) CompleteNewznabCommission(ctx context.Context, integrationID uuid.UUID, caps indexers.CapsSnapshot, dialects indexers.SearchDialects, now time.Time) (dbcore.Integration, error) {
 	transaction, err := store.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.Serializable})
 	if err != nil {
 		return dbcore.Integration{}, err

@@ -14,7 +14,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/media-manager/media-manager/internal/adapters/newznab"
-	plexadapter "github.com/media-manager/media-manager/internal/adapters/plex"
 	"github.com/media-manager/media-manager/internal/catalog"
 	"github.com/media-manager/media-manager/internal/mediainfo"
 	"github.com/media-manager/media-manager/internal/packs"
@@ -886,7 +885,7 @@ func TestSubtitleVerificationRetriesExactReleaseAndPreservesCurrentMedia(t *test
 		t.Fatal(err)
 	}
 	plexPath := "/libraries/movies/" + destination
-	if err := store.ConfirmPlexScan(ctx, scan, []plexadapter.Confirmation{{RatingKey: "subtitle-verified", Path: plexPath, ProviderGUID: "tmdb://7654322"}}, time.Now().UTC()); err != nil {
+	if err := store.ConfirmPlexScan(ctx, scan, []PlexConfirmation{{RatingKey: "subtitle-verified", Path: plexPath, ProviderGUID: "tmdb://7654322"}}, time.Now().UTC()); err != nil {
 		t.Fatal(err)
 	}
 	var companionAfter, versionAfter, workflowAfter string

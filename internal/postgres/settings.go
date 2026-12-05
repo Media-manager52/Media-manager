@@ -17,8 +17,8 @@ import (
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/media-manager/media-manager/internal/adapters/newznab"
 	"github.com/media-manager/media-manager/internal/catalog"
+	"github.com/media-manager/media-manager/internal/indexers"
 	"github.com/media-manager/media-manager/internal/languages"
 	"github.com/media-manager/media-manager/internal/releases"
 	"github.com/media-manager/media-manager/internal/subtitles"
@@ -189,7 +189,7 @@ func canonicalNewznabConfig(config json.RawMessage, preserveVerified bool) (json
 		if key == "" {
 			delete(values, "provider_contract_key")
 		} else {
-			if !newznab.ValidProviderContractKey(key) || !newznab.ProviderContractAcceptsEndpoint(newznab.ProviderContractRef{Key: key, Version: 1}, canonical) {
+			if !indexers.ValidProviderContractKey(key) || !indexers.ProviderContractAcceptsEndpoint(indexers.ProviderContractRef{Key: key, Version: 1}, canonical) {
 				return nil, "", errors.New("invalid Newznab provider contract")
 			}
 			values["provider_contract_key"] = key

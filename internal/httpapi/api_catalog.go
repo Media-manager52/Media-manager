@@ -4,8 +4,7 @@ import (
 	"net/http"
 
 	"github.com/media-manager/media-manager/internal/acquisition"
-
-	"github.com/media-manager/media-manager/internal/adapters/seerr"
+	"github.com/media-manager/media-manager/internal/intake"
 	"github.com/media-manager/media-manager/internal/oldboyscredentials"
 	"github.com/media-manager/media-manager/internal/plexlogin"
 	"github.com/media-manager/media-manager/internal/postgres"
@@ -132,8 +131,8 @@ func (server *Server) apiOperations() []apiOperation {
 
 		{Method: "GET", Path: "/api/v1/requests", Handler: s.listRequests, Auth: owner, Effect: effectRead, Tag: "requests", Summary: "Seerr requests with their Media Manager lifecycle", Query: []apiParam{limitParam, offsetParam}},
 		{Method: "GET", Path: "/api/v1/requests/{id}", Handler: s.getRequest, Auth: owner, Effect: effectRead, Tag: "requests", Summary: "One Seerr request with linked workflows"},
-		{Method: "POST", Path: "/api/v1/requests/{id}/approve", Handler: s.decideRequest(seerr.DecisionApprove), Auth: owner, Effect: effectProvider, Tag: "requests", Summary: "Approve a pending Seerr request (sent to Seerr)"},
-		{Method: "POST", Path: "/api/v1/requests/{id}/decline", Handler: s.decideRequest(seerr.DecisionDecline), Auth: owner, Effect: effectProvider, Tag: "requests", Summary: "Decline a pending Seerr request (sent to Seerr)"},
+		{Method: "POST", Path: "/api/v1/requests/{id}/approve", Handler: s.decideRequest(intake.SeerrDecisionApprove), Auth: owner, Effect: effectProvider, Tag: "requests", Summary: "Approve a pending Seerr request (sent to Seerr)"},
+		{Method: "POST", Path: "/api/v1/requests/{id}/decline", Handler: s.decideRequest(intake.SeerrDecisionDecline), Auth: owner, Effect: effectProvider, Tag: "requests", Summary: "Decline a pending Seerr request (sent to Seerr)"},
 		{Method: "POST", Path: "/api/v1/integrations/seerr/webhook", Handler: s.seerrWebhook, Auth: authSeerrWebhook, Effect: effectWrite, Tag: "requests", Summary: "Seerr webhook receiver (called by Seerr, not by agents)"},
 
 		{Method: "GET", Path: "/api/v1/intelligence/releases", Handler: s.listReleaseCandidates, Auth: owner, Effect: effectRead, Tag: "releases", Summary: "Recently observed release candidates with their decisions, evidence time and last-seen time", Query: []apiParam{limitParam}, Response: []postgres.ReleaseCandidateSummary{}},

@@ -781,7 +781,7 @@ func (client *Client) redirectTarget(previous *url.URL, response *http.Response)
 	if err != nil {
 		return nil, unsafeRedirect(ErrRedirectURLPolicy)
 	}
-	if targetOrigin != previousOrigin && containsEncodedCredential(target.String(), client.config.APIKey) {
+	if targetOrigin != previousOrigin && releases.ContainsEncodedCredential(target.String(), client.config.APIKey) {
 		return nil, unsafeRedirect(ErrRedirectURLPolicy)
 	}
 	if targetOrigin != previousOrigin && targetOrigin.scheme == "http" && previousOrigin.scheme == "https" {

@@ -12,7 +12,6 @@ import (
 
 	"uuid"
 
-	plexadapter "github.com/media-manager/media-manager/internal/adapters/plex"
 	"github.com/media-manager/media-manager/internal/catalog"
 	"github.com/media-manager/media-manager/internal/library"
 	"github.com/media-manager/media-manager/internal/mediainfo"
@@ -281,7 +280,7 @@ func TestMoviePlexPublicationSymlinkRecognitionAndUpgrade(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := fixture.store.ConfirmPlexScan(fixture.ctx, scan, []plexadapter.Confirmation{{RatingKey: "movie-1", Path: wantPlexPath, ProviderGUID: "tmdb://550001"}}, time.Now().UTC()); err != nil {
+	if err := fixture.store.ConfirmPlexScan(fixture.ctx, scan, []PlexConfirmation{{RatingKey: "movie-1", Path: wantPlexPath, ProviderGUID: "tmdb://550001"}}, time.Now().UTC()); err != nil {
 		t.Fatal(err)
 	}
 	assertPublicationState(t, fixture, version.ID, "current", "plex_confirmed")
@@ -322,7 +321,7 @@ func TestMoviePlexPublicationSymlinkRecognitionAndUpgrade(t *testing.T) {
 		t.Fatal(err)
 	}
 	upgradePlexPath := filepath.Join(fixture.plexVisibleRoot, upgradeDestination)
-	if err := fixture.store.ConfirmPlexScan(fixture.ctx, upgradeScan, []plexadapter.Confirmation{{RatingKey: "movie-2", Path: upgradePlexPath, ProviderGUID: "tmdb://550001"}}, time.Now().UTC()); err != nil {
+	if err := fixture.store.ConfirmPlexScan(fixture.ctx, upgradeScan, []PlexConfirmation{{RatingKey: "movie-2", Path: upgradePlexPath, ProviderGUID: "tmdb://550001"}}, time.Now().UTC()); err != nil {
 		t.Fatal(err)
 	}
 	assertPublicationState(t, fixture, upgradeVersion.ID, "current", "plex_confirmed")
@@ -444,7 +443,7 @@ func TestSeasonPackPlexPublicationIdentifiesEveryEpisodePath(t *testing.T) {
 	for _, destination := range destinations {
 		expectedPaths[filepath.Join(fixture.plexVisibleRoot, destination)] = true
 	}
-	confirmations := make([]plexadapter.Confirmation, 0, len(scan.Versions))
+	confirmations := make([]PlexConfirmation, 0, len(scan.Versions))
 	for index, version := range scan.Versions {
 		if !expectedPaths[version.PlexVisiblePath] {
 			t.Fatalf("pack Plex path %q was not one of the planned destinations", version.PlexVisiblePath)
@@ -452,7 +451,7 @@ func TestSeasonPackPlexPublicationIdentifiesEveryEpisodePath(t *testing.T) {
 		if len(version.Episodes) == 0 {
 			t.Fatalf("pack scan version %q has no episode expectations", version.PlexVisiblePath)
 		}
-		confirmations = append(confirmations, plexadapter.Confirmation{RatingKey: "pack-" + string(rune('a'+index)), Path: version.PlexVisiblePath, ProviderGUID: "tvdb://660001"})
+		confirmations = append(confirmations, PlexConfirmation{RatingKey: "pack-" + string(rune('a'+index)), Path: version.PlexVisiblePath, ProviderGUID: "tvdb://660001"})
 	}
 	if err := fixture.store.MarkPlexRefreshRequested(fixture.ctx, scan, time.Now().UTC()); err != nil {
 		t.Fatal(err)

@@ -135,7 +135,16 @@ func (service *PlexService) HandleConfirm(ctx context.Context, event postgres.Ou
 	if err != nil {
 		return err
 	}
-	return service.Store.ConfirmPlexScan(ctx, scan, confirmations, now)
+	stored := make([]postgres.PlexConfirmation, 0, len(confirmations))
+	for _, item := range confirmations {
+		stored = append(stored, postgres.PlexConfirmation{
+			RatingKey:    item.RatingKey,
+			Path:         item.Path,
+			ProviderGUID: item.ProviderGUID,
+			ConfirmedAt:  item.ConfirmedAt,
+		})
+	}
+	return service.Store.ConfirmPlexScan(ctx, scan, stored, now)
 }
 
 // plexTimeoutDetail explains, from the last poll outcome, why a scan timed out

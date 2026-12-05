@@ -22,10 +22,10 @@ import (
 	"github.com/media-manager/media-manager/internal/releases"
 )
 
-const Origin = "https://oldboys.pw"
+const Origin = indexers.OldBoysOrigin
 const MovieCategory = 1
 const SeriesCategory = 2
-const MaxPage = 4
+const MaxPage = indexers.OldBoysMaxPage
 
 // PageSize is how many rows OldBoys returns per full results page. A shorter
 // page is the last one.

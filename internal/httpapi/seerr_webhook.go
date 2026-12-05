@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/media-manager/media-manager/internal/adapters/seerr"
+	"github.com/media-manager/media-manager/internal/intake"
 )
 
 func (server *Server) seerrWebhook(writer http.ResponseWriter, request *http.Request) {
@@ -14,7 +14,7 @@ func (server *Server) seerrWebhook(writer http.ResponseWriter, request *http.Req
 		writeError(writer, http.StatusServiceUnavailable, "not_configured", "Seerr webhook intake is not configured")
 		return
 	}
-	if err := seerr.AuthenticateWebhook(request.Header.Get("Authorization"), server.config.SeerrWebhookSecret); err != nil {
+	if err := intake.AuthenticateSeerrWebhook(request.Header.Get("Authorization"), server.config.SeerrWebhookSecret); err != nil {
 		writeError(writer, http.StatusUnauthorized, "unauthorized", "webhook authorization failed")
 		return
 	}
@@ -28,11 +28,11 @@ func (server *Server) seerrWebhook(writer http.ResponseWriter, request *http.Req
 	var probe struct {
 		NotificationType string `json:"notification_type"`
 	}
-	if json.Unmarshal(body, &probe) == nil && probe.NotificationType == seerr.TestNotificationType {
+	if json.Unmarshal(body, &probe) == nil && probe.NotificationType == intake.SeerrTestNotificationType {
 		writer.WriteHeader(http.StatusNoContent)
 		return
 	}
-	event, err := seerr.ParseWebhook(body)
+	event, err := intake.ParseSeerrWebhook(body)
 	if err != nil {
 		writeError(writer, http.StatusUnprocessableEntity, "invalid_event", "webhook payload is invalid")
 		return

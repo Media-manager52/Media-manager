@@ -16,6 +16,7 @@ import (
 	"github.com/media-manager/media-manager/internal/commissioning"
 	"github.com/media-manager/media-manager/internal/httpapi"
 	"github.com/media-manager/media-manager/internal/indexers"
+	"github.com/media-manager/media-manager/internal/intake"
 	"github.com/media-manager/media-manager/internal/integrationsecrets"
 	"github.com/media-manager/media-manager/internal/oldboyscredentials"
 	"github.com/media-manager/media-manager/internal/plexaccess"
@@ -94,7 +95,7 @@ func serve(store *postgres.Store) error {
 		OwnerToken: ownerToken, PlayerToken: playerToken, Version: version, Commit: commit,
 		Streaming: browseService, StreamPreparer: streamPreparer,
 		OldBoysCredentials: oldBoysCredentials, CommissionOldBoys: oldBoysCommission.Commission, CommissionNewznab: commissionService.Commission,
-		SeerrEnabled: seerr.Enabled, SeerrWebhookSecret: seerr.WebhookSecret, SeerrInstanceID: seerr.InstanceID, MetadataProvider: seerr.Client,
+		SeerrEnabled: seerr.Enabled, SeerrWebhookSecret: seerr.WebhookSecret, SeerrInstanceID: seerr.InstanceID, MetadataProvider: intake.SeerrProviderOrNil(seerr.Client),
 		TMDBDiscovery: metadata.TMDB, PlexDiscovery: metadata.Plex, TMDBChanged: metadata.TMDB.Invalidate, MetadataEnricher: metadata.Service, MetadataProviderStates: metadata.States,
 		StremioAddon:     stremioInfo,
 		BackupConfigured: backup.Configured, BackupKeyFile: backup.KeyFile, BackupDirectory: backup.Directory, BackupOffsite: backup.Offsite, BackupOffsiteKind: backup.OffsiteKind, BackupOffsitePrefix: backup.OffsitePrefix,

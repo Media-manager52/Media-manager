@@ -5,6 +5,8 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+
+	"github.com/media-manager/media-manager/internal/indexers"
 )
 
 var (
@@ -107,51 +109,7 @@ const advertisedLocatorPrefix = "advertised:"
 // locator shapes. The locator is not exposed by API read models and is
 // independently revalidated before use.
 func DownloadLocatorReference(downloadURL, nativeKey string) string {
-	fallback := "native:" + nativeKey
-	locator := strings.TrimSpace(SanitizeProviderValue(downloadURL))
-	if locator == "" || len(locator) > 8192 {
-		return fallback
-	}
-	parsedLocator, err := url.ParseRequestURI(locator)
-	if err != nil || !parsedLocator.IsAbs() || !strings.EqualFold(parsedLocator.Scheme, "https") || parsedLocator.User != nil || parsedLocator.Fragment != "" || parsedLocator.RawPath != "" || parsedLocator.Port() != "" && parsedLocator.Port() != "443" {
-		return fallback
-	}
-	if strings.EqualFold(parsedLocator.Hostname(), "nzbfinder.ws") {
-		retrievalID, ok := locatorNativeID(nativeKey, parsedLocator, nzbFinderPermalink)
-		locatorID, locatorOK := nzbFinderLocatorID(parsedLocator)
-		if !ok || !locatorOK || !strings.EqualFold(retrievalID, locatorID) {
-			return fallback
-		}
-		return advertisedLocatorPrefix + locator
-	}
-	contract, known := sameOriginPathDownloadContracts[strings.ToLower(parsedLocator.Hostname())]
-	if !known || parsedLocator.RawQuery != "" {
-		return fallback
-	}
-	retrievalID, ok := locatorNativeID(nativeKey, parsedLocator, contract.permalink)
-	locatorMatch := contract.download.FindStringSubmatch(parsedLocator.Path)
-	if !ok || len(locatorMatch) != 3 || !strings.EqualFold(locatorMatch[1], retrievalID) {
-		return fallback
-	}
-	return advertisedLocatorPrefix + locator
-}
-
-func locatorNativeID(nativeKey string, locator *url.URL, permalink *regexp.Regexp) (string, bool) {
-	value := strings.TrimSpace(nativeKey)
-	if retrievalIDPattern.MatchString(value) {
-		return value, permalink.MatchString("/details/" + value)
-	}
-	parsed, err := url.ParseRequestURI(value)
-	if err != nil || !parsed.IsAbs() || parsed.User != nil || parsed.Fragment != "" || parsed.RawQuery != "" || parsed.RawPath != "" {
-		return "", false
-	}
-	locatorOrigin, locatorErr := exactOrigin(locator)
-	nativeOrigin, nativeErr := exactOrigin(parsed)
-	match := permalink.FindStringSubmatch(parsed.Path)
-	if locatorErr != nil || nativeErr != nil || locatorOrigin != nativeOrigin || len(match) != 2 {
-		return "", false
-	}
-	return match[1], true
+	return indexers.DownloadLocatorReference(downloadURL, nativeKey)
 }
 
 func nzbFinderLocatorID(locator *url.URL) (string, bool) {

@@ -9,7 +9,6 @@ import (
 
 	"uuid"
 
-	plexadapter "github.com/media-manager/media-manager/internal/adapters/plex"
 	"github.com/media-manager/media-manager/internal/catalog"
 	"github.com/media-manager/media-manager/internal/releases"
 )
@@ -118,7 +117,7 @@ func TestPlexReconfirmationRetriesTimedOutVerifiedLinks(t *testing.T) {
 	if scan, err = fixture.store.LoadPlexScan(fixture.ctx, retryScan); err != nil {
 		t.Fatal(err)
 	}
-	if err := fixture.store.ConfirmPlexScan(fixture.ctx, scan, []plexadapter.Confirmation{{RatingKey: "movie-1", Path: plexPath, ProviderGUID: "tmdb://560001"}}, time.Now().UTC()); err != nil {
+	if err := fixture.store.ConfirmPlexScan(fixture.ctx, scan, []PlexConfirmation{{RatingKey: "movie-1", Path: plexPath, ProviderGUID: "tmdb://560001"}}, time.Now().UTC()); err != nil {
 		t.Fatal(err)
 	}
 	assertPublicationState(t, fixture, version.ID, "current", "plex_confirmed")
@@ -210,7 +209,7 @@ func TestUpgradeSearchContextKeepsVerifiedNoSubtitleEvidence(t *testing.T) {
 	if scan, err = fixture.store.LoadPlexScan(fixture.ctx, scanID); err != nil {
 		t.Fatal(err)
 	}
-	if err := fixture.store.ConfirmPlexScan(fixture.ctx, scan, []plexadapter.Confirmation{{RatingKey: "movie-1", Path: plexPath, ProviderGUID: "tmdb://590001"}}, time.Now().UTC()); err != nil {
+	if err := fixture.store.ConfirmPlexScan(fixture.ctx, scan, []PlexConfirmation{{RatingKey: "movie-1", Path: plexPath, ProviderGUID: "tmdb://590001"}}, time.Now().UTC()); err != nil {
 		t.Fatal(err)
 	}
 	assertPublicationState(t, fixture, version.ID, "current", "plex_confirmed")

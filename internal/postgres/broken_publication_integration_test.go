@@ -9,7 +9,6 @@ import (
 
 	"uuid"
 
-	plexadapter "github.com/media-manager/media-manager/internal/adapters/plex"
 	"github.com/media-manager/media-manager/internal/catalog"
 	"github.com/media-manager/media-manager/internal/library"
 )
@@ -163,7 +162,7 @@ func TestBrokenFileBeforePlexConfirmationRejectsTheRelease(t *testing.T) {
 	if scan, err = fixture.store.LoadPlexScan(fixture.ctx, retry); err != nil {
 		t.Fatal(err)
 	}
-	if err := fixture.store.ConfirmPlexScan(fixture.ctx, scan, []plexadapter.Confirmation{{RatingKey: "movie-2", Path: plexPath, ProviderGUID: "tmdb://580002"}}, time.Now().UTC()); err != nil {
+	if err := fixture.store.ConfirmPlexScan(fixture.ctx, scan, []PlexConfirmation{{RatingKey: "movie-2", Path: plexPath, ProviderGUID: "tmdb://580002"}}, time.Now().UTC()); err != nil {
 		t.Fatal(err)
 	}
 	assertPublicationState(t, fixture, confirmed.ID, "current", "plex_confirmed")

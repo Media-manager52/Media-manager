@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/media-manager/media-manager/internal/adapters/seerr"
+	"github.com/media-manager/media-manager/internal/intake"
 	"github.com/media-manager/media-manager/internal/postgres"
 )
 
@@ -15,7 +15,7 @@ import (
 // request that is still pending there, then queues the normal intake
 // reconcile. Nothing is admitted locally: intake re-reads the request from
 // Seerr exactly as it does after a webhook.
-func (server *Server) decideRequest(decision seerr.RequestDecision) http.HandlerFunc {
+func (server *Server) decideRequest(decision intake.SeerrDecision) http.HandlerFunc {
 	return func(writer http.ResponseWriter, request *http.Request) {
 		if server.config.MetadataProvider == nil || server.config.SeerrInstanceID == "" {
 			writeError(writer, http.StatusServiceUnavailable, "seerr_unavailable", "Seerr is not configured")
@@ -50,7 +50,7 @@ func (server *Server) decideRequest(decision seerr.RequestDecision) http.Handler
 			return
 		}
 		result, err := server.config.MetadataProvider.DecideRequest(request.Context(), numeric, decision)
-		if errors.Is(err, seerr.ErrRequestNotFound) {
+		if errors.Is(err, intake.ErrSeerrRequestNotFound) {
 			writeError(writer, http.StatusNotFound, "not_found", "Seerr no longer has this request")
 			return
 		}
@@ -63,7 +63,7 @@ func (server *Server) decideRequest(decision seerr.RequestDecision) http.Handler
 			return
 		}
 		status := "approved"
-		if decision == seerr.DecisionDecline {
+		if decision == intake.SeerrDecisionDecline {
 			status = "declined"
 		}
 		writeJSON(writer, http.StatusAccepted, dataEnvelope{Data: map[string]any{"status": status, "request_id": requestID, "seerr_status": result.Status}})

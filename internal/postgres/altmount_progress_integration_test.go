@@ -4,7 +4,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/media-manager/media-manager/internal/adapters/altmount"
 	"github.com/media-manager/media-manager/internal/catalog"
 )
 
@@ -41,8 +40,8 @@ func TestAltMountProgressIsReportedOnlyAsObserved(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		item := altmount.QueueItem{Status: "processing", Stage: stage, Percentage: value, UpdatedAt: time.Now().UTC()}
-		if err := fixture.store.ObserveAltMountAndReschedule(fixture.ctx, loaded, item, altmount.PhaseStreamingReady, time.Time{}); err != nil {
+		item := AltMountQueueObservation{Status: "processing", Stage: stage, Percentage: value, UpdatedAt: time.Now().UTC()}
+		if err := fixture.store.ObserveAltMountAndReschedule(fixture.ctx, loaded, item, AltMountPhaseStreamingReady, time.Time{}); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -6,6 +6,7 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ### Changed
 
+- **Cleanup, part 3: layer boundaries and `publication.go` split.** Cleared every remaining entry in `internal/architecture/allowlist.go` (12 import crossings and the last oversized file). Split `internal/postgres/publication.go` (1,152 lines) into `publication.go`, `plex_scan.go` and `displaced_links.go`; moved pure release sanitization into `internal/releases`, indexer contracts/capabilities/OldBoys defaults into `internal/indexers`, storage input structs into `internal/postgres`, and Seerr/AltMount transport facades into `internal/intake` and `internal/acquisition`. No behaviour change.
 - **Cleanup, part 2: startup split by purpose.** `cmd/media-manager/main.go` (800 lines, one 500-line function) now only picks the command; `serve.go` starts the server from `settings.go` (environment, secret files, generated keys), `seerr_setup.go`, `metadata.go`, `backup.go` and `background.go` (outbox handlers, worker lanes, feed watcher and periodic jobs). The periodic jobs that ran once at start and again on their timers share two functions instead of two copies. No behaviour change.
 
 ### Changed

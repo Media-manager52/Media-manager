@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/media-manager/media-manager/internal/acquisition"
-	"github.com/media-manager/media-manager/internal/adapters/altmount"
 	"github.com/media-manager/media-manager/internal/postgres"
 )
 
@@ -60,7 +59,7 @@ func (server *Server) systemHealth(writer http.ResponseWriter, request *http.Req
 		writeError(writer, http.StatusServiceUnavailable, "health_unavailable", "component health could not be loaded")
 		return
 	}
-	snapshot.Mounts = altMountMountHealth(snapshot.Components, altmount.CheckMount)
+	snapshot.Mounts = altMountMountHealth(snapshot.Components, acquisition.CheckAltMountMount)
 	response := systemHealthResponse{SystemHealthSnapshot: snapshot}
 	views, checkedAt := server.plexAltMountViews(1500 * time.Millisecond)
 	response.PlexAltMount = views
