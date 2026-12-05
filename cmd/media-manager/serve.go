@@ -107,15 +107,22 @@ func serve(store *postgres.Store) error {
 	}
 	workerContext, stopWorker := context.WithCancel(context.Background())
 	defer stopWorker()
+	var waitBackground func()
 	if backgroundTasksEnabled(os.Getenv("BACKGROUND_TASKS")) {
-		err := startBackground(workerContext, background{Store: store, Scheduler: scheduler, ResolveSecret: resolveSecret, OldBoysCredentials: oldBoysCredentials, Metadata: metadata, Seerr: seerr, Backup: backup})
+		wait, err := startBackground(workerContext, background{Store: store, Scheduler: scheduler, ResolveSecret: resolveSecret, OldBoysCredentials: oldBoysCredentials, Metadata: metadata, Seerr: seerr, Backup: backup})
 		if err != nil {
 			return err
 		}
+		waitBackground = wait
 	} else {
 		slog.Info("background tasks disabled; serving library and viewer playback only")
 	}
-	return serveHTTP(api, ownerToken, playerToken, stremioInfo, stopWorker)
+	serveErr := serveHTTP(api, ownerToken, playerToken, stremioInfo, stopWorker)
+	stopWorker()
+	if waitBackground != nil {
+		waitBackground()
+	}
+	return serveErr
 }
 
 // setupSecretStorage opens the store for secrets entered on the website.

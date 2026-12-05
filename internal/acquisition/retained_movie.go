@@ -9,7 +9,9 @@ import (
 	"uuid"
 
 	"github.com/media-manager/media-manager/internal/catalog"
+	"github.com/media-manager/media-manager/internal/mediainfo"
 	"github.com/media-manager/media-manager/internal/postgres"
+	"github.com/media-manager/media-manager/internal/releases"
 	"github.com/media-manager/media-manager/internal/workflows"
 )
 
@@ -59,9 +61,31 @@ func (service *AltMountReconcileService) HandleRetainedMovieInspection(ctx conte
 	verification, inspectionErr := inspectSubtitleRequirements(ctx, authorizedRoot, selected, subtitleAssets(retained.Assets), retained.Policy, service.MediaInfoProbe, rootErr)
 	if inspectionErr != nil {
 		if deferral := service.inspectionDeferral(config.LocalReadOnlyRoot, inspectionErr); deferral != nil {
+			if unresponsiveDeferral(deferral) && event.Attempts >= altMountUnresponsiveMaxAttempts {
+				return service.Store.CompleteReleaseFailure(ctx, job, postgres.InspectionFailedCode, "output inspection timed out for 24 hours; the file is still unreadable", time.Now().UTC())
+			}
 			return deferral
 		}
+		if errors.Is(inspectionErr, mediainfo.ErrNoVideoTrack) || errors.Is(inspectionErr, mediainfo.ErrEncryptedVideo) || errors.Is(inspectionErr, mediainfo.ErrInvalidContainer) {
+			return service.Store.CompleteReleaseFailure(ctx, job, releases.PackageFailureNoPlayableMedia, inspectionErr.Error(), time.Now().UTC())
+		}
+		if errors.Is(inspectionErr, mediainfo.ErrZeroFilledOutput) {
+			return service.Store.CompleteReleaseFailure(ctx, job, releases.PackageFailureReleaseIncomplete, inspectionErr.Error(), time.Now().UTC())
+		}
 		return service.Store.CompleteImportWithCode(ctx, job, false, "output_inspection_failed", inspectionErr.Error(), time.Now().UTC())
+	}
+	if detail, tooShort := outputTooShortDetail(job, verification, service.expectedEpisodeRuntime(ctx, job)); tooShort {
+		return service.Store.CompleteReleaseFailure(ctx, job, releases.PackageFailureReleaseIncomplete, detail, time.Now().UTC())
+	}
+	if detail, mismatch := editionResolutionMismatch(job, verification); mismatch {
+		return service.Store.CompleteReleaseFailure(ctx, job, releases.PackageFailureResolutionMismatch, detail, time.Now().UTC())
+	}
+	requiredResolutions, resolutionErr := service.Store.RequiredResolutionsForJob(ctx, job.JobID)
+	if resolutionErr != nil {
+		return resolutionErr
+	}
+	if detail, mismatch := requiredResolutionMismatch(requiredResolutions, verification); mismatch {
+		return service.Store.CompleteReleaseFailure(ctx, job, releases.PackageFailureResolutionMismatch, detail, time.Now().UTC())
 	}
 	recorded, err := service.Store.RecordSubtitleVerification(ctx, job, retained.InventoryID, verification, time.Now().UTC())
 	if err != nil {

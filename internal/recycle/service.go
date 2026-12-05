@@ -4,12 +4,23 @@ import (
 	"context"
 	"errors"
 	"time"
+	"uuid"
 
 	"github.com/media-manager/media-manager/internal/library"
 	"github.com/media-manager/media-manager/internal/postgres"
 )
 
-type Service struct{ Store *postgres.Store }
+// Store is the persistence contract used by recycle outbox handlers.
+type Store interface {
+	LoadRecycleEntry(ctx context.Context, entryID uuid.UUID) (postgres.RecycleEntry, error)
+	MarkRecycleRetained(ctx context.Context, entryID uuid.UUID, now time.Time) error
+	MarkRecycleRestored(ctx context.Context, entry postgres.RecycleEntry, now time.Time) error
+	FailAdoptedRestore(ctx context.Context, entryID uuid.UUID, detail string, now time.Time) error
+	MarkAdoptedRestoreAwaitingPlex(ctx context.Context, entryID uuid.UUID, now time.Time) error
+	MarkRecyclePurged(ctx context.Context, entryID uuid.UUID, now time.Time) error
+}
+
+type Service struct{ Store Store }
 
 func (service *Service) HandleMove(ctx context.Context, event postgres.OutboxEvent) error {
 	entry, err := service.Store.LoadRecycleEntry(ctx, event.AggregateID)

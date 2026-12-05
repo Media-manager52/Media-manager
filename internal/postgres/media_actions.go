@@ -225,6 +225,20 @@ func (store *Store) PlexForFolderRefresh(ctx context.Context, payload []byte) (P
 // deleted: searches, waiting rounds and the monitoring of new episodes. It
 // cancels nothing when any of them is downloading or publishing.
 func (store *Store) CancelOpenWorkOfMedia(ctx context.Context, mediaID uuid.UUID, now time.Time) (int, error) {
+	var exists bool
+	if err := store.Pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM media_items WHERE id=$1)`, mediaID.String()).Scan(&exists); err != nil {
+		return 0, err
+	}
+	if !exists {
+		return 0, ErrNotFound
+	}
+	var adoptedProtected bool
+	if err := store.Pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM adopted_files WHERE media_id=$1 AND state IN ('current','recycle_planned','retained','restore_confirming','restore_attention'))`, mediaID.String()).Scan(&adoptedProtected); err != nil {
+		return 0, err
+	}
+	if adoptedProtected {
+		return 0, errors.New("adopted real files and their recycle retention must be resolved before deleting the media item")
+	}
 	if err := store.settleParkedAltMountJobs(ctx, `workflow.media_id=$1 AND workflow.terminal_at IS NULL`, mediaID.String(), now); err != nil {
 		return 0, err
 	}

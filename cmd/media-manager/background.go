@@ -6,10 +6,12 @@ import (
 	"log/slog"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/media-manager/media-manager/internal/acquisition"
 	"github.com/media-manager/media-manager/internal/adapters/mdblist"
+	"github.com/media-manager/media-manager/internal/adapters/seerr"
 	"github.com/media-manager/media-manager/internal/adoptionexec"
 	"github.com/media-manager/media-manager/internal/backups"
 	"github.com/media-manager/media-manager/internal/indexers"
@@ -47,10 +49,12 @@ type background struct {
 // startBackground starts the outbox workers (one main lane that keeps
 // indexer pacing, and own lanes for backups, followed lists and the repair
 // sweep), the feed watcher and the periodic maintenance, until ctx ends.
-func startBackground(ctx context.Context, deps background) error {
+// The returned wait function blocks until the background goroutines drain
+// (bounded by 15 seconds) so the database pool stays open for final acks.
+func startBackground(ctx context.Context, deps background) (func(), error) {
 	handlers, searchService, err := outboxHandlers(deps)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	// A backup dumps and restores the database into an isolated copy, which
 	// can take far longer than any other handler. It works on its own files
@@ -71,12 +75,15 @@ func startBackground(ctx context.Context, deps background) error {
 		{Store: store, Owner: workerOwner() + "-lists", Handlers: handlers, Limits: limits, PollInterval: 15 * time.Second, Lane: postgres.OutboxLane{Only: listEvents}},
 		{Store: store, Owner: workerOwner() + "-repairs", Handlers: handlers, Limits: limits, PollInterval: 15 * time.Second, Lane: postgres.OutboxLane{Only: repairSweepEvents}},
 	}
+	var wg sync.WaitGroup
 	for _, worker := range lanes {
-		go func() {
-			if err := worker.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		wg.Add(1)
+		go func(w *platform.Worker) {
+			defer wg.Done()
+			if err := w.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
 				slog.Error("outbox worker stopped", "error", err)
 			}
-		}()
+		}(worker)
 	}
 	if !strings.EqualFold(strings.TrimSpace(os.Getenv("FEED_WATCH")), "off") {
 		// Reads each indexer's newest uploads and brings the search of
@@ -94,10 +101,30 @@ func startBackground(ctx context.Context, deps background) error {
 		if strings.EqualFold(strings.TrimSpace(os.Getenv("FEED_SPLIT")), "off") {
 			feedStreams = acquisition.SingleFeedRequest
 		}
-		go (&acquisition.FeedWatcher{Search: searchService, OpenRounds: openRounds, Streams: feedStreams}).Run(ctx)
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			(&acquisition.FeedWatcher{Search: searchService, OpenRounds: openRounds, Streams: feedStreams}).Run(ctx)
+		}()
 	}
-	go maintain(ctx, store, deps.Seerr)
-	return nil
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		maintain(ctx, store, deps.Seerr)
+	}()
+	wait := func() {
+		done := make(chan struct{})
+		go func() {
+			wg.Wait()
+			close(done)
+		}()
+		select {
+		case <-done:
+		case <-time.After(15 * time.Second):
+			slog.Warn("background workers did not finish within shutdown grace")
+		}
+	}
+	return wait, nil
 }
 
 // outboxHandlers maps every outbox event to the service that handles it.
@@ -119,8 +146,10 @@ func outboxHandlers(deps background) (map[string]platform.Handler, *acquisition.
 	handlers["library.displaced_remove_requested"] = publicationService.HandleDisplacedRemoval
 	plexService := &publication.PlexService{Store: store, ResolveSecret: resolveSecret}
 	altMountRepair := &acquisition.AltMountRepairService{Store: store, ResolveSecret: resolveSecret, PlexClientFor: plexService.ClientFor, Metadata: metadata.Service}
-	if deps.Seerr.Enabled {
+	if deps.Seerr.Enabled && deps.Seerr.Client != nil {
 		altMountRepair.Seerr = deps.Seerr.Client
+	} else {
+		altMountRepair.Seerr = fallbackRepairMetadata{tmdb: metadata.TMDB, plex: metadata.Plex}
 	}
 	handlers["altmount.repair_sweep_requested"] = altMountRepair.HandleSweep
 	handlers["library.unmanaged_broken_remove_requested"] = altMountRepair.HandleUnmanagedRemoval
@@ -180,7 +209,8 @@ func outboxHandlers(deps background) (map[string]platform.Handler, *acquisition.
 // checks (lists, attention, Seerr polls) every five minutes.
 func maintain(ctx context.Context, store *postgres.Store, seerr seerrSettings) {
 	hourlyCleanup(ctx, store)
-	_, _ = store.QueueAltMountRepairSweeps(ctx, time.Now().UTC())
+	_, err := store.QueueAltMountRepairSweeps(ctx, time.Now().UTC())
+	logPeriodicError("queue_altmount_repair_sweeps", err)
 	frequentChecks(ctx, store, seerr)
 	purgeTicker := time.NewTicker(time.Hour)
 	seerrTicker := time.NewTicker(5 * time.Minute)
@@ -195,7 +225,8 @@ func maintain(ctx context.Context, store *postgres.Store, seerr seerrSettings) {
 		case <-repairTicker.C:
 			// AltMount marks files whose Usenet articles disappeared as
 			// corrupted; Media Manager acquires their replacement itself.
-			_, _ = store.QueueAltMountRepairSweeps(ctx, time.Now().UTC())
+			_, err := store.QueueAltMountRepairSweeps(ctx, time.Now().UTC())
+			logPeriodicError("queue_altmount_repair_sweeps", err)
 		case <-seerrTicker.C:
 			frequentChecks(ctx, store, seerr)
 		case <-ctx.Done():
@@ -208,11 +239,15 @@ func maintain(ctx context.Context, store *postgres.Store, seerr seerrSettings) {
 // and, in bounded batches, superseded queue events older than a week.
 func hourlyCleanup(ctx context.Context, store *postgres.Store) {
 	now := time.Now().UTC()
-	_, _ = store.PlanDueRecyclePurges(ctx, now, 100)
-	_ = store.DeleteExpiredSearchPartialRetries(ctx, now)
-	_, _ = store.DeleteExpiredSeasonResponses(ctx, now.Add(-24*time.Hour))
-	_, _ = store.DeleteExpiredRecentSearchAnswers(ctx, now.Add(-24*time.Hour))
-	_, _ = store.DeleteCompletedOutboxHistory(ctx, now.Add(-postgres.OutboxHistoryRetention), outboxHistoryBatchesPerRun)
+	_, err := store.PlanDueRecyclePurges(ctx, now, 100)
+	logPeriodicError("plan_due_recycle_purges", err)
+	logPeriodicError("delete_expired_search_partial_retries", store.DeleteExpiredSearchPartialRetries(ctx, now))
+	_, err = store.DeleteExpiredSeasonResponses(ctx, now.Add(-24*time.Hour))
+	logPeriodicError("delete_expired_season_responses", err)
+	_, err = store.DeleteExpiredRecentSearchAnswers(ctx, now.Add(-24*time.Hour))
+	logPeriodicError("delete_expired_recent_search_answers", err)
+	_, err = store.DeleteCompletedOutboxHistory(ctx, now.Add(-postgres.OutboxHistoryRetention), outboxHistoryBatchesPerRun)
+	logPeriodicError("delete_completed_outbox_history", err)
 }
 
 // frequentChecks queues the cheap periodic work: followed lists that are
@@ -220,13 +255,18 @@ func hourlyCleanup(ctx context.Context, store *postgres.Store) {
 // resolve itself, Seerr requests waiting for configuration and Seerr polls.
 func frequentChecks(ctx context.Context, store *postgres.Store, seerr seerrSettings) {
 	now := time.Now().UTC()
-	_, _ = store.QueueDueImportListSyncs(ctx, now)
-	_, _ = store.ResumeAltMountAttention(ctx, now, altMountResumeBatch)
+	_, err := store.QueueDueImportListSyncs(ctx, now)
+	logPeriodicError("queue_due_import_list_syncs", err)
+	_, err = store.ResumeAltMountAttention(ctx, now, altMountResumeBatch)
+	logPeriodicError("resume_altmount_attention", err)
 	resumeAttention(ctx, store)
-	_, _ = store.RequeueSeerrNeedsConfiguration(ctx, now)
+	_, err = store.RequeueSeerrNeedsConfiguration(ctx, now)
+	logPeriodicError("requeue_seerr_needs_configuration", err)
 	if seerr.Enabled {
-		_, _ = store.QueueActiveSeerrPolls(ctx, seerr.InstanceID, now, 25)
-		_, _ = store.QueueConfirmedSeerrStatusSyncs(ctx, seerr.InstanceID, now, 25)
+		_, err = store.QueueActiveSeerrPolls(ctx, seerr.InstanceID, now, 25)
+		logPeriodicError("queue_active_seerr_polls", err)
+		_, err = store.QueueConfirmedSeerrStatusSyncs(ctx, seerr.InstanceID, now, 25)
+		logPeriodicError("queue_confirmed_seerr_status_syncs", err)
 	}
 }
 
@@ -235,7 +275,48 @@ func frequentChecks(ctx context.Context, store *postgres.Store, seerr seerrSetti
 // no untried release left wait for a new one, releases media-info could not
 // inspect are set aside, and timed-out Plex confirmations are asked again.
 func resumeAttention(ctx context.Context, store *postgres.Store) {
-	_, _ = store.ResumeRoundDeadEnds(ctx, time.Now().UTC(), altMountResumeBatch)
-	_, _ = store.ResumeInspectionFailures(ctx, time.Now().UTC(), altMountResumeBatch)
-	_, _ = store.AutoReconfirmTimedOutPlex(ctx, time.Now().UTC(), altMountResumeBatch)
+	_, err := store.ResumeRoundDeadEnds(ctx, time.Now().UTC(), altMountResumeBatch)
+	logPeriodicError("resume_round_dead_ends", err)
+	_, err = store.ResumeInspectionFailures(ctx, time.Now().UTC(), altMountResumeBatch)
+	logPeriodicError("resume_inspection_failures", err)
+	_, err = store.AutoReconfirmTimedOutPlex(ctx, time.Now().UTC(), altMountResumeBatch)
+	logPeriodicError("auto_reconfirm_timed_out_plex", err)
+}
+
+func logPeriodicError(task string, err error) {
+	if err == nil || errors.Is(err, context.Canceled) {
+		return
+	}
+	slog.Warn("periodic maintenance task failed", "task", task, "error", err)
+}
+
+type fallbackRepairMetadata struct {
+	tmdb metadataservice.OptionalDiscovery
+	plex metadataservice.OptionalDiscovery
+}
+
+func (f fallbackRepairMetadata) provider(ctx context.Context) (metadataservice.DiscoveryProvider, error) {
+	if f.tmdb != nil && f.tmdb.Configured(ctx) {
+		return f.tmdb, nil
+	}
+	if f.plex != nil && f.plex.Configured(ctx) {
+		return f.plex, nil
+	}
+	return nil, errors.New("no metadata provider configured for unmanaged repair")
+}
+
+func (f fallbackRepairMetadata) Metadata(ctx context.Context, mediaType string, tmdbID int64) (seerr.Metadata, error) {
+	provider, err := f.provider(ctx)
+	if err != nil {
+		return seerr.Metadata{}, err
+	}
+	return provider.Metadata(ctx, mediaType, tmdbID)
+}
+
+func (f fallbackRepairMetadata) SeasonMetadata(ctx context.Context, tmdbID int64, season int16) (seerr.SeasonMetadata, error) {
+	provider, err := f.provider(ctx)
+	if err != nil {
+		return seerr.SeasonMetadata{}, err
+	}
+	return provider.SeasonMetadata(ctx, tmdbID, season)
 }

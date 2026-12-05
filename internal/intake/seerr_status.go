@@ -70,7 +70,9 @@ func (service *SeerrStatusService) Handle(ctx context.Context, event postgres.Ou
 		break
 	}
 	if !found {
-		return seerradapter.ErrRequestNotFound
+		// Every linked Seerr request was deleted or is no longer approved/completed;
+		// nothing truthful remains to sync, so complete cleanly instead of retrying forever.
+		return nil
 	}
 	// A 4K request is answered with the 4K edition's state and a standard
 	// request with the standard edition's; Seerr keeps the two statuses apart.

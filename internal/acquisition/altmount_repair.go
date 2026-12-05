@@ -425,7 +425,8 @@ func (service *AltMountRepairService) audioUpgradeSweep(ctx context.Context, alt
 							continue
 						}
 						lookups--
-						outcome, planErr = service.planUnmanaged(ctx, altMountID, 0, path, link, &target)
+						itemCopy := item
+						outcome, planErr = service.planUnmanagedWithPlex(ctx, altMountID, 0, path, link, &target, client, &itemCopy)
 						if planErr != nil {
 							slog.Warn("Audio upgrade of an unmanaged file failed", "file", path, "error", planErr)
 							counts["unmanaged_retry"]++
@@ -670,6 +671,10 @@ func releaseTitleFromPath(path string) string {
 // audio set, the file is not broken but lacks the audio language its library
 // requires, and the repair is an upgrade to a dubbed release.
 func (service *AltMountRepairService) planUnmanaged(ctx context.Context, altMountID uuid.UUID, healthID int64, path string, link unmanagedLink, audio *postgres.AudioUpgradeRoot) (string, error) {
+	return service.planUnmanagedWithPlex(ctx, altMountID, healthID, path, link, audio, nil, nil)
+}
+
+func (service *AltMountRepairService) planUnmanagedWithPlex(ctx context.Context, altMountID uuid.UUID, healthID int64, path string, link unmanagedLink, audio *postgres.AudioUpgradeRoot, client *plex.Client, knownItem *plex.Item) (string, error) {
 	tracked, err := service.Store.UnmanagedRepairTracked(ctx, link.Location, link.Relative, audio != nil, time.Now().UTC())
 	if err != nil {
 		return "", err
@@ -687,24 +692,31 @@ func (service *AltMountRepairService) planUnmanaged(ctx context.Context, altMoun
 		}
 		return postgres.RepairNeedsAttention, nil
 	}
-	if link.Root.PlexInstanceID == nil {
-		return attention("the library root has no Plex server to identify the title")
+	if client == nil {
+		if link.Root.PlexInstanceID == nil {
+			return attention("the library root has no Plex server to identify the title")
+		}
+		integration, err := service.Store.Integration(ctx, *link.Root.PlexInstanceID)
+		if err != nil {
+			return "", err
+		}
+		client, err = service.PlexClientFor(integration)
+		if err != nil {
+			return "", err
+		}
 	}
-	integration, err := service.Store.Integration(ctx, *link.Root.PlexInstanceID)
-	if err != nil {
-		return "", err
-	}
-	client, err := service.PlexClientFor(integration)
-	if err != nil {
-		return "", err
-	}
-	plexPath := filepath.Join(link.PlexLocation, link.Relative)
-	item, err := client.ItemAtPath(ctx, link.Root.PlexLibraryID, plexPath)
-	if errors.Is(err, plex.ErrNotConfirmed) {
-		return attention("Plex has no single item at " + plexPath)
-	}
-	if err != nil {
-		return "", err
+	var item plex.Item
+	if knownItem != nil {
+		item = *knownItem
+	} else {
+		plexPath := filepath.Join(link.PlexLocation, link.Relative)
+		item, err = client.ItemAtPath(ctx, link.Root.PlexLibraryID, plexPath)
+		if errors.Is(err, plex.ErrNotConfirmed) {
+			return attention("Plex has no single item at " + plexPath)
+		}
+		if err != nil {
+			return "", err
+		}
 	}
 	identityItem := item
 	if repair.Kind == catalog.KindSeries {
