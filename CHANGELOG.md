@@ -4,6 +4,11 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Changed
+
+- **A calmer Nuvio home.** Collection tiles with rendered art no longer repeat their name under the tile (`hideTitle`), self-explanatory home rows drop the library prefix ("Nye danske film" instead of "Danske film · Nye danske film", new per-row `"prefix": false`), and the adult tiles have a calmer dark-green design with a thin green rim and an unclipped poster fan.
+- **Newest-first rows order by popularity within a year** (`year_desc`) instead of A–Z, in both the addon and the snapshot generator.
+
 ## [0.1.0-beta.45] - 2026-12-05
 
 ### Added
