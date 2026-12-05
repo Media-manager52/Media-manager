@@ -306,6 +306,13 @@ func (server *Server) Playback() (live, history []PlaybackSession) {
 	return server.tracker.snapshot()
 }
 
+// FlushPlayback writes active playback sessions to disk during graceful shutdown.
+func (server *Server) FlushPlayback() {
+	if server != nil {
+		server.tracker.flush()
+	}
+}
+
 // Viewers lists the people with an own install address.
 func (server *Server) Viewers() []ViewerLink {
 	var links []ViewerLink

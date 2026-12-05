@@ -4,6 +4,10 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Fixed
+
+- **Stremio/Nuvio addon and viewer streaming reliability.** Fixed `openPrepared` running `EvalSymlinks` before `openWhenVisible` (which made the 5-second AltMount FUSE propagation retry dead code and blocked healthy releases for two hours); stopped indexing season packs in `preparedTitles` (preventing wrong-episode fallback) and evicted stale entries after AltMount cleanup instead of returning permanent 503s; ranked all provider results in `BrowseService` before capping at 300 choices so slower indexers (such as OldBoys) are not silently dropped; fixed `streamsCache` slice append race and context-cancellation cache poisoning; preserved `tmdb:` IDs in the kids `uden-unge` filter; saved viewer changes to disk before mutating in-memory auth state and rejected path-like viewer names; made `StreamPreparer.Prepare` honor client cancellation and defaulted write deadlines; fixed concurrent fallback joining, boxing availability head-of-line stalling, bounded `UsenetStateDir`/health/meta retention, and playback dashboard EOF-probe/error-status accuracy plus history flush on shutdown.
+
 ### Changed
 
 - **Cleanup, part 3: layer boundaries and `publication.go` split.** Cleared every remaining entry in `internal/architecture/allowlist.go` (12 import crossings and the last oversized file). Split `internal/postgres/publication.go` (1,152 lines) into `publication.go`, `plex_scan.go` and `displaced_links.go`; moved pure release sanitization into `internal/releases`, indexer contracts/capabilities/OldBoys defaults into `internal/indexers`, storage input structs into `internal/postgres`, and Seerr/AltMount transport facades into `internal/intake` and `internal/acquisition`. No behaviour change.

@@ -103,8 +103,16 @@ func (u *usenetService) tryFallback(ctx context.Context, id string, primaryErr e
 		return "", choiceInfo{}, false
 	}
 	other, info, ok := u.alternateChoice(id)
-	if !ok || !u.reserveFallback(id, other) {
+	if !ok {
 		return "", choiceInfo{}, false
+	}
+	reserved, existing := u.reserveFallback(id, other)
+	if !reserved {
+		if existing == "" {
+			return "", choiceInfo{}, false
+		}
+		other = existing
+		info = u.choice(other)
 	}
 	raw, err := u.prepare(ctx, other)
 	if err != nil {
@@ -116,29 +124,36 @@ func (u *usenetService) tryFallback(ctx context.Context, id string, primaryErr e
 	if u.bindReadyChoice(id, raw, info) != nil {
 		return "", choiceInfo{}, false
 	}
-	u.rememberPrepared(raw, info.title)
+	if !info.seasonPack {
+		u.rememberPrepared(raw, info.title)
+	}
 	return raw, info, true
 }
 
 // Persist the single reserve attempt before any new retrieval. Repeated player
-// retries and process restarts cannot walk the remaining provider list.
-func (u *usenetService) reserveFallback(id, other string) bool {
+// retries and process restarts cannot walk the remaining provider list. When
+// another concurrent request already reserved a fallback attempt, its choice ID
+// is returned so the caller can await the same preparation.
+func (u *usenetService) reserveFallback(id, other string) (bool, string) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	original := u.streams[id]
-	if original == nil || original.FallbackAttempt != "" {
-		return false
+	if original == nil {
+		return false, ""
+	}
+	if original.FallbackAttempt != "" {
+		return false, original.FallbackAttempt
 	}
 	select {
 	case <-original.done:
 	default:
-		return false
+		return false, ""
 	}
 	next := *original
 	next.FallbackAttempt = other
 	if u.save(id, &next) != nil {
-		return false
+		return false, ""
 	}
 	u.streams[id] = &next
-	return true
+	return true, other
 }

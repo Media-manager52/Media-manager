@@ -126,11 +126,11 @@ func (a *addon) servePreparedFromMount(w http.ResponseWriter, r *http.Request, r
 // openPrepared opens a prepared file on the AltMount mount, waiting briefly
 // for the mount to show it. The caller closes the handle.
 func (a *addon) openPrepared(ctx context.Context, prepared string) (*os.File, os.FileInfo, string, bool) {
-	full, err := containedPath(a.cfg.AltMountRoot, strings.TrimPrefix(prepared, "/"))
-	if err != nil {
+	relative := strings.TrimPrefix(prepared, "/")
+	if err := checkRelativeAltMountPath(relative); err != nil {
 		return nil, nil, "", false
 	}
-	handle, err := openWhenVisible(ctx, full, preparedVisibleWait)
+	handle, full, err := openContainedWhenVisible(ctx, a.cfg.AltMountRoot, relative, preparedVisibleWait)
 	if err != nil {
 		return nil, nil, "", false
 	}
@@ -185,16 +185,23 @@ func (a *addon) currentFile(ctx context.Context, id string) (managedFile, error)
 	return file, nil
 }
 
-// containedPath joins an AltMount-relative path to the mount root and refuses
-// anything that would leave it, including through symlinks.
-func containedPath(root, relative string) (string, error) {
+func checkRelativeAltMountPath(relative string) error {
 	if relative == "" || filepath.IsAbs(relative) || strings.ContainsRune(relative, 0) {
-		return "", errors.New("source path is not a relative AltMount path")
+		return errors.New("source path is not a relative AltMount path")
 	}
 	for _, part := range strings.Split(filepath.ToSlash(relative), "/") {
 		if part == ".." {
-			return "", errors.New("source path leaves the AltMount root")
+			return errors.New("source path leaves the AltMount root")
 		}
+	}
+	return nil
+}
+
+// containedPath joins an AltMount-relative path to the mount root and refuses
+// anything that would leave it, including through symlinks.
+func containedPath(root, relative string) (string, error) {
+	if err := checkRelativeAltMountPath(relative); err != nil {
+		return "", err
 	}
 	rootReal, err := filepath.EvalSymlinks(root)
 	if err != nil {
@@ -214,16 +221,23 @@ func containedPath(root, relative string) (string, error) {
 // on the mount before playback reports it as unreadable.
 var preparedVisibleWait = 5 * time.Second
 
-func openWhenVisible(ctx context.Context, full string, wait time.Duration) (*os.File, error) {
+func openContainedWhenVisible(ctx context.Context, root, relative string, wait time.Duration) (*os.File, string, error) {
 	deadline := time.Now().Add(wait)
 	for {
-		handle, err := os.Open(full)
-		if err == nil || !errors.Is(err, fs.ErrNotExist) || time.Now().After(deadline) {
-			return handle, err
+		full, err := containedPath(root, relative)
+		if err == nil {
+			var handle *os.File
+			handle, err = os.Open(full)
+			if err == nil {
+				return handle, full, nil
+			}
+		}
+		if !errors.Is(err, fs.ErrNotExist) || time.Now().After(deadline) {
+			return nil, "", err
 		}
 		select {
 		case <-ctx.Done():
-			return nil, ctx.Err()
+			return nil, "", ctx.Err()
 		case <-time.After(250 * time.Millisecond):
 		}
 	}

@@ -90,8 +90,8 @@ func (store *viewerStore) reloadLocked() {
 	store.viewers, store.modTime = file.Viewers, info.ModTime()
 }
 
-func (store *viewerStore) saveLocked() error {
-	raw, err := json.MarshalIndent(viewerFile{Viewers: store.viewers}, "", "  ")
+func (store *viewerStore) saveListLocked(list []Viewer) error {
+	raw, err := json.MarshalIndent(viewerFile{Viewers: list}, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -126,9 +126,16 @@ func (store *viewerStore) lookup(token string) (Viewer, bool) {
 	return found, ok
 }
 
+func validViewerName(name string) bool {
+	if name == "" || len([]rune(name)) > 40 || name == "." || name == ".." {
+		return false
+	}
+	return !strings.ContainsAny(name, "\n\r\t/\\")
+}
+
 func (store *viewerStore) add(name, profile string) (Viewer, error) {
 	name = strings.TrimSpace(name)
-	if name == "" || len([]rune(name)) > 40 || strings.ContainsAny(name, "\n\r\t") || (profile != "main" && profile != "kids") {
+	if !validViewerName(name) || (profile != "main" && profile != "kids") {
 		return Viewer{}, ErrViewerInvalid
 	}
 	store.mu.Lock()
@@ -145,20 +152,21 @@ func (store *viewerStore) add(name, profile string) (Viewer, error) {
 		return Viewer{}, err
 	}
 	viewer := Viewer{Name: name, Profile: profile, Token: hex.EncodeToString(random), CreatedAt: time.Now().UTC()}
-	store.viewers = append(store.viewers, viewer)
-	sort.SliceStable(store.viewers, func(i, j int) bool {
-		return strings.ToLower(store.viewers[i].Name) < strings.ToLower(store.viewers[j].Name)
+	next := append(append([]Viewer(nil), store.viewers...), viewer)
+	sort.SliceStable(next, func(i, j int) bool {
+		return strings.ToLower(next[i].Name) < strings.ToLower(next[j].Name)
 	})
-	if err := store.saveLocked(); err != nil {
+	if err := store.saveListLocked(next); err != nil {
 		return Viewer{}, fmt.Errorf("save viewers: %w", err)
 	}
+	store.viewers = next
 	return viewer, nil
 }
 
 // rename gives a viewer a new name; the token, and so the address, stays.
 func (store *viewerStore) rename(name, newName string) (Viewer, error) {
 	newName = strings.TrimSpace(newName)
-	if newName == "" || len([]rune(newName)) > 40 || strings.ContainsAny(newName, "\n\r\t") {
+	if !validViewerName(newName) {
 		return Viewer{}, ErrViewerInvalid
 	}
 	store.mu.Lock()
@@ -176,14 +184,16 @@ func (store *viewerStore) rename(name, newName string) (Viewer, error) {
 	if index < 0 {
 		return Viewer{}, ErrViewerNotFound
 	}
-	store.viewers[index].Name = newName
-	renamed := store.viewers[index]
-	sort.SliceStable(store.viewers, func(i, j int) bool {
-		return strings.ToLower(store.viewers[i].Name) < strings.ToLower(store.viewers[j].Name)
+	next := append([]Viewer(nil), store.viewers...)
+	next[index].Name = newName
+	renamed := next[index]
+	sort.SliceStable(next, func(i, j int) bool {
+		return strings.ToLower(next[i].Name) < strings.ToLower(next[j].Name)
 	})
-	if err := store.saveLocked(); err != nil {
+	if err := store.saveListLocked(next); err != nil {
 		return Viewer{}, fmt.Errorf("save viewers: %w", err)
 	}
+	store.viewers = next
 	return renamed, nil
 }
 
@@ -194,8 +204,14 @@ func (store *viewerStore) remove(name string) error {
 	store.reloadLocked()
 	for i, existing := range store.viewers {
 		if strings.EqualFold(existing.Name, strings.TrimSpace(name)) {
-			store.viewers = append(store.viewers[:i], store.viewers[i+1:]...)
-			return store.saveLocked()
+			next := make([]Viewer, 0, len(store.viewers)-1)
+			next = append(next, store.viewers[:i]...)
+			next = append(next, store.viewers[i+1:]...)
+			if err := store.saveListLocked(next); err != nil {
+				return err
+			}
+			store.viewers = next
+			return nil
 		}
 	}
 	return ErrViewerNotFound
