@@ -4,6 +4,8 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+## [0.1.0-beta.44] - 2026-12-05
+
 ### Fixed
 
 - **Web UI reliability, `web/server.mjs` parity, and CI/Cosmos hardening.** Prevented `Dialog` native Escape dismissal from desynchronizing React state (`web/src/components/ui.tsx`); replaced `window.prompt`/`window.confirm` in Stremio viewer management with proper dialogs; switched `GlobalSearch`, `AddPage`, `CalendarPage`, and `TitlePage` to `useNavigate()` and proper query invalidation/refetching; clamped poster progress percentages and guarded NaN/invalid-date/zero-byte displays across overview, playback, and title screens; stopped `SystemBackupPage` from starting new restore checks while one is running; aligned `web/server.mjs` with the Go web handler (`index.html` fallback for SPA routes, 504 on upstream timeout, `no-store` for `index.html`, and hop-by-hop header stripping); fixed `publish-images.sh` multi-arch manifest digest parsing, `container-smoke.py` error handling, `setup-cosmos.sh` empty-directory quoting, and `cosmos-compose.json` memory limits.
@@ -15,9 +17,6 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 - **Cleanup, part 3: layer boundaries and `publication.go` split.** Cleared every remaining entry in `internal/architecture/allowlist.go` (12 import crossings and the last oversized file). Split `internal/postgres/publication.go` (1,152 lines) into `publication.go`, `plex_scan.go` and `displaced_links.go`; moved pure release sanitization into `internal/releases`, indexer contracts/capabilities/OldBoys defaults into `internal/indexers`, storage input structs into `internal/postgres`, and Seerr/AltMount transport facades into `internal/intake` and `internal/acquisition`. No behaviour change.
 - **Cleanup, part 2: startup split by purpose.** `cmd/media-manager/main.go` (800 lines, one 500-line function) now only picks the command; `serve.go` starts the server from `settings.go` (environment, secret files, generated keys), `seerr_setup.go`, `metadata.go`, `backup.go` and `background.go` (outbox handlers, worker lanes, feed watcher and periodic jobs). The periodic jobs that ran once at start and again on their timers share two functions instead of two copies. No behaviour change.
-
-### Changed
-
 - **Cleanup, part 1.** Removed code nothing used: the addon's old availability preflight, the indexer scheduler's unused operation-scoped results, single-stream feed-interval wrappers, an unused codec helper, and unused frontend exports. API handlers read the `{id}` path value through one helper (`pathUUID`, 64 places), so every invalid id answers the same way; the Seerr routing routes now answer `invalid_id` instead of `invalid_request` for a bad integration id. Three identical workflow-action handlers share one helper, and two duplicate website-secret readers became one. The built-in addon logs through Media Manager's structured logger (`component=stremio`), with failures as warnings.
 
 ## [0.1.0-beta.43] - 2026-12-05
@@ -839,6 +838,7 @@ The first public beta: `main` at `0041902`, database schema 51. Everything Media
 - A subtitle-failed season output remained unpublished, undeleted, and visible for owner review as required.
 - The supported Docker stack, schema 30, production UI build, Go race suite, browser suite, and GitLab pipeline have passing evidence.
 
+[0.1.0-beta.44]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.44
 [0.1.0-beta.43]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.43
 [0.1.0-beta.42]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.42
 [0.1.0-beta.41]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.41

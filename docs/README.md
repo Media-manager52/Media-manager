@@ -54,6 +54,7 @@ The [changelog](../CHANGELOG.md) summarizes changes; the
 
 | Release record | Changes |
 | --- | --- |
+| [releases/v0.1.0-beta.44.md](releases/v0.1.0-beta.44.md) | Forty-fourth public beta (2026-12-05): code cleanup, addon playback and database reliability fixes, schema 73 |
 | [releases/v0.1.0-beta.43.md](releases/v0.1.0-beta.43.md) | Forty-third public beta (2026-12-05): live playback dashboard, own addresses per person |
 | [releases/v0.1.0-beta.42.md](releases/v0.1.0-beta.42.md) | Forty-second public beta (2026-12-04): Stremio and Nuvio in one tick from Cosmos |
 | [releases/v0.1.0-beta.41.md](releases/v0.1.0-beta.41.md) | Forty-first public beta (2026-12-04): Stremio and Nuvio addon built into Media Manager |
