@@ -4,6 +4,8 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+## [0.1.0-beta.45] - 2026-12-05
+
 ### Added
 
 - **The addon prepares releases in advance.** When a stream list has nothing that can start at once, its top card is prepared while the viewer reads the list (once per title per 30 minutes, at most 30 a day). When an episode has played about two thirds of the way, the next aired episode's release in the same binge group is prepared, so the next episode and the player's autoplay start at once (at most 40 a day; season packs need nothing). One speculative preparation at a time; nothing is recorded as watched.
@@ -854,6 +856,7 @@ The first public beta: `main` at `0041902`, database schema 51. Everything Media
 - A subtitle-failed season output remained unpublished, undeleted, and visible for owner review as required.
 - The supported Docker stack, schema 30, production UI build, Go race suite, browser suite, and GitLab pipeline have passing evidence.
 
+[0.1.0-beta.45]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.45
 [0.1.0-beta.44]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.44
 [0.1.0-beta.43]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.43
 [0.1.0-beta.42]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.42
