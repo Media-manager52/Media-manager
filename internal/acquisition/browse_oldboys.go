@@ -39,7 +39,7 @@ func (s *BrowseService) browseMedia(ctx context.Context, in BrowseInput) (catalo
 const (
 	// oldBoysBrowseCacheTTL is how long a complete title-only OldBoys result
 	// serves every stream list for that title (all episodes share it).
-	oldBoysBrowseCacheTTL = 10 * time.Minute
+	oldBoysBrowseCacheTTL = 30 * time.Minute
 	// oldBoysBrowseRestTimeout bounds the background fetch of pages two to
 	// four: three pacing intervals of five seconds plus the requests.
 	oldBoysBrowseRestTimeout = 90 * time.Second

@@ -45,7 +45,36 @@ const (
 	// has opened enough titles.
 	maxBrowseChoices = 10000
 	maxBrowseCache   = 128
+	// providerAnswerTTL keeps each provider's last answer for a title as long
+	// as a complete stream list is cached, so a list rebuilt after a slow
+	// provider answered late does not ask the fast providers again.
+	providerAnswerTTL = 5 * time.Minute
+	// seasonCacheTTL keeps a season search for a binge. A missing episode in a
+	// cached season still triggers the exact episode search.
+	seasonCacheTTL = 2 * time.Hour
 )
+
+// A viewer waits for the stream list. After browseSoftDeadline the list is
+// answered with the providers that have replied, unless no release with
+// Danish subtitles or audio has arrived yet or OldBoys (Danish dubs) is still
+// on its first page; then up to browseDanishDeadline. Slower providers finish
+// in the background: their answer is kept and the cached list dropped, so the
+// next open (the addon keeps a deferred list for 30 seconds) includes them.
+var (
+	browseSoftDeadline   = 2500 * time.Millisecond
+	browseDanishDeadline = 4500 * time.Millisecond
+)
+
+type browseCandidate struct {
+	choice  browseChoice
+	release BrowseRelease
+}
+
+type providerAnswer struct {
+	provider   BrowseProvider
+	candidates []browseCandidate
+	until      time.Time
+}
 
 type BrowseInput struct {
 	Kind catalog.MediaKind `json:"kind"`
@@ -161,6 +190,7 @@ type BrowseService struct {
 	oldBoysCache  map[string]oldBoysBrowseCache
 	seasonCache   map[string]seasonBrowseCache
 	detailCache   map[string]detailBrowseCache
+	answers       map[string]providerAnswer
 	EnrichDetails bool
 	flights       singleflight.Group
 	active        int
@@ -242,13 +272,32 @@ func (s *BrowseService) search(ctx context.Context, in BrowseInput, allowances m
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	lanes := make(chan struct{}, browseProviderConcurrency)
-	type rankedCandidate struct {
-		choice  browseChoice
-		release BrowseRelease
-	}
-	var candidates []rankedCandidate
+	var candidates []browseCandidate
 	started := time.Now()
 	var timings []browseTiming
+	// Providers outlive this call when they miss the soft deadline, so they
+	// do not use the caller's context, which ends when the list is answered.
+	providerCtx, cancelProviders := context.WithTimeout(context.WithoutCancel(ctx), 35*time.Second)
+	pending := map[string]string{} // provider name -> kind, until it answers
+	closed := false
+	finish := func(i postgres.Integration, provider BrowseProvider, local []browseCandidate, elapsed time.Duration) {
+		if provider.State == "complete" {
+			s.storeProviderAnswer(i.ID.String(), in, provider, local)
+		}
+		mu.Lock()
+		delete(pending, i.Name)
+		if closed {
+			mu.Unlock()
+			if provider.State == "complete" && len(local) > 0 {
+				s.dropBrowseLists(in)
+			}
+			return
+		}
+		defer mu.Unlock()
+		result.Providers = append(result.Providers, provider)
+		timings = append(timings, browseTiming{name: i.Name, state: provider.State, elapsed: elapsed})
+		candidates = append(candidates, local...)
+	}
 	for _, integration := range all {
 		var cfg indexerConfig
 		if !integration.Enabled || json.Unmarshal(integration.Config, &cfg) != nil {
@@ -266,17 +315,23 @@ func (s *BrowseService) search(ctx context.Context, in BrowseInput, allowances m
 			mu.Unlock()
 			continue
 		}
+		if answer, ok := s.providerAnswer(integration.ID.String(), in, result.ExpiresAt); ok {
+			finish(integration, answer.provider, answer.candidates, 0)
+			continue
+		}
+		mu.Lock()
+		pending[integration.Name] = integration.Kind
+		mu.Unlock()
 		wg.Add(1)
 		go func(i postgres.Integration, c indexerConfig) {
 			defer wg.Done()
+			ctx := providerCtx
 			providerStarted := time.Now()
 			select {
 			case lanes <- struct{}{}:
 				defer func() { <-lanes }()
 			case <-ctx.Done():
-				mu.Lock()
-				result.Providers = append(result.Providers, BrowseProvider{Name: i.Name, State: "unavailable"})
-				mu.Unlock()
+				finish(i, BrowseProvider{Name: i.Name, State: "unavailable"}, nil, time.Since(providerStarted))
 				return
 			}
 			provider := BrowseProvider{Name: i.Name, State: "unavailable"}
@@ -331,7 +386,7 @@ func (s *BrowseService) search(ctx context.Context, in BrowseInput, allowances m
 				}
 			}
 			seen := map[string]bool{}
-			var local []rankedCandidate
+			var local []browseCandidate
 			for _, o := range observations {
 				if len(local) >= 300 {
 					break
@@ -354,19 +409,41 @@ func (s *BrowseService) search(ctx context.Context, in BrowseInput, allowances m
 					}
 				}
 				o.Fields = nil // Only exact identity, locator and normalized display facts are retained.
-				local = append(local, rankedCandidate{
+				local = append(local, browseCandidate{
 					choice:  browseChoice{input: in, integration: i, observation: o, locator: newznab.DownloadLocatorReference(o.DownloadURL, o.NativeGUID), expires: result.ExpiresAt},
 					release: BrowseRelease{Title: o.Title, Indexer: i.Name, Facts: o.Facts, ObservedAt: o.ObservedAt},
 				})
 			}
-			mu.Lock()
-			defer mu.Unlock()
-			result.Providers = append(result.Providers, provider)
-			timings = append(timings, browseTiming{name: i.Name, state: provider.State, elapsed: time.Since(providerStarted)})
-			candidates = append(candidates, local...)
+			finish(i, provider, local, time.Since(providerStarted))
 		}(integration, cfg)
 	}
-	wg.Wait()
+	allDone := make(chan struct{})
+	go func() {
+		wg.Wait()
+		cancelProviders()
+		close(allDone)
+	}()
+	waitForBrowseProviders(allDone, started, func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		if !hasDanishCandidate(candidates) {
+			return true
+		}
+		for _, kind := range pending {
+			if kind == "oldboys" {
+				return true
+			}
+		}
+		return false
+	})
+	mu.Lock()
+	closed = true
+	for name := range pending {
+		result.Providers = append(result.Providers, BrowseProvider{Name: name, State: "deferred"})
+		timings = append(timings, browseTiming{name: name, state: "late", elapsed: time.Since(started)})
+	}
+	candidates = append([]browseCandidate(nil), candidates...)
+	mu.Unlock()
 	logBrowseTimings(in, time.Since(started), timings)
 	sort.Slice(result.Providers, func(i, j int) bool { return result.Providers[i].Name < result.Providers[j].Name })
 	sort.SliceStable(candidates, func(i, j int) bool {
@@ -597,14 +674,14 @@ func (s *BrowseService) storeSeasonCache(key string, observations []releases.Obs
 			}
 		}
 	}
-	s.seasonCache[key] = seasonBrowseCache{observations: append([]releases.Observation(nil), observations...), until: now.Add(20 * time.Minute)}
+	s.seasonCache[key] = seasonBrowseCache{observations: append([]releases.Observation(nil), observations...), until: now.Add(seasonCacheTTL)}
 }
 
 func (s *BrowseService) mergeSeasonCache(key string, observations []releases.Observation, now time.Time) {
 	s.mu.Lock()
 	entry := s.seasonCache[key]
 	if entry.until.IsZero() || now.After(entry.until) {
-		entry = seasonBrowseCache{until: now.Add(20 * time.Minute)}
+		entry = seasonBrowseCache{until: now.Add(seasonCacheTTL)}
 	}
 	seen := map[string]bool{}
 	for _, observation := range entry.observations {
@@ -976,4 +1053,89 @@ func conflictingIMDb(o releases.Observation, in BrowseInput) bool {
 		}
 	}
 	return false
+}
+
+// waitForBrowseProviders returns when every provider answered, at the soft
+// deadline when keepWaiting reports false, and at the Danish deadline at the
+// latest.
+func waitForBrowseProviders(allDone <-chan struct{}, started time.Time, keepWaiting func() bool) {
+	soft := time.NewTimer(time.Until(started.Add(browseSoftDeadline)))
+	defer soft.Stop()
+	select {
+	case <-allDone:
+		return
+	case <-soft.C:
+	}
+	hard := time.NewTimer(time.Until(started.Add(browseDanishDeadline)))
+	defer hard.Stop()
+	tick := time.NewTicker(100 * time.Millisecond)
+	defer tick.Stop()
+	for keepWaiting() {
+		select {
+		case <-allDone:
+			return
+		case <-hard.C:
+			return
+		case <-tick.C:
+		}
+	}
+}
+
+// hasDanishCandidate reports a release with Danish subtitles or audio named
+// by a provider (observed or inferred from the release name).
+func hasDanishCandidate(candidates []browseCandidate) bool {
+	for _, candidate := range candidates {
+		for _, fact := range candidate.release.Facts {
+			if (fact.Name != "subtitle_languages" && fact.Name != "audio_languages") || (fact.State != releases.FactObserved && fact.State != releases.FactInferred) {
+				continue
+			}
+			for _, value := range fact.Values {
+				if value == "da" {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+func providerAnswerKey(providerID string, in BrowseInput) string {
+	key, _ := json.Marshal(in)
+	return providerID + "|" + string(key)
+}
+
+func (s *BrowseService) storeProviderAnswer(providerID string, in BrowseInput, provider BrowseProvider, candidates []browseCandidate) {
+	now := time.Now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.answers == nil {
+		s.answers = map[string]providerAnswer{}
+	}
+	for key, answer := range s.answers {
+		if now.After(answer.until) {
+			delete(s.answers, key)
+		}
+	}
+	if len(s.answers) >= maxBrowseCache*16 {
+		return
+	}
+	s.answers[providerAnswerKey(providerID, in)] = providerAnswer{provider: provider, candidates: append([]browseCandidate(nil), candidates...), until: now.Add(providerAnswerTTL)}
+}
+
+// providerAnswer returns a provider's recent answer for in, with its choices
+// moved to the new list's expiry.
+func (s *BrowseService) providerAnswer(providerID string, in BrowseInput, expires time.Time) (providerAnswer, bool) {
+	s.mu.Lock()
+	answer, ok := s.answers[providerAnswerKey(providerID, in)]
+	s.mu.Unlock()
+	if !ok || time.Now().After(answer.until) {
+		return providerAnswer{}, false
+	}
+	moved := make([]browseCandidate, len(answer.candidates))
+	for n, candidate := range answer.candidates {
+		candidate.choice.expires = expires
+		moved[n] = candidate
+	}
+	answer.candidates = moved
+	return answer, true
 }
