@@ -77,7 +77,7 @@ func (store *Store) RecordDisplacedLinkRemoved(ctx context.Context, link Displac
 		}
 	}
 	detail, _ := json.Marshal(map[string]string{"destination_relative": link.DestinationRelative, "source_retained": "true"})
-	if _, err := transaction.Exec(ctx, `INSERT INTO audit_events(id,actor,action,aggregate_type,aggregate_id,detail,occurred_at) SELECT $1,'worker','upgrade.displaced_link_removed','library_link_version',$2,$3,$4 WHERE NOT EXISTS(SELECT 1 FROM audit_events WHERE action='upgrade.displaced_link_removed' AND aggregate_id=$2)`, uuid.NewV7().String(), link.VersionID.String(), string(detail), now.UTC()); err != nil {
+	if _, err := transaction.Exec(ctx, `INSERT INTO audit_events(id,actor,action,aggregate_type,aggregate_id,detail,occurred_at) SELECT $1,'worker','upgrade.displaced_link_removed','library_link_version',$2,$3,$4 WHERE NOT EXISTS(SELECT 1 FROM audit_events WHERE aggregate_type='library_link_version' AND aggregate_id=$2 AND action='upgrade.displaced_link_removed')`, uuid.NewV7().String(), link.VersionID.String(), string(detail), now.UTC()); err != nil {
 		return err
 	}
 	return transaction.Commit(ctx)

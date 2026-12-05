@@ -79,37 +79,42 @@ func (store *Store) ListCollections(ctx context.Context, limit int) ([]MediaColl
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	result := []MediaCollection{}
+	collectionIDs := []string{}
 	for rows.Next() {
 		var item MediaCollection
 		var idText string
 		if err := rows.Scan(&idText, &item.Name, &item.Description, &item.CreatedAt, &item.UpdatedAt); err != nil {
+			rows.Close()
 			return nil, err
 		}
 		item.ID, _ = uuid.Parse(idText)
-		item.Members, err = store.collectionMembers(ctx, item.ID)
-		if err != nil {
-			return nil, err
-		}
+		item.Members = []catalog.MediaItem{}
 		result = append(result, item)
+		collectionIDs = append(collectionIDs, idText)
 	}
-	return result, rows.Err()
-}
-
-func (store *Store) collectionMembers(ctx context.Context, collectionID uuid.UUID) ([]catalog.MediaItem, error) {
-	rows, err := store.Pool.Query(ctx, `SELECT media.id::text,media.kind,media.title,media.year,media.revision,media.created_at,media.updated_at FROM media_collection_members member JOIN media_items media ON media.id=member.media_id WHERE member.collection_id=$1 AND media.deleted_at IS NULL ORDER BY member.position`, collectionID.String())
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
+	rows.Close()
+	if len(result) == 0 {
+		return result, nil
+	}
+	memberRows, err := store.Pool.Query(ctx, `SELECT member.collection_id::text,media.id::text,media.kind,media.title,media.year,media.revision,media.created_at,media.updated_at FROM media_collection_members member JOIN media_items media ON media.id=member.media_id WHERE member.collection_id=ANY($1::uuid[]) AND media.deleted_at IS NULL ORDER BY member.collection_id,member.position`, collectionIDs)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	result := []catalog.MediaItem{}
-	for rows.Next() {
+	membersByCollection := map[string][]catalog.MediaItem{}
+	seenMedia := map[string]struct{}{}
+	mediaIDs := []string{}
+	for memberRows.Next() {
+		var collectionID, idText string
 		var item catalog.MediaItem
-		var idText string
 		var year *int16
 		var revision int64
-		if err := rows.Scan(&idText, &item.Kind, &item.Title, &year, &revision, &item.CreatedAt, &item.UpdatedAt); err != nil {
+		if err := memberRows.Scan(&collectionID, &idText, &item.Kind, &item.Title, &year, &revision, &item.CreatedAt, &item.UpdatedAt); err != nil {
+			memberRows.Close()
 			return nil, err
 		}
 		item.ID, _ = uuid.Parse(idText)
@@ -118,13 +123,35 @@ func (store *Store) collectionMembers(ctx context.Context, collectionID uuid.UUI
 			value := uint16(*year)
 			item.Year = &value
 		}
-		item.Identities, err = store.identities(ctx, item.ID)
-		if err != nil {
-			return nil, err
+		membersByCollection[collectionID] = append(membersByCollection[collectionID], item)
+		if _, exists := seenMedia[idText]; !exists {
+			seenMedia[idText] = struct{}{}
+			mediaIDs = append(mediaIDs, idText)
 		}
-		result = append(result, item)
 	}
-	return result, rows.Err()
+	if err := memberRows.Err(); err != nil {
+		memberRows.Close()
+		return nil, err
+	}
+	memberRows.Close()
+	identitiesByMedia, err := store.identitiesByMediaIDs(ctx, mediaIDs)
+	if err != nil {
+		return nil, err
+	}
+	for index := range result {
+		members := membersByCollection[result[index].ID.String()]
+		for memberIndex := range members {
+			if ids, ok := identitiesByMedia[members[memberIndex].ID.String()]; ok {
+				members[memberIndex].Identities = ids
+			} else {
+				members[memberIndex].Identities = []catalog.ExternalIdentity{}
+			}
+		}
+		if members != nil {
+			result[index].Members = members
+		}
+	}
+	return result, nil
 }
 
 func (store *Store) DeleteCollection(ctx context.Context, id uuid.UUID, now time.Time) error {

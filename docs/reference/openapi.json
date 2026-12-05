@@ -1465,6 +1465,75 @@
         },
         "type": "object"
       },
+      "Postgres_ErrorLog": {
+        "properties": {
+          "areas": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/Postgres_ErrorLogEntry"
+            },
+            "type": "array"
+          },
+          "since": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "Postgres_ErrorLogEntry": {
+        "properties": {
+          "area": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "media_id": {
+            "type": "string"
+          },
+          "media_kind": {
+            "type": "string"
+          },
+          "occurred_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "open": {
+            "type": "boolean"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "variant": {
+            "type": "string"
+          },
+          "workflow_id": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "Postgres_ImportListEntry": {
         "properties": {
           "attempts": {
@@ -4605,12 +4674,53 @@
       "get": {
         "description": "No state change and no provider contact. Always safe.",
         "operationId": "listErrorLog",
+        "parameters": [
+          {
+            "description": "Filter by product area.",
+            "in": "query",
+            "name": "area",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Case-insensitive search text.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Maximum number of rows to return.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
         "responses": {
           "2XX": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Postgres_ErrorLog"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
                 }
               }
             },
@@ -5059,7 +5169,7 @@
     },
     "/api/v1/import-lists/{id}/snapshots": {
       "post": {
-        "description": "Sends or queues requests to indexers, Seerr, Plex or metadata services; can spend provider budget.",
+        "description": "Changes Media Manager state or queues local work. Audited.",
         "operationId": "createImportListSnapshot",
         "parameters": [
           {
@@ -5071,6 +5181,18 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "text/csv": {
+              "schema": {
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "description": "IMDb CSV export file (up to 2 MiB).",
+          "required": true
+        },
         "responses": {
           "2XX": {
             "content": {
@@ -5093,12 +5215,12 @@
             "description": "Error with a stable code."
           }
         },
-        "summary": "Fetch a new snapshot of an import list",
+        "summary": "Upload an IMDb CSV export snapshot for an import list",
         "tags": [
           "discovery"
         ],
         "x-mm-auth": "owner",
-        "x-mm-effect": "provider"
+        "x-mm-effect": "write"
       }
     },
     "/api/v1/import-lists/{id}/sync": {
@@ -6305,9 +6427,9 @@
         "responses": {
           "2XX": {
             "content": {
-              "application/json": {
+              "text/plain; charset=utf-8": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "type": "string"
                 }
               }
             },
@@ -9478,9 +9600,10 @@
         "responses": {
           "2XX": {
             "content": {
-              "application/json": {
+              "application/x-nzb": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "format": "binary",
+                  "type": "string"
                 }
               }
             },
@@ -11192,10 +11315,6 @@
     {
       "description": "Integrations, indexer credentials and budgets, library roots, quality profiles, notifications.",
       "name": "settings"
-    },
-    {
-      "description": "Browser-only indexer commissioning v2 runs.",
-      "name": "commissioning"
     }
   ]
 }

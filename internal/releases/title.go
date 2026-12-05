@@ -19,6 +19,9 @@ var (
 	resolutionAlias         = regexp.MustCompile(`(?i)(?:^|[ ._\-])(4k|uhd)(?:$|[ ._\-])`)
 	resolutionSize          = regexp.MustCompile(`(?i)^\s*(\d{3,4})\s*[x×]\s*(\d{3,4})(?:\s|$)`)
 	seasonToken             = regexp.MustCompile(`(?i)(?:^|[ ._\-])S(\d{1,3})(?:$|[ ._\-]|E)`)
+	av1CodecToken           = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])av1(?:[^a-z0-9]|$)`)
+	hevcCodecToken          = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])(?:x265|h\.?265|hevc)(?:[^a-z0-9]|$)`)
+	avcCodecToken           = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])(?:x264|h\.?264|avc)(?:[^a-z0-9]|$)`)
 	episodeToken            = regexp.MustCompile(`(?i)S\d{1,3}[ ._\-]?E\d{1,3}`)
 	episodeRange            = regexp.MustCompile(`(?i)S\d{1,3}[ ._\-]?E\d{1,3}(?:-E?\d{1,3}|E\d{1,3})(?:$|[ ._\-])`)
 	episodeNumber           = regexp.MustCompile(`(?i)S\d{1,3}[ ._\-]?E(\d{1,3})`)
@@ -283,11 +286,13 @@ func InferTitleFacts(observation Observation, observedAt time.Time) Observation 
 			break
 		}
 	}
-	for _, codec := range []struct{ token, value string }{{"av1", "av1"}, {"x265", "hevc"}, {"h265", "hevc"}, {"hevc", "hevc"}, {"x264", "avc"}, {"h264", "avc"}} {
-		if strings.Contains(lower, codec.token) {
-			inferred = append(inferred, Fact{Name: "video_codec", Values: []string{codec.value}, State: FactInferred, ObservedAt: observedAt.UTC()})
-			break
-		}
+	switch {
+	case av1CodecToken.MatchString(lower):
+		inferred = append(inferred, Fact{Name: "video_codec", Values: []string{"av1"}, State: FactInferred, ObservedAt: observedAt.UTC()})
+	case hevcCodecToken.MatchString(lower):
+		inferred = append(inferred, Fact{Name: "video_codec", Values: []string{"hevc"}, State: FactInferred, ObservedAt: observedAt.UTC()})
+	case avcCodecToken.MatchString(lower):
+		inferred = append(inferred, Fact{Name: "video_codec", Values: []string{"avc"}, State: FactInferred, ObservedAt: observedAt.UTC()})
 	}
 	if audio := inferredAudioCodec(observation.Title); audio != "" {
 		inferred = append(inferred, Fact{Name: "audio_codec", Values: []string{audio}, State: FactInferred, ObservedAt: observedAt.UTC()})

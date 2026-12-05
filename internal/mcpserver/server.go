@@ -440,12 +440,16 @@ func (s *server) loadOperations(ctx context.Context, refresh bool) (map[string]o
 			if requestBody, ok := op["requestBody"].(map[string]any); ok {
 				parsed.HasBody = true
 				content, _ := requestBody["content"].(map[string]any)
-				_, parsed.BinaryBody = content["application/octet-stream"]
+				if _, isJSON := content["application/json"]; len(content) > 0 && !isJSON {
+					parsed.BinaryBody = true
+				}
 			}
 			if responses, ok := op["responses"].(map[string]any); ok {
 				success, _ := responses["2XX"].(map[string]any)
 				content, _ := success["content"].(map[string]any)
-				_, parsed.BinaryReply = content["application/octet-stream"]
+				if _, isJSON := content["application/json"]; len(content) > 0 && !isJSON {
+					parsed.BinaryReply = true
+				}
 			}
 			operations[id] = parsed
 		}

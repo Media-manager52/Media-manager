@@ -130,6 +130,14 @@ func (store *Store) BeginAltMountSubmission(ctx context.Context, retrieval Retri
 		return SubmissionIntent{}, err
 	}
 	defer transaction.Rollback(ctx)
+	// Always lock workflows before altmount_jobs to match search and
+	// publication lock ordering and avoid 40P01 deadlocks.
+	var current workflows.State
+	var revision int64
+	var selectedCandidate *string
+	if err := transaction.QueryRow(ctx, `SELECT state,revision,selected_release_id::text FROM workflows WHERE id=$1 FOR UPDATE`, retrieval.Workflow.ID.String()).Scan(&current, &revision, &selectedCandidate); err != nil {
+		return SubmissionIntent{}, err
+	}
 	var existingID, existingCandidate, filename, state string
 	var queueID *int64
 	var generation int
@@ -137,11 +145,6 @@ func (store *Store) BeginAltMountSubmission(ctx context.Context, retrieval Retri
 	if err == nil {
 		parsed, _ := uuid.Parse(existingID)
 		if existingCandidate == retrieval.CandidateID.String() && state == "import_complete" {
-			var current workflows.State
-			var revision int64
-			if err := transaction.QueryRow(ctx, `SELECT state,revision FROM workflows WHERE id=$1 FOR UPDATE`, retrieval.Workflow.ID.String()).Scan(&current, &revision); err != nil {
-				return SubmissionIntent{}, err
-			}
 			if current != workflows.StateCandidateSelected {
 				return SubmissionIntent{}, ErrConcurrentModification
 			}
@@ -169,12 +172,6 @@ func (store *Store) BeginAltMountSubmission(ctx context.Context, retrieval Retri
 		}
 	}
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return SubmissionIntent{}, err
-	}
-	var current workflows.State
-	var revision int64
-	var selectedCandidate *string
-	if err := transaction.QueryRow(ctx, `SELECT state,revision,selected_release_id::text FROM workflows WHERE id=$1 FOR UPDATE`, retrieval.Workflow.ID.String()).Scan(&current, &revision, &selectedCandidate); err != nil {
 		return SubmissionIntent{}, err
 	}
 	if current != workflows.StateCandidateSelected || uint64(revision) != retrieval.Workflow.Revision || selectedCandidate == nil || *selectedCandidate != retrieval.CandidateID.String() {
