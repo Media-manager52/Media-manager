@@ -1,0 +1,313 @@
+package stremio
+
+import (
+	"context"
+	"encoding/json"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Two ways to have a release ready before the viewer presses play:
+//
+//   - When a stream list opens and nothing in it is ready yet, the top card is
+//     prepared in the background while the viewer reads the list. Pressing
+//     play joins that preparation instead of starting a new one.
+//   - When an episode has played about two thirds of the way, the next aired
+//     episode's best matching release is prepared, so the next episode (and
+//     the player's autoplay) starts at once.
+//
+// A preparation fetches one NZB from an indexer and registers it with
+// AltMount; nothing is downloaded. Both are capped per day (shared by all
+// profiles) and only one runs at a time, so they never compete with a real
+// play for long.
+const (
+	listPrewarmPerDay        = 30
+	nextEpisodePrewarmPerDay = 40
+	listPrewarmCooldown      = 30 * time.Minute
+	prewarmTimeout           = 3 * time.Minute
+	// An episode counts as two thirds watched when the bytes the player has
+	// read reach this share of the release size (the NZB size is slightly
+	// larger than the video file) and at least a quarter was really sent, so
+	// a seek alone does not trigger it.
+	nextEpisodeShare     = 0.6
+	nextEpisodeSentShare = 0.25
+	nextEpisodeMinWatch  = 5 * time.Minute
+	prewarmCheckEvery    = 30 * time.Second
+	maxPrewarmEntries    = 2000
+)
+
+type prewarmBudget struct {
+	mu    sync.Mutex
+	day   string
+	used  int
+	limit int
+}
+
+func (b *prewarmBudget) reset() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.day, b.used = "", 0
+}
+
+func (b *prewarmBudget) take(now time.Time) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	day := now.Format("2006-01-02")
+	if day != b.day {
+		b.day, b.used = day, 0
+	}
+	if b.used >= b.limit {
+		return false
+	}
+	b.used++
+	return true
+}
+
+var (
+	listPrewarms        = &prewarmBudget{limit: listPrewarmPerDay}
+	nextEpisodePrewarms = &prewarmBudget{limit: nextEpisodePrewarmPerDay}
+	// prewarmSlot allows one speculative preparation at a time across all
+	// profiles.
+	prewarmSlot = make(chan struct{}, 1)
+)
+
+type prewarmState struct {
+	mu        sync.Mutex
+	targets   map[target]time.Time // list prewarm per title, for the cooldown
+	checked   map[string]time.Time // playback id -> last progress check
+	nextFired map[string]bool      // playback id -> next episode handled
+}
+
+func (p *prewarmState) claimTarget(t target, now time.Time) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.targets == nil {
+		p.targets = map[target]time.Time{}
+	}
+	if at, ok := p.targets[t]; ok && now.Sub(at) < listPrewarmCooldown {
+		return false
+	}
+	if len(p.targets) >= maxPrewarmEntries {
+		p.targets = map[target]time.Time{}
+	}
+	p.targets[t] = now
+	return true
+}
+
+// prewarmList prepares the top Usenet card of a freshly built stream list
+// when nothing in the list can start at once (no library file, no ready or
+// saved-pack card).
+func (u *usenetService) prewarmList(t target, streams []map[string]any) {
+	if len(streams) == 0 || u.a.cfg.AltMountRoot == "" || u.a.cfg.MMBaseURL == "" {
+		return
+	}
+	id := ""
+	for _, stream := range streams {
+		address, _ := stream["url"].(string)
+		name, _ := stream["name"].(string)
+		if strings.Contains(name, readyNow) || strings.Contains(address, "/play/") || strings.Contains(address, "/share/") {
+			return
+		}
+		if _, choice, found := strings.Cut(address, "/usenet/"); found && id == "" && releaseIDPattern.MatchString(choice) {
+			id = choice
+		}
+	}
+	if id == "" {
+		return
+	}
+	info := u.choice(id)
+	if info.target != t || multiSeasonTag.MatchString(info.title) || fightPart(info.title) > 1 || u.isPrepared(info.title) {
+		return
+	}
+	now := time.Now()
+	if !u.pre.claimTarget(t, now) {
+		return
+	}
+	select {
+	case prewarmSlot <- struct{}{}:
+	default:
+		return
+	}
+	if !listPrewarms.take(now) {
+		<-prewarmSlot
+		return
+	}
+	go func() {
+		defer func() { <-prewarmSlot }()
+		u.prewarm(id, "stream list")
+	}()
+}
+
+// prewarm prepares one release choice without recording a playback. A dead
+// release moves on to its replacement at once, so the card the viewer presses
+// is bound to a release that plays.
+func (u *usenetService) prewarm(id, why string) {
+	ctx, cancel := context.WithTimeout(context.Background(), prewarmTimeout)
+	defer cancel()
+	info := u.choice(id)
+	if info.target.Kind == "" {
+		return
+	}
+	raw, err := u.prepare(ctx, id)
+	if err != nil {
+		if _, actual, ok := u.tryFallback(ctx, id, err); ok {
+			logf("prepared %s in advance (%s), after %s could not be played", actual.title, why, info.title)
+			return
+		}
+		if blockablePrepareError(err) {
+			u.blockRelease(info.healthKey, info.indexer, info.title)
+		}
+		logf("could not prepare %s in advance (%s): %v", info.title, why, err)
+		return
+	}
+	if info.seasonPack {
+		u.rememberPack(info, raw)
+	} else {
+		u.rememberPrepared(raw, info.title)
+	}
+	u.markReleaseHealthy(info.healthKey)
+	logf("prepared %s in advance (%s)", info.title, why)
+}
+
+// noteProgress is called while a Usenet release is being read by a player.
+// Once an episode is about two thirds watched, the next episode is prepared.
+func (u *usenetService) noteProgress(id string, tracker *playbackTracker, key string) {
+	now := time.Now()
+	u.pre.mu.Lock()
+	if u.pre.checked == nil {
+		u.pre.checked = map[string]time.Time{}
+	}
+	if u.pre.nextFired == nil {
+		u.pre.nextFired = map[string]bool{}
+	}
+	if u.pre.nextFired[id] || now.Sub(u.pre.checked[id]) < prewarmCheckEvery {
+		u.pre.mu.Unlock()
+		return
+	}
+	if len(u.pre.checked) >= maxPrewarmEntries {
+		u.pre.checked, u.pre.nextFired = map[string]time.Time{}, map[string]bool{}
+	}
+	u.pre.checked[id] = now
+	u.pre.mu.Unlock()
+	session, ok := tracker.session(key)
+	if !ok || session.Kind != "series" || session.SizeBytes <= 0 || now.Sub(session.StartedAt) < nextEpisodeMinWatch {
+		return
+	}
+	size := float64(session.SizeBytes)
+	if float64(session.PositionBytes) < nextEpisodeShare*size || float64(session.BytesSent) < nextEpisodeSentShare*size {
+		return
+	}
+	info := u.choice(id)
+	if info.target.Kind != "series" || info.seasonPack {
+		// A season pack's next episode is already on the mount.
+		return
+	}
+	u.pre.mu.Lock()
+	u.pre.nextFired[id] = true
+	u.pre.mu.Unlock()
+	go u.prewarmNextEpisode(info)
+}
+
+// noListPrewarm marks a stream list built for the next-episode preparation,
+// which prepares its own pick.
+type noListPrewarm struct{}
+
+func (u *usenetService) prewarmNextEpisode(current choiceInfo) {
+	ctx, cancel := context.WithTimeout(context.WithValue(context.Background(), noListPrewarm{}, true), prewarmTimeout)
+	defer cancel()
+	next, ok := u.a.nextAiredEpisode(ctx, current.target, time.Now())
+	if !ok {
+		return
+	}
+	if _, ready := u.savedPackStreams(next); ready {
+		return
+	}
+	streams, err := u.a.streamsFor(ctx, next)
+	if err != nil {
+		return
+	}
+	id := pickNextEpisodeChoice(streams, releaseBingeGroup(usenetRelease{Title: current.title}))
+	if id == "" {
+		return
+	}
+	if info := u.choice(id); info.target != next || u.isPrepared(info.title) {
+		return
+	}
+	select {
+	case prewarmSlot <- struct{}{}:
+	case <-ctx.Done():
+		return
+	}
+	defer func() { <-prewarmSlot }()
+	if !nextEpisodePrewarms.take(time.Now()) {
+		return
+	}
+	u.prewarm(id, "next episode")
+}
+
+// pickNextEpisodeChoice returns the release choice id of the first Usenet card
+// in the player's autoplay group (same binge group), else of the first Usenet
+// card. Ready cards need nothing.
+func pickNextEpisodeChoice(streams []map[string]any, group string) string {
+	first := ""
+	for _, stream := range streams {
+		address, _ := stream["url"].(string)
+		_, id, found := strings.Cut(address, "/usenet/")
+		if !found || !releaseIDPattern.MatchString(id) {
+			continue
+		}
+		if name, _ := stream["name"].(string); strings.Contains(name, readyNow) {
+			return ""
+		}
+		hints, _ := stream["behaviorHints"].(map[string]any)
+		if bingeGroup, _ := hints["bingeGroup"].(string); group != "" && bingeGroup == group {
+			return id
+		}
+		if first == "" {
+			first = id
+		}
+	}
+	return first
+}
+
+// nextAiredEpisode reads the series page (normally cached, the viewer just
+// opened it) and returns the episode after t that has aired by now, across a
+// season boundary. Specials (season 0) are skipped.
+func (a *addon) nextAiredEpisode(ctx context.Context, t target, now time.Time) (target, bool) {
+	body, err := a.contentMeta(ctx, "series", t.IMDb)
+	if err != nil {
+		return target{}, false
+	}
+	var page struct {
+		Meta struct {
+			Videos []struct {
+				Season   int    `json:"season"`
+				Episode  int    `json:"episode"`
+				Released string `json:"released"`
+			} `json:"videos"`
+		} `json:"meta"`
+	}
+	if json.Unmarshal(body, &page) != nil {
+		return target{}, false
+	}
+	videos := page.Meta.Videos
+	sort.Slice(videos, func(i, j int) bool {
+		if videos[i].Season != videos[j].Season {
+			return videos[i].Season < videos[j].Season
+		}
+		return videos[i].Episode < videos[j].Episode
+	})
+	for _, video := range videos {
+		if video.Season < 1 || video.Season < t.Season || video.Season == t.Season && video.Episode <= t.Episode {
+			continue
+		}
+		released, err := time.Parse(time.RFC3339, video.Released)
+		if err != nil || released.After(now) {
+			return target{}, false
+		}
+		return target{Kind: "series", IMDb: t.IMDb, Season: video.Season, Episode: video.Episode}, true
+	}
+	return target{}, false
+}

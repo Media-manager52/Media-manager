@@ -530,6 +530,9 @@ func (a *addon) streamsFor(ctx context.Context, t target) ([]map[string]any, err
 	}
 	a.streamsCache[key] = streamCacheEntry{streams: streams, until: time.Now().Add(ttl)}
 	a.streamsMu.Unlock()
+	if a.usenet != nil && ctx.Value(noListPrewarm{}) == nil {
+		a.usenet.prewarmList(t, streams)
+	}
 	return streams, nil
 }
 

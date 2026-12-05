@@ -92,6 +92,7 @@ func (u *usenetService) capChoicesLocked() {
 
 type usenetService struct {
 	a              *addon
+	pre            prewarmState
 	mu             sync.Mutex
 	streams        map[string]*preparedStream
 	choices        map[string]choiceInfo
