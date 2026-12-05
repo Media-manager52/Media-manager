@@ -4,6 +4,22 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Added
+
+- **The addon prepares releases in advance.** When a stream list has nothing that can start at once, its top card is prepared while the viewer reads the list (once per title per 30 minutes, at most 30 a day). When an episode has played about two thirds of the way, the next aired episode's release in the same binge group is prepared, so the next episode and the player's autoplay start at once (at most 40 a day; season packs need nothing). One speculative preparation at a time; nothing is recorded as watched.
+- **Danish title pages.** Title pages show TMDB's Danish title, plot and genres on every profile (Nordic originals keep their original name); the lookup runs in parallel with Cinemeta and TVDB under its own cache, so English search names stay English.
+
+### Changed
+
+- **A short stream list.** One **▶ Afspil** card (was ★ Anbefalet) and at most five alternatives; every other release stays registered behind them as an automatic fallback. ▶ Afspil prefers Danish speech or subtitles over a higher resolution (at 720p or better), and within a resolution Danish evidence comes first. Cards show the file size. A fight night keeps a card for each part.
+- **Faster stream lists.** A list is answered after 2.5 s with the indexers that replied (up to 4.5 s while no Danish release has arrived or OldBoys is on its first page); slower indexers finish in the background and are included on the next open. Season searches are kept two hours and OldBoys title searches 30 minutes for binges.
+
+### Fixed
+
+- **A dead release moves on by itself.** Missing articles or an NZB the indexer refused now try the next release of the same movie or episode in list order (never weaker Danish evidence, never another fight-night part), still one extra attempt.
+- **Season packs.** Packs named with episode ranges or complete-season words no longer replay episode 1 for episode 2; a pack's episode lookup skips sample/trailer/extras files and picks the largest match; a saved pack's card keeps its Danish facts and is not shown twice; AltMount answers with a sample next to the main video no longer fail.
+- **Stale and forgotten choices.** A prepared file AltMount removed is prepared again instead of failing for a day; the remembered choices forget their oldest quarter at the cap instead of all of them. Viewer-facing preparation errors are in Danish.
+
 ## [0.1.0-beta.44] - 2026-12-05
 
 ### Fixed
