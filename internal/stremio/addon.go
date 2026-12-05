@@ -468,7 +468,11 @@ func (a *addon) stream(w http.ResponseWriter, r *http.Request) {
 		streams = []map[string]any{}
 	}
 	// The publisher's source is independent of library and indexer availability.
-	streams = append(streams, officialStreams(t, strings.HasPrefix(strings.ToLower(rawID), tmdbIDPrefix))...)
+	// Clip the slice before appending so concurrent callers sharing the cached
+	// backing array never race.
+	if official := officialStreams(t, strings.HasPrefix(strings.ToLower(rawID), tmdbIDPrefix)); len(official) > 0 {
+		streams = append(streams[:len(streams):len(streams)], official...)
+	}
 	writeJSON(w, http.StatusOK, 0, map[string]any{"streams": streams})
 }
 
@@ -505,13 +509,17 @@ func (a *addon) streamsFor(ctx context.Context, t target) ([]map[string]any, err
 		return cached.streams, nil
 	}
 	streams, err := a.loadStreams(ctx, t)
+	if ctx.Err() != nil {
+		// Never poison the cache with a truncated or empty list when the
+		// viewer disconnected mid-search.
+		return streams, ctx.Err()
+	}
 	a.orderProfileStreams(streams)
-	ttl := 5 * time.Minute
 	if err != nil {
-		// Do not hammer a temporarily unavailable indexer or Media Manager
-		// search with repeated opens of the same title.
-		ttl = 10 * time.Second
-	} else if len(streams) == 0 || a.usenet.wasIncomplete(key) {
+		return streams, err
+	}
+	ttl := 5 * time.Minute
+	if len(streams) == 0 || a.usenet.wasIncomplete(key) {
 		// A provider such as OldBoys was still loading: reopening the title
 		// soon should show its releases instead of this list for 5 minutes.
 		ttl = 30 * time.Second
@@ -522,7 +530,7 @@ func (a *addon) streamsFor(ctx context.Context, t target) ([]map[string]any, err
 	}
 	a.streamsCache[key] = streamCacheEntry{streams: streams, until: time.Now().Add(ttl)}
 	a.streamsMu.Unlock()
-	return streams, err
+	return streams, nil
 }
 
 func (a *addon) invalidateStreams() {

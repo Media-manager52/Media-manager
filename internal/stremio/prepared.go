@@ -39,6 +39,16 @@ func preparedPath(raw string) (string, bool) {
 	return value, true
 }
 
+// validPreparedSyntax reports whether raw is a syntactically safe AltMount
+// path without requiring the file to be visible on the FUSE mount yet.
+func (u *usenetService) validPreparedSyntax(raw string) bool {
+	prepared, ok := preparedPath(raw)
+	if !ok {
+		return false
+	}
+	return checkRelativeAltMountPath(strings.TrimPrefix(prepared, "/")) == nil
+}
+
 // validPrepared reports whether raw names a file inside the AltMount mount.
 func (u *usenetService) validPrepared(raw string) bool {
 	prepared, ok := preparedPath(raw)

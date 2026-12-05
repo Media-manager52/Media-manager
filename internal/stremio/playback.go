@@ -142,9 +142,6 @@ func (tracker *playbackTracker) begin(key string, viewer requestViewer, info pla
 	session.open++
 	session.LastActivity = now
 	session.Device, session.Address = deviceName(r.UserAgent()), clientAddress(r)
-	if rangeStart >= 0 {
-		session.PositionBytes = rangeStart
-	}
 	tracker.mu.Unlock()
 	var reported int64
 	return func(sent int64, done bool) {
@@ -156,15 +153,26 @@ func (tracker *playbackTracker) begin(key string, viewer requestViewer, info pla
 		session.BytesSent += delta
 		if delta > 0 {
 			session.LastActivity = at
-			if rangeStart >= 0 && rangeStart+sent > session.PositionBytes {
-				session.PositionBytes = rangeStart + sent
+			if rangeStart >= 0 {
+				end := rangeStart + sent
+				// Ignore tiny header/EOF container probes (MKV Cues / MP4 moov)
+				// so they do not jump progress to ~99.9% or reset it to 0%.
+				isTinyEOFProbe := session.SizeBytes > 0 && rangeStart > session.SizeBytes*9/10 && sent < 512<<10 && session.PositionBytes < session.SizeBytes*8/10
+				isTinyHeaderProbe := rangeStart == 0 && sent < 256<<10 && session.PositionBytes > 1<<20
+				if !isTinyEOFProbe && !isTinyHeaderProbe && end > session.PositionBytes {
+					session.PositionBytes = end
+				}
 			}
 			session.samples = append(session.samples, rateSample{at: at, bytes: session.BytesSent})
 			cut := 0
 			for cut < len(session.samples)-1 && at.Sub(session.samples[cut].at) > playbackRateWindow {
 				cut++
 			}
-			session.samples = session.samples[cut:]
+			if cut > 0 {
+				remaining := len(session.samples) - cut
+				copy(session.samples, session.samples[cut:])
+				session.samples = session.samples[:remaining]
+			}
 		}
 		if done {
 			session.open--
@@ -220,6 +228,40 @@ func (tracker *playbackTracker) saveLocked() {
 	}
 }
 
+// Flush writes any active or recently finished sessions meeting the minimum
+// threshold to the history file so a graceful restart does not lose them.
+func (tracker *playbackTracker) flush() {
+	if tracker == nil {
+		return
+	}
+	now := tracker.now()
+	tracker.mu.Lock()
+	defer tracker.mu.Unlock()
+	tracker.loadLocked()
+	for key, session := range tracker.sessions {
+		delete(tracker.sessions, key)
+		if session.BytesSent < playbackMinimumBytes {
+			continue
+		}
+		ended := session.LastActivity
+		finished := session.PlaybackSession
+		finished.EndedAt, finished.State, finished.BitsPerSecond = &ended, "stopped", 0
+		tracker.history = append([]PlaybackSession{finished}, tracker.history...)
+		tracker.dirty = true
+	}
+	if !tracker.dirty {
+		return
+	}
+	keep := tracker.history[:0]
+	for _, session := range tracker.history {
+		if now.Sub(session.StartedAt) <= playbackHistoryKeep && len(keep) < playbackHistoryMax {
+			keep = append(keep, session)
+		}
+	}
+	tracker.history = keep
+	tracker.saveLocked()
+}
+
 // Playback returns the live sessions, newest first, and the history.
 func (tracker *playbackTracker) snapshot() (live []PlaybackSession, history []PlaybackSession) {
 	now := tracker.now()
@@ -228,7 +270,7 @@ func (tracker *playbackTracker) snapshot() (live []PlaybackSession, history []Pl
 	tracker.loadLocked()
 	tracker.expireLocked(now)
 	for _, session := range tracker.sessions {
-		if session.BytesSent < playbackMinimumBytes && session.open == 0 {
+		if session.BytesSent == 0 || (session.BytesSent < playbackMinimumBytes && session.open == 0) {
 			continue
 		}
 		view := session.PlaybackSession
@@ -365,22 +407,35 @@ func clientAddress(r *http.Request) string {
 	return host
 }
 
-// countingWriter reports every byte of a video answer to the tracker.
+// countingWriter reports every byte of a successful video answer to the tracker.
 type countingWriter struct {
 	http.ResponseWriter
+	status int
 	sent   int64
 	report func(sent int64, done bool)
 	last   time.Time
 }
 
+func (writer *countingWriter) WriteHeader(code int) {
+	if writer.status == 0 {
+		writer.status = code
+	}
+	writer.ResponseWriter.WriteHeader(code)
+}
+
 func (writer *countingWriter) Write(data []byte) (int, error) {
+	if writer.status == 0 {
+		writer.status = http.StatusOK
+	}
 	n, err := writer.ResponseWriter.Write(data)
-	writer.sent += int64(n)
-	// Reporting takes the tracker's lock; once a second is enough for a
-	// live view and keeps big copies fast.
-	if now := time.Now(); now.Sub(writer.last) >= time.Second {
-		writer.last = now
-		writer.report(writer.sent, false)
+	if writer.status == http.StatusOK || writer.status == http.StatusPartialContent {
+		writer.sent += int64(n)
+		// Reporting takes the tracker's lock; once a second is enough for a
+		// live view and keeps big copies fast.
+		if now := time.Now(); now.Sub(writer.last) >= time.Second {
+			writer.last = now
+			writer.report(writer.sent, false)
+		}
 	}
 	return n, err
 }

@@ -162,11 +162,15 @@ func (u *usenetService) loadPreparedTitles() {
 				}
 			}
 		}
-		// Expired records are scrubbed above but no longer offered.
+		// Expired per-choice records are pruned from disk on startup.
+		nameID := strings.TrimSuffix(entry.Name(), ".json")
 		if p.Error != "" || time.Since(p.At) > 24*time.Hour {
+			if releaseIDPattern.MatchString(nameID) {
+				_ = os.Remove(filepath.Join(u.a.cfg.UsenetStateDir, entry.Name()))
+			}
 			continue
 		}
-		if title := releaseTitleFromURL(p.URL); title != "" {
+		if title := releaseTitleFromURL(p.URL); title != "" && !isSeasonPack(title) {
 			u.preparedTitles[normalizeReleaseTitle(title)] = p.URL
 		}
 	}
@@ -239,6 +243,21 @@ func (u *usenetService) loadHealth() {
 	}
 }
 func (u *usenetService) saveHealthLocked() {
+	for key, at := range u.blocked {
+		if time.Since(at) >= blockedReleaseTTL {
+			delete(u.blocked, key)
+		}
+	}
+	for key, at := range u.dead {
+		if time.Since(at) >= deadReleaseTTL {
+			delete(u.dead, key)
+		}
+	}
+	for key, at := range u.probed {
+		if time.Since(at) >= probedReleaseTTL {
+			delete(u.probed, key)
+		}
+	}
 	payload, err := json.Marshal(struct {
 		Version int                  `json:"version"`
 		Blocked map[string]time.Time `json:"blocked"`
@@ -361,11 +380,20 @@ func (u *usenetService) rememberPrepared(raw, title string) {
 	if title == "" {
 		title = releaseTitleFromURL(raw)
 	}
-	if title == "" {
+	if title == "" || isSeasonPack(title) {
 		return
 	}
 	u.mu.Lock()
 	u.preparedTitles[normalizeReleaseTitle(title)] = raw
+	u.mu.Unlock()
+}
+
+func (u *usenetService) evictPrepared(title string) {
+	if title == "" {
+		return
+	}
+	u.mu.Lock()
+	delete(u.preparedTitles, normalizeReleaseTitle(title))
 	u.mu.Unlock()
 }
 func (u *usenetService) choice(id string) choiceInfo {
@@ -396,25 +424,44 @@ func (u *usenetService) preparedFor(title string) (string, bool) {
 // explicit Danish subtitle evidence.
 func (u *usenetService) fallback(id string) (string, choiceInfo, bool) {
 	u.mu.Lock()
-	defer u.mu.Unlock()
 	failed, ok := u.choices[id]
 	if !ok || !danishSubtitleEvidence(failed.evidence) {
+		u.mu.Unlock()
 		return "", choiceInfo{}, false
 	}
-	best := ""
-	bestSize := int64(0)
-	var bestInfo choiceInfo
+	type candidateEntry struct {
+		raw  string
+		info choiceInfo
+	}
+	var candidates []candidateEntry
 	for otherID, candidate := range u.choices {
 		if otherID == id || !samePlaybackTarget(failed, candidate) || !danishSubtitleEvidence(candidate.evidence) || u.blockedLocked(candidate.healthKey) {
 			continue
 		}
-		raw, ok := u.preparedTitles[normalizeReleaseTitle(candidate.title)]
-		if !ok {
+		if candidate.seasonPack {
+			candidates = append(candidates, candidateEntry{info: candidate})
 			continue
 		}
-		if best == "" || candidate.size > 0 && (bestSize == 0 || candidate.size < bestSize) {
-			best, bestSize = raw, candidate.size
-			bestInfo = candidate
+		if raw, ok := u.preparedTitles[normalizeReleaseTitle(candidate.title)]; ok {
+			candidates = append(candidates, candidateEntry{raw: raw, info: candidate})
+		}
+	}
+	u.mu.Unlock()
+	best := ""
+	bestSize := int64(0)
+	var bestInfo choiceInfo
+	for _, entry := range candidates {
+		raw := entry.raw
+		if entry.info.seasonPack {
+			var ok bool
+			raw, ok = u.packedEpisode(entry.info)
+			if !ok {
+				continue
+			}
+		}
+		if best == "" || entry.info.size > 0 && (bestSize == 0 || entry.info.size < bestSize) {
+			best, bestSize = raw, entry.info.size
+			bestInfo = entry.info
 		}
 	}
 	return best, bestInfo, best != ""
@@ -578,7 +625,12 @@ func (u *usenetService) search(ctx context.Context, t target) ([]map[string]any,
 			continue
 		}
 		size, _ := strconv.ParseInt(release.value("size"), 10, 64)
-		ready := u.isPrepared(release.Title)
+		ready := false
+		if isSeasonPack(release.Title) {
+			_, ready = u.packedEpisode(choiceInfo{title: release.Title, target: t, seasonPack: true})
+		} else {
+			ready = u.isPrepared(release.Title)
+		}
 		verified := u.recentlyProbed(key)
 		entries = append(entries, streamEntry{release: release, ready: ready, verified: verified, size: size, completeSeries: multiSeasonTag.MatchString(release.Title)})
 	}
@@ -819,7 +871,7 @@ func (u *usenetService) prepareUpstream(ctx context.Context, id string) (string,
 		return "", errors.New("Invalid Media Manager response")
 	}
 	prepared, ok := preparedPath(result.Data.Path)
-	if !ok || !strings.HasPrefix(result.Data.Path, "/") || !u.validPrepared(prepared) {
+	if !ok || !strings.HasPrefix(result.Data.Path, "/") || !u.validPreparedSyntax(prepared) {
 		return "", errors.New("Media Manager returned an unexpected stream path")
 	}
 	return prepared, nil
@@ -866,6 +918,12 @@ func (a *addon) usenetPlay(w http.ResponseWriter, r *http.Request) {
 		raw, reused = a.usenet.packedEpisode(info)
 	} else {
 		raw, reused = a.usenet.preparedFor(info.title)
+		if reused && !a.usenet.validPrepared(raw) {
+			// AltMount cleaned up the previously prepared file; evict the
+			// stale cache entry and re-prepare cleanly instead of returning 503.
+			a.usenet.evictPrepared(info.title)
+			raw, reused = "", false
+		}
 	}
 	if !reused {
 		raw, prepErr = a.usenet.prepare(r.Context(), id)
@@ -897,11 +955,11 @@ func (a *addon) usenetPlay(w http.ResponseWriter, r *http.Request) {
 	if !prepareOnly {
 		a.usenet.recordPlayback(info)
 	}
-	if !a.usenet.validPrepared(raw) {
+	if !a.usenet.validPreparedSyntax(raw) {
 		http.Error(w, "Stream address is unavailable", http.StatusServiceUnavailable)
 		return
 	}
-	if prepared {
+	if prepared && !info.seasonPack {
 		a.usenet.rememberPrepared(raw, info.title)
 	}
 	if prepareOnly {

@@ -242,6 +242,11 @@ func (s *BrowseService) search(ctx context.Context, in BrowseInput, allowances m
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	lanes := make(chan struct{}, browseProviderConcurrency)
+	type rankedCandidate struct {
+		choice  browseChoice
+		release BrowseRelease
+	}
+	var candidates []rankedCandidate
 	started := time.Now()
 	var timings []browseTiming
 	for _, integration := range all {
@@ -325,13 +330,10 @@ func (s *BrowseService) search(ctx context.Context, in BrowseInput, allowances m
 					break
 				}
 			}
-			mu.Lock()
-			defer mu.Unlock()
-			result.Providers = append(result.Providers, provider)
-			timings = append(timings, browseTiming{name: i.Name, state: provider.State, elapsed: time.Since(providerStarted)})
 			seen := map[string]bool{}
+			var local []rankedCandidate
 			for _, o := range observations {
-				if len(choices) >= 300 {
+				if len(local) >= 300 {
 					break
 				}
 				if seen[o.NativeGUID] {
@@ -352,17 +354,23 @@ func (s *BrowseService) search(ctx context.Context, in BrowseInput, allowances m
 					}
 				}
 				o.Fields = nil // Only exact identity, locator and normalized display facts are retained.
-				token := uuid.NewV4().String()
-				choices[token] = browseChoice{input: in, integration: i, observation: o, locator: newznab.DownloadLocatorReference(o.DownloadURL, o.NativeGUID), expires: result.ExpiresAt}
-				result.Releases = append(result.Releases, BrowseRelease{ID: token, Title: o.Title, Indexer: i.Name, Facts: o.Facts, ObservedAt: o.ObservedAt})
+				local = append(local, rankedCandidate{
+					choice:  browseChoice{input: in, integration: i, observation: o, locator: newznab.DownloadLocatorReference(o.DownloadURL, o.NativeGUID), expires: result.ExpiresAt},
+					release: BrowseRelease{Title: o.Title, Indexer: i.Name, Facts: o.Facts, ObservedAt: o.ObservedAt},
+				})
 			}
+			mu.Lock()
+			defer mu.Unlock()
+			result.Providers = append(result.Providers, provider)
+			timings = append(timings, browseTiming{name: i.Name, state: provider.State, elapsed: time.Since(providerStarted)})
+			candidates = append(candidates, local...)
 		}(integration, cfg)
 	}
 	wg.Wait()
 	logBrowseTimings(in, time.Since(started), timings)
 	sort.Slice(result.Providers, func(i, j int) bool { return result.Providers[i].Name < result.Providers[j].Name })
-	sort.SliceStable(result.Releases, func(i, j int) bool {
-		a, b := result.Releases[i], result.Releases[j]
+	sort.SliceStable(candidates, func(i, j int) bool {
+		a, b := candidates[i].release, candidates[j].release
 		ra, rb := browseRank(a.Facts), browseRank(b.Facts)
 		if ra != rb {
 			return ra > rb
@@ -372,6 +380,15 @@ func (s *BrowseService) search(ctx context.Context, in BrowseInput, allowances m
 		}
 		return a.Indexer < b.Indexer
 	})
+	if len(candidates) > 300 {
+		candidates = candidates[:300]
+	}
+	for _, candidate := range candidates {
+		token := uuid.NewV4().String()
+		candidate.release.ID = token
+		choices[token] = candidate.choice
+		result.Releases = append(result.Releases, candidate.release)
+	}
 	s.persistChoices(ctx, choices)
 	s.mu.Lock()
 	defer s.mu.Unlock()

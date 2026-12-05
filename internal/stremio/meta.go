@@ -433,6 +433,9 @@ func (c *seriesMetaCache) put(imdb string, body []byte, ttl time.Duration) {
 			delete(c.entries, key)
 		}
 	}
+	if len(c.entries) >= 2048 {
+		c.entries = map[string]seriesMetaEntry{}
+	}
 	c.entries[imdb] = seriesMetaEntry{body: body, until: now.Add(ttl)}
 }
 

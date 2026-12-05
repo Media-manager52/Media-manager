@@ -147,6 +147,10 @@ func (f *teenFilter) titleID(r *http.Request, kind, raw string) string {
 			id = resolved
 		}
 	}
+	if rest, ok := strings.CutPrefix(strings.ToLower(id), tmdbIDPrefix); ok {
+		tmdbID, _, _ := strings.Cut(rest, ":")
+		return tmdbIDPrefix + tmdbID
+	}
 	id, _, _ = strings.Cut(id, ":")
 	return id
 }

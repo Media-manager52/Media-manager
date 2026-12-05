@@ -64,7 +64,7 @@ func (s *Server) streamingPrepare(w http.ResponseWriter, r *http.Request) {
 	}
 	// AltMount may take up to its timeout to make the file readable; extend
 	// this response's write deadline past the server-wide limit.
-	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(s.config.StreamPreparer.Timeout + 45*time.Second))
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(s.config.StreamPreparer.EffectiveTimeout() + 45*time.Second))
 	prepared, err := s.config.StreamPreparer.Prepare(r.Context(), r.PathValue("id"))
 	if err != nil {
 		status, code, message := streamingPrepareError(err)

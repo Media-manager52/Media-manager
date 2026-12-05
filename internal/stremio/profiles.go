@@ -151,7 +151,7 @@ func newProfileHandler(viewers *viewerStore, tracker *playbackTracker, profiles 
 			r = r.Clone(withViewer(r.Context(), requestViewer{Profile: profile}))
 		}
 		// Video answers feed the playback dashboard.
-		if rest := strings.TrimPrefix(r.URL.Path, "/"+token+"/"); tracker != nil && isMediaPath(rest) && r.Method == http.MethodGet && r.Header.Get(prepareOnlyHeader) == "" {
+		if rest := strings.TrimPrefix(r.URL.Path, "/"+token+"/"); tracker != nil && isMediaPath(rest) && r.Method == http.MethodGet && r.Header.Get(prepareOnlyHeader) != "1" {
 			viewer := viewerFrom(r.Context())
 			key := playbackKey(viewer, rest)
 			info := playbackInfo{}

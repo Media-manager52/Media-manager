@@ -125,19 +125,23 @@ func (a *addon) checkBoxingAvailability() {
 		cancel()
 		if err != nil {
 			logf("boxing availability %s: %v", next.ID, err)
-		} else {
-			c.mu.Lock()
-			for date, day := range c.days {
-				for i := range day.Fights {
-					if day.Fights[i].ID == next.ID {
-						day.Fights[i].Streams, day.Fights[i].Checked = streams, now
-					}
-				}
-				c.days[date] = day
-			}
-			c.saveLocked()
-			c.mu.Unlock()
 		}
+		// Always record Checked even on error so a permanently invalid or
+		// failing fight never head-of-line blocks older fights forever.
+		c.mu.Lock()
+		for date, day := range c.days {
+			for i := range day.Fights {
+				if day.Fights[i].ID == next.ID {
+					if err == nil {
+						day.Fights[i].Streams = streams
+					}
+					day.Fights[i].Checked = now
+				}
+			}
+			c.days[date] = day
+		}
+		c.saveLocked()
+		c.mu.Unlock()
 		time.Sleep(interval)
 	}
 }

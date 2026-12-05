@@ -98,6 +98,7 @@ func startStremioAddon(ctx context.Context, api http.Handler, ownerToken, player
 		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		_ = server.Shutdown(shutdown)
+		addon.FlushPlayback()
 	}()
 	return addon, nil
 }

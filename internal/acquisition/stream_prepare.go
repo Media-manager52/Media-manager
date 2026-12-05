@@ -63,17 +63,22 @@ func (p *StreamPreparer) Prepare(ctx context.Context, token string) (PreparedStr
 	if !p.Configured() {
 		return PreparedStream{}, ErrStreamPreparationUnavailable
 	}
-	result, err, _ := p.flights.Do(token, func() (any, error) {
+	ch := p.flights.DoChan(token, func() (any, error) {
 		// One viewer closing the request must not abort an upload that
 		// another request for the same choice is waiting on.
 		work, cancel := context.WithTimeout(context.WithoutCancel(ctx), p.timeout()+15*time.Second)
 		defer cancel()
 		return p.prepare(work, token)
 	})
-	if err != nil {
-		return PreparedStream{}, err
+	select {
+	case <-ctx.Done():
+		return PreparedStream{}, ctx.Err()
+	case res := <-ch:
+		if res.Err != nil {
+			return PreparedStream{}, res.Err
+		}
+		return res.Val.(PreparedStream), nil
 	}
-	return result.(PreparedStream), nil
 }
 
 func (p *StreamPreparer) prepare(ctx context.Context, token string) (PreparedStream, error) {
@@ -93,6 +98,11 @@ func (p *StreamPreparer) prepare(ctx context.Context, token string) (PreparedStr
 		category = DefaultStreamCategory
 	}
 	return client.Prepare(ctx, altmount.StreamRequest{Filename: filename, NZB: body, Category: category, Timeout: p.timeout(), Season: int(in.Season), Episode: int(in.Episode)})
+}
+
+// EffectiveTimeout returns the configured preparation timeout or its 100s default.
+func (p *StreamPreparer) EffectiveTimeout() time.Duration {
+	return p.timeout()
 }
 
 func (p *StreamPreparer) timeout() time.Duration {
