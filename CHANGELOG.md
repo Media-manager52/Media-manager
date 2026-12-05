@@ -4,6 +4,10 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Fixed
+
+- **One watch, one row on the playback dashboard.** When a player opens a second stream for the same title (a new source, or Nuvio's two connections), the live view shows one card for that person, address and title or episode (state playing if any stream plays, bandwidth summed), and history merges streams of the same watch less than three hours apart instead of listing them twice.
+
 ## [0.1.0-beta.46] - 2026-12-05
 
 ### Changed

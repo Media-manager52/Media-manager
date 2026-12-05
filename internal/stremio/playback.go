@@ -58,11 +58,12 @@ type playbackInfo struct {
 }
 
 const (
-	playbackPausedAfter = 30 * time.Second
-	playbackEndAfter    = 10 * time.Minute
-	playbackHistoryMax  = 2000
-	playbackHistoryKeep = 90 * 24 * time.Hour
-	playbackRateWindow  = 15 * time.Second
+	playbackPausedAfter        = 30 * time.Second
+	playbackEndAfter           = 10 * time.Minute
+	playbackHistoryMergeWindow = 3 * time.Hour
+	playbackHistoryMax         = 2000
+	playbackHistoryKeep        = 90 * 24 * time.Hour
+	playbackRateWindow         = 15 * time.Second
 	// Players read a few kilobytes to look at a file before they play it;
 	// such a look is not a session.
 	playbackMinimumBytes = 1 << 20
@@ -191,23 +192,129 @@ func (tracker *playbackTracker) begin(key string, viewer requestViewer, info pla
 	}
 }
 
-// expireLocked moves sessions nobody read for playbackEndAfter to the
-// history; short looks at a file are dropped.
-func (tracker *playbackTracker) expireLocked(now time.Time) {
-	for key, session := range tracker.sessions {
-		if session.open > 0 || now.Sub(session.LastActivity) < playbackEndAfter {
-			continue
-		}
-		delete(tracker.sessions, key)
-		if session.BytesSent < playbackMinimumBytes {
-			continue
-		}
-		ended := session.LastActivity
-		finished := session.PlaybackSession
-		finished.EndedAt, finished.State, finished.BitsPerSecond = &ended, "stopped", 0
-		tracker.history = append([]PlaybackSession{finished}, tracker.history...)
-		tracker.dirty = true
+// playbackGroupKey identifies one person watching one title (or episode) from
+// one address, independent of which release choice or stream path was opened.
+type playbackGroupKey struct {
+	viewer  string
+	profile string
+	address string
+	kind    string
+	imdb    string
+	title   string
+	season  int
+	episode int
+}
+
+func playbackWatchKey(session PlaybackSession) playbackGroupKey {
+	key := playbackGroupKey{
+		viewer:  session.Viewer,
+		profile: session.Profile,
+		address: session.Address,
+		kind:    session.Kind,
+		season:  session.Season,
+		episode: session.Episode,
 	}
+	if session.IMDb != "" {
+		key.imdb = session.IMDb
+	} else {
+		key.title = session.Title
+	}
+	return key
+}
+
+func sessionEnd(session PlaybackSession) time.Time {
+	if session.EndedAt != nil {
+		return *session.EndedAt
+	}
+	return session.LastActivity
+}
+
+func sessionsWithinMergeWindow(a, b PlaybackSession, window time.Duration) bool {
+	aEnd, bEnd := sessionEnd(a), sessionEnd(b)
+	return b.StartedAt.Sub(aEnd) < window && a.StartedAt.Sub(bEnd) < window
+}
+
+func sortFinishedSessions(sessions []PlaybackSession) {
+	sort.Slice(sessions, func(i, j int) bool {
+		endI, endJ := sessionEnd(sessions[i]), sessionEnd(sessions[j])
+		if !endI.Equal(endJ) {
+			return endI.Before(endJ)
+		}
+		if !sessions[i].StartedAt.Equal(sessions[j].StartedAt) {
+			return sessions[i].StartedAt.Before(sessions[j].StartedAt)
+		}
+		return sessions[i].ID < sessions[j].ID
+	})
+}
+
+// mergeHistorySessions combines two finished sessions of the same watch into
+// one history row: earliest StartedAt, latest EndedAt/LastActivity, the later
+// session's PositionBytes/Release/Quality (and matching SizeBytes/Source/Device),
+// and summed BytesSent.
+func mergeHistorySessions(existing, incoming PlaybackSession) PlaybackSession {
+	existingEnd, incomingEnd := sessionEnd(existing), sessionEnd(incoming)
+	later, earlier := existing, incoming
+	if incomingEnd.After(existingEnd) ||
+		(incomingEnd.Equal(existingEnd) && !incoming.StartedAt.Before(existing.StartedAt)) {
+		later, earlier = incoming, existing
+	}
+
+	merged := later
+	if !earlier.StartedAt.IsZero() && (merged.StartedAt.IsZero() || earlier.StartedAt.Before(merged.StartedAt)) {
+		merged.StartedAt = earlier.StartedAt
+	}
+	if earlier.LastActivity.After(merged.LastActivity) {
+		merged.LastActivity = earlier.LastActivity
+	}
+	latestEnd := existingEnd
+	if incomingEnd.After(latestEnd) {
+		latestEnd = incomingEnd
+	}
+	endCopy := latestEnd
+	merged.EndedAt = &endCopy
+	merged.BytesSent = existing.BytesSent + incoming.BytesSent
+	merged.State = "stopped"
+	merged.BitsPerSecond = 0
+	if merged.Title == "" {
+		merged.Title = earlier.Title
+	}
+	if merged.Year == 0 {
+		merged.Year = earlier.Year
+	}
+	if merged.Poster == "" {
+		merged.Poster = earlier.Poster
+	}
+	if merged.DurationSeconds == 0 {
+		merged.DurationSeconds = earlier.DurationSeconds
+	}
+	return merged
+}
+
+// recordHistoryLocked appends finished to history, or merges it into the
+// newest existing history row for the same watch when they overlap or are less
+// than playbackHistoryMergeWindow apart.
+func (tracker *playbackTracker) recordHistoryLocked(finished PlaybackSession) {
+	key := playbackWatchKey(finished)
+	bestIdx := -1
+	var bestEnd time.Time
+	for i, existing := range tracker.history {
+		if playbackWatchKey(existing) != key {
+			continue
+		}
+		end := sessionEnd(existing)
+		if bestIdx < 0 || end.After(bestEnd) {
+			bestIdx = i
+			bestEnd = end
+		}
+	}
+	if bestIdx >= 0 && sessionsWithinMergeWindow(tracker.history[bestIdx], finished, playbackHistoryMergeWindow) {
+		tracker.history[bestIdx] = mergeHistorySessions(tracker.history[bestIdx], finished)
+		return
+	}
+	tracker.history = append([]PlaybackSession{finished}, tracker.history...)
+}
+
+func (tracker *playbackTracker) pruneAndSaveHistoryLocked(now time.Time) {
 	if !tracker.dirty {
 		return
 	}
@@ -219,6 +326,33 @@ func (tracker *playbackTracker) expireLocked(now time.Time) {
 	}
 	tracker.history = keep
 	tracker.saveLocked()
+}
+
+// expireLocked moves sessions nobody read for playbackEndAfter to the
+// history; short looks at a file are dropped.
+func (tracker *playbackTracker) expireLocked(now time.Time) {
+	var expired []PlaybackSession
+	for key, session := range tracker.sessions {
+		if session.open > 0 || now.Sub(session.LastActivity) < playbackEndAfter {
+			continue
+		}
+		delete(tracker.sessions, key)
+		if session.BytesSent < playbackMinimumBytes {
+			continue
+		}
+		ended := session.LastActivity
+		finished := session.PlaybackSession
+		finished.EndedAt, finished.State, finished.BitsPerSecond = &ended, "stopped", 0
+		expired = append(expired, finished)
+	}
+	if len(expired) > 0 {
+		sortFinishedSessions(expired)
+		for _, finished := range expired {
+			tracker.recordHistoryLocked(finished)
+		}
+		tracker.dirty = true
+	}
+	tracker.pruneAndSaveHistoryLocked(now)
 }
 
 func (tracker *playbackTracker) saveLocked() {
@@ -249,6 +383,7 @@ func (tracker *playbackTracker) flush() {
 	tracker.mu.Lock()
 	defer tracker.mu.Unlock()
 	tracker.loadLocked()
+	var finishedList []PlaybackSession
 	for key, session := range tracker.sessions {
 		delete(tracker.sessions, key)
 		if session.BytesSent < playbackMinimumBytes {
@@ -257,23 +392,83 @@ func (tracker *playbackTracker) flush() {
 		ended := session.LastActivity
 		finished := session.PlaybackSession
 		finished.EndedAt, finished.State, finished.BitsPerSecond = &ended, "stopped", 0
-		tracker.history = append([]PlaybackSession{finished}, tracker.history...)
+		finishedList = append(finishedList, finished)
+	}
+	if len(finishedList) > 0 {
+		sortFinishedSessions(finishedList)
+		for _, finished := range finishedList {
+			tracker.recordHistoryLocked(finished)
+		}
 		tracker.dirty = true
 	}
-	if !tracker.dirty {
-		return
-	}
-	keep := tracker.history[:0]
-	for _, session := range tracker.history {
-		if now.Sub(session.StartedAt) <= playbackHistoryKeep && len(keep) < playbackHistoryMax {
-			keep = append(keep, session)
-		}
-	}
-	tracker.history = keep
-	tracker.saveLocked()
+	tracker.pruneAndSaveHistoryLocked(now)
 }
 
-// Playback returns the live sessions, newest first, and the history.
+func moreActiveLiveSession(a, b PlaybackSession) bool {
+	if !a.LastActivity.Equal(b.LastActivity) {
+		return a.LastActivity.After(b.LastActivity)
+	}
+	if (a.State == "playing") != (b.State == "playing") {
+		return a.State == "playing"
+	}
+	if !a.StartedAt.Equal(b.StartedAt) {
+		return a.StartedAt.After(b.StartedAt)
+	}
+	return a.ID > b.ID
+}
+
+// mergeLiveGroup collapses concurrent streams for the same watch into one card:
+// the most recently active stream provides ID, Release, Quality, PositionBytes,
+// SizeBytes, Source, Device, and LastActivity; StartedAt is the earliest start
+// across the group so the card reflects when the watch began (matching merged
+// history rows); State is "playing" if any member is playing; BitsPerSecond and
+// BytesSent are summed across all members.
+func mergeLiveGroup(members []PlaybackSession) PlaybackSession {
+	base := members[0]
+	for _, m := range members[1:] {
+		if moreActiveLiveSession(m, base) {
+			base = m
+		}
+	}
+	merged := base
+	merged.BytesSent = 0
+	merged.BitsPerSecond = 0
+	for _, m := range members {
+		if !m.StartedAt.IsZero() && (merged.StartedAt.IsZero() || m.StartedAt.Before(merged.StartedAt)) {
+			merged.StartedAt = m.StartedAt
+		}
+		if m.State == "playing" {
+			merged.State = "playing"
+		}
+		merged.BytesSent += m.BytesSent
+		merged.BitsPerSecond += m.BitsPerSecond
+	}
+	return merged
+}
+
+func mergeLiveSessions(views []PlaybackSession) []PlaybackSession {
+	if len(views) <= 1 {
+		return views
+	}
+	order := make([]playbackGroupKey, 0, len(views))
+	groups := make(map[playbackGroupKey][]PlaybackSession, len(views))
+	for _, view := range views {
+		key := playbackWatchKey(view)
+		if _, exists := groups[key]; !exists {
+			order = append(order, key)
+		}
+		groups[key] = append(groups[key], view)
+	}
+	merged := make([]PlaybackSession, 0, len(order))
+	for _, key := range order {
+		merged = append(merged, mergeLiveGroup(groups[key]))
+	}
+	return merged
+}
+
+// Playback returns the live sessions, newest first, and the history. Live
+// streams belonging to the same person watching the same title from the same
+// address are merged into one card using the earliest StartedAt of the group.
 func (tracker *playbackTracker) snapshot() (live []PlaybackSession, history []PlaybackSession) {
 	now := tracker.now()
 	tracker.mu.Lock()
@@ -297,7 +492,13 @@ func (tracker *playbackTracker) snapshot() (live []PlaybackSession, history []Pl
 		}
 		live = append(live, view)
 	}
-	sort.Slice(live, func(i, j int) bool { return live[i].StartedAt.After(live[j].StartedAt) })
+	live = mergeLiveSessions(live)
+	sort.Slice(live, func(i, j int) bool {
+		if !live[i].StartedAt.Equal(live[j].StartedAt) {
+			return live[i].StartedAt.After(live[j].StartedAt)
+		}
+		return live[i].ID < live[j].ID
+	})
 	return live, append([]PlaybackSession(nil), tracker.history...)
 }
 
