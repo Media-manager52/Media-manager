@@ -91,12 +91,14 @@ func (store *Store) ListActivity(ctx context.Context, limit int) ([]ActivityEven
 			COALESCE(media.id::text,''),COALESCE(media.title,''),COALESCE(workflow.variant,'')
 		FROM (
 			SELECT id,kind,actor,action,aggregate_type,aggregate_uuid,detail,occurred_at FROM (
-				SELECT id::text AS id,'audit'::text AS kind,actor,action,aggregate_type,aggregate_id AS aggregate_uuid,detail,occurred_at
+				(SELECT id::text AS id,'audit'::text AS kind,actor,action,aggregate_type,aggregate_id AS aggregate_uuid,detail,occurred_at
 				FROM audit_events
+				ORDER BY occurred_at DESC,id LIMIT $1)
 				UNION ALL
-				SELECT workflow_id::text || ':' || to_revision::text,'workflow_transition',actor,'workflow.' || to_state,'workflow',workflow_id,
-					jsonb_build_object('from_state',from_state,'to_state',to_state,'reason',reason,'revision',to_revision),occurred_at
+				(SELECT workflow_id::text || ':' || to_revision::text AS id,'workflow_transition'::text AS kind,actor,'workflow.' || to_state AS action,'workflow'::text AS aggregate_type,workflow_id AS aggregate_uuid,
+					jsonb_build_object('from_state',from_state,'to_state',to_state,'reason',reason,'revision',to_revision) AS detail,occurred_at
 				FROM workflow_transitions
+				ORDER BY occurred_at DESC,workflow_id,to_revision LIMIT $1)
 			) combined ORDER BY occurred_at DESC,id LIMIT $1
 		) event
 		LEFT JOIN workflows workflow ON event.aggregate_type='workflow' AND workflow.id=event.aggregate_uuid
@@ -209,13 +211,13 @@ func (store *Store) managedFilesPage(ctx context.Context, id, mediaID *uuid.UUID
 	if mediaID != nil {
 		mediaIDValue = mediaID.String()
 	}
-	rows, err := store.Pool.Query(ctx, `SELECT item.id,item.media_id,item.media_kind,item.title,item.year,item.root_name,item.destination_relative,
+	rows, err := store.Pool.Query(ctx, `SELECT item.id::text,item.media_id::text,item.media_kind,item.title,item.year,item.root_name,item.destination_relative,
 		item.source_relative,item.plex_visible_target,item.state,item.generation,item.plex_confirmed,
 		item.verified_at,item.displaced_at,item.removed_at,item.variant,item.origin,item.quality_profile,
 		item.quality_evidence_state,item.quality_evidence,item.source_size_bytes,item.source_modified_at,
 		item.original_source_root,item.adoption_batch_id,item.plex_provider_guid,item.plex_target_inside_library,item.root_id,item.edition
 		FROM (
-			SELECT version.id::text AS id,media.id::text AS media_id,media.kind AS media_kind,media.title,media.year,
+			SELECT version.id AS id,media.id AS media_id,media.kind AS media_kind,media.title,media.year,
 				root.name AS root_name,link.destination_relative,version.source_relative,
 				root.plex_visible_root || '/' || link.destination_relative AS plex_visible_target,
 				version.state,version.generation,(confirmation.provider_namespace IS NOT NULL) AS plex_confirmed,
@@ -243,7 +245,7 @@ func (store *Store) managedFilesPage(ctx context.Context, id, mediaID *uuid.UUID
 			) confirmation ON true
 			LEFT JOIN library_link_removals removal ON removal.version_id=version.id
 			UNION ALL
-			SELECT adopted.id::text,media.id::text,media.kind,media.title,media.year,root.name,
+			SELECT adopted.id,media.id,media.kind,media.title,media.year,root.name,
 				adopted.destination_relative,adopted.original_relative,adopted.plex_observed_path,
 				adopted.state,1,true,adopted.verified_at,adopted.displaced_at,adopted.purged_at,
 				adopted.variant,'adoption'::text,profile.name,adopted.quality_evidence_state,
@@ -254,9 +256,9 @@ func (store *Store) managedFilesPage(ctx context.Context, id, mediaID *uuid.UUID
 			JOIN library_roots root ON root.id=adopted.root_id
 			JOIN quality_profiles profile ON profile.id=adopted.quality_profile_id
 		) item
-		WHERE ($1::uuid IS NULL OR item.id::uuid=$1::uuid) AND ($2::uuid IS NULL OR item.media_id::uuid=$2::uuid)
+		WHERE ($1::uuid IS NULL OR item.id=$1::uuid) AND ($2::uuid IS NULL OR item.media_id=$2::uuid)
 		ORDER BY CASE item.state WHEN 'current' THEN 0 WHEN 'verified' THEN 1 WHEN 'publishing' THEN 2 ELSE 3 END,
-			item.sort_at DESC,item.id
+			item.sort_at DESC,item.id::text
 		LIMIT $3 OFFSET $4`, idValue, mediaIDValue, limit, offset)
 	if err != nil {
 		return nil, err

@@ -382,3 +382,27 @@ func TestDynamicRangeIsInferredFromWholeTokensOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestVideoCodecIsInferredIncludingDottedH264AndH265(t *testing.T) {
+	now := time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC)
+	cases := map[string]string{
+		"Example.Movie.2020.1080p.WEB-DL.DD5.1.H.264-GRP":  "avc",
+		"Example.Movie.2020.2160p.WEB-DL.DDP5.1.H.265-GRP": "hevc",
+		"Example.Movie.2020.1080p.WEB-DL.x264-GRP":         "avc",
+		"Example.Movie.2020.1080p.WEB-DL.H265-GRP":         "hevc",
+		"Example.Movie.2020.1080p.WEB-DL.AV1-GRP":          "av1",
+		"Hava1.Movie.2020.1080p.WEB-DL-GRP":                "",
+	}
+	for title, want := range cases {
+		observation := InferTitleFacts(Observation{Title: title}, now)
+		got := ""
+		for _, fact := range observation.Facts {
+			if fact.Name == "video_codec" {
+				got = fact.Values[0]
+			}
+		}
+		if got != want {
+			t.Errorf("%s: video_codec=%q, want %q", title, got, want)
+		}
+	}
+}

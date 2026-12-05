@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -137,8 +138,8 @@ func (server *Server) searchWorkflow(writer http.ResponseWriter, request *http.R
 		return
 	}
 	var input searchWorkflowInput
-	if request.ContentLength != 0 {
-		if err := decodeJSON(request, &input, 8<<10); err != nil {
+	if request.Body != nil && request.ContentLength != 0 {
+		if err := decodeJSON(request, &input, 8<<10); err != nil && !errors.Is(err, io.EOF) {
 			writeError(writer, http.StatusBadRequest, "invalid_request", "request body is invalid")
 			return
 		}

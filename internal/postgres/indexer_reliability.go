@@ -3,7 +3,7 @@ package postgres
 import (
 	"context"
 
-	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"uuid"
 
 	"github.com/media-manager/media-manager/internal/releases"
@@ -42,8 +42,10 @@ func providerUnusableSQL(candidate string) string {
 }
 
 // loadIndexerReliability reads the same shares for in-process ranking.
-func loadIndexerReliability(ctx context.Context, transaction pgx.Tx) (releases.RankOptions, error) {
-	rows, err := transaction.Query(ctx, indexerReliabilitySQL)
+// It runs outside the Serializable write transaction so a scan of altmount_jobs
+// never takes relation-level SSI predicate locks against unrelated workflows.
+func loadIndexerReliability(ctx context.Context, pool *pgxpool.Pool) (releases.RankOptions, error) {
+	rows, err := pool.Query(ctx, indexerReliabilitySQL)
 	if err != nil {
 		return releases.RankOptions{}, err
 	}

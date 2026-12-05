@@ -390,6 +390,27 @@ func (store *Store) PersistSearch(ctx context.Context, search SearchContext, que
 			return workflows.Workflow{}, ErrSearchPartialRetryInvalid
 		}
 	}
+	subtitlePolicy, err := subtitles.ParsePolicy(search.Policy)
+	if err != nil {
+		return workflows.Workflow{}, err
+	}
+	// Load soft ranking inputs (30-day indexer reliability and cached Danish
+	// release-group shares) before starting the Serializable write transaction
+	// so PersistSearch neither acquires relation-level SSI predicate locks on
+	// altmount_jobs nor pins a second pool connection while holding the tx.
+	rankOptions, err := loadIndexerReliability(ctx, store.Pool)
+	if err != nil {
+		return workflows.Workflow{}, err
+	}
+	danishRequired := slices.Contains(subtitlePolicy.Required, "da") || slices.Contains(subtitlePolicy.RequiredAudio, "da")
+	danishAudioRequired := slices.Contains(subtitlePolicy.RequiredAudio, "da")
+	if danishRequired {
+		groups, groupErr := store.DanishGroupRecords(ctx)
+		if groupErr != nil {
+			return workflows.Workflow{}, groupErr
+		}
+		rankOptions.DanishGroupShare = groups.Shares(danishAudioRequired)
+	}
 	transaction, err := store.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.Serializable})
 	if err != nil {
 		return workflows.Workflow{}, err
@@ -587,19 +608,11 @@ func (store *Store) PersistSearch(ctx context.Context, search SearchContext, que
 			nextCompleted[outcome.IndexerInstanceID] = append([]SearchCandidateEvidence(nil), freshEvidence[outcome.IndexerInstanceID]...)
 		}
 	}
-	rankOptions, err := loadIndexerReliability(ctx, transaction)
-	if err != nil {
-		return workflows.Workflow{}, err
-	}
-	ranked := releases.RankWith(observations, evaluations, rankOptions)
-	subtitlePolicy, err := subtitles.ParsePolicy(search.Policy)
-	if err != nil {
-		return workflows.Workflow{}, err
-	}
-	if slices.Contains(subtitlePolicy.Required, "da") || slices.Contains(subtitlePolicy.RequiredAudio, "da") {
-		if ranked, err = store.rankForDanish(ctx, observations, evaluations, rankOptions, slices.Contains(subtitlePolicy.RequiredAudio, "da")); err != nil {
-			return workflows.Workflow{}, err
-		}
+	var ranked []releases.Evaluation
+	if danishRequired {
+		ranked = releases.RankForDanishSubtitlesWith(observations, evaluations, rankOptions)
+	} else {
+		ranked = releases.RankWith(observations, evaluations, rankOptions)
 	}
 	if options.RecoveryRescan {
 		partialNext, err := store.persistRecoveryDiscovery(ctx, transaction, search, ranked, candidateByObservation, candidateSequenceByObservation, options, now)

@@ -80,7 +80,6 @@ var apiTags = [][2]string{
 	{"adoption", "Importing files that already exist on disk."},
 	{"discovery", "Metadata search for new titles, request sources and import lists."},
 	{"settings", "Integrations, indexer credentials and budgets, library roots, quality profiles, notifications."},
-	{"commissioning", "Browser-only indexer commissioning v2 runs."},
 }
 
 var pathParameter = regexp.MustCompile(`\{([A-Za-z]+)\}`)
@@ -203,7 +202,13 @@ func (generator schemaGenerator) operation(operation apiOperation) map[string]an
 		envelope = map[string]any{"allOf": []any{envelope, map[string]any{"type": "object", "properties": map[string]any{"data": generator.schema(reflect.TypeOf(operation.Response))}}}}
 	}
 	success := map[string]any{"description": "Success. 202 means the work was queued; 204 means an idempotent no-op.", "content": map[string]any{"application/json": map[string]any{"schema": envelope}}}
-	if strings.HasSuffix(operation.Path, "/download") {
+	if operation.ResponseContentType != "" {
+		schema := map[string]any{"type": "string"}
+		if !strings.HasPrefix(operation.ResponseContentType, "text/") {
+			schema["format"] = "binary"
+		}
+		success["content"] = map[string]any{operation.ResponseContentType: map[string]any{"schema": schema}}
+	} else if strings.HasSuffix(operation.Path, "/download") {
 		success["content"] = map[string]any{"application/octet-stream": map[string]any{"schema": map[string]any{"type": "string", "format": "binary"}}}
 	}
 	result["responses"] = map[string]any{
