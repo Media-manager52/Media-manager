@@ -4,6 +4,8 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+## [0.1.0-beta.43] - 2026-12-05
+
 ### Added
 
 - **A live playback dashboard (System → Afspilning).** Every stream watched through the built-in Stremio/Nuvio addon shows live (refreshed every two seconds): poster, title and episode, who watches, quality, source, progress (as time when the running time is known), playing or paused, bandwidth, player and address, plus the last 30 days of playback per person and a "ser lige nu" card on the overview (`GET /api/v1/system/playback`). The addon counts the bytes of each video answer; a stream nobody reads for ten minutes moves to the history (`playback-history.json`, 90 days).
@@ -821,6 +823,7 @@ The first public beta: `main` at `0041902`, database schema 51. Everything Media
 - A subtitle-failed season output remained unpublished, undeleted, and visible for owner review as required.
 - The supported Docker stack, schema 30, production UI build, Go race suite, browser suite, and GitLab pipeline have passing evidence.
 
+[0.1.0-beta.43]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.43
 [0.1.0-beta.42]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.42
 [0.1.0-beta.41]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.41
 [0.1.0-beta.40]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.40
