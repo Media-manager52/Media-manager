@@ -1,10 +1,12 @@
 package stremio
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -295,5 +297,287 @@ func TestMetaShowsNordicOriginalName(t *testing.T) {
 		if w.Code != 200 || !strings.Contains(w.Body.String(), want) {
 			t.Fatalf("%s: %d %s", id, w.Code, w.Body)
 		}
+	}
+}
+
+func decodeMetaResponse(t *testing.T, w *httptest.ResponseRecorder) map[string]any {
+	t.Helper()
+	var envelope struct {
+		Meta map[string]any `json:"meta"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &envelope); err != nil {
+		t.Fatalf("invalid meta JSON: %v (%s)", err, w.Body.String())
+	}
+	return envelope.Meta
+}
+
+func TestMetaOverlaysDanishTitlePlotAndGenresInParallelOnAllProfiles(t *testing.T) {
+	cinemetaStarted := make(chan struct{})
+	tmdbStarted := make(chan struct{})
+	var barrierOnce atomic.Bool
+
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/meta/movie/tt2294629.json":
+			if barrierOnce.CompareAndSwap(false, true) {
+				close(cinemetaStarted)
+				select {
+				case <-tmdbStarted:
+				case <-time.After(time.Second):
+					t.Error("Cinemeta did not overlap with TMDB Danish lookup")
+				}
+			}
+			_, _ = io.WriteString(w, `{"meta":{
+				"id":"tt2294629","type":"movie","name":"Frozen",
+				"description":"English Frozen plot.",
+				"genres":["Animation","Adventure","Comedy"],
+				"imdbRating":"7.4",
+				"cast":["Kristen Bell","Idina Menzel"],
+				"links":[{"name":"7.4","category":"imdb","url":"https://imdb.com/title/tt2294629"}],
+				"trailers":[{"source":"TbQm5doF_Uc","type":"Trailer"}],
+				"poster":"https://cinemeta.test/frozen-poster.jpg",
+				"background":"https://cinemeta.test/frozen-bg.jpg",
+				"moviedb_id":109445
+			}}`)
+		case "/find/tt2294629":
+			if r.Header.Get("Authorization") != "Bearer test-token" {
+				t.Errorf("missing TMDB auth header")
+			}
+			if r.URL.Query().Get("external_source") != "imdb_id" {
+				t.Errorf("unexpected find query: %s", r.URL.RawQuery)
+			}
+			select {
+			case <-tmdbStarted:
+			default:
+				close(tmdbStarted)
+			}
+			select {
+			case <-cinemetaStarted:
+			case <-time.After(time.Second):
+				t.Error("TMDB Danish lookup did not overlap with Cinemeta")
+			}
+			_, _ = io.WriteString(w, `{"movie_results":[{"id":109445,"title":"Frozen","original_title":"Frozen","original_language":"en","release_date":"2013-11-20"}]}`)
+		case "/movie/109445":
+			if r.URL.Query().Get("language") != "da-DK" {
+				t.Errorf("detail language = %q, want da-DK", r.URL.Query().Get("language"))
+			}
+			_, _ = io.WriteString(w, `{"title":"Frost","original_title":"Frozen","original_language":"en","overview":"Da en profeti fanger kongeriget i evig vinter.","genres":[{"name":"Animation"},{"name":"Eventyr"},{"name":"Familie"}],"poster_path":"/tmdb-poster.jpg","backdrop_path":"/tmdb-bg.jpg"}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer provider.Close()
+
+	for _, kidsMode := range []bool{false, true} {
+		cfg := config{AddonToken: testToken, KidsMode: kidsMode, TMDBBaseURL: provider.URL, TMDBToken: "test-token"}
+		a := newAddon(cfg, nil, cinemeta{base: provider.URL, client: provider.Client()})
+		if kidsMode {
+			item := catalogSnapshotItem{ID: "tt2294629", Type: "movie", Name: "Frost"}
+			a.snapshot.Store(&catalogSnapshot{
+				Catalogs: map[string][]catalogSnapshotItem{"kids": {item}},
+				byID:     map[string]catalogSnapshotItem{"tt2294629": item},
+			})
+		}
+		w := httptest.NewRecorder()
+		a.routes().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/"+testToken+"/meta/movie/tt2294629.json", nil))
+		if w.Code != http.StatusOK {
+			t.Fatalf("kidsMode=%v: status=%d body=%s", kidsMode, w.Code, w.Body.String())
+		}
+		meta := decodeMetaResponse(t, w)
+		if meta["name"] != "Frost" {
+			t.Fatalf("kidsMode=%v: name=%v, want Frost", kidsMode, meta["name"])
+		}
+		if meta["description"] != "Da en profeti fanger kongeriget i evig vinter." {
+			t.Fatalf("kidsMode=%v: description=%v", kidsMode, meta["description"])
+		}
+		wantGenres := []any{"Animation", "Eventyr", "Familie"}
+		if !reflect.DeepEqual(meta["genres"], wantGenres) {
+			t.Fatalf("kidsMode=%v: genres=%#v, want %#v", kidsMode, meta["genres"], wantGenres)
+		}
+		// Existing Cinemeta metadata and artwork stay untouched.
+		if meta["id"] != "tt2294629" || meta["type"] != "movie" || meta["imdbRating"] != "7.4" || meta["moviedb_id"] != float64(109445) {
+			t.Fatalf("kidsMode=%v: identity/rating changed: %#v", kidsMode, meta)
+		}
+		if meta["poster"] != "https://cinemeta.test/frozen-poster.jpg" || meta["background"] != "https://cinemeta.test/frozen-bg.jpg" {
+			t.Fatalf("kidsMode=%v: existing artwork overwritten: poster=%v background=%v", kidsMode, meta["poster"], meta["background"])
+		}
+		if !reflect.DeepEqual(meta["cast"], []any{"Kristen Bell", "Idina Menzel"}) {
+			t.Fatalf("kidsMode=%v: cast changed: %#v", kidsMode, meta["cast"])
+		}
+		if links, _ := meta["links"].([]any); len(links) != 1 {
+			t.Fatalf("kidsMode=%v: links changed: %#v", kidsMode, meta["links"])
+		}
+		if trailers, _ := meta["trailers"].([]any); len(trailers) != 1 {
+			t.Fatalf("kidsMode=%v: trailers changed: %#v", kidsMode, meta["trailers"])
+		}
+	}
+}
+
+func TestMetaDanishOverlayPreservesVideosAndFallbacks(t *testing.T) {
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/meta/series/tt0944947.json":
+			_, _ = io.WriteString(w, `{"meta":{
+				"id":"tt0944947","type":"series","name":"Game of Thrones",
+				"description":"English fallback plot.",
+				"genres":["Adventure","Drama","Fantasy"],
+				"videos":[
+					{"id":"tt0944947:1:1","season":1,"episode":1,"name":"Winter Is Coming","released":"2011-04-17T00:00:00.000Z"},
+					{"id":"tt0944947:1:2","season":1,"episode":2,"name":"The Kingsroad","released":"2011-04-24T00:00:00.000Z"}
+				]
+			}}`)
+		case "/find/tt0944947":
+			_, _ = io.WriteString(w, `{"tv_results":[{"id":1399,"name":"Game of Thrones","original_name":"Game of Thrones","original_language":"en"}]}`)
+		case "/tv/1399":
+			// Empty Danish overview and empty genres: keep English description,
+			// translate Cinemeta's genres to Danish, fill missing artwork.
+			_, _ = io.WriteString(w, `{"name":"Game of Thrones","original_name":"Game of Thrones","original_language":"en","overview":"","genres":[],"poster_path":"/got.jpg","backdrop_path":"/got-bg.jpg"}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer provider.Close()
+
+	a := newAddon(config{AddonToken: testToken, TMDBBaseURL: provider.URL, TMDBToken: "test-token"}, nil, cinemeta{base: provider.URL, client: provider.Client()})
+	w := httptest.NewRecorder()
+	a.routes().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/"+testToken+"/meta/series/tt0944947.json", nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+	}
+	meta := decodeMetaResponse(t, w)
+	if meta["description"] != "English fallback plot." {
+		t.Fatalf("empty Danish overview should keep English description, got %v", meta["description"])
+	}
+	wantGenres := []any{"Eventyr", "Drama", "Fantasy"}
+	if !reflect.DeepEqual(meta["genres"], wantGenres) {
+		t.Fatalf("genres=%#v, want %#v", meta["genres"], wantGenres)
+	}
+	if meta["poster"] != "https://image.tmdb.org/t/p/w500/got.jpg" || meta["background"] != tmdbImageBase+"/got-bg.jpg" {
+		t.Fatalf("missing Cinemeta artwork should be filled from TMDB: poster=%v background=%v", meta["poster"], meta["background"])
+	}
+	wantVideos := []any{
+		map[string]any{"id": "tt0944947:1:1", "season": float64(1), "episode": float64(1), "name": "Winter Is Coming", "released": "2011-04-17T00:00:00.000Z"},
+		map[string]any{"id": "tt0944947:1:2", "season": float64(1), "episode": float64(2), "name": "The Kingsroad", "released": "2011-04-24T00:00:00.000Z"},
+	}
+	if !reflect.DeepEqual(meta["videos"], wantVideos) {
+		t.Fatalf("videos modified: got %#v, want %#v", meta["videos"], wantVideos)
+	}
+}
+
+func TestMetaDanishOverlayKeepsNordicOriginalNameWithDetails(t *testing.T) {
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/meta/series/tt2960144.json":
+			_, _ = io.WriteString(w, `{"meta":{"name":"Seaside Hotel","description":"English plot","genres":["Drama","Comedy"],"videos":[{"id":"tt2960144:1:1","season":1,"episode":1,"released":"2013-12-30T00:00:00.000Z"}]}}`)
+		case "/find/tt2960144":
+			_, _ = io.WriteString(w, `{"tv_results":[{"id":58474,"name":"Seaside Hotel","original_name":"Badehotellet","original_language":"da","first_air_date":"2013-12-30"}]}`)
+		case "/tv/58474":
+			// Even if TMDB's da-DK name falls back to English, the Nordic original name wins.
+			_, _ = io.WriteString(w, `{"name":"Seaside Hotel","original_name":"Badehotellet","original_language":"da","overview":"På et lille badehotel ved Vesterhavet.","genres":[{"name":"Drama"},{"name":"Komedie"}]}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer provider.Close()
+
+	a := newAddon(config{AddonToken: testToken, TMDBBaseURL: provider.URL, TMDBToken: "test-token"}, nil, cinemeta{base: provider.URL, client: provider.Client()})
+	w := httptest.NewRecorder()
+	a.routes().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/"+testToken+"/meta/series/tt2960144.json", nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+	}
+	meta := decodeMetaResponse(t, w)
+	if meta["name"] != "Badehotellet" {
+		t.Fatalf("name=%v, want Badehotellet", meta["name"])
+	}
+	if meta["description"] != "På et lille badehotel ved Vesterhavet." {
+		t.Fatalf("description=%v", meta["description"])
+	}
+	if !reflect.DeepEqual(meta["genres"], []any{"Drama", "Komedie"}) {
+		t.Fatalf("genres=%#v", meta["genres"])
+	}
+	if got := episodeIDs(meta); !reflect.DeepEqual(got, []string{"tt2960144:1:1"}) {
+		t.Fatalf("videos=%v", got)
+	}
+}
+
+func TestMetaFallsBackToCinemetaEnglishWhenTMDBFailsOrTimesOut(t *testing.T) {
+	cinemetaServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, `{"meta":{"name":"Frozen","description":"English plot","genres":["Animation","Adventure"]}}`)
+	}))
+	defer cinemetaServer.Close()
+
+	for _, mode := range []string{"find_500", "detail_500", "timeout"} {
+		t.Run(mode, func(t *testing.T) {
+			tmdbServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch mode {
+				case "find_500":
+					http.Error(w, "boom", http.StatusInternalServerError)
+				case "detail_500":
+					if r.URL.Path == "/find/tt2294629" {
+						_, _ = io.WriteString(w, `{"movie_results":[{"id":109445}]}`)
+						return
+					}
+					http.Error(w, "boom", http.StatusInternalServerError)
+				case "timeout":
+					<-r.Context().Done()
+				}
+			}))
+			defer tmdbServer.Close()
+
+			a := newAddon(config{AddonToken: testToken, TMDBBaseURL: tmdbServer.URL, TMDBToken: "test-token"}, nil, cinemeta{base: cinemetaServer.URL, client: cinemetaServer.Client()})
+			if mode == "timeout" {
+				a.tmdb.client.Timeout = 40 * time.Millisecond
+			}
+			w := httptest.NewRecorder()
+			a.routes().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/"+testToken+"/meta/movie/tt2294629.json", nil))
+			if w.Code != http.StatusOK {
+				t.Fatalf("status=%d, want 200 (body=%s)", w.Code, w.Body.String())
+			}
+			meta := decodeMetaResponse(t, w)
+			if meta["name"] != "Frozen" || meta["description"] != "English plot" || !reflect.DeepEqual(meta["genres"], []any{"Animation", "Adventure"}) {
+				t.Fatalf("expected Cinemeta English fallback, got %#v", meta)
+			}
+		})
+	}
+}
+
+func TestMetaDanishOverlayDoesNotPolluteEnglishTMDBCache(t *testing.T) {
+	var detailCalls atomic.Int32
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/meta/movie/tt2294629.json":
+			_, _ = io.WriteString(w, `{"meta":{"name":"Frozen","description":"English plot"}}`)
+		case "/find/tt2294629":
+			_, _ = io.WriteString(w, `{"movie_results":[{"id":109445,"title":"Frozen","original_title":"Frozen","original_language":"en","release_date":"2013-11-20"}]}`)
+		case "/movie/109445":
+			detailCalls.Add(1)
+			_, _ = io.WriteString(w, `{"title":"Frost","original_title":"Frozen","original_language":"en","overview":"Dansk tekst","genres":[{"name":"Familie"}]}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer provider.Close()
+
+	a := newAddon(config{AddonToken: testToken, TMDBBaseURL: provider.URL, TMDBToken: "test-token"}, nil, cinemeta{base: provider.URL, client: provider.Client()})
+	w := httptest.NewRecorder()
+	a.routes().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/"+testToken+"/meta/movie/tt2294629.json", nil))
+	if w.Code != http.StatusOK || decodeMetaResponse(t, w)["name"] != "Frost" {
+		t.Fatalf("meta response: %d %s", w.Code, w.Body.String())
+	}
+
+	// English Meta lookup used by indexer search must stay English.
+	english, err := a.tmdb.Meta(context.Background(), "movie", "tt2294629")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if english.Name != "Frozen" || english.FirstYear() != 2013 {
+		t.Fatalf("English tmdb.Meta polluted: %#v", english)
+	}
+
+	// Danish lookup stays cached separately without hitting TMDB again.
+	danish, err := a.tmdb.DanishMeta(context.Background(), "movie", "tt2294629")
+	if err != nil || danish.Name != "Frost" || detailCalls.Load() != 1 {
+		t.Fatalf("DanishMeta = %#v, err=%v, detailCalls=%d", danish, err, detailCalls.Load())
 	}
 }

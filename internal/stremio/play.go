@@ -44,7 +44,7 @@ func (a *addon) play(w http.ResponseWriter, r *http.Request) {
 	handle, err := os.Open(full)
 	if err != nil {
 		logf("play %s: open: %v", file.ID, err)
-		http.Error(w, "file is not readable on the AltMount mount", http.StatusBadGateway)
+		http.Error(w, "Filen kan ikke læses lige nu. Prøv igen om lidt.", http.StatusBadGateway)
 		return
 	}
 	defer handle.Close()

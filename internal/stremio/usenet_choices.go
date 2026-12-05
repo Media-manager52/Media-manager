@@ -1,0 +1,114 @@
+package stremio
+
+import (
+	"encoding/json"
+	"os"
+	"sort"
+	"time"
+)
+
+// maxChoices bounds the remembered release choices. When it is reached the
+// oldest quarter is forgotten, so a viewer who is picking from an open stream
+// list right now never loses their choice.
+const maxChoices = 5000
+
+func (u *usenetService) capChoicesLocked() {
+	if u.choices == nil {
+		u.choices = map[string]choiceInfo{}
+		return
+	}
+	if len(u.choices) < maxChoices {
+		return
+	}
+	type aged struct {
+		id string
+		at time.Time
+	}
+	all := make([]aged, 0, len(u.choices))
+	for id, info := range u.choices {
+		all = append(all, aged{id, info.seenAt})
+	}
+	sort.Slice(all, func(i, j int) bool { return all[i].at.Before(all[j].at) })
+	for _, entry := range all[:len(all)/4] {
+		delete(u.choices, entry.id)
+	}
+}
+
+// rememberRanks stores the order the viewer sees, for the automatic fallback.
+func (u *usenetService) rememberRanks(entries []streamEntry) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if len(entries) > 0 {
+		if first, ok := u.choices[entries[0].release.ID]; ok {
+			// Earlier lists of the same title no longer count.
+			for id, info := range u.choices {
+				if info.rank != 0 && info.target == first.target {
+					info.rank = 0
+					u.choices[id] = info
+				}
+			}
+		}
+	}
+	for i, entry := range entries {
+		if info, ok := u.choices[entry.release.ID]; ok {
+			info.rank = i + 1
+			u.choices[entry.release.ID] = info
+		}
+	}
+}
+
+// stalePreparedAge is how old a finished preparation must be before a file
+// missing from the mount counts as cleaned up rather than not yet visible.
+const stalePreparedAge = 2 * time.Minute
+
+// dropStalePrepared forgets a finished preparation whose file AltMount has
+// since removed, so pressing the same card again prepares the release again
+// instead of answering with the vanished file for up to 24 hours.
+func (u *usenetService) dropStalePrepared(id string) {
+	u.mu.Lock()
+	p := u.streams[id]
+	u.mu.Unlock()
+	fromDisk := p == nil
+	if fromDisk {
+		raw, err := os.ReadFile(u.recordPath(id))
+		if err != nil {
+			return
+		}
+		var saved preparedStream
+		if json.Unmarshal(raw, &saved) != nil {
+			return
+		}
+		p = &saved
+	} else {
+		select {
+		case <-p.done:
+		default:
+			return
+		}
+	}
+	if p.URL == "" || p.Error != "" || time.Since(p.At) < stalePreparedAge || u.validPrepared(p.URL) {
+		return
+	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	// Another request may have re-prepared it meanwhile (often to the same
+	// path): only drop exactly the record that was checked.
+	if fromDisk {
+		if u.streams[id] != nil {
+			return
+		}
+		raw, err := os.ReadFile(u.recordPath(id))
+		var again preparedStream
+		if err != nil || json.Unmarshal(raw, &again) != nil || again.URL != p.URL || !again.At.Equal(p.At) {
+			return
+		}
+	} else if u.streams[id] != p {
+		return
+	}
+	delete(u.streams, id)
+	_ = os.Remove(u.recordPath(id))
+	if title := releaseTitleFromURL(p.URL); title != "" {
+		delete(u.preparedTitles, normalizeReleaseTitle(title))
+	}
+	logf("prepared file for %s is gone from the mount; preparing it again", id)
+}

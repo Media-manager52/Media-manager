@@ -85,3 +85,45 @@ func TestTMDBResolverRejectsMissingToken(t *testing.T) {
 		t.Fatal("resolver without token should be nil")
 	}
 }
+
+func TestTMDBDanishMetaUsesSeparateCacheFromEnglishMeta(t *testing.T) {
+	var findCalls, detailCalls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/find/tt2294629":
+			findCalls.Add(1)
+			_, _ = w.Write([]byte(`{"movie_results":[{"id":109445,"title":"Frozen","original_title":"Frozen","original_language":"en","release_date":"2013-11-20"}]}`))
+		case "/movie/109445":
+			detailCalls.Add(1)
+			if r.URL.Query().Get("language") != "da-DK" {
+				t.Errorf("language = %q, want da-DK", r.URL.Query().Get("language"))
+			}
+			_, _ = w.Write([]byte(`{"title":"Frost","original_title":"Frozen","original_language":"en","overview":"Dansk handling","genres":[{"name":"Animation"},{"name":"Familie"}]}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	resolver := newTMDBResolver(server.URL, "test-token")
+	en, err := resolver.Meta(context.Background(), "movie", "tt2294629")
+	if err != nil || en.Name != "Frozen" {
+		t.Fatalf("first Meta = %#v, %v", en, err)
+	}
+	da, err := resolver.DanishMeta(context.Background(), "movie", "tt2294629")
+	if err != nil || da.Name != "Frost" || da.Description != "Dansk handling" || len(da.Genres) != 2 {
+		t.Fatalf("DanishMeta = %#v, %v", da, err)
+	}
+	// Repeat both calls: each hits its own cache without extra requests.
+	en2, err := resolver.Meta(context.Background(), "movie", "tt2294629")
+	if err != nil || en2.Name != "Frozen" {
+		t.Fatalf("cached Meta = %#v, %v", en2, err)
+	}
+	da2, err := resolver.DanishMeta(context.Background(), "movie", "tt2294629")
+	if err != nil || da2.Name != "Frost" {
+		t.Fatalf("cached DanishMeta = %#v, %v", da2, err)
+	}
+	if findCalls.Load() != 2 || detailCalls.Load() != 1 {
+		t.Fatalf("calls find=%d detail=%d, want 2 and 1", findCalls.Load(), detailCalls.Load())
+	}
+}

@@ -56,9 +56,16 @@ type choiceInfo struct {
 	target       target
 	seasonPack   bool
 	danishAudio  bool
+	// rank is the 1-based position of the card in the last stream list that
+	// showed this release (0 = not shown). The automatic fallback after a dead
+	// release follows the same order the viewer saw.
+	rank   int
+	seenAt time.Time
 }
+
 type usenetService struct {
 	a              *addon
+	pre            prewarmState
 	mu             sync.Mutex
 	streams        map[string]*preparedStream
 	choices        map[string]choiceInfo
@@ -87,7 +94,7 @@ type streamEntry struct {
 
 const (
 	healthVersion     = 3
-	maxUsenetStreams  = 24
+	maxUsenetStreams  = 6
 	blockedReleaseTTL = 2 * time.Hour
 	// Missing Usenet articles do not come back, so a release AltMount could
 	// not assemble stays hidden far longer than a transient failure.
@@ -126,6 +133,8 @@ func subtitleEvidenceRank(label string) int {
 		return 2
 	case strings.Contains(label, "Conflicting"):
 		return 0
+	case strings.Contains(label, "Not listed by indexer"):
+		return -1
 	default:
 		return 1
 	}
@@ -170,6 +179,9 @@ func (u *usenetService) loadPreparedTitles() {
 			}
 			continue
 		}
+		if p.Choice != nil && (p.Choice.SeasonPack || isSeasonPack(p.Choice.Release)) {
+			continue
+		}
 		if title := releaseTitleFromURL(p.URL); title != "" && !isSeasonPack(title) {
 			u.preparedTitles[normalizeReleaseTitle(title)] = p.URL
 		}
@@ -178,10 +190,8 @@ func (u *usenetService) loadPreparedTitles() {
 func (u *usenetService) rememberChoice(release usenetRelease, t target, displayTitle string, year int) {
 	size, _ := strconv.ParseInt(release.value("size"), 10, 64)
 	u.mu.Lock()
-	if len(u.choices) >= 5000 {
-		u.choices = map[string]choiceInfo{}
-	}
-	u.choices[release.ID] = choiceInfo{media: t.Kind + ":" + t.IMDb, indexer: release.Indexer, title: release.Title, displayTitle: displayTitle, evidence: release.subtitleLabel(), size: size, healthKey: releaseHealthKey(release), year: year, target: t, seasonPack: isSeasonPack(release.Title), danishAudio: hasDanishAudio(release)}
+	u.capChoicesLocked()
+	u.choices[release.ID] = choiceInfo{seenAt: time.Now(), media: t.Kind + ":" + t.IMDb, indexer: release.Indexer, title: release.Title, displayTitle: displayTitle, evidence: release.subtitleLabel(), size: size, healthKey: releaseHealthKey(release), year: year, target: t, seasonPack: release.value("release_scope") == "season_pack" || isSeasonPack(release.Title), danishAudio: hasDanishAudio(release)}
 	info := u.choices[release.ID]
 	u.mu.Unlock()
 	var raw string
@@ -367,20 +377,27 @@ func (u *usenetService) markReleaseHealthy(key string) {
 
 // errDeadRelease marks a release whose articles are gone from Usenet
 // (Media Manager answers 422); retrying the same NZB cannot succeed.
-var errDeadRelease = errors.New("articles are missing from Usenet")
+var errDeadRelease = errors.New("dele af filen mangler på Usenet")
 
 func blockablePrepareError(err error) bool {
 	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return false
 	}
 	message := err.Error()
-	return !strings.Contains(message, "expired") && !strings.Contains(message, "interrupted")
+	// Records saved before the Danish texts still hold the English words.
+	for _, transient := range []string{"expired", "interrupted", "udløbet", "afbrudt"} {
+		if strings.Contains(message, transient) {
+			return false
+		}
+	}
+	return true
 }
 func (u *usenetService) rememberPrepared(raw, title string) {
+	urlTitle := releaseTitleFromURL(raw)
 	if title == "" {
-		title = releaseTitleFromURL(raw)
+		title = urlTitle
 	}
-	if title == "" || isSeasonPack(title) {
+	if title == "" || isSeasonPack(title) || (urlTitle != "" && isSeasonPack(urlTitle)) {
 		return
 	}
 	u.mu.Lock()
@@ -626,7 +643,7 @@ func (u *usenetService) search(ctx context.Context, t target) ([]map[string]any,
 		}
 		size, _ := strconv.ParseInt(release.value("size"), 10, 64)
 		ready := false
-		if isSeasonPack(release.Title) {
+		if release.value("release_scope") == "season_pack" || isSeasonPack(release.Title) {
 			_, ready = u.packedEpisode(choiceInfo{title: release.Title, target: t, seasonPack: true})
 		} else {
 			ready = u.isPrepared(release.Title)
@@ -684,50 +701,15 @@ func (u *usenetService) search(ctx context.Context, t target) ([]map[string]any,
 	}
 	entries = mergeSameFiles(entries)
 	// Kids prefer Danish speech before quality and before applying the limit.
-	// Main keeps its existing quality ordering.
-	less := func(i, j int) bool {
-		if u.a.cfg.KidsMode {
-			di, dj := hasDanishAudio(entries[i].release), hasDanishAudio(entries[j].release)
-			if di != dj {
-				return di
-			}
-		}
-		if u.a.cfg.ReadyFirst && entries[i].ready != entries[j].ready {
-			return entries[i].ready
-		}
-		// A complete-series collection is valid, but an episode stream should
-		// prefer a season pack or single episode. Keep complete collections
-		// available at the bottom so they can still be tried.
-		if entries[i].completeSeries != entries[j].completeSeries {
-			return !entries[i].completeSeries
-		}
-		// A fight night's main card before its prelims and early prelims.
-		if pi, pj := fightPart(entries[i].release.Title), fightPart(entries[j].release.Title); pi != pj {
-			return pi < pj
-		}
-		// Quality first: resolution, source, HDR, audio and bitrate/size.
-		if cmp := compareQuality(qualityOrder(entries[i].release), qualityOrder(entries[j].release)); cmp != 0 {
-			return cmp > 0
-		}
-		// For equal quality, prefer a prepared/verified copy, then Danish
-		// evidence, then the larger file.
-		if entries[i].ready != entries[j].ready {
-			return entries[i].ready
-		}
-		if entries[i].verified != entries[j].verified {
-			return entries[i].verified
-		}
-		ri := subtitleEvidenceRank(entries[i].release.subtitleLabel())
-		rj := subtitleEvidenceRank(entries[j].release.subtitleLabel())
-		if ri != rj {
-			return ri > rj
-		}
-		return entries[i].size > entries[j].size
-	}
-	sort.SliceStable(entries, less)
+	// Main keeps its resolution order, preferring Danish evidence within each
+	// resolution tier.
+	sort.SliceStable(entries, func(i, j int) bool {
+		return entryLess(entries[i], entries[j], u.a.cfg.KidsMode, u.a.cfg.ReadyFirst)
+	})
 	// One card per file. The same file from other indexers stays registered
 	// (rememberChoice above) as the playback fallback, see alternateChoice.
 	entries, roles := highlight(entries, u.a.cfg.KidsMode, u.a.cfg.ReadyFirst, t.Kind)
+	u.rememberRanks(entries)
 	streams := make([]map[string]any, 0, len(entries))
 	for i, entry := range entries {
 		streams = append(streams, u.releaseStream(entry.release, roles[i]))
@@ -735,6 +717,7 @@ func (u *usenetService) search(ctx context.Context, t target) ([]map[string]any,
 	streams = trimCards(streams, entries, roles, maxUsenetStreams)
 	return streams, nil
 }
+
 func (u *usenetService) recordPath(id string) string {
 	return filepath.Join(u.a.cfg.UsenetStateDir, id+".json")
 }
@@ -757,6 +740,7 @@ func (u *usenetService) prepare(ctx context.Context, id string) (string, error) 
 	if !releaseIDPattern.MatchString(id) {
 		return "", errors.New("invalid release choice")
 	}
+	u.dropStalePrepared(id)
 	u.mu.Lock()
 	for key, cached := range u.streams {
 		if time.Since(cached.At) > 24*time.Hour {
@@ -791,7 +775,7 @@ func (u *usenetService) prepare(ctx context.Context, id string) (string, error) 
 			}
 			if len(u.streams) >= 1024 {
 				u.mu.Unlock()
-				return "", errors.New("stream preparation capacity reached")
+				return "", errors.New("For mange klargøringer på én gang. Prøv igen om lidt.")
 			}
 			// Persist intent before any grab/upload: an interrupted attempt is not
 			// blindly repeated after addon restart.
@@ -830,7 +814,7 @@ func (u *usenetService) prepare(ctx context.Context, id string) (string, error) 
 		return "", &prepareFailure{message: p.Error, safe: p.FallbackSafe}
 	}
 	if time.Since(p.At) > 24*time.Hour {
-		return "", errors.New("Stream expired. Refresh releases.")
+		return "", errors.New("Kilden er udløbet. Åbn listen med kilder igen.")
 	}
 	return p.URL, nil
 }
@@ -843,24 +827,24 @@ func (u *usenetService) prepareUpstream(ctx context.Context, id string) (string,
 	request.Header.Set("Authorization", "Bearer "+u.a.cfg.MMOwnerToken)
 	response, err := u.client.Do(request)
 	if err != nil {
-		return "", errors.New("Media Manager preparation was interrupted. Refresh releases before retrying.")
+		return "", errors.New("Klargøringen blev afbrudt. Åbn listen med kilder igen og prøv igen.")
 	}
 	defer response.Body.Close()
 	switch response.StatusCode {
 	case http.StatusOK:
 	case http.StatusServiceUnavailable:
 		if mmErrorCode(response) == "streaming_retrieval_unavailable" {
-			return "", &prepareFailure{message: "The indexer could not deliver this release. Try another source.", safe: true}
+			return "", &prepareFailure{message: "Indexeren kunne ikke levere udgivelsen. Vælg en anden kilde.", safe: true}
 		}
-		return "", errors.New("Media Manager cannot prepare streams right now; preparation was interrupted.")
+		return "", errors.New("Media Manager kan ikke klargøre lige nu; klargøringen blev afbrudt.")
 	case http.StatusGone:
-		return "", errors.New("Release choice expired. Refresh releases.")
+		return "", errors.New("Valget er udløbet. Åbn listen med kilder igen.")
 	case http.StatusUnprocessableEntity:
-		return "", fmt.Errorf("AltMount could not prepare the selected release: %w", errDeadRelease)
+		return "", fmt.Errorf("Udgivelsen kan ikke afspilles: %w", errDeadRelease)
 	case http.StatusGatewayTimeout:
-		return "", errors.New("AltMount preparation did not finish. Refresh releases before retrying.")
+		return "", errors.New("Klargøringen blev ikke færdig i tide. Vælg en anden kilde.")
 	default:
-		return "", errors.New("AltMount could not prepare the selected release")
+		return "", errors.New("Udgivelsen kunne ikke klargøres. Vælg en anden kilde.")
 	}
 	var result struct {
 		Data struct {
@@ -868,11 +852,11 @@ func (u *usenetService) prepareUpstream(ctx context.Context, id string) (string,
 		} `json:"data"`
 	}
 	if json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(&result) != nil {
-		return "", errors.New("Invalid Media Manager response")
+		return "", errors.New("Media Manager svarede uventet. Prøv igen.")
 	}
 	prepared, ok := preparedPath(result.Data.Path)
 	if !ok || !strings.HasPrefix(result.Data.Path, "/") || !u.validPreparedSyntax(prepared) {
-		return "", errors.New("Media Manager returned an unexpected stream path")
+		return "", errors.New("Media Manager svarede med en ukendt filsti. Prøv igen.")
 	}
 	return prepared, nil
 }
@@ -956,7 +940,7 @@ func (a *addon) usenetPlay(w http.ResponseWriter, r *http.Request) {
 		a.usenet.recordPlayback(info)
 	}
 	if !a.usenet.validPreparedSyntax(raw) {
-		http.Error(w, "Stream address is unavailable", http.StatusServiceUnavailable)
+		http.Error(w, "Kilden kan ikke afspilles lige nu. Vælg en anden kilde.", http.StatusServiceUnavailable)
 		return
 	}
 	if prepared && !info.seasonPack {

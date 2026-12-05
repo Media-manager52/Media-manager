@@ -3,11 +3,12 @@ package stremio
 import (
 	"fmt"
 	"math"
+	"regexp"
 	"strings"
 )
 
 // Stream cards say in plain Danish what the viewer gets: one bold line with
-// the picture ("★ Anbefalet · 4K Dolby Vision") and one line of text
+// the picture ("▶ Afspil · 4K Dolby Vision") and one line of text
 // ("Engelsk tale · Danske undertekster · Dolby Atmos 7.1 · Blu-ray i fuld
 // kvalitet"). Nuvio shows `name` and `title`; Kodi shows both too.
 //
@@ -34,6 +35,7 @@ type streamCard struct {
 	role    cardRole
 	ready   bool
 	kids    bool
+	size    int64
 	// pack replaces the season-pack words, e.g. for a saved pack.
 	pack string
 	// place replaces the first words, e.g. "I dit bibliotek".
@@ -41,6 +43,8 @@ type streamCard struct {
 }
 
 const (
+	// playLabel marks the one obvious choice at the top of the list.
+	playLabel      = "▶ Afspil"
 	readyNow       = "Starter med det samme"
 	readyOnServer  = "Ligger klar"
 	smallerFile    = "Mindre fil"
@@ -59,7 +63,7 @@ func (c streamCard) name() string {
 	}
 	switch c.role {
 	case cardRecommended:
-		picture = joinNonEmpty(" · ", "★ Anbefalet", picture)
+		picture = joinNonEmpty(" · ", playLabel, picture)
 	case cardReady:
 		picture = joinNonEmpty(" · ", "⚡ "+readyNow, picture)
 	case cardSmaller:
@@ -93,7 +97,31 @@ func (c streamCard) text() string {
 		// DANiSH or "Dansk" in a dubbed release's name is about the speech.
 		subtitles = ""
 	}
-	return joinNonEmpty(" · ", lead, speech, subtitles, friendlySound(r), friendlySource(r), pack)
+	return joinNonEmpty(" · ", lead, speech, subtitles, friendlySound(r), friendlySource(r), pack, friendlySize(c.size))
+}
+
+// friendlySize formats a file size in plain Danish style ("850 MB", "4,2 GB"
+// below 10 GB, or "14 GB"). Tiny or unknown sizes are left out.
+func friendlySize(bytes int64) string {
+	const (
+		mb = 1 << 20
+		gb = 1 << 30
+	)
+	if bytes < mb {
+		return ""
+	}
+	if bytes < gb {
+		roundedMB := math.Round(float64(bytes) / float64(mb))
+		if roundedMB >= 1024 {
+			return "1,0 GB"
+		}
+		return fmt.Sprintf("%.0f MB", roundedMB)
+	}
+	val := float64(bytes) / float64(gb)
+	if math.Round(val*10) < 100 {
+		return strings.Replace(fmt.Sprintf("%.1f GB", val), ".", ",", 1)
+	}
+	return fmt.Sprintf("%.0f GB", math.Round(val))
 }
 
 // friendlyRange spells the picture format out; Dolby Vision releases nearly
@@ -292,8 +320,8 @@ const (
 // highlight puts the best few files at the top of a quality-sorted list and
 // says what each one is for:
 //
-//   - ★ Anbefalet: the best resolution, with Danish speech or Danish
-//     subtitles if any file of that resolution has them.
+//   - ▶ Afspil: prefers Danish speech or Danish subtitles, then the best
+//     resolution.
 //   - ⚡ Starter med det samme: up to two prepared files. With readyFirst
 //     (PLAYBACK_READY_FIRST) they come before the recommended file.
 //   - Mindre fil: the smallest 1080p copy, for a slow connection.
@@ -349,31 +377,99 @@ func highlight(entries []streamEntry, kids, readyFirst bool, kind string) ([]str
 	return out, outRoles
 }
 
-// recommended is the first file of the best resolution, preferring Danish
-// speech or reported Danish subtitles, then a Danish release tag. Complete
-// series packs and a fight night's prelims only count when nothing else is
-// there.
-func recommended(entries []streamEntry) int {
-	eligible := func(e streamEntry) bool { return !e.completeSeries && fightPart(e.release.Title) == 0 }
-	found := false
-	top := -1
-	for _, entry := range entries {
-		if eligible(entry) {
-			found = true
-			top = max(top, qualityOrder(entry.release).resolution)
+// entryLess orders search results: in kids mode Danish speech leads; next
+// come ready copies (when readyFirst is set), single episodes/season packs
+// before complete-series packs, main fight cards before prelims, then by
+// resolution. Within the same resolution, releases with Danish speech or
+// subtitle evidence come before releases without (and releases observed
+// without Danish rank below unknown), ahead of source/REMUX and other quality
+// tiers.
+func entryLess(a, b streamEntry, kids, readyFirst bool) bool {
+	if kids {
+		da, db := hasDanishAudio(a.release), hasDanishAudio(b.release)
+		if da != db {
+			return da
 		}
 	}
-	if !found {
-		return 0
+	if readyFirst && a.ready != b.ready {
+		return a.ready
 	}
-	pick, pickScore := -1, -1
+	// A complete-series collection is valid, but an episode stream should
+	// prefer a season pack or single episode. Keep complete collections
+	// available at the bottom so they can still be tried.
+	if a.completeSeries != b.completeSeries {
+		return !a.completeSeries
+	}
+	// A fight night's main card before its prelims and early prelims.
+	if pa, pb := fightPart(a.release.Title), fightPart(b.release.Title); pa != pb {
+		return pa < pb
+	}
+	qa, qb := qualityOrder(a.release), qualityOrder(b.release)
+	if qa.resolution != qb.resolution {
+		return qa.resolution > qb.resolution
+	}
+	// Within the same resolution, Danish speech or subtitle evidence comes
+	// ahead of source/REMUX, and releases observed without Danish rank below
+	// unknown.
+	if da, db := danishScore(a.release), danishScore(b.release); da != db {
+		return da > db
+	}
+	ra := subtitleEvidenceRank(a.release.subtitleLabel())
+	rb := subtitleEvidenceRank(b.release.subtitleLabel())
+	if (ra < 0) != (rb < 0) {
+		return ra >= 0
+	}
+	// Quality next: source, HDR, audio and bitrate/size.
+	if cmp := compareQuality(qa, qb); cmp != 0 {
+		return cmp > 0
+	}
+	// For equal quality, prefer a prepared/verified copy, then subtitle
+	// evidence, then the larger file.
+	if a.ready != b.ready {
+		return a.ready
+	}
+	if a.verified != b.verified {
+		return a.verified
+	}
+	if ra != rb {
+		return ra > rb
+	}
+	return a.size > b.size
+}
+
+// recommendedMinResolution keeps the Danish-first pick from choosing a
+// low-quality copy: Danish evidence only outranks resolution among files of
+// at least 720p (qualityOrder resolution 3), unless there are none.
+const recommendedMinResolution = 3
+
+// recommended is the best eligible file: highest Danish speech/subtitle
+// evidence first, then highest resolution, then the existing list order.
+// Complete series packs and a fight night's prelims only count when nothing
+// else is there.
+func recommended(entries []streamEntry) int {
+	hasGood := false
+	for _, entry := range entries {
+		if !entry.completeSeries && fightPart(entry.release.Title) == 0 && qualityOrder(entry.release).resolution >= recommendedMinResolution {
+			hasGood = true
+			break
+		}
+	}
+	eligible := func(e streamEntry) bool {
+		return !e.completeSeries && fightPart(e.release.Title) == 0 && (!hasGood || qualityOrder(e.release).resolution >= recommendedMinResolution)
+	}
+	pick, pickScore, pickRes := -1, -1, -1
 	for i, entry := range entries {
-		if !eligible(entry) || qualityOrder(entry.release).resolution != top {
+		if !eligible(entry) {
 			continue
 		}
-		if score := danishScore(entry.release); score > pickScore {
-			pick, pickScore = i, score
+		score := danishScore(entry.release)
+		res := qualityOrder(entry.release).resolution
+		if pick < 0 || score > pickScore || (score == pickScore && res > pickRes) {
+			pick, pickScore, pickRes = i, score, res
 		}
+	}
+	if pick < 0 {
+		return 0
 	}
 	return pick
 }
@@ -407,27 +503,39 @@ func smallerCopy(entries []streamEntry, taken map[int]cardRole, pick int, kind s
 	return found, found >= 0
 }
 
-// Card limits per resolution, after the highlighted cards. A 4K-heavy list
-// still offers 1080p files, and files that would look the same on screen
-// are shown at most twice.
+// Card limits per resolution, after the highlighted cards. The list is kept
+// short for the family (▶ Afspil and a few alternatives, maxUsenetStreams in
+// all); a 4K-heavy list still offers 1080p files, and files that would look
+// the same on screen are shown once. Every other release stays registered as
+// an automatic fallback behind the shown cards (rememberRanks).
 const (
-	max4KCards    = 10
-	max1080pCards = 10
-	maxOtherCards = 4
-	maxLookAlikes = 2
+	max4KCards    = 3
+	max1080pCards = 3
+	maxOtherCards = 2
+	maxLookAlikes = 1
 )
 
 func trimCards(streams []map[string]any, entries []streamEntry, roles []cardRole, limit int) []map[string]any {
 	out := []map[string]any{}
 	perTier := map[int]int{}
 	looks := map[string]int{}
+	// A fight night's prelims and early prelims are separate broadcasts: the
+	// first card of each part is always kept, even past the limit.
+	parts := map[int]bool{}
 	for i, stream := range streams {
-		if len(out) == limit {
-			break
+		part := fightPart(entries[i].release.Title)
+		first := !parts[part]
+		if len(out) >= limit {
+			if first {
+				parts[part] = true
+				out = append(out, stream)
+			}
+			continue
 		}
-		look := fmt.Sprint(stream["name"], "|", stream["title"])
+		look := fmt.Sprint(stream["name"], "|", sizeSuffix.ReplaceAllString(fmt.Sprint(stream["title"]), ""))
 		if roles[i] != cardPlain {
 			looks[look]++
+			parts[part] = true
 			out = append(out, stream)
 			continue
 		}
@@ -438,15 +546,20 @@ func trimCards(streams []map[string]any, entries []streamEntry, roles []cardRole
 		case 4:
 			tier, cap = 4, max1080pCards
 		}
-		if perTier[tier] >= cap || looks[look] >= maxLookAlikes {
+		if !first && (perTier[tier] >= cap || looks[look] >= maxLookAlikes) {
 			continue
 		}
 		perTier[tier]++
 		looks[look]++
+		parts[part] = true
 		out = append(out, stream)
 	}
 	return out
 }
+
+// sizeSuffix is the file size at the end of a card's text; two cards that
+// differ only in it look alike.
+var sizeSuffix = regexp.MustCompile(` · [0-9]+(,[0-9])? (MB|GB)$`)
 
 // sameFileShare: two uploads of the same resolution whose sizes differ by at
 // most this share are the same file posted twice ("-Aisha" and

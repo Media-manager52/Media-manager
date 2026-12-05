@@ -104,7 +104,7 @@ func TestReadyFirstPrefersPreparedCopyBeforeHigherResolution(t *testing.T) {
 	a.snapshot.Store(&catalogSnapshot{byID: map[string]catalogSnapshotItem{"tt0000001": {ID: "tt0000001", Name: "Example", ReleaseInfo: "2020"}}})
 	a.usenet.rememberPrepared("/nuvio/Example.2020.1080p.WEB-DL/movie.mkv", preparedTitle)
 	streams, err := a.usenet.search(context.Background(), target{Kind: "movie", IMDb: "tt0000001"})
-	if err != nil || len(streams) != 2 || !strings.HasSuffix(streams[0]["url"].(string), "/usenet/prepared") || !strings.HasPrefix(streams[0]["name"].(string), "⚡ "+readyNow) || !strings.HasPrefix(streams[1]["name"].(string), "★ Anbefalet · 4K") {
+	if err != nil || len(streams) != 2 || !strings.HasSuffix(streams[0]["url"].(string), "/usenet/prepared") || !strings.HasPrefix(streams[0]["name"].(string), "⚡ "+readyNow) || !strings.HasPrefix(streams[1]["name"].(string), playLabel+" · 4K") {
 		t.Fatalf("unprepared source outranked a ready copy: %v %v", streams, err)
 	}
 }

@@ -159,6 +159,14 @@ func newProfileHandler(viewers *viewerStore, tracker *playbackTracker, profiles 
 				info = profiles[selected].describePlayback(r.Context(), rest)
 			}
 			report := tracker.begin(key, viewer, info, r, rangeStart(r))
+			if id, ok := strings.CutPrefix(rest, "usenet/"); ok && profiles[selected].usenet != nil {
+				// Reading progress drives the next-episode preparation.
+				usenet, inner := profiles[selected].usenet, report
+				report = func(sent int64, done bool) {
+					inner(sent, done)
+					usenet.noteProgress(id, tracker, key)
+				}
+			}
 			counter := &countingWriter{ResponseWriter: w, report: report}
 			defer func() { report(counter.sent, true) }()
 			w = counter

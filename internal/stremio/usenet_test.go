@@ -249,7 +249,7 @@ func TestUsenetReleasePresentationIsCompact(t *testing.T) {
 	}}
 	stream := a.usenet.releaseStream(r, cardPlain)
 	title := stream["title"].(string)
-	want := "Danske undertekster · Dolby Atmos · Blu-ray"
+	want := "Danske undertekster · Dolby Atmos · Blu-ray · 4,7 GB"
 	if title != want {
 		t.Fatalf("stream title:\n%s\nwant:\n%s", title, want)
 	}
@@ -599,7 +599,7 @@ func TestStreamCardPresentation(t *testing.T) {
 	if name := pack["name"].(string); name != "4K Dolby Vision" {
 		t.Fatalf("Dolby Vision + HDR should collapse to one label, got %q", name)
 	}
-	if title := pack["title"].(string); title != "Dolby Atmos 5.1 · Streamingtjeneste · Hele sæsonen i én pakke" {
+	if title := pack["title"].(string); title != "Dolby Atmos 5.1 · Streamingtjeneste · Hele sæsonen i én pakke · 62 GB" {
 		t.Fatalf("pack card: %s", title)
 	}
 	langs := a.usenet.releaseStream(usenetRelease{ID: "id", Indexer: "X", Title: "Movie.1080p", Facts: []releaseFact{
@@ -610,7 +610,7 @@ func TestStreamCardPresentation(t *testing.T) {
 	if lt := langs["title"].(string); lt != "Engelsk tale (+3 sprog)" {
 		t.Fatalf("language text: %s", lt)
 	}
-	for role, want := range map[cardRole]string{cardRecommended: "★ Anbefalet · 1080p", cardReady: "⚡ Starter med det samme · 1080p", cardSmaller: "1080p · Mindre fil"} {
+	for role, want := range map[cardRole]string{cardRecommended: playLabel + " · 1080p", cardReady: "⚡ Starter med det samme · 1080p", cardSmaller: "1080p · Mindre fil"} {
 		if name := a.usenet.releaseStream(usenetRelease{ID: "id", Title: "Movie.1080p"}, role)["name"]; name != want {
 			t.Errorf("role %d: name=%q want %q", role, name, want)
 		}
@@ -690,23 +690,20 @@ func TestKidsDanishSpeechBeforeQualityAndResultLimit(t *testing.T) {
 		a.snapshot.Store(&catalogSnapshot{byID: map[string]catalogSnapshotItem{"tt0000001": {ID: "tt0000001", Type: "movie", Name: "Movie", ReleaseInfo: "2020"}}})
 		for attempt := 0; attempt < 2; attempt++ { // Include the cached response.
 			streams, err := a.streamsFor(context.Background(), target{Kind: "movie", IMDb: "tt0000001"})
-			// The foreign files look alike on screen: two plain cards are
-			// enough (main also names one of them recommended).
-			want := 5
-			if kids {
-				want = 4
-			}
+			// Both modes recommend the 1080p Danish copy and keep one of
+			// the look-alike 4K cards plus the 720p Danish copy.
+			want := 3
 			if err != nil || len(streams) != want {
 				t.Fatalf("kids=%v: streams=%d err=%v", kids, len(streams), err)
 			}
 			first := streams[0]["behaviorHints"].(map[string]any)["filename"].(string)
+			second := streams[1]["behaviorHints"].(map[string]any)["filename"].(string)
 			if kids {
-				second := streams[1]["behaviorHints"].(map[string]any)["filename"].(string)
 				if !strings.Contains(first, "1080p.WEB-DL.DKDUB") || !strings.Contains(second, "720p.WEB-DL.DKDUB") {
 					t.Fatalf("Danish choices lost or not ordered by quality: %q, %q", first, second)
 				}
-			} else if !strings.Contains(first, "2160p.REMUX") {
-				t.Fatalf("Main quality order changed: %q", first)
+			} else if !strings.Contains(first, "1080p.WEB-DL.DKDUB") || !strings.Contains(second, "2160p.REMUX") {
+				t.Fatalf("Main order changed: %q, %q", first, second)
 			}
 		}
 	}
@@ -1087,7 +1084,7 @@ func TestTrimCardsKeepsEveryResolutionAndFewLookAlikes(t *testing.T) {
 	for _, s := range out {
 		count[s["name"].(string)]++
 	}
-	if len(out) != 23 || count["4K"] != max4KCards || count["1080p"] != max1080pCards || count["720p"] != maxLookAlikes || out[0]["name"] != "★" {
+	if len(out) != 1+max4KCards+max1080pCards+maxLookAlikes || count["4K"] != max4KCards || count["1080p"] != max1080pCards || count["720p"] != maxLookAlikes || out[0]["name"] != "★" {
 		t.Fatalf("trimmed: %d %v", len(out), count)
 	}
 }
@@ -1132,5 +1129,28 @@ func TestPreparationUsesTheMediaManagerTransport(t *testing.T) {
 	}
 	if len(transport.paths) != 1 || transport.paths[0] != "POST /api/v1/streaming/releases/11111111-1111-1111-1111-111111111111/prepare" {
 		t.Fatalf("transport saw %v", transport.paths)
+	}
+}
+
+func TestTrimCardsKeepsEachFightNightPart(t *testing.T) {
+	entries, streams, roles := []streamEntry{}, []map[string]any{}, []cardRole{}
+	add := func(title string) {
+		entries = append(entries, streamEntry{release: usenetRelease{Title: title}})
+		streams = append(streams, map[string]any{"name": title, "title": title})
+		roles = append(roles, cardPlain)
+	}
+	for i := 0; i < 8; i++ {
+		add(fmt.Sprintf("UFC.325.%d.1080p", i))
+	}
+	add("UFC.325.Prelims.1080p")
+	add("UFC.325.Prelims.720p")
+	add("UFC.325.Early.Prelims.1080p")
+	out := trimCards(streams, entries, roles, 6)
+	names := map[string]bool{}
+	for _, s := range out {
+		names[s["name"].(string)] = true
+	}
+	if !names["UFC.325.Prelims.1080p"] || !names["UFC.325.Early.Prelims.1080p"] || len(out) > 6+2 {
+		t.Fatalf("fight-night parts lost: %d %v", len(out), names)
 	}
 }

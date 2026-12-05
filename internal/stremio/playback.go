@@ -114,6 +114,17 @@ func (tracker *playbackTracker) loadLocked() {
 	}
 }
 
+// session returns a copy of the live session for key.
+func (tracker *playbackTracker) session(key string) (PlaybackSession, bool) {
+	tracker.mu.Lock()
+	defer tracker.mu.Unlock()
+	session, ok := tracker.sessions[key]
+	if !ok {
+		return PlaybackSession{}, false
+	}
+	return session.PlaybackSession, true
+}
+
 // known reports whether a live session already describes key.
 func (tracker *playbackTracker) known(key string) bool {
 	tracker.mu.Lock()

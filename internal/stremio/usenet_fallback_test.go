@@ -39,7 +39,7 @@ func TestFallbackRequiresExactEpisodeYearAndAudio(t *testing.T) {
 			}
 			a.usenet.choices[choiceID] = selected
 			a.usenet.choices["22222222-2222-4222-8222-222222222222"] = candidate
-			_, _, ok := a.usenet.alternateChoice(choiceID)
+			_, _, ok := a.usenet.alternateChoice(choiceID, false)
 			if ok != (mode == "exact") {
 				t.Fatalf("fallback accepted=%v", ok)
 			}
