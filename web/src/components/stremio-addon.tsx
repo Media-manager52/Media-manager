@@ -6,7 +6,7 @@ import { createStremioViewer, deleteStremioViewer, renameStremioViewer, loadStre
 import { chipColor, initials } from "@/components/icon-chip"
 import { fieldClass } from "@/components/setup-forms"
 import { useToast } from "@/components/toast"
-import { Button, Card, CardHeader, Empty, ErrorBox } from "@/components/ui"
+import { Button, Card, CardHeader, Dialog, Empty, ErrorBox } from "@/components/ui"
 import { errorMessage } from "@/i18n"
 import { ListSkeleton } from "@/pages/overview"
 
@@ -88,14 +88,24 @@ function ViewersCard({ kids }: { kids: boolean }) {
     },
     onError: (error) => toast("bad", errorMessage(error)),
   })
+  const [renaming, setRenaming] = useState<APIStremioViewer | null>(null)
+  const [renameText, setRenameText] = useState("")
+  const [removing, setRemoving] = useState<APIStremioViewer | null>(null)
   const remove = useMutation({
     mutationFn: (viewer: APIStremioViewer) => deleteStremioViewer(viewer.name),
-    onSuccess: () => void client.invalidateQueries({ queryKey: ["stremio-viewers"] }),
+    onSuccess: (_, viewer) => {
+      setRemoving(null)
+      toast("good", `${viewer.name}s adresse er slettet og virker ikke længere.`)
+      void client.invalidateQueries({ queryKey: ["stremio-viewers"] })
+    },
     onError: (error) => toast("bad", errorMessage(error)),
   })
   const rename = useMutation({
     mutationFn: ({ viewer, newName }: { viewer: APIStremioViewer; newName: string }) => renameStremioViewer(viewer.name, newName),
-    onSuccess: () => void client.invalidateQueries({ queryKey: ["stremio-viewers"] }),
+    onSuccess: () => {
+      setRenaming(null)
+      void client.invalidateQueries({ queryKey: ["stremio-viewers"] })
+    },
     onError: (error) => toast("bad", errorMessage(error)),
   })
   const copy = async (viewer: APIStremioViewer) => {
@@ -110,21 +120,28 @@ function ViewersCard({ kids }: { kids: boolean }) {
     event.preventDefault()
     if (name.trim()) add.mutate()
   }
+  const submitRename = (event: FormEvent) => {
+    event.preventDefault()
+    const trimmed = renameText.trim()
+    if (renaming && trimmed && trimmed !== renaming.name) rename.mutate({ viewer: renaming, newName: trimmed })
+  }
   return (
     <Card>
       <CardHeader title="Personer" description="Giv hver person sin egen adresse, så System → Afspilning viser, hvem der ser hvad. Den åbner den samme profil som ovenfor; installér den i personens Nuvio-profil i stedet for den fælles adresse." />
       {viewers.error ? <div className="px-5 pb-3"><ErrorBox error={viewers.error} retry={() => viewers.refetch()} /></div> : null}
       <ul className="divide-y divide-line">
         {(viewers.data ?? []).map((viewer) => (
-          <li key={viewer.name} className="flex items-center gap-3 px-5 py-2.5">
+          <li key={viewer.name} className="flex flex-wrap items-center gap-3 px-5 py-2.5">
             <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white" style={{ background: chipColor(viewer.name) }}>{initials(viewer.name)}</span>
             <div className="min-w-0 flex-1">
-              <div className="font-medium">{viewer.name}</div>
+              <div className="truncate font-medium">{viewer.name}</div>
               <div className="text-xs text-text-3">{viewer.profile === "kids" ? "Børneprofil" : "Voksenprofil"}</div>
             </div>
-            <Button onClick={() => void copy(viewer)}>Kopiér adresse</Button>
-            <button type="button" aria-label={`Omdøb ${viewer.name}`} onClick={() => { const newName = window.prompt(`Nyt navn til ${viewer.name} (adressen bliver den samme)`, viewer.name)?.trim(); if (newName && newName !== viewer.name) rename.mutate({ viewer, newName }) }} className="rounded-lg p-2 text-text-3 hover:bg-surface-2 hover:text-text"><Pencil className="size-4" /></button>
-            <button type="button" aria-label={`Slet ${viewer.name}`} onClick={() => { if (window.confirm(`Slet ${viewer.name}? Adressen holder op med at virke med det samme.`)) remove.mutate(viewer) }} className="rounded-lg p-2 text-text-3 hover:bg-surface-2 hover:text-bad"><Trash2 className="size-4" /></button>
+            <div className="flex items-center gap-1">
+              <Button onClick={() => void copy(viewer)}>Kopiér adresse</Button>
+              <button type="button" aria-label={`Omdøb ${viewer.name}`} onClick={() => { setRenaming(viewer); setRenameText(viewer.name) }} className="rounded-lg p-2 text-text-3 hover:bg-surface-2 hover:text-text"><Pencil className="size-4" /></button>
+              <button type="button" aria-label={`Slet ${viewer.name}`} onClick={() => setRemoving(viewer)} className="rounded-lg p-2 text-text-3 hover:bg-surface-2 hover:text-bad"><Trash2 className="size-4" /></button>
+            </div>
           </li>
         ))}
       </ul>
@@ -135,6 +152,37 @@ function ViewersCard({ kids }: { kids: boolean }) {
         ) : null}
         <Button variant="primary" type="submit" busy={add.isPending} disabled={!name.trim()}>Tilføj person</Button>
       </form>
+      <Dialog
+        open={renaming !== null}
+        onClose={() => { if (!rename.isPending) setRenaming(null) }}
+        title={renaming ? `Omdøb ${renaming.name}` : "Omdøb"}
+        footer={
+          <>
+            <Button variant="ghost" disabled={rename.isPending} onClick={() => setRenaming(null)}>Fortryd</Button>
+            <Button variant="primary" busy={rename.isPending} disabled={!renaming || !renameText.trim() || renameText.trim() === renaming.name} onClick={() => { if (renaming && renameText.trim()) rename.mutate({ viewer: renaming, newName: renameText.trim() }) }}>Gem navn</Button>
+          </>
+        }
+      >
+        {renaming ? (
+          <form onSubmit={submitRename}>
+            <p className="mb-3">Adressen bliver den samme, så intet skal installeres igen.</p>
+            <label className="block text-sm font-medium text-text">Nyt navn<input value={renameText} onChange={(event) => setRenameText(event.target.value)} maxLength={40} className={fieldClass} /></label>
+          </form>
+        ) : null}
+      </Dialog>
+      <Dialog
+        open={removing !== null}
+        onClose={() => { if (!remove.isPending) setRemoving(null) }}
+        title={removing ? `Slet ${removing.name}?` : "Slet person"}
+        footer={
+          <>
+            <Button variant="ghost" disabled={remove.isPending} onClick={() => setRemoving(null)}>Fortryd</Button>
+            <Button variant="danger" busy={remove.isPending} onClick={() => { if (removing) remove.mutate(removing) }}>Slet adresse</Button>
+          </>
+        }
+      >
+        {removing ? <p>Adressen holder op med at virke med det samme.</p> : null}
+      </Dialog>
     </Card>
   )
 }

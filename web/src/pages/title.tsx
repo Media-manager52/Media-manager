@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { ChevronDown, RefreshCw } from "lucide-react"
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { Link, useParams } from "react-router"
 
 import { isNotFound, loadMediaDetail, refreshMediaMetadata, type APIManagedFile, type APIMediaDetail, type APIMediaSeason, type APIWorkflow } from "@/api/client"
 import { ReplaceFile } from "@/components/replace-file"
 import { useToast } from "@/components/toast"
-import { Badge, Button, Card, CardHeader, cx, Dot, Empty, ErrorBox, Skeleton } from "@/components/ui"
+import { Badge, Button, Card, CardHeader, cx, Dot, Empty, ErrorBox, ShowMore, Skeleton } from "@/components/ui"
 import { TitleActions } from "@/components/title-actions"
 import { CastRow, TitleAbout, TitleHero } from "@/components/title-hero"
 import { WorkflowActions } from "@/components/workflow-actions"
@@ -16,6 +16,7 @@ import { fileLabel, shortLanguages } from "@/lib/file-label"
 import { fileQuality } from "@/lib/file-quality"
 import { describeVariant, workflowHref } from "@/lib/links"
 import { episodeStatus, rollupSeriesSeasons, type EpisodeStatus, type SeriesSeasonRollup } from "@/lib/series-variants"
+import { useShowMore } from "@/lib/show-more"
 import type { Tone } from "@/lib/tone"
 
 export function TitlePage() {
@@ -30,6 +31,10 @@ export function TitlePage() {
 function TitleView({ detail }: { detail: APIMediaDetail }) {
   const { media, workflows, seasons, files } = detail
   const meta = media.metadata
+  useEffect(() => {
+    document.title = `${media.title} · Media Manager`
+    return () => { document.title = "Media Manager" }
+  }, [media.title])
   return (
     <>
       <TitleHero media={media} />
@@ -179,15 +184,20 @@ function SeasonRow({ season, rollup }: { season: APIMediaSeason; rollup?: Series
 }
 
 function FilesCard({ files }: { files: APIManagedFile[] }) {
-  const current = files.filter((file) => file.state === "current")
+  const current = useMemo(() => files.filter((file) => file.state === "current"), [files])
+  const sorted = useMemo(
+    () => [...current].sort((a, b) => a.destination_relative.localeCompare(b.destination_relative, "da", { numeric: true })),
+    [current],
+  )
+  const { shown, remaining, showMore } = useShowMore(sorted, 200)
   if (current.length === 0) return null
-  const sorted = [...current].sort((a, b) => a.destination_relative.localeCompare(b.destination_relative, "da", { numeric: true }))
   return (
     <Card>
       <CardHeader title="Filer i biblioteket" description={`${current.length} ${current.length === 1 ? "fil" : "filer"}`} />
       <ul className="divide-y divide-line">
-        {sorted.slice(0, 200).map((file) => <FileRow key={file.id} file={file} startOpen={current.length === 1} />)}
+        {shown.map((file) => <FileRow key={file.id} file={file} startOpen={current.length === 1} />)}
       </ul>
+      <ShowMore remaining={remaining} onClick={showMore} />
     </Card>
   )
 }

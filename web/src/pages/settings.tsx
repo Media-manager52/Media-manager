@@ -46,6 +46,7 @@ export function SettingsPage() {
       {section === "usenet-servere" ? <UsenetServersSection /> : null}
       {section === "stremio" ? <StremioAddonSection /> : null}
       {section === "overtag" ? <AdoptionGuide /> : null}
+      {!sections.some((entry) => entry.id === section) ? <Card><Empty title="Ukendt indstillingsside">Vælg en fane ovenfor.</Empty></Card> : null}
     </>
   )
 }

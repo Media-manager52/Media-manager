@@ -86,7 +86,7 @@ for folder in "$MEDIA_ROOT" "$MOVIES" "$TV"; do
 done
 MEDIA_LIBRARY="$MEDIA_ROOT"
 mkdir -p "$MEDIA_LIBRARY" 2>/dev/null || true
-mkdir -p data/backups
+mkdir -p data/backups data/stremio
 
 say
 PUBLIC_ORIGIN=$(prompt "Cosmos public origin for Media Manager (e.g. https://media-manager.example.com)" "")

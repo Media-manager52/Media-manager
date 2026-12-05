@@ -3,7 +3,7 @@ import { useMemo, useState, type ReactNode } from "react"
 import { HardDriveDownload, Inbox, Play, Radar } from "lucide-react"
 import { Link, useParams } from "react-router"
 
-import { createBackup, loadActivity, loadBackups, loadQueue, loadRecycle, loadRepairs, loadSupportBundle, loadSystemHealth, loadSystemInfo, restoreRecycle, type APIRecycleEntry } from "@/api/client"
+import { createBackup, loadActivity, loadBackups, loadQueue, loadRecycle, loadRepairs, loadSupportBundle, loadSystemHealth, loadSystemInfo, restoreRecycle, retryBackupOffsite, type APIRecycleEntry } from "@/api/client"
 import { AltMountStatusSection } from "@/components/altmount-status"
 import { chipColor, IconChip, initials } from "@/components/icon-chip"
 import { PlaybackSection } from "@/components/playback"
@@ -54,6 +54,7 @@ export function SystemPage() {
       {section === "reparationer" ? <Repairs /> : null}
       {section === "papirkurv" ? <RecycleBin /> : null}
       {section === "aktivitet" ? <ActivityLog /> : null}
+      {!sections.some((entry) => entry.id === section) ? <Card><Empty title="Ukendt systemside">Vælg en fane ovenfor.</Empty></Card> : null}
     </>
   )
 }
@@ -220,6 +221,11 @@ function Backups() {
     onSuccess: async () => { toast("good", "Backup er sat i kø. Den bliver kontrolleret med en prøve-gendannelse."); await queryClient.invalidateQueries({ queryKey: ["backups"] }) },
     onError: (error) => toast("bad", errorMessage(error)),
   })
+  const retryOffsite = useMutation({
+    mutationFn: retryBackupOffsite,
+    onSuccess: async () => { toast("good", "Ekstern kopiering er sat i kø igen."); await queryClient.invalidateQueries({ queryKey: ["backups"] }) },
+    onError: (error) => toast("bad", errorMessage(error)),
+  })
   if (query.error) return <ErrorBox error={query.error} />
   if (!query.data) return <Card><ListSkeleton /></Card>
   const b = query.data
@@ -263,7 +269,15 @@ function Backups() {
             <Badge tone={record.local_file_deleted ? "neutral" : record.state === "verified" ? "good" : record.state === "failed" ? "bad" : "info"}>{backupStateLabel(record.state, record.local_file_deleted)}</Badge>
             <span className="flex-1">{formatDateTime(record.completed_at ?? record.created_at)}</span>
             <span className="tabular text-text-3">{formatBytes(record.size_bytes)}</span>
-            {(!record.local_file_deleted || confirmedExternalCopy(record)) && externalCopyState(record, b.offsite.configured) !== "not_configured" ? <span className="w-full text-text-2">{externalCopyLabel(externalCopyState(record, b.offsite.configured))}</span> : null}
+            {(!record.local_file_deleted || confirmedExternalCopy(record)) && externalCopyState(record, b.offsite.configured) !== "not_configured" ? (
+              <div className="flex w-full flex-wrap items-center justify-between gap-2 text-text-2">
+                <span>{externalCopyLabel(externalCopyState(record, b.offsite.configured))}</span>
+                {record.state === "verified" && !record.local_file_deleted && externalCopyState(record, b.offsite.configured) === "failed" ? (
+                  <Button busy={retryOffsite.isPending && retryOffsite.variables === record.id} onClick={() => retryOffsite.mutate(record.id)}>Prøv ekstern kopi igen</Button>
+                ) : null}
+              </div>
+            ) : null}
+            {record.offsite_error ? <span className="w-full break-words text-bad">{record.offsite_error}</span> : null}
             {record.last_error ? <span className="w-full break-words text-bad">{record.last_error}</span> : null}
           </li>
         ))}

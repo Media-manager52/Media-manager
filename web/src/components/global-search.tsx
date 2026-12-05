@@ -32,9 +32,8 @@ export function GlobalSearch({ onNavigate, autoFocus = false, shortcut = false }
   }, [shortcut])
   const navigate = useNavigate()
   const [value, setValue] = useState("")
-  const [open, setOpen] = useState(false)
-  const [armed, setArmed] = useState(autoFocus)
-  const catalog = useQuery({ queryKey: ["media", "catalog"], queryFn: ({ signal }) => loadCatalogMediaBounded(signal), staleTime: 60_000, enabled: armed })
+  const [open, setOpen] = useState(autoFocus)
+  const catalog = useQuery({ queryKey: ["media", "catalog"], queryFn: ({ signal }) => loadCatalogMediaBounded(signal), staleTime: 60_000, refetchOnWindowFocus: false, enabled: open })
   const needle = value.trim()
   const matches = useMemo(() => searchTitles(catalog.data?.items ?? [], needle, 6), [catalog.data, needle])
   const leave = () => {
@@ -64,7 +63,7 @@ export function GlobalSearch({ onNavigate, autoFocus = false, shortcut = false }
           type="search"
           autoFocus={autoFocus}
           value={value}
-          onFocus={() => { setArmed(true); setOpen(true) }}
+          onFocus={() => setOpen(true)}
           onChange={(event) => { setValue(event.target.value); setOpen(true) }}
           placeholder="Søg i dine titler"
           autoComplete="off"

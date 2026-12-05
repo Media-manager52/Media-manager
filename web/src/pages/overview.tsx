@@ -196,14 +196,19 @@ function HealthRow({ ok, label, detail }: { ok: boolean; label: string; detail: 
   )
 }
 
+function localDateKey(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
+}
+
 function UpcomingCard() {
-  const query = useQuery({ queryKey: ["calendar", "week"], queryFn: ({ signal }) => loadCalendar(signal) })
+  const query = useQuery({ queryKey: ["calendar"], queryFn: ({ signal }) => loadCalendar(signal) })
   const today = new Date()
-  today.setHours(0, 0, 0, 0)
-  const week = new Date(today.getTime() + 7 * 86400_000)
+  const todayKey = localDateKey(today)
+  const weekEnd = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 7)
+  const weekKey = localDateKey(weekEnd)
   const upcoming = (query.data ?? []).filter((entry) => {
-    const date = new Date(entry.air_date)
-    return date >= today && date < week
+    const day = entry.air_date.slice(0, 10)
+    return day >= todayKey && day < weekKey
   })
   return (
     <Card>

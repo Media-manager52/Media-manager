@@ -66,8 +66,10 @@ test("a person can be renamed without a new address", async ({ page }) => {
     }
     return route.fulfill({ json: { data: [{ name: "Main 1", profile: "main", manifest_url: "https://stremio.example.test/v/manifest.json", created_at: "2026-12-05T00:00:00Z" }] } })
   })
-  page.on("dialog", (dialog) => void dialog.accept("Mor"))
   await page.goto("/indstillinger/stremio")
   await page.getByRole("button", { name: "Omdøb Main 1" }).click()
+  const dialog = page.getByRole("dialog", { name: "Omdøb Main 1" })
+  await dialog.getByLabel("Nyt navn").fill("Mor")
+  await dialog.getByRole("button", { name: "Gem navn" }).click()
   await expect.poll(() => writes.at(-1)).toEqual({ method: "PATCH", path: "/api/v1/settings/stremio/viewers/Main%201", body: { name: "Mor" } })
 })

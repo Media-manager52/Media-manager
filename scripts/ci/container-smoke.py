@@ -47,7 +47,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix=project, dir=os.environ.get("RUNNER_TEMP")) as temp:
         root = Path(temp)
         root.chmod(0o755)  # Container UIDs must traverse the disposable mount roots.
-        for name in ["altmount", "movies", "tv", "media", "backups"]:
+        for name in ["altmount", "movies", "tv", "media", "backups", "stremio"]:
             (root / name).mkdir(mode=0o755)
         token = secrets.token_urlsafe(32)
         commit = os.environ.get("GITHUB_SHA", "local-ci-validation")
@@ -56,7 +56,7 @@ def main():
             # Parent of the "altmount" directory; mounted at /mnt in the API.
             "ALTMOUNT_HOST_PARENT_PATH": str(root),
             "MOVIES_HOST_PATH": str(root / "movies"), "TV_HOST_PATH": str(root / "tv"),
-            "MEDIA_LIBRARY_HOST_PATH": str(root / "media"), "MEDIA_NETWORK": project,
+            "MEDIA_LIBRARY_HOST_PATH": str(root / "media"), "STREMIO_DATA_HOST_PATH": str(root / "stremio"), "MEDIA_NETWORK": project,
             "MEDIA_MANAGER_API_PORT": "38081", "MEDIA_MANAGER_COMMIT": commit,
             "MEDIA_MANAGER_VERSION": "ci", "MEDIA_MANAGER_UID": "65532",
             "MEDIA_MANAGER_GID": "65532", "MEDIA_LIBRARY_GID": "65532",
