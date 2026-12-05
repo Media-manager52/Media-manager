@@ -230,6 +230,9 @@ func (worker *Worker) runBatch(ctx context.Context) (bool, error) {
 		if handlerErr == nil {
 			handlerErr = heartbeatErr
 		}
+		// Use a short detached context for final outbox acknowledgement so work
+		// that completed or deferred during graceful shutdown is durably recorded.
+		ackCtx, cancelAck := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		if handlerErr != nil {
 			retryAt := nextRetryAt(handlerErr, event.Attempts, time.Now())
 			var deferred interface{ RetryAt() time.Time }
@@ -241,23 +244,28 @@ func (worker *Worker) runBatch(ctx context.Context) (bool, error) {
 				}
 				var deferErr error
 				if preserve {
-					deferErr = worker.Store.DeferOutboxPreservingAttempts(ctx, event.ID, worker.Owner, safeError(handlerErr), retryAt)
+					deferErr = worker.Store.DeferOutboxPreservingAttempts(ackCtx, event.ID, worker.Owner, safeError(handlerErr), retryAt)
 				} else {
-					deferErr = worker.Store.DeferOutbox(ctx, event.ID, worker.Owner, safeError(handlerErr), retryAt)
+					deferErr = worker.Store.DeferOutbox(ackCtx, event.ID, worker.Owner, safeError(handlerErr), retryAt)
 				}
+				cancelAck()
 				if deferErr != nil {
 					return true, deferErr
 				}
 				continue
 			}
-			if failErr := worker.Store.FailOutbox(ctx, event.ID, worker.Owner, safeError(handlerErr), retryAt); failErr != nil {
+			if failErr := worker.Store.FailOutbox(ackCtx, event.ID, worker.Owner, safeError(handlerErr), retryAt); failErr != nil {
+				cancelAck()
 				return true, failErr
 			}
+			cancelAck()
 			continue
 		}
-		if err := worker.Store.CompleteOutbox(ctx, event.ID, worker.Owner); err != nil {
+		if err := worker.Store.CompleteOutbox(ackCtx, event.ID, worker.Owner); err != nil {
+			cancelAck()
 			return true, err
 		}
+		cancelAck()
 	}
 	return len(events) > 0, nil
 }

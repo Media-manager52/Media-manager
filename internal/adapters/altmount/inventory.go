@@ -93,7 +93,16 @@ func Enumerate(mapping OutputMapping, reportedPath string) (Inventory, error) {
 	return result, nil
 }
 
+const maxWalkDepth = 32
+
 func walkRoot(root *os.Root, current, base string, files *[]OutputFile) error {
+	return walkRootDepth(root, current, base, 0, files)
+}
+
+func walkRootDepth(root *os.Root, current, base string, depth int, files *[]OutputFile) error {
+	if depth > maxWalkDepth {
+		return ErrOutputMapping
+	}
 	directory, err := root.Open(current)
 	if err != nil {
 		return err
@@ -108,12 +117,15 @@ func walkRoot(root *os.Root, current, base string, files *[]OutputFile) error {
 		if current != "." {
 			path = filepath.Join(current, entry.Name())
 		}
-		info, err := root.Stat(path)
+		info, err := root.Lstat(path)
 		if err != nil {
 			return err
 		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			continue
+		}
 		if info.IsDir() {
-			if err := walkRoot(root, path, base, files); err != nil {
+			if err := walkRootDepth(root, path, base, depth+1, files); err != nil {
 				return err
 			}
 			continue

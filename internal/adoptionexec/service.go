@@ -66,32 +66,16 @@ func (service *Service) HandleExecute(ctx context.Context, event postgres.Outbox
 		}
 	}
 	if err := applyOperations(ctx, service.Store, rootPaths, operations); err != nil {
-		latest, _ := service.Store.ListAdoptionOperations(ctx, current.Batch.ID)
-		rollbackErr := rollbackOperations(ctx, service.Store, rootPaths, latest)
-		phase := "filesystem operation"
-		if rollbackErr != nil {
-			phase = "filesystem operation with incomplete rollback"
-		}
-		return service.fail(current, latest, executionFailure{phase: phase})
+		return service.rollbackAndFail(ctx, current, rootPaths, "filesystem operation")
 	}
 	if service.MediaInfoProbe == nil {
-		latest, _ := service.Store.ListAdoptionOperations(ctx, current.Batch.ID)
-		_ = rollbackOperations(ctx, service.Store, rootPaths, latest)
-		return service.fail(current, latest, executionFailure{phase: "media-info configuration"})
+		return service.rollbackAndFail(ctx, current, rootPaths, "media-info configuration")
 	}
 	if err := captureMediaInfo(ctx, service.Store, service.MediaInfoProbe, rootPaths, operations); err != nil {
-		latest, _ := service.Store.ListAdoptionOperations(ctx, current.Batch.ID)
-		rollbackErr := rollbackOperations(ctx, service.Store, rootPaths, latest)
-		phase := "media-info inspection"
-		if rollbackErr != nil {
-			phase += " with incomplete rollback"
-		}
-		return service.fail(current, latest, executionFailure{phase: phase})
+		return service.rollbackAndFail(ctx, current, rootPaths, "media-info inspection")
 	}
 	if service.PlexClientFor == nil {
-		latest, _ := service.Store.ListAdoptionOperations(ctx, current.Batch.ID)
-		_ = rollbackOperations(ctx, service.Store, rootPaths, latest)
-		return service.fail(current, latest, executionFailure{phase: "Plex client configuration"})
+		return service.rollbackAndFail(ctx, current, rootPaths, "Plex client configuration")
 	}
 	refreshed := map[string]bool{}
 	for _, item := range current.Items {
@@ -101,9 +85,7 @@ func (service *Service) HandleExecute(ctx context.Context, event postgres.Outbox
 		}
 		client, err := service.PlexClientFor(item.Plex)
 		if err != nil || client.Refresh(ctx, item.Root.PlexLibraryID, item.Root.PlexVisibleRoot) != nil {
-			latest, _ := service.Store.ListAdoptionOperations(ctx, current.Batch.ID)
-			_ = rollbackOperations(ctx, service.Store, rootPaths, latest)
-			return service.fail(current, latest, executionFailure{phase: "Plex refresh"})
+			return service.rollbackAndFail(ctx, current, rootPaths, "Plex refresh")
 		}
 		refreshed[key] = true
 	}
@@ -164,15 +146,34 @@ func (service *Service) HandlePlexConfirm(ctx context.Context, event postgres.Ou
 	return service.Store.CompleteAdoptionExecution(ctx, current.Batch.ID, nil, time.Now().UTC())
 }
 
+func (service *Service) rollbackAndFail(ctx context.Context, current postgres.AdoptionExecutionContext, rootPaths map[uuid.UUID]string, phase string) error {
+	// Detach from a canceled handler context so a SIGTERM or timeout during an
+	// adoption move still rolls back completed filesystem operations (S16).
+	rollbackCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
+	defer cancel()
+	latest, err := service.Store.ListAdoptionOperations(rollbackCtx, current.Batch.ID)
+	if err != nil {
+		return err
+	}
+	if rollbackErr := rollbackOperations(rollbackCtx, service.Store, rootPaths, latest); rollbackErr != nil {
+		phase += " with incomplete rollback"
+	}
+	return service.fail(current, latest, executionFailure{phase: phase})
+}
+
 func (service *Service) rollbackExpired(ctx context.Context, current postgres.AdoptionExecutionContext) error {
+	rollbackCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
+	defer cancel()
 	rootPaths, rootErr := executionRoots(current)
 	rollbackErr := rootErr
 	if rootErr == nil {
-		rollbackErr = rollbackOperations(ctx, service.Store, rootPaths, current.Operations)
+		rollbackErr = rollbackOperations(rollbackCtx, service.Store, rootPaths, current.Operations)
 	}
-	for _, item := range current.Items {
-		if client, err := service.PlexClientFor(item.Plex); err == nil {
-			_ = client.Refresh(ctx, item.Root.PlexLibraryID, item.Root.PlexVisibleRoot)
+	if service.PlexClientFor != nil {
+		for _, item := range current.Items {
+			if client, err := service.PlexClientFor(item.Plex); err == nil {
+				_ = client.Refresh(rollbackCtx, item.Root.PlexLibraryID, item.Root.PlexVisibleRoot)
+			}
 		}
 	}
 	phase := "Plex confirmation deadline"

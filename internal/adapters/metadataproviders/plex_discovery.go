@@ -139,6 +139,13 @@ func (source *PlexDiscovery) token(ctx context.Context) (string, error) {
 	return source.cachedToken, nil
 }
 
+var defaultPlexDiscoveryHTTPClient = &http.Client{
+	Timeout: 20 * time.Second,
+	CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	},
+}
+
 func (source *PlexDiscovery) get(ctx context.Context, base, path string, values url.Values, target any) error {
 	token, err := source.token(ctx)
 	if err != nil {
@@ -158,7 +165,7 @@ func (source *PlexDiscovery) get(ctx context.Context, base, path string, values 
 	request.Header.Set("X-Plex-Client-Identifier", "media-manager")
 	client := source.HTTP
 	if client == nil {
-		client = &http.Client{Timeout: 20 * time.Second}
+		client = defaultPlexDiscoveryHTTPClient
 	}
 	response, err := client.Do(request)
 	if err != nil {

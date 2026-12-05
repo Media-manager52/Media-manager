@@ -343,6 +343,8 @@ func (client *Client) ItemAtPath(ctx context.Context, libraryKey, path string) (
 	return items[0], nil
 }
 
+const sectionPageSize = 500
+
 // ItemsWithoutAudioLanguage lists the movies (or episodes) of a library
 // section that have no audio track tagged with language, an ISO 639-2 code
 // such as "dan", using Plex's audio-language filter. An untagged track does
@@ -355,17 +357,29 @@ func (client *Client) ItemsWithoutAudioLanguage(ctx context.Context, libraryKey 
 	if episodes {
 		itemType = "4"
 	}
-	body, err := client.get(ctx, "/library/sections/"+libraryKey+"/all", url.Values{"type": {itemType}, "audioLanguage!": {language}})
-	if err != nil {
-		return nil, err
+	var all []Item
+	for start := 0; ; start += sectionPageSize {
+		query := url.Values{
+			"type":           {itemType},
+			"audioLanguage!": {language},
+		}
+		body, err := client.getPage(ctx, "/library/sections/"+libraryKey+"/all", query, start, sectionPageSize)
+		if err != nil {
+			return nil, err
+		}
+		var document struct {
+			TotalSize int    `xml:"totalSize,attr"`
+			Videos    []Item `xml:"Video"`
+		}
+		if err := xml.Unmarshal(body, &document); err != nil {
+			return nil, err
+		}
+		all = append(all, document.Videos...)
+		if len(document.Videos) < sectionPageSize || (document.TotalSize > 0 && len(all) >= document.TotalSize) {
+			break
+		}
 	}
-	var document struct {
-		Videos []Item `xml:"Video"`
-	}
-	if err := xml.Unmarshal(body, &document); err != nil {
-		return nil, err
-	}
-	return document.Videos, nil
+	return all, nil
 }
 
 // SectionTitles lists every movie or show of a library section with its
@@ -374,18 +388,30 @@ func (client *Client) SectionTitles(ctx context.Context, libraryKey string) ([]I
 	if !numeric(libraryKey) {
 		return nil, ErrInvalidConfig
 	}
-	body, err := client.get(ctx, "/library/sections/"+libraryKey+"/all", url.Values{"includeGuids": {"1"}})
-	if err != nil {
-		return nil, err
+	var all []Item
+	for start := 0; ; start += sectionPageSize {
+		query := url.Values{
+			"includeGuids": {"1"},
+		}
+		body, err := client.getPage(ctx, "/library/sections/"+libraryKey+"/all", query, start, sectionPageSize)
+		if err != nil {
+			return nil, err
+		}
+		var document struct {
+			TotalSize   int    `xml:"totalSize,attr"`
+			Videos      []Item `xml:"Video"`
+			Directories []Item `xml:"Directory"`
+		}
+		if err := xml.Unmarshal(body, &document); err != nil {
+			return nil, err
+		}
+		page := append(document.Videos, document.Directories...)
+		all = append(all, page...)
+		if len(page) < sectionPageSize || (document.TotalSize > 0 && len(all) >= document.TotalSize) {
+			break
+		}
 	}
-	var document struct {
-		Videos      []Item `xml:"Video"`
-		Directories []Item `xml:"Directory"`
-	}
-	if err := xml.Unmarshal(body, &document); err != nil {
-		return nil, err
-	}
-	return append(document.Videos, document.Directories...), nil
+	return all, nil
 }
 
 // Metadata returns one library item (movie, show or episode) with its
@@ -645,7 +671,21 @@ func (client *Client) get(ctx context.Context, path string, query url.Values) ([
 	return client.request(ctx, http.MethodGet, path, "", query)
 }
 
+func (client *Client) getPage(ctx context.Context, path string, query url.Values, start, size int) ([]byte, error) {
+	if !strings.HasPrefix(path, "/library/") || strings.Contains(path, "..") || strings.Contains(path, "//") {
+		return nil, ErrInvalidConfig
+	}
+	return client.requestWithHeaders(ctx, http.MethodGet, path, "", query, map[string]string{
+		"X-Plex-Container-Start": strconv.Itoa(start),
+		"X-Plex-Container-Size":  strconv.Itoa(size),
+	})
+}
+
 func (client *Client) request(ctx context.Context, method, path, rawPath string, query url.Values) ([]byte, error) {
+	return client.requestWithHeaders(ctx, method, path, rawPath, query, nil)
+}
+
+func (client *Client) requestWithHeaders(ctx context.Context, method, path, rawPath string, query url.Values, headers map[string]string) ([]byte, error) {
 	endpoint := *client.base
 	endpoint.Path = path
 	endpoint.RawPath = rawPath
@@ -658,6 +698,9 @@ func (client *Client) request(ctx context.Context, method, path, rawPath string,
 	request.Header.Set("Accept", "application/xml")
 	request.Header.Set("X-Plex-Product", "Media Manager")
 	request.Header.Set("X-Plex-Client-Identifier", "media-manager")
+	for key, value := range headers {
+		request.Header.Set(key, value)
+	}
 	response, err := client.http.Do(request)
 	if err != nil {
 		return nil, err
