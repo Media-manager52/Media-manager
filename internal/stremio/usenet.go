@@ -56,7 +56,40 @@ type choiceInfo struct {
 	target       target
 	seasonPack   bool
 	danishAudio  bool
+	// rank is the 1-based position of the card in the last stream list that
+	// showed this release (0 = not shown). The automatic fallback after a dead
+	// release follows the same order the viewer saw.
+	rank   int
+	seenAt time.Time
 }
+
+// maxChoices bounds the remembered release choices. When it is reached the
+// oldest quarter is forgotten, so a viewer who is picking from an open stream
+// list right now never loses their choice.
+const maxChoices = 5000
+
+func (u *usenetService) capChoicesLocked() {
+	if u.choices == nil {
+		u.choices = map[string]choiceInfo{}
+		return
+	}
+	if len(u.choices) < maxChoices {
+		return
+	}
+	type aged struct {
+		id string
+		at time.Time
+	}
+	all := make([]aged, 0, len(u.choices))
+	for id, info := range u.choices {
+		all = append(all, aged{id, info.seenAt})
+	}
+	sort.Slice(all, func(i, j int) bool { return all[i].at.Before(all[j].at) })
+	for _, entry := range all[:len(all)/4] {
+		delete(u.choices, entry.id)
+	}
+}
+
 type usenetService struct {
 	a              *addon
 	mu             sync.Mutex
@@ -178,10 +211,8 @@ func (u *usenetService) loadPreparedTitles() {
 func (u *usenetService) rememberChoice(release usenetRelease, t target, displayTitle string, year int) {
 	size, _ := strconv.ParseInt(release.value("size"), 10, 64)
 	u.mu.Lock()
-	if len(u.choices) >= 5000 {
-		u.choices = map[string]choiceInfo{}
-	}
-	u.choices[release.ID] = choiceInfo{media: t.Kind + ":" + t.IMDb, indexer: release.Indexer, title: release.Title, displayTitle: displayTitle, evidence: release.subtitleLabel(), size: size, healthKey: releaseHealthKey(release), year: year, target: t, seasonPack: isSeasonPack(release.Title), danishAudio: hasDanishAudio(release)}
+	u.capChoicesLocked()
+	u.choices[release.ID] = choiceInfo{seenAt: time.Now(), media: t.Kind + ":" + t.IMDb, indexer: release.Indexer, title: release.Title, displayTitle: displayTitle, evidence: release.subtitleLabel(), size: size, healthKey: releaseHealthKey(release), year: year, target: t, seasonPack: isSeasonPack(release.Title), danishAudio: hasDanishAudio(release)}
 	info := u.choices[release.ID]
 	u.mu.Unlock()
 	var raw string
@@ -367,14 +398,20 @@ func (u *usenetService) markReleaseHealthy(key string) {
 
 // errDeadRelease marks a release whose articles are gone from Usenet
 // (Media Manager answers 422); retrying the same NZB cannot succeed.
-var errDeadRelease = errors.New("articles are missing from Usenet")
+var errDeadRelease = errors.New("dele af filen mangler på Usenet")
 
 func blockablePrepareError(err error) bool {
 	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return false
 	}
 	message := err.Error()
-	return !strings.Contains(message, "expired") && !strings.Contains(message, "interrupted")
+	// Records saved before the Danish texts still hold the English words.
+	for _, transient := range []string{"expired", "interrupted", "udløbet", "afbrudt"} {
+		if strings.Contains(message, transient) {
+			return false
+		}
+	}
+	return true
 }
 func (u *usenetService) rememberPrepared(raw, title string) {
 	if title == "" {
@@ -728,12 +765,25 @@ func (u *usenetService) search(ctx context.Context, t target) ([]map[string]any,
 	// One card per file. The same file from other indexers stays registered
 	// (rememberChoice above) as the playback fallback, see alternateChoice.
 	entries, roles := highlight(entries, u.a.cfg.KidsMode, u.a.cfg.ReadyFirst, t.Kind)
+	u.rememberRanks(entries)
 	streams := make([]map[string]any, 0, len(entries))
 	for i, entry := range entries {
 		streams = append(streams, u.releaseStream(entry.release, roles[i]))
 	}
 	streams = trimCards(streams, entries, roles, maxUsenetStreams)
 	return streams, nil
+}
+
+// rememberRanks stores the order the viewer sees, for the automatic fallback.
+func (u *usenetService) rememberRanks(entries []streamEntry) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	for i, entry := range entries {
+		if info, ok := u.choices[entry.release.ID]; ok {
+			info.rank = i + 1
+			u.choices[entry.release.ID] = info
+		}
+	}
 }
 func (u *usenetService) recordPath(id string) string {
 	return filepath.Join(u.a.cfg.UsenetStateDir, id+".json")
@@ -757,6 +807,7 @@ func (u *usenetService) prepare(ctx context.Context, id string) (string, error) 
 	if !releaseIDPattern.MatchString(id) {
 		return "", errors.New("invalid release choice")
 	}
+	u.dropStalePrepared(id)
 	u.mu.Lock()
 	for key, cached := range u.streams {
 		if time.Since(cached.At) > 24*time.Hour {
@@ -791,7 +842,7 @@ func (u *usenetService) prepare(ctx context.Context, id string) (string, error) 
 			}
 			if len(u.streams) >= 1024 {
 				u.mu.Unlock()
-				return "", errors.New("stream preparation capacity reached")
+				return "", errors.New("For mange klargøringer på én gang. Prøv igen om lidt.")
 			}
 			// Persist intent before any grab/upload: an interrupted attempt is not
 			// blindly repeated after addon restart.
@@ -830,9 +881,50 @@ func (u *usenetService) prepare(ctx context.Context, id string) (string, error) 
 		return "", &prepareFailure{message: p.Error, safe: p.FallbackSafe}
 	}
 	if time.Since(p.At) > 24*time.Hour {
-		return "", errors.New("Stream expired. Refresh releases.")
+		return "", errors.New("Kilden er udløbet. Åbn listen med kilder igen.")
 	}
 	return p.URL, nil
+}
+
+// stalePreparedAge is how old a finished preparation must be before a file
+// missing from the mount counts as cleaned up rather than not yet visible.
+const stalePreparedAge = 2 * time.Minute
+
+// dropStalePrepared forgets a finished preparation whose file AltMount has
+// since removed, so pressing the same card again prepares the release again
+// instead of answering with the vanished file for up to 24 hours.
+func (u *usenetService) dropStalePrepared(id string) {
+	u.mu.Lock()
+	p := u.streams[id]
+	u.mu.Unlock()
+	if p == nil {
+		raw, err := os.ReadFile(u.recordPath(id))
+		if err != nil {
+			return
+		}
+		var saved preparedStream
+		if json.Unmarshal(raw, &saved) != nil {
+			return
+		}
+		p = &saved
+	} else {
+		select {
+		case <-p.done:
+		default:
+			return
+		}
+	}
+	if p.URL == "" || p.Error != "" || time.Since(p.At) < stalePreparedAge || u.validPrepared(p.URL) {
+		return
+	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if current := u.streams[id]; current != nil && current.URL != p.URL {
+		return
+	}
+	delete(u.streams, id)
+	_ = os.Remove(u.recordPath(id))
+	logf("prepared file for %s is gone from the mount; preparing it again", id)
 }
 
 // prepareUpstream asks Media Manager to prepare the chosen release. Media
@@ -843,24 +935,24 @@ func (u *usenetService) prepareUpstream(ctx context.Context, id string) (string,
 	request.Header.Set("Authorization", "Bearer "+u.a.cfg.MMOwnerToken)
 	response, err := u.client.Do(request)
 	if err != nil {
-		return "", errors.New("Media Manager preparation was interrupted. Refresh releases before retrying.")
+		return "", errors.New("Klargøringen blev afbrudt. Åbn listen med kilder igen og prøv igen.")
 	}
 	defer response.Body.Close()
 	switch response.StatusCode {
 	case http.StatusOK:
 	case http.StatusServiceUnavailable:
 		if mmErrorCode(response) == "streaming_retrieval_unavailable" {
-			return "", &prepareFailure{message: "The indexer could not deliver this release. Try another source.", safe: true}
+			return "", &prepareFailure{message: "Indexeren kunne ikke levere udgivelsen. Vælg en anden kilde.", safe: true}
 		}
-		return "", errors.New("Media Manager cannot prepare streams right now; preparation was interrupted.")
+		return "", errors.New("Media Manager kan ikke klargøre lige nu; klargøringen blev afbrudt.")
 	case http.StatusGone:
-		return "", errors.New("Release choice expired. Refresh releases.")
+		return "", errors.New("Valget er udløbet. Åbn listen med kilder igen.")
 	case http.StatusUnprocessableEntity:
-		return "", fmt.Errorf("AltMount could not prepare the selected release: %w", errDeadRelease)
+		return "", fmt.Errorf("Udgivelsen kan ikke afspilles: %w", errDeadRelease)
 	case http.StatusGatewayTimeout:
-		return "", errors.New("AltMount preparation did not finish. Refresh releases before retrying.")
+		return "", errors.New("Klargøringen blev ikke færdig i tide. Vælg en anden kilde.")
 	default:
-		return "", errors.New("AltMount could not prepare the selected release")
+		return "", errors.New("Udgivelsen kunne ikke klargøres. Vælg en anden kilde.")
 	}
 	var result struct {
 		Data struct {
@@ -868,11 +960,11 @@ func (u *usenetService) prepareUpstream(ctx context.Context, id string) (string,
 		} `json:"data"`
 	}
 	if json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(&result) != nil {
-		return "", errors.New("Invalid Media Manager response")
+		return "", errors.New("Media Manager svarede uventet. Prøv igen.")
 	}
 	prepared, ok := preparedPath(result.Data.Path)
 	if !ok || !strings.HasPrefix(result.Data.Path, "/") || !u.validPreparedSyntax(prepared) {
-		return "", errors.New("Media Manager returned an unexpected stream path")
+		return "", errors.New("Media Manager svarede med en ukendt filsti. Prøv igen.")
 	}
 	return prepared, nil
 }
@@ -956,7 +1048,7 @@ func (a *addon) usenetPlay(w http.ResponseWriter, r *http.Request) {
 		a.usenet.recordPlayback(info)
 	}
 	if !a.usenet.validPreparedSyntax(raw) {
-		http.Error(w, "Stream address is unavailable", http.StatusServiceUnavailable)
+		http.Error(w, "Kilden kan ikke afspilles lige nu. Vælg en anden kilde.", http.StatusServiceUnavailable)
 		return
 	}
 	if prepared && !info.seasonPack {
