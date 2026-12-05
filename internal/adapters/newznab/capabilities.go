@@ -4,17 +4,12 @@ import (
 	"errors"
 	"sort"
 	"strings"
+
+	"github.com/media-manager/media-manager/internal/indexers"
 )
 
-type SearchDialect struct {
-	Mode   string   `json:"mode"`
-	Params []string `json:"params"`
-}
-
-type SearchDialects struct {
-	Movie  SearchDialect `json:"movie"`
-	Series SearchDialect `json:"series"`
-}
+type SearchDialect = indexers.SearchDialect
+type SearchDialects = indexers.SearchDialects
 
 var ErrSearchCapabilityRequired = errors.New("Newznab CAPS does not advertise a usable search capability")
 
@@ -38,11 +33,11 @@ func SelectSearchDialects(caps CapsSnapshot) (SearchDialects, error) {
 		default:
 			continue
 		}
-		params := canonicalParams(capability.Params)
-		if !supportsParam(params, "q") {
+		dialect := SearchDialect{Mode: wireMode, Params: canonicalParams(capability.Params)}
+		if !dialect.Supports("q") {
 			continue
 		}
-		capabilities[mode] = SearchDialect{Mode: wireMode, Params: params}
+		capabilities[mode] = dialect
 	}
 	generic, genericOK := capabilities["search"]
 	movie, movieOK := capabilities["movie-search"]
@@ -57,10 +52,6 @@ func SelectSearchDialects(caps CapsSnapshot) (SearchDialects, error) {
 		return SearchDialects{}, ErrSearchCapabilityRequired
 	}
 	return SearchDialects{Movie: movie, Series: series}, nil
-}
-
-func (dialect SearchDialect) Supports(name string) bool {
-	return supportsParam(dialect.Params, name)
 }
 
 func canonicalParams(values []string) []string {
@@ -79,14 +70,4 @@ func canonicalParams(values []string) []string {
 	}
 	sort.Strings(result)
 	return result
-}
-
-func supportsParam(params []string, wanted string) bool {
-	wanted = strings.ToLower(strings.TrimSpace(wanted))
-	for _, value := range params {
-		if strings.ToLower(strings.TrimSpace(value)) == wanted {
-			return true
-		}
-	}
-	return false
 }

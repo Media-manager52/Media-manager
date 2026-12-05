@@ -23,6 +23,11 @@ import (
 	"github.com/media-manager/media-manager/internal/workflows"
 )
 
+// CheckAltMountMount reports whether the read-only AltMount mount root is usable.
+func CheckAltMountMount(root string) error {
+	return altmount.CheckMount(root)
+}
+
 type AltMountReconcileService struct {
 	Store          *postgres.Store
 	ResolveSecret  SecretResolver
@@ -208,10 +213,10 @@ func (service *AltMountReconcileService) Handle(ctx context.Context, event postg
 	phase := altmount.Reconcile(altmount.ReconcileInput{Queue: &item, Output: output})
 	switch phase {
 	case altmount.PhaseQueued, altmount.PhasePaused, altmount.PhaseProcessing, altmount.PhaseStreamingReady:
-		return service.Store.ObserveAltMountAndReschedule(ctx, job, item, phase, time.Now().Add(10*time.Second))
+		return service.Store.ObserveAltMountAndReschedule(ctx, job, toQueueObservation(item), postgres.AltMountPhase(phase), time.Now().Add(10*time.Second))
 	case altmount.PhaseFailed, altmount.PhaseNeedsAttention, altmount.PhaseUnknown:
 		if output.InventoryComplete {
-			if _, _, persistErr := service.Store.PersistAltMountInventory(ctx, job, inventory, time.Now().UTC()); persistErr != nil {
+			if _, _, persistErr := service.Store.PersistAltMountInventory(ctx, job, toInventoryInput(inventory), time.Now().UTC()); persistErr != nil {
 				return persistErr
 			}
 		}
@@ -224,7 +229,7 @@ func (service *AltMountReconcileService) Handle(ctx context.Context, event postg
 		}
 		return service.retryOrMoveOn(ctx, client, job, altmount.QueueID(*job.ExternalQueueID), detail)
 	case altmount.PhaseImportComplete:
-		inventoryID, assets, persistErr := service.Store.PersistAltMountInventory(ctx, job, inventory, time.Now().UTC())
+		inventoryID, assets, persistErr := service.Store.PersistAltMountInventory(ctx, job, toInventoryInput(inventory), time.Now().UTC())
 		if persistErr != nil {
 			return persistErr
 		}
@@ -588,4 +593,30 @@ func packFailureDetail(report packs.Report) string {
 		detail += fmt.Sprintf(" and %d more", more)
 	}
 	return detail
+}
+
+func toQueueObservation(item altmount.QueueItem) postgres.AltMountQueueObservation {
+	payload, _ := json.Marshal(item)
+	return postgres.AltMountQueueObservation{
+		Status:     string(item.Status),
+		Stage:      item.Stage,
+		Percentage: item.Percentage,
+		UpdatedAt:  item.UpdatedAt,
+		Payload:    payload,
+	}
+}
+
+func toInventoryInput(inventory altmount.Inventory) postgres.AltMountInventory {
+	files := make([]postgres.AltMountOutputFile, 0, len(inventory.Files))
+	for _, file := range inventory.Files {
+		files = append(files, postgres.AltMountOutputFile{
+			RelativePath: file.RelativePath,
+			Size:         file.Size,
+		})
+	}
+	return postgres.AltMountInventory{
+		LocalRelative: inventory.LocalRelative,
+		Digest:        inventory.Digest,
+		Files:         files,
+	}
 }

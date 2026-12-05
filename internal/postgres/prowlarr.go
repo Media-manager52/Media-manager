@@ -11,8 +11,18 @@ import (
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/media-manager/media-manager/internal/prowlarrbackup"
 )
+
+type ProwlarrCandidateInput struct {
+	Name               string
+	Implementation     string
+	BaseURL            string
+	Categories         []int
+	SanitizedConfig    json.RawMessage
+	SuggestedSecretRef string
+	ReviewState        string
+	AttentionDetail    string
+}
 
 var secretReference = regexp.MustCompile(`^[A-Z][A-Z0-9_]{2,127}$`)
 
@@ -40,7 +50,7 @@ type ProwlarrIndexerCandidate struct {
 	CreatedInstanceID *uuid.UUID      `json:"created_instance_id,omitempty"`
 }
 
-func (store *Store) CreateProwlarrImport(ctx context.Context, digest []byte, parsed []prowlarrbackup.Candidate, now time.Time) (ProwlarrBackupImport, error) {
+func (store *Store) CreateProwlarrImport(ctx context.Context, digest []byte, parserVersion string, parsed []ProwlarrCandidateInput, now time.Time) (ProwlarrBackupImport, error) {
 	transaction, err := store.Pool.Begin(ctx)
 	if err != nil {
 		return ProwlarrBackupImport{}, err
@@ -57,7 +67,7 @@ func (store *Store) CreateProwlarrImport(ctx context.Context, digest []byte, par
 		return ProwlarrBackupImport{}, err
 	}
 	importID := uuid.NewV7()
-	if _, err := transaction.Exec(ctx, `INSERT INTO prowlarr_backup_imports(id,backup_sha256,state,parser_version,created_at) VALUES($1,$2,'review',$3,$4)`, importID.String(), digest, prowlarrbackup.ParserVersion, now.UTC()); err != nil {
+	if _, err := transaction.Exec(ctx, `INSERT INTO prowlarr_backup_imports(id,backup_sha256,state,parser_version,created_at) VALUES($1,$2,'review',$3,$4)`, importID.String(), digest, parserVersion, now.UTC()); err != nil {
 		return ProwlarrBackupImport{}, err
 	}
 	for _, candidate := range parsed {

@@ -13,8 +13,8 @@ import (
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/media-manager/media-manager/internal/adapters/newznab"
 	"github.com/media-manager/media-manager/internal/catalog"
+	"github.com/media-manager/media-manager/internal/indexers"
 	"github.com/media-manager/media-manager/internal/packs"
 	"github.com/media-manager/media-manager/internal/postgres/dbcore"
 	"github.com/media-manager/media-manager/internal/releases"
@@ -514,8 +514,8 @@ func (store *Store) PersistSearch(ctx context.Context, search SearchContext, que
 	candidateSequenceByObservation := map[uuid.UUID]int64{}
 	freshEvidence := map[uuid.UUID][]SearchCandidateEvidence{}
 	for _, entry := range evaluated {
-		observation := newznab.SanitizeObservation(entry.Observation)
-		evaluation := newznab.SanitizeEvaluation(entry.Evaluation)
+		observation := releases.SanitizeObservation(entry.Observation)
+		evaluation := releases.SanitizeEvaluation(entry.Evaluation)
 		sourceObservationID := observation.ID
 		rawFields, _ := json.Marshal(observation.Fields)
 		facts, _ := json.Marshal(observation.Facts)
@@ -548,7 +548,7 @@ func (store *Store) PersistSearch(ctx context.Context, search SearchContext, que
 		candidateID := uuid.NewV7()
 		var returned string
 		var firstSeenSequence int64
-		locatorReference := newznab.DownloadLocatorReference(observation.DownloadURL, observation.NativeGUID)
+		locatorReference := indexers.DownloadLocatorReference(observation.DownloadURL, observation.NativeGUID)
 		if entry.Stored && entry.LocatorRef != "" {
 			locatorReference = entry.LocatorRef
 		}

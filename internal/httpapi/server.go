@@ -17,8 +17,8 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/media-manager/media-manager/internal/acquisition"
-	"github.com/media-manager/media-manager/internal/adapters/seerr"
 	"github.com/media-manager/media-manager/internal/backups"
+	"github.com/media-manager/media-manager/internal/intake"
 	"github.com/media-manager/media-manager/internal/integrationsecrets"
 	metadataservice "github.com/media-manager/media-manager/internal/metadata"
 	"github.com/media-manager/media-manager/internal/oldboyscredentials"
@@ -43,7 +43,7 @@ type Config struct {
 	SeerrInstanceID    string
 	Version            string
 	Commit             string
-	MetadataProvider   *seerr.Client
+	MetadataProvider   intake.SeerrProvider
 	// TMDBDiscovery answers title search and discovery when no Seerr is
 	// connected (MetadataProvider nil); its token may be saved on the website.
 	TMDBDiscovery metadataservice.OptionalDiscovery

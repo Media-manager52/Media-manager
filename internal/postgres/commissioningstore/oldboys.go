@@ -9,8 +9,8 @@ import (
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/media-manager/media-manager/internal/adapters/oldboys"
 	"github.com/media-manager/media-manager/internal/catalog"
+	"github.com/media-manager/media-manager/internal/indexers"
 )
 
 func OldBoysMediaAllowed(media catalog.MediaItem) bool {
@@ -40,7 +40,7 @@ func (store *Commissioning) PrepareOldBoysCommission(ctx context.Context, creden
 	} else if err != nil {
 		return dbcore.Integration{}, err
 	}
-	values := map[string]any{"base_url": oldboys.Origin, "mode": "oldboys_filter", "mode_verified": false, "scope": "danish_original_movies_series", "movie_category_ids": []int{1}, "series_category_ids": []int{2}, "minimum_interval_ms": 5000, "query_limit": 1000, "grab_limit": 100, "budget_window_seconds": 86400, "budget_source": "conservative_fallback", "credentials_updated_at": saved.UTC().Format(time.RFC3339Nano), "commission_attempt": uuid.NewV7().String(), "download_key": "PID", "maximum_pages": oldboys.MaxPage}
+	values := map[string]any{"base_url": indexers.OldBoysOrigin, "mode": "oldboys_filter", "mode_verified": false, "scope": "danish_original_movies_series", "movie_category_ids": []int{1}, "series_category_ids": []int{2}, "minimum_interval_ms": 5000, "query_limit": 1000, "grab_limit": 100, "budget_window_seconds": 86400, "budget_source": "conservative_fallback", "credentials_updated_at": saved.UTC().Format(time.RFC3339Nano), "commission_attempt": uuid.NewV7().String(), "download_key": "PID", "maximum_pages": indexers.OldBoysMaxPage}
 	// An owner-stated plan budget survives recommissioning (for example after a
 	// credential replacement); only the conservative fallback is reset.
 	var previous []byte

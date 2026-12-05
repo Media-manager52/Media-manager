@@ -8,7 +8,6 @@ import (
 	"time"
 	"uuid"
 
-	plexadapter "github.com/media-manager/media-manager/internal/adapters/plex"
 	"github.com/media-manager/media-manager/internal/catalog"
 	"github.com/media-manager/media-manager/internal/releases"
 )
@@ -281,7 +280,7 @@ func TestPlexConfirmedEpisodeQueuesSeerrStatusForTrackedSeason(t *testing.T) {
 		if scan, err = fixture.store.LoadPlexScan(fixture.ctx, retryScan); err != nil {
 			t.Fatal(err)
 		}
-		if err := fixture.store.ConfirmPlexScan(fixture.ctx, scan, []plexadapter.Confirmation{{RatingKey: nativeKey, Path: plexPath, ProviderGUID: "tmdb://" + tmdb}}, time.Now().UTC()); err != nil {
+		if err := fixture.store.ConfirmPlexScan(fixture.ctx, scan, []PlexConfirmation{{RatingKey: nativeKey, Path: plexPath, ProviderGUID: "tmdb://" + tmdb}}, time.Now().UTC()); err != nil {
 			t.Fatal(err)
 		}
 		return workflowID

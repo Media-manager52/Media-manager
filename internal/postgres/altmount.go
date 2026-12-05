@@ -11,12 +11,41 @@ import (
 	"uuid"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/media-manager/media-manager/internal/adapters/altmount"
 	"github.com/media-manager/media-manager/internal/catalog"
 	"github.com/media-manager/media-manager/internal/packs"
 	"github.com/media-manager/media-manager/internal/releases"
 	"github.com/media-manager/media-manager/internal/workflows"
 )
+
+type AltMountPhase string
+
+const (
+	AltMountPhaseQueued         AltMountPhase = "queued"
+	AltMountPhasePaused         AltMountPhase = "paused"
+	AltMountPhaseProcessing     AltMountPhase = "processing"
+	AltMountPhaseStreamingReady AltMountPhase = "streaming_ready"
+	AltMountPhaseFailed         AltMountPhase = "failed"
+	AltMountPhaseNeedsAttention AltMountPhase = "needs_attention"
+)
+
+type AltMountQueueObservation struct {
+	Status     string
+	Stage      string
+	Percentage *int
+	UpdatedAt  time.Time
+	Payload    []byte
+}
+
+type AltMountOutputFile struct {
+	RelativePath string
+	Size         int64
+}
+
+type AltMountInventory struct {
+	LocalRelative string
+	Digest        string
+	Files         []AltMountOutputFile
+}
 
 type AltMountJobContext struct {
 	JobID               uuid.UUID
@@ -252,7 +281,7 @@ func (store *Store) ScheduleAltMountReconcile(ctx context.Context, job AltMountJ
 	return err
 }
 
-func (store *Store) ObserveAltMountAndReschedule(ctx context.Context, job AltMountJobContext, item altmount.QueueItem, phase altmount.Phase, next time.Time) error {
+func (store *Store) ObserveAltMountAndReschedule(ctx context.Context, job AltMountJobContext, item AltMountQueueObservation, phase AltMountPhase, next time.Time) error {
 	transaction, err := store.Pool.Begin(ctx)
 	if err != nil {
 		return err
@@ -274,14 +303,17 @@ func (store *Store) ObserveAltMountAndReschedule(ctx context.Context, job AltMou
 	if uint64(persistedJobRevision) != job.JobRevision {
 		return transaction.Commit(ctx)
 	}
-	payload, _ := json.Marshal(item)
+	payload := item.Payload
+	if len(payload) == 0 {
+		payload, _ = json.Marshal(item)
+	}
 	digest := sha256Bytes(payload)
-	observationKey := sha256Bytes([]byte(item.UpdatedAt.UTC().String() + "\x00" + string(item.Status) + "\x00" + item.Stage))
-	if _, err := transaction.Exec(ctx, `INSERT INTO altmount_job_observations(id,job_id,observation_key,external_state,payload_sha256,source_timestamp,observed_at) VALUES($1,$2,$3,$4,$5,$6,now()) ON CONFLICT DO NOTHING`, uuid.NewV7().String(), job.JobID.String(), observationKey, string(item.Status), digest, item.UpdatedAt); err != nil {
+	observationKey := sha256Bytes([]byte(item.UpdatedAt.UTC().String() + "\x00" + item.Status + "\x00" + item.Stage))
+	if _, err := transaction.Exec(ctx, `INSERT INTO altmount_job_observations(id,job_id,observation_key,external_state,payload_sha256,source_timestamp,observed_at) VALUES($1,$2,$3,$4,$5,$6,now()) ON CONFLICT DO NOTHING`, uuid.NewV7().String(), job.JobID.String(), observationKey, item.Status, digest, item.UpdatedAt); err != nil {
 		return err
 	}
 	jobState := string(phase)
-	if phase == altmount.PhasePaused {
+	if phase == AltMountPhasePaused {
 		jobState = "queued"
 	}
 	var nextJobRevision int64
@@ -290,13 +322,13 @@ func (store *Store) ObserveAltMountAndReschedule(ctx context.Context, job AltMou
 		return err
 	}
 	workflowState := current
-	if phase == altmount.PhaseQueued || phase == altmount.PhasePaused || phase == altmount.PhaseProcessing {
+	if phase == AltMountPhaseQueued || phase == AltMountPhasePaused || phase == AltMountPhaseProcessing {
 		if current != workflows.StateStreamingReady {
 			workflowState = workflows.StateQueued
 		}
-	} else if phase == altmount.PhaseStreamingReady {
+	} else if phase == AltMountPhaseStreamingReady {
 		workflowState = workflows.StateStreamingReady
-	} else if phase == altmount.PhaseFailed || phase == altmount.PhaseNeedsAttention {
+	} else if phase == AltMountPhaseFailed || phase == AltMountPhaseNeedsAttention {
 		workflowState = workflows.StateNeedsAttention
 	}
 	if workflowState != current {
@@ -320,7 +352,7 @@ func (store *Store) ObserveAltMountAndReschedule(ctx context.Context, job AltMou
 	return transaction.Commit(ctx)
 }
 
-func (store *Store) PersistAltMountInventory(ctx context.Context, job AltMountJobContext, inventory altmount.Inventory, now time.Time) (uuid.UUID, []packs.ObservedAsset, error) {
+func (store *Store) PersistAltMountInventory(ctx context.Context, job AltMountJobContext, inventory AltMountInventory, now time.Time) (uuid.UUID, []packs.ObservedAsset, error) {
 	transaction, err := store.Pool.Begin(ctx)
 	if err != nil {
 		return uuid.UUID{}, nil, err
@@ -563,7 +595,7 @@ func (store *Store) CompleteImportWithCode(ctx context.Context, job AltMountJobC
 // altMountProgress returns the progress AltMount itself reported, bounded to
 // what the schema accepts. A missing or out-of-range percentage is stored as
 // NULL rather than guessed, and the stage is only a short display label.
-func altMountProgress(item altmount.QueueItem) (*int16, *string) {
+func altMountProgress(item AltMountQueueObservation) (*int16, *string) {
 	var percent *int16
 	if item.Percentage != nil && *item.Percentage >= 0 && *item.Percentage <= 100 {
 		value := int16(*item.Percentage)

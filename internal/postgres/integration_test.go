@@ -15,7 +15,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/media-manager/media-manager/internal/adapters/newznab"
-	plexadapter "github.com/media-manager/media-manager/internal/adapters/plex"
 	"github.com/media-manager/media-manager/internal/adoption"
 	"github.com/media-manager/media-manager/internal/catalog"
 	"github.com/media-manager/media-manager/internal/importlists"
@@ -505,7 +504,7 @@ func TestManualMovieAndSeasonPackPersistence(t *testing.T) {
 	}
 	plexPath := "/libraries/movies/" + replacementRelative
 	scan := PlexScanContext{ID: replacementScanID, Revision: 1, Workflow: replacementWorkflow, Integration: plex, Versions: []PlexVersion{{VersionID: replacementVersionID, DestinationRelative: replacementRelative, PlexVisiblePath: plexPath}}}
-	if err := store.ConfirmPlexScan(ctx, scan, []plexadapter.Confirmation{{RatingKey: "456", Path: plexPath, ProviderGUID: "tmdb://123456"}}, displacementAt); err != nil {
+	if err := store.ConfirmPlexScan(ctx, scan, []PlexConfirmation{{RatingKey: "456", Path: plexPath, ProviderGUID: "tmdb://123456"}}, displacementAt); err != nil {
 		t.Fatal(err)
 	}
 	var statusSyncEvents int

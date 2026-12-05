@@ -8,7 +8,6 @@ import (
 	"time"
 	"uuid"
 
-	plexadapter "github.com/media-manager/media-manager/internal/adapters/plex"
 	"github.com/media-manager/media-manager/internal/catalog"
 	"github.com/media-manager/media-manager/internal/library"
 	"github.com/media-manager/media-manager/internal/mediainfo"
@@ -77,9 +76,9 @@ func publishSeriesOutput(t *testing.T, fixture *plexPublicationFixture, workflow
 	if scan, err = fixture.store.LoadPlexScan(fixture.ctx, scanID); err != nil {
 		t.Fatal(err)
 	}
-	confirmations := []plexadapter.Confirmation{}
+	confirmations := []PlexConfirmation{}
 	for index, version := range scan.Versions {
-		confirmations = append(confirmations, plexadapter.Confirmation{RatingKey: workflowID.String() + string(rune('a'+index)), Path: version.PlexVisiblePath, ProviderGUID: "tvdb://" + providerID})
+		confirmations = append(confirmations, PlexConfirmation{RatingKey: workflowID.String() + string(rune('a'+index)), Path: version.PlexVisiblePath, ProviderGUID: "tvdb://" + providerID})
 	}
 	if err := fixture.store.ConfirmPlexScan(fixture.ctx, scan, confirmations, time.Now().UTC()); err != nil {
 		t.Fatal(err)
@@ -213,7 +212,7 @@ func TestAltMountRepairReplacesBrokenMovie(t *testing.T) {
 	if scan, err = fixture.store.LoadPlexScan(fixture.ctx, scanID); err != nil {
 		t.Fatal(err)
 	}
-	if err := fixture.store.ConfirmPlexScan(fixture.ctx, scan, []plexadapter.Confirmation{{RatingKey: "repair-movie-1", Path: filepath.Join(fixture.plexVisibleRoot, destination), ProviderGUID: "tmdb://770002"}}, time.Now().UTC()); err != nil {
+	if err := fixture.store.ConfirmPlexScan(fixture.ctx, scan, []PlexConfirmation{{RatingKey: "repair-movie-1", Path: filepath.Join(fixture.plexVisibleRoot, destination), ProviderGUID: "tmdb://770002"}}, time.Now().UTC()); err != nil {
 		t.Fatal(err)
 	}
 	var root string
@@ -255,7 +254,7 @@ func TestAltMountRepairReplacesBrokenMovie(t *testing.T) {
 	if replacementScan, err = fixture.store.LoadPlexScan(fixture.ctx, replacementScanID); err != nil {
 		t.Fatal(err)
 	}
-	if err := fixture.store.ConfirmPlexScan(fixture.ctx, replacementScan, []plexadapter.Confirmation{{RatingKey: "repair-movie-2", Path: filepath.Join(fixture.plexVisibleRoot, replacementDestination), ProviderGUID: "tmdb://770002"}}, time.Now().UTC()); err != nil {
+	if err := fixture.store.ConfirmPlexScan(fixture.ctx, replacementScan, []PlexConfirmation{{RatingKey: "repair-movie-2", Path: filepath.Join(fixture.plexVisibleRoot, replacementDestination), ProviderGUID: "tmdb://770002"}}, time.Now().UTC()); err != nil {
 		t.Fatal(err)
 	}
 	assertPublicationState(t, fixture, version.ID, "displaced", "plex_confirmed")
@@ -305,7 +304,7 @@ func TestUnmanagedRepairQueuesBrokenSymlinkRemovalOnConfirmation(t *testing.T) {
 	if scan, err = fixture.store.LoadPlexScan(fixture.ctx, scanID); err != nil {
 		t.Fatal(err)
 	}
-	if err := fixture.store.ConfirmPlexScan(fixture.ctx, scan, []plexadapter.Confirmation{{RatingKey: "unmanaged-1", Path: filepath.Join(fixture.plexVisibleRoot, destination), ProviderGUID: "tmdb://770003"}}, time.Now().UTC()); err != nil {
+	if err := fixture.store.ConfirmPlexScan(fixture.ctx, scan, []PlexConfirmation{{RatingKey: "unmanaged-1", Path: filepath.Join(fixture.plexVisibleRoot, destination), ProviderGUID: "tmdb://770003"}}, time.Now().UTC()); err != nil {
 		t.Fatal(err)
 	}
 	var repairID string
@@ -352,7 +351,7 @@ func TestAudioUpgradeReplacesPublishedMovieUnderLibraryProfile(t *testing.T) {
 	if scan, err = fixture.store.LoadPlexScan(fixture.ctx, scanID); err != nil {
 		t.Fatal(err)
 	}
-	if err := fixture.store.ConfirmPlexScan(fixture.ctx, scan, []plexadapter.Confirmation{{RatingKey: "upgrade-movie-1", Path: filepath.Join(fixture.plexVisibleRoot, destination), ProviderGUID: "tmdb://770004"}}, time.Now().UTC()); err != nil {
+	if err := fixture.store.ConfirmPlexScan(fixture.ctx, scan, []PlexConfirmation{{RatingKey: "upgrade-movie-1", Path: filepath.Join(fixture.plexVisibleRoot, destination), ProviderGUID: "tmdb://770004"}}, time.Now().UTC()); err != nil {
 		t.Fatal(err)
 	}
 	var root string
@@ -436,7 +435,7 @@ func publishedAltMountMovie(t *testing.T, fixture *plexPublicationFixture, title
 	if scan, err = fixture.store.LoadPlexScan(fixture.ctx, scanID); err != nil {
 		t.Fatal(err)
 	}
-	if err := fixture.store.ConfirmPlexScan(fixture.ctx, scan, []plexadapter.Confirmation{{RatingKey: slug + "-1", Path: filepath.Join(fixture.plexVisibleRoot, destination), ProviderGUID: "tmdb://" + tmdb}}, time.Now().UTC()); err != nil {
+	if err := fixture.store.ConfirmPlexScan(fixture.ctx, scan, []PlexConfirmation{{RatingKey: slug + "-1", Path: filepath.Join(fixture.plexVisibleRoot, destination), ProviderGUID: "tmdb://" + tmdb}}, time.Now().UTC()); err != nil {
 		t.Fatal(err)
 	}
 	var root string

@@ -13,42 +13,20 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/media-manager/media-manager/internal/indexers"
 	"github.com/media-manager/media-manager/internal/releases"
 )
 
-type CapabilityState string
+type CapabilityState = indexers.CapabilityState
 
 const (
-	CapabilityAdvertised CapabilityState = "advertised"
-	CapabilityUnknown    CapabilityState = "unknown"
+	CapabilityAdvertised = indexers.CapabilityAdvertised
+	CapabilityUnknown    = indexers.CapabilityUnknown
 )
 
-type SearchCapability struct {
-	Mode      string          `json:"mode"`
-	Available bool            `json:"available"`
-	Params    []string        `json:"params"`
-	State     CapabilityState `json:"state"`
-}
-
-type Category struct {
-	ID       int        `json:"id"`
-	Name     string     `json:"name"`
-	Children []Category `json:"children,omitempty"`
-}
-
-type CapsSnapshot struct {
-	ServerTitle           string                `json:"server_title"`
-	ServerVersion         string                `json:"server_version"`
-	DefaultLimit          int                   `json:"default_limit"`
-	MaximumLimit          int                   `json:"maximum_limit"`
-	RegistrationAvailable bool                  `json:"registration_available"`
-	RegistrationOpen      bool                  `json:"registration_open"`
-	Searches              []SearchCapability    `json:"searches"`
-	ModeObservations      []CAPSModeObservation `json:"mode_observations"`
-	Categories            []Category            `json:"categories"`
-	ObservedAt            time.Time             `json:"observed_at"`
-	BodyHash              string                `json:"body_hash"`
-}
+type SearchCapability = indexers.SearchCapability
+type Category = indexers.Category
+type CapsSnapshot = indexers.CapsSnapshot
 
 type capsSearchXML struct {
 	Available       string `xml:"available,attr"`

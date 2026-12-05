@@ -24,7 +24,20 @@ func (server *Server) createProwlarrImport(writer http.ResponseWriter, request *
 		writeError(writer, http.StatusUnprocessableEntity, "invalid_prowlarr_backup", err.Error())
 		return
 	}
-	created, err := server.store.CreateProwlarrImport(request.Context(), parsed.SHA256[:], parsed.Candidates, time.Now().UTC())
+	candidatesInput := make([]postgres.ProwlarrCandidateInput, 0, len(parsed.Candidates))
+	for _, candidate := range parsed.Candidates {
+		candidatesInput = append(candidatesInput, postgres.ProwlarrCandidateInput{
+			Name:               candidate.Name,
+			Implementation:     candidate.Implementation,
+			BaseURL:            candidate.BaseURL,
+			Categories:         candidate.Categories,
+			SanitizedConfig:    candidate.SanitizedConfig,
+			SuggestedSecretRef: candidate.SuggestedSecretRef,
+			ReviewState:        candidate.ReviewState,
+			AttentionDetail:    candidate.AttentionDetail,
+		})
+	}
+	created, err := server.store.CreateProwlarrImport(request.Context(), parsed.SHA256[:], prowlarrbackup.ParserVersion, candidatesInput, time.Now().UTC())
 	if err != nil {
 		writeError(writer, http.StatusInternalServerError, "import_failed", "could not persist the Prowlarr review")
 		return
