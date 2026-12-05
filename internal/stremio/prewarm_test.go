@@ -86,7 +86,8 @@ func TestStreamListDoesNotPrepareWhenSomethingCanStart(t *testing.T) {
 func TestPrewarmBudgetIsDaily(t *testing.T) {
 	budget := &prewarmBudget{limit: 2}
 	day := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
-	if !budget.take(day) || !budget.take(day) || budget.take(day) {
+	first, second, third := budget.take(day), budget.take(day), budget.take(day)
+	if !first || !second || third {
 		t.Fatal("daily limit not applied")
 	}
 	if !budget.take(day.Add(24 * time.Hour)) {
