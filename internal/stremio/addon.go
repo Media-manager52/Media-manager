@@ -488,6 +488,11 @@ func (a *addon) kidsAllowed(t target) bool {
 	return ok && (item.Type == "" || item.Type == t.Kind)
 }
 
+// listIncomplete reports whether t's last stream list left a provider loading.
+func (a *addon) listIncomplete(t target) bool {
+	return a.usenet.wasIncomplete(t.Kind + ":" + t.stremioID())
+}
+
 func (a *addon) streamsFor(ctx context.Context, t target) ([]map[string]any, error) {
 	key := t.Kind + ":" + t.stremioID()
 	a.streamsMu.Lock()
@@ -530,7 +535,9 @@ func (a *addon) streamsFor(ctx context.Context, t target) ([]map[string]any, err
 	}
 	a.streamsCache[key] = streamCacheEntry{streams: streams, until: time.Now().Add(ttl)}
 	a.streamsMu.Unlock()
-	if a.usenet != nil && ctx.Value(noListPrewarm{}) == nil {
+	// An incomplete list may still be missing the Danish releases of a slow
+	// provider; preparing its top card could be the wrong file.
+	if a.usenet != nil && ctx.Value(noListPrewarm{}) == nil && !a.usenet.wasIncomplete(key) {
 		a.usenet.prewarmList(t, streams)
 	}
 	return streams, nil

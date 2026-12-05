@@ -163,3 +163,17 @@ func TestProgressPastTwoThirdsPreparesNextEpisodeOnce(t *testing.T) {
 		t.Fatal("did not fire at two thirds")
 	}
 }
+
+func TestNothingToPrepareWhenSomethingStartsAtOnce(t *testing.T) {
+	one := "11111111-1111-4111-8111-111111111111"
+	usenetCard := map[string]any{"name": "1080p", "url": "https://x/t/usenet/" + one}
+	for _, ready := range []map[string]any{
+		{"name": playLabel + " · 4K", "title": readyNow + " · Streamingtjeneste", "url": "https://x/t/usenet/22222222-2222-4222-8222-222222222222"},
+		{"name": "Media Manager", "url": "https://x/t/play/abc/Show.mkv"},
+		{"name": "Plex", "url": "https://x/t/share/a/b/Show.mkv"},
+	} {
+		if got := pickNextEpisodeChoice([]map[string]any{usenetCard, ready}, ""); got != "" {
+			t.Fatalf("picked %q next to %v", got, ready)
+		}
+	}
+}

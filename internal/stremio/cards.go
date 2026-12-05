@@ -3,6 +3,7 @@ package stremio
 import (
 	"fmt"
 	"math"
+	"regexp"
 	"strings"
 )
 
@@ -518,13 +519,23 @@ func trimCards(streams []map[string]any, entries []streamEntry, roles []cardRole
 	out := []map[string]any{}
 	perTier := map[int]int{}
 	looks := map[string]int{}
+	// A fight night's prelims and early prelims are separate broadcasts: the
+	// first card of each part is always kept, even past the limit.
+	parts := map[int]bool{}
 	for i, stream := range streams {
-		if len(out) == limit {
-			break
+		part := fightPart(entries[i].release.Title)
+		first := !parts[part]
+		if len(out) >= limit {
+			if first {
+				parts[part] = true
+				out = append(out, stream)
+			}
+			continue
 		}
-		look := fmt.Sprint(stream["name"], "|", stream["title"])
+		look := fmt.Sprint(stream["name"], "|", sizeSuffix.ReplaceAllString(fmt.Sprint(stream["title"]), ""))
 		if roles[i] != cardPlain {
 			looks[look]++
+			parts[part] = true
 			out = append(out, stream)
 			continue
 		}
@@ -535,15 +546,20 @@ func trimCards(streams []map[string]any, entries []streamEntry, roles []cardRole
 		case 4:
 			tier, cap = 4, max1080pCards
 		}
-		if perTier[tier] >= cap || looks[look] >= maxLookAlikes {
+		if !first && (perTier[tier] >= cap || looks[look] >= maxLookAlikes) {
 			continue
 		}
 		perTier[tier]++
 		looks[look]++
+		parts[part] = true
 		out = append(out, stream)
 	}
 	return out
 }
+
+// sizeSuffix is the file size at the end of a card's text; two cards that
+// differ only in it look alike.
+var sizeSuffix = regexp.MustCompile(` · [0-9]+(,[0-9])? (MB|GB)$`)
 
 // sameFileShare: two uploads of the same resolution whose sizes differ by at
 // most this share are the same file posted twice ("-Aisha" and

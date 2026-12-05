@@ -406,7 +406,7 @@ func (u *usenetService) savedPackStreams(t target) ([]map[string]any, bool) {
 		}
 		u.mu.Lock()
 		u.capChoicesLocked()
-		info.seenAt, info.rank = time.Now(), 1
+		info.seenAt = time.Now()
 		u.choices[id] = info
 		u.mu.Unlock()
 		packLabel := "Hele serien i én pakke"

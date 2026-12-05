@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sort"
+	"time"
 )
 
 // Only display metadata is stored here; no provider URL or credential leaves MM.
@@ -59,6 +60,9 @@ func (u *usenetService) alternateChoice(id string, otherReleases bool) (string, 
 		if candidateID == id || candidate.indexer == selected.indexer || !samePlaybackTarget(selected, candidate) || normalizeReleaseTitle(candidate.title) != normalizeReleaseTitle(selected.title) || u.blockedLocked(candidate.healthKey) {
 			continue
 		}
+		if !candidate.seenAt.IsZero() && time.Since(candidate.seenAt) > choiceFreshFor {
+			continue
+		}
 		if danishSubtitleEvidence(selected.evidence) && !danishSubtitleEvidence(candidate.evidence) {
 			continue
 		}
@@ -87,9 +91,16 @@ func (u *usenetService) alternateChoice(id string, otherReleases bool) (string, 
 // in the same stream list, best first (the viewer's order).
 func (u *usenetService) nextReleasesLocked(id string, selected choiceInfo) []string {
 	wantSubtitles := subtitleEvidenceRank(selected.evidence)
+	wantPart := fightPart(selected.title)
 	var ids []string
 	for candidateID, candidate := range u.choices {
 		if candidateID == id || candidate.rank == 0 || !samePlaybackTarget(selected, candidate) || u.blockedLocked(candidate.healthKey) {
+			continue
+		}
+		// Only cards of the list the viewer is looking at (Media Manager's
+		// choices expire), never a card above the one they chose (they may have
+		// skipped it on purpose), and never another part of a fight night.
+		if time.Since(candidate.seenAt) > choiceFreshFor || selected.rank > 0 && candidate.rank <= selected.rank || fightPart(candidate.title) != wantPart {
 			continue
 		}
 		if normalizeReleaseTitle(candidate.title) == normalizeReleaseTitle(selected.title) || multiSeasonTag.MatchString(candidate.title) {
@@ -104,6 +115,9 @@ func (u *usenetService) nextReleasesLocked(id string, selected choiceInfo) []str
 		left, right := u.choices[ids[i]], u.choices[ids[j]]
 		if left.rank != right.rank {
 			return left.rank < right.rank
+		}
+		if !left.seenAt.Equal(right.seenAt) {
+			return left.seenAt.After(right.seenAt)
 		}
 		return ids[i] < ids[j]
 	})
@@ -135,6 +149,12 @@ func (u *usenetService) tryFallback(ctx context.Context, id string, primaryErr e
 	}
 	if !safePreparationFailure(primaryErr) {
 		return "", choiceInfo{}, false
+	}
+	// Another request (a background preparation, or the player's previous
+	// try) already bound a working replacement to this card: use it rather
+	// than walking on to a third release.
+	if raw, info, ok := u.boundReplacement(id); ok {
+		return raw, info, true
 	}
 	// tryFallback only gets here for a definitive failure (safePreparationFailure),
 	// so another release of the same target is worth its one attempt.
@@ -192,4 +212,25 @@ func (u *usenetService) reserveFallback(id, other string) (bool, string) {
 	}
 	u.streams[id] = &next
 	return true, other
+}
+
+// choiceFreshFor matches Media Manager's stream-list expiry: older choices
+// can no longer be prepared.
+const choiceFreshFor = 6 * time.Hour
+
+// boundReplacement returns the working release already bound to id after its
+// own release failed.
+func (u *usenetService) boundReplacement(id string) (string, choiceInfo, bool) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	current := u.streams[id]
+	if current == nil || current.URL == "" || current.Error != "" {
+		return "", choiceInfo{}, false
+	}
+	select {
+	case <-current.done:
+	default:
+		return "", choiceInfo{}, false
+	}
+	return current.URL, u.choices[id], true
 }

@@ -1131,3 +1131,26 @@ func TestPreparationUsesTheMediaManagerTransport(t *testing.T) {
 		t.Fatalf("transport saw %v", transport.paths)
 	}
 }
+
+func TestTrimCardsKeepsEachFightNightPart(t *testing.T) {
+	entries, streams, roles := []streamEntry{}, []map[string]any{}, []cardRole{}
+	add := func(title string) {
+		entries = append(entries, streamEntry{release: usenetRelease{Title: title}})
+		streams = append(streams, map[string]any{"name": title, "title": title})
+		roles = append(roles, cardPlain)
+	}
+	for i := 0; i < 8; i++ {
+		add(fmt.Sprintf("UFC.325.%d.1080p", i))
+	}
+	add("UFC.325.Prelims.1080p")
+	add("UFC.325.Prelims.720p")
+	add("UFC.325.Early.Prelims.1080p")
+	out := trimCards(streams, entries, roles, 6)
+	names := map[string]bool{}
+	for _, s := range out {
+		names[s["name"].(string)] = true
+	}
+	if !names["UFC.325.Prelims.1080p"] || !names["UFC.325.Early.Prelims.1080p"] || len(out) > 6+2 {
+		t.Fatalf("fight-night parts lost: %d %v", len(out), names)
+	}
+}

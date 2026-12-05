@@ -39,7 +39,7 @@ func TestDeadReleaseFallsBackToNextShownRelease(t *testing.T) {
 	base := choiceInfo{target: target{Kind: "series", IMDb: "tt7631058", Season: 1, Episode: 4}, year: 2022, evidence: "Indexer reported Danish subtitles"}
 	add := func(id, indexer, title, evidence string, rank int) {
 		info := base
-		info.indexer, info.title, info.evidence, info.rank = indexer, title, evidence, rank
+		info.indexer, info.title, info.evidence, info.rank, info.seenAt = indexer, title, evidence, rank, time.Now()
 		a.usenet.choices[id] = info
 	}
 	add(choiceID, "A", "Dead.S01E04.1080p.WEB-DL-X", base.evidence, 1)
@@ -129,5 +129,41 @@ func TestStalePreparedFileIsPreparedAgain(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(state, second+".json"), fresh, 0600)
 	if raw, _ := a.usenet.prepare(t.Context(), second); raw != "/nuvio/NotYet/file.mkv" || calls.Load() != 1 {
 		t.Fatalf("fresh record re-prepared: raw=%q calls=%d", raw, calls.Load())
+	}
+}
+
+// The replacement is a later card of the same list, the same fight-night part
+// and a fresh choice; never a card above the one the viewer chose.
+func TestNextReleaseRules(t *testing.T) {
+	a := newAddon(config{UsenetEnabled: true, UsenetStateDir: t.TempDir()}, nil, cinemeta{})
+	base := choiceInfo{target: target{Kind: "movie", IMDb: "ufc:2026-12-05"}, year: 2026, indexer: "A", seenAt: time.Now()}
+	put := func(id, title string, rank int, seen time.Time) {
+		info := base
+		info.title, info.rank, info.seenAt, info.indexer = title, rank, seen, "I"+id[:1]
+		a.usenet.choices[id] = info
+	}
+	put(choiceID, "UFC.325.Prelims.1080p-A", 2, time.Now())
+	put("22222222-2222-4222-8222-222222222222", "UFC.325.1080p-B", 1, time.Now())                          // above, and the main card
+	put("33333333-3333-4333-8333-333333333333", "UFC.325.Prelims.720p-C", 3, time.Now().Add(-7*time.Hour)) // expired
+	put("44444444-4444-4444-8444-444444444444", "UFC.325.Early.Prelims.1080p-D", 4, time.Now())            // other part
+	if id, _, ok := a.usenet.alternateChoice(choiceID, true); ok {
+		t.Fatalf("unexpected replacement %s", id)
+	}
+	put("55555555-5555-4555-8555-555555555555", "UFC.325.Prelims.720p-E", 5, time.Now())
+	if id, _, ok := a.usenet.alternateChoice(choiceID, true); !ok || id != "55555555-5555-4555-8555-555555555555" {
+		t.Fatalf("replacement=%s ok=%v", id, ok)
+	}
+}
+
+// A replacement already bound by a background preparation is used as is.
+func TestBoundReplacementIsReused(t *testing.T) {
+	a := newAddon(config{UsenetEnabled: true, UsenetStateDir: t.TempDir()}, nil, cinemeta{})
+	done := make(chan struct{})
+	close(done)
+	a.usenet.streams[choiceID] = &preparedStream{URL: "/nuvio/Next/file.mkv", done: done}
+	a.usenet.choices[choiceID] = choiceInfo{title: "Next.2020.1080p"}
+	raw, info, ok := a.usenet.tryFallback(t.Context(), choiceID, errDeadRelease)
+	if !ok || raw != "/nuvio/Next/file.mkv" || info.title != "Next.2020.1080p" {
+		t.Fatalf("raw=%q info=%+v ok=%v", raw, info, ok)
 	}
 }

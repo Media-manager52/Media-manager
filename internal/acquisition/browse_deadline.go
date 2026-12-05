@@ -1,9 +1,11 @@
 package acquisition
 
 import (
+	"encoding/hex"
 	"encoding/json"
 	"time"
 
+	"github.com/media-manager/media-manager/internal/postgres"
 	"github.com/media-manager/media-manager/internal/releases"
 )
 
@@ -73,12 +75,15 @@ func hasDanishCandidate(candidates []browseCandidate) bool {
 	return false
 }
 
-func providerAnswerKey(providerID string, in BrowseInput) string {
+// providerAnswerKey includes the provider's configuration fingerprint, so a
+// changed indexer setting or key never reuses an old answer.
+func providerAnswerKey(integration postgres.Integration, in BrowseInput) string {
 	key, _ := json.Marshal(in)
-	return providerID + "|" + string(key)
+	fingerprint := postgres.IntegrationFingerprint(integration)
+	return integration.ID.String() + "|" + hex.EncodeToString(fingerprint[:]) + "|" + string(key)
 }
 
-func (s *BrowseService) storeProviderAnswer(providerID string, in BrowseInput, provider BrowseProvider, candidates []browseCandidate) {
+func (s *BrowseService) storeProviderAnswer(integration postgres.Integration, in BrowseInput, provider BrowseProvider, candidates []browseCandidate) {
 	now := time.Now()
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -93,14 +98,14 @@ func (s *BrowseService) storeProviderAnswer(providerID string, in BrowseInput, p
 	if len(s.answers) >= maxBrowseCache*16 {
 		return
 	}
-	s.answers[providerAnswerKey(providerID, in)] = providerAnswer{provider: provider, candidates: append([]browseCandidate(nil), candidates...), until: now.Add(providerAnswerTTL)}
+	s.answers[providerAnswerKey(integration, in)] = providerAnswer{provider: provider, candidates: append([]browseCandidate(nil), candidates...), until: now.Add(providerAnswerTTL)}
 }
 
 // providerAnswer returns a provider's recent answer for in, with its choices
 // moved to the new list's expiry.
-func (s *BrowseService) providerAnswer(providerID string, in BrowseInput, expires time.Time) (providerAnswer, bool) {
+func (s *BrowseService) providerAnswer(integration postgres.Integration, in BrowseInput, expires time.Time) (providerAnswer, bool) {
 	s.mu.Lock()
-	answer, ok := s.answers[providerAnswerKey(providerID, in)]
+	answer, ok := s.answers[providerAnswerKey(integration, in)]
 	s.mu.Unlock()
 	if !ok || time.Now().After(answer.until) {
 		return providerAnswer{}, false

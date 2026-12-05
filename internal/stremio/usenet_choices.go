@@ -38,6 +38,17 @@ func (u *usenetService) capChoicesLocked() {
 func (u *usenetService) rememberRanks(entries []streamEntry) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
+	if len(entries) > 0 {
+		if first, ok := u.choices[entries[0].release.ID]; ok {
+			// Earlier lists of the same title no longer count.
+			for id, info := range u.choices {
+				if info.rank != 0 && info.target == first.target {
+					info.rank = 0
+					u.choices[id] = info
+				}
+			}
+		}
+	}
 	for i, entry := range entries {
 		if info, ok := u.choices[entry.release.ID]; ok {
 			info.rank = i + 1
@@ -57,7 +68,8 @@ func (u *usenetService) dropStalePrepared(id string) {
 	u.mu.Lock()
 	p := u.streams[id]
 	u.mu.Unlock()
-	if p == nil {
+	fromDisk := p == nil
+	if fromDisk {
 		raw, err := os.ReadFile(u.recordPath(id))
 		if err != nil {
 			return
@@ -79,10 +91,24 @@ func (u *usenetService) dropStalePrepared(id string) {
 	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	if current := u.streams[id]; current != nil && current.URL != p.URL {
+	// Another request may have re-prepared it meanwhile (often to the same
+	// path): only drop exactly the record that was checked.
+	if fromDisk {
+		if u.streams[id] != nil {
+			return
+		}
+		raw, err := os.ReadFile(u.recordPath(id))
+		var again preparedStream
+		if err != nil || json.Unmarshal(raw, &again) != nil || again.URL != p.URL || !again.At.Equal(p.At) {
+			return
+		}
+	} else if u.streams[id] != p {
 		return
 	}
 	delete(u.streams, id)
 	_ = os.Remove(u.recordPath(id))
+	if title := releaseTitleFromURL(p.URL); title != "" {
+		delete(u.preparedTitles, normalizeReleaseTitle(title))
+	}
 	logf("prepared file for %s is gone from the mount; preparing it again", id)
 }

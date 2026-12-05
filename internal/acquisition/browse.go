@@ -258,15 +258,20 @@ func (s *BrowseService) search(ctx context.Context, in BrowseInput, allowances m
 	providerCtx, cancelProviders := context.WithTimeout(context.WithoutCancel(ctx), 35*time.Second)
 	pending := map[string]string{} // provider name -> kind, until it answers
 	closed := false
-	finish := func(i postgres.Integration, provider BrowseProvider, local []browseCandidate, elapsed time.Duration) {
-		if provider.State == "complete" {
-			s.storeProviderAnswer(i.ID.String(), in, provider, local)
+	lateComplete := false
+	finish := func(i postgres.Integration, provider BrowseProvider, local []browseCandidate, elapsed time.Duration, fresh bool) {
+		if fresh && provider.State == "complete" {
+			s.storeProviderAnswer(i, in, provider, local)
 		}
 		mu.Lock()
 		delete(pending, i.Name)
 		if closed {
+			late := provider.State == "complete" && len(local) > 0
+			if late {
+				lateComplete = true
+			}
 			mu.Unlock()
-			if provider.State == "complete" && len(local) > 0 {
+			if late {
 				s.dropBrowseLists(in)
 			}
 			return
@@ -293,8 +298,8 @@ func (s *BrowseService) search(ctx context.Context, in BrowseInput, allowances m
 			mu.Unlock()
 			continue
 		}
-		if answer, ok := s.providerAnswer(integration.ID.String(), in, result.ExpiresAt); ok {
-			finish(integration, answer.provider, answer.candidates, 0)
+		if answer, ok := s.providerAnswer(integration, in, result.ExpiresAt); ok {
+			finish(integration, answer.provider, answer.candidates, 0, false)
 			continue
 		}
 		mu.Lock()
@@ -309,7 +314,7 @@ func (s *BrowseService) search(ctx context.Context, in BrowseInput, allowances m
 			case lanes <- struct{}{}:
 				defer func() { <-lanes }()
 			case <-ctx.Done():
-				finish(i, BrowseProvider{Name: i.Name, State: "unavailable"}, nil, time.Since(providerStarted))
+				finish(i, BrowseProvider{Name: i.Name, State: "unavailable"}, nil, time.Since(providerStarted), true)
 				return
 			}
 			provider := BrowseProvider{Name: i.Name, State: "unavailable"}
@@ -392,7 +397,7 @@ func (s *BrowseService) search(ctx context.Context, in BrowseInput, allowances m
 					release: BrowseRelease{Title: o.Title, Indexer: i.Name, Facts: o.Facts, ObservedAt: o.ObservedAt},
 				})
 			}
-			finish(i, provider, local, time.Since(providerStarted))
+			finish(i, provider, local, time.Since(providerStarted), true)
 		}(integration, cfg)
 	}
 	allDone := make(chan struct{})
@@ -502,7 +507,14 @@ func (s *BrowseService) search(ctx context.Context, in BrowseInput, allowances m
 			break
 		}
 	}
-	s.cache[in] = browseCache{result: result, until: now.Add(ttl)}
+	mu.Lock()
+	outdated := lateComplete
+	mu.Unlock()
+	if !outdated {
+		// A provider that answered after the deadline (while the choices were
+		// saved) already made this list incomplete; do not keep it.
+		s.cache[in] = browseCache{result: result, until: now.Add(ttl)}
+	}
 	return result, nil
 }
 

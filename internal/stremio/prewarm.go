@@ -103,15 +103,15 @@ func (u *usenetService) prewarmList(t target, streams []map[string]any) {
 	if len(streams) == 0 || u.a.cfg.AltMountRoot == "" || u.a.cfg.MMBaseURL == "" {
 		return
 	}
+	if anyStartsAtOnce(streams) {
+		return
+	}
 	id := ""
 	for _, stream := range streams {
 		address, _ := stream["url"].(string)
-		name, _ := stream["name"].(string)
-		if strings.Contains(name, readyNow) || strings.Contains(address, "/play/") || strings.Contains(address, "/share/") {
-			return
-		}
-		if _, choice, found := strings.Cut(address, "/usenet/"); found && id == "" && releaseIDPattern.MatchString(choice) {
+		if _, choice, found := strings.Cut(address, "/usenet/"); found && releaseIDPattern.MatchString(choice) {
 			id = choice
+			break
 		}
 	}
 	if id == "" {
@@ -228,11 +228,23 @@ func (u *usenetService) prewarmNextEpisode(current choiceInfo) {
 	if err != nil {
 		return
 	}
+	if u.a.listIncomplete(next) {
+		// A slow provider (often OldBoys, with Danish releases) is still
+		// loading; the deferred list is kept 30 seconds. Look again after it.
+		select {
+		case <-time.After(35 * time.Second):
+		case <-ctx.Done():
+			return
+		}
+		if streams, err = u.a.streamsFor(ctx, next); err != nil {
+			return
+		}
+	}
 	id := pickNextEpisodeChoice(streams, releaseBingeGroup(usenetRelease{Title: current.title}))
 	if id == "" {
 		return
 	}
-	if info := u.choice(id); info.target != next || u.isPrepared(info.title) {
+	if info := u.choice(id); info.target != next || u.isPrepared(info.title) || multiSeasonTag.MatchString(info.title) {
 		return
 	}
 	select {
@@ -249,27 +261,45 @@ func (u *usenetService) prewarmNextEpisode(current choiceInfo) {
 
 // pickNextEpisodeChoice returns the release choice id of the first Usenet card
 // in the player's autoplay group (same binge group), else of the first Usenet
-// card. Ready cards need nothing.
+// card. A list with anything that starts at once needs nothing.
 func pickNextEpisodeChoice(streams []map[string]any, group string) string {
-	first := ""
+	if anyStartsAtOnce(streams) {
+		return ""
+	}
+	first, grouped := "", ""
 	for _, stream := range streams {
 		address, _ := stream["url"].(string)
 		_, id, found := strings.Cut(address, "/usenet/")
 		if !found || !releaseIDPattern.MatchString(id) {
 			continue
 		}
-		if name, _ := stream["name"].(string); strings.Contains(name, readyNow) {
-			return ""
-		}
 		hints, _ := stream["behaviorHints"].(map[string]any)
-		if bingeGroup, _ := hints["bingeGroup"].(string); group != "" && bingeGroup == group {
-			return id
+		if bingeGroup, _ := hints["bingeGroup"].(string); grouped == "" && group != "" && bingeGroup == group {
+			grouped = id
 		}
 		if first == "" {
 			first = id
 		}
 	}
+	if grouped != "" {
+		return grouped
+	}
 	return first
+}
+
+// anyStartsAtOnce reports a library or shared file, or a prepared card
+// (marked in its name or its text).
+func anyStartsAtOnce(streams []map[string]any) bool {
+	for _, stream := range streams {
+		address, _ := stream["url"].(string)
+		name, _ := stream["name"].(string)
+		text, _ := stream["title"].(string)
+		if strings.Contains(address, "/play/") || strings.Contains(address, "/share/") ||
+			strings.Contains(name, readyNow) || strings.HasPrefix(text, readyNow) || strings.HasPrefix(text, readyOnServer) {
+			return true
+		}
+	}
+	return false
 }
 
 // nextAiredEpisode reads the series page (normally cached, the viewer just

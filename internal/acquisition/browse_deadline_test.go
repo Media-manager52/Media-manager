@@ -3,8 +3,10 @@ package acquisition
 import (
 	"testing"
 	"time"
+	"uuid"
 
 	"github.com/media-manager/media-manager/internal/catalog"
+	"github.com/media-manager/media-manager/internal/postgres"
 	"github.com/media-manager/media-manager/internal/releases"
 )
 
@@ -44,19 +46,26 @@ func TestHasDanishCandidate(t *testing.T) {
 func TestProviderAnswerIsReusedWithNewExpiry(t *testing.T) {
 	service := &BrowseService{}
 	in := BrowseInput{Kind: catalog.KindMovie, IMDb: "tt0133093", Title: "The Matrix", Year: 1999}
+	p1 := postgres.Integration{ID: uuid.NewV7(), Name: "A", Kind: "newznab", Config: []byte(`{"base_url":"https://a"}`)}
+	p2 := postgres.Integration{ID: uuid.NewV7(), Name: "B", Kind: "newznab", Config: []byte(`{"base_url":"https://b"}`)}
 	old := time.Now().Add(time.Hour)
-	service.storeProviderAnswer("p1", in, BrowseProvider{Name: "A", State: "complete"}, []browseCandidate{{choice: browseChoice{expires: old}, release: BrowseRelease{Title: "The.Matrix.1999.1080p"}}})
+	service.storeProviderAnswer(p1, in, BrowseProvider{Name: "A", State: "complete"}, []browseCandidate{{choice: browseChoice{expires: old}, release: BrowseRelease{Title: "The.Matrix.1999.1080p"}}})
 	fresh := time.Now().Add(6 * time.Hour)
-	answer, ok := service.providerAnswer("p1", in, fresh)
+	answer, ok := service.providerAnswer(p1, in, fresh)
 	if !ok || len(answer.candidates) != 1 || !answer.candidates[0].choice.expires.Equal(fresh) {
 		t.Fatalf("answer=%+v ok=%v", answer, ok)
 	}
-	if _, ok := service.providerAnswer("p2", in, fresh); ok {
+	if _, ok := service.providerAnswer(p2, in, fresh); ok {
 		t.Fatal("another provider's answer was reused")
 	}
 	other := in
 	other.Year = 2003
-	if _, ok := service.providerAnswer("p1", other, fresh); ok {
+	if _, ok := service.providerAnswer(p1, other, fresh); ok {
 		t.Fatal("another title's answer was reused")
+	}
+	changed := p1
+	changed.Config = []byte(`{"base_url":"https://a","api":"new"}`)
+	if _, ok := service.providerAnswer(changed, in, fresh); ok {
+		t.Fatal("an answer from before a configuration change was reused")
 	}
 }
