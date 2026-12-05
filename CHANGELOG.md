@@ -4,6 +4,8 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+## [0.1.0-beta.46] - 2026-12-05
+
 ### Changed
 
 - **A calmer Nuvio home.** Collection tiles with rendered art no longer repeat their name under the tile (`hideTitle`), self-explanatory home rows drop the library prefix ("Nye danske film" instead of "Danske film · Nye danske film", new per-row `"prefix": false`), and the adult tiles have a calmer dark-green design with a thin green rim and an unclipped poster fan.
@@ -861,6 +863,7 @@ The first public beta: `main` at `0041902`, database schema 51. Everything Media
 - A subtitle-failed season output remained unpublished, undeleted, and visible for owner review as required.
 - The supported Docker stack, schema 30, production UI build, Go race suite, browser suite, and GitLab pipeline have passing evidence.
 
+[0.1.0-beta.46]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.46
 [0.1.0-beta.45]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.45
 [0.1.0-beta.44]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.44
 [0.1.0-beta.43]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.43
