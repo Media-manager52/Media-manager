@@ -121,7 +121,7 @@ type streamEntry struct {
 
 const (
 	healthVersion     = 3
-	maxUsenetStreams  = 24
+	maxUsenetStreams  = 6
 	blockedReleaseTTL = 2 * time.Hour
 	// Missing Usenet articles do not come back, so a release AltMount could
 	// not assemble stays hidden far longer than a transient failure.

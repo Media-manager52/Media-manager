@@ -7,7 +7,7 @@ import (
 )
 
 // Stream cards say in plain Danish what the viewer gets: one bold line with
-// the picture ("★ Anbefalet · 4K Dolby Vision") and one line of text
+// the picture ("▶ Afspil · 4K Dolby Vision") and one line of text
 // ("Engelsk tale · Danske undertekster · Dolby Atmos 7.1 · Blu-ray i fuld
 // kvalitet"). Nuvio shows `name` and `title`; Kodi shows both too.
 //
@@ -42,6 +42,8 @@ type streamCard struct {
 }
 
 const (
+	// playLabel marks the one obvious choice at the top of the list.
+	playLabel      = "▶ Afspil"
 	readyNow       = "Starter med det samme"
 	readyOnServer  = "Ligger klar"
 	smallerFile    = "Mindre fil"
@@ -60,7 +62,7 @@ func (c streamCard) name() string {
 	}
 	switch c.role {
 	case cardRecommended:
-		picture = joinNonEmpty(" · ", "★ Anbefalet", picture)
+		picture = joinNonEmpty(" · ", playLabel, picture)
 	case cardReady:
 		picture = joinNonEmpty(" · ", "⚡ "+readyNow, picture)
 	case cardSmaller:
@@ -317,7 +319,7 @@ const (
 // highlight puts the best few files at the top of a quality-sorted list and
 // says what each one is for:
 //
-//   - ★ Anbefalet: prefers Danish speech or Danish subtitles, then the best
+//   - ▶ Afspil: prefers Danish speech or Danish subtitles, then the best
 //     resolution.
 //   - ⚡ Starter med det samme: up to two prepared files. With readyFirst
 //     (PLAYBACK_READY_FIRST) they come before the recommended file.
@@ -500,14 +502,16 @@ func smallerCopy(entries []streamEntry, taken map[int]cardRole, pick int, kind s
 	return found, found >= 0
 }
 
-// Card limits per resolution, after the highlighted cards. A 4K-heavy list
-// still offers 1080p files, and files that would look the same on screen
-// are shown at most twice.
+// Card limits per resolution, after the highlighted cards. The list is kept
+// short for the family (▶ Afspil and a few alternatives, maxUsenetStreams in
+// all); a 4K-heavy list still offers 1080p files, and files that would look
+// the same on screen are shown once. Every other release stays registered as
+// an automatic fallback behind the shown cards (rememberRanks).
 const (
-	max4KCards    = 10
-	max1080pCards = 10
-	maxOtherCards = 4
-	maxLookAlikes = 2
+	max4KCards    = 3
+	max1080pCards = 3
+	maxOtherCards = 2
+	maxLookAlikes = 1
 )
 
 func trimCards(streams []map[string]any, entries []streamEntry, roles []cardRole, limit int) []map[string]any {

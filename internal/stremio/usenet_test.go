@@ -610,7 +610,7 @@ func TestStreamCardPresentation(t *testing.T) {
 	if lt := langs["title"].(string); lt != "Engelsk tale (+3 sprog)" {
 		t.Fatalf("language text: %s", lt)
 	}
-	for role, want := range map[cardRole]string{cardRecommended: "★ Anbefalet · 1080p", cardReady: "⚡ Starter med det samme · 1080p", cardSmaller: "1080p · Mindre fil"} {
+	for role, want := range map[cardRole]string{cardRecommended: playLabel + " · 1080p", cardReady: "⚡ Starter med det samme · 1080p", cardSmaller: "1080p · Mindre fil"} {
 		if name := a.usenet.releaseStream(usenetRelease{ID: "id", Title: "Movie.1080p"}, role)["name"]; name != want {
 			t.Errorf("role %d: name=%q want %q", role, name, want)
 		}
@@ -690,9 +690,9 @@ func TestKidsDanishSpeechBeforeQualityAndResultLimit(t *testing.T) {
 		a.snapshot.Store(&catalogSnapshot{byID: map[string]catalogSnapshotItem{"tt0000001": {ID: "tt0000001", Type: "movie", Name: "Movie", ReleaseInfo: "2020"}}})
 		for attempt := 0; attempt < 2; attempt++ { // Include the cached response.
 			streams, err := a.streamsFor(context.Background(), target{Kind: "movie", IMDb: "tt0000001"})
-			// Both modes recommend the 1080p Danish copy and keep two
-			// look-alike 4K cards plus the 720p Danish copy.
-			want := 4
+			// Both modes recommend the 1080p Danish copy and keep one of
+			// the look-alike 4K cards plus the 720p Danish copy.
+			want := 3
 			if err != nil || len(streams) != want {
 				t.Fatalf("kids=%v: streams=%d err=%v", kids, len(streams), err)
 			}
@@ -1084,7 +1084,7 @@ func TestTrimCardsKeepsEveryResolutionAndFewLookAlikes(t *testing.T) {
 	for _, s := range out {
 		count[s["name"].(string)]++
 	}
-	if len(out) != 23 || count["4K"] != max4KCards || count["1080p"] != max1080pCards || count["720p"] != maxLookAlikes || out[0]["name"] != "★" {
+	if len(out) != 1+max4KCards+max1080pCards+maxLookAlikes || count["4K"] != max4KCards || count["1080p"] != max1080pCards || count["720p"] != maxLookAlikes || out[0]["name"] != "★" {
 		t.Fatalf("trimmed: %d %v", len(out), count)
 	}
 }
