@@ -1,9 +1,11 @@
 package stremio
 
 import (
+	"encoding/json"
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -57,15 +59,244 @@ func TestPackedEpisodeFindsSiblingFromSavedPack(t *testing.T) {
 }
 
 func TestSeasonPackDetection(t *testing.T) {
-	for _, title := range []string{"Show.S01.NORDiC.1080p", "Show.S01.COMPLETE.1080p", "Show.S02.1080p.WEB-DL"} {
+	for _, title := range []string{
+		"Show.S01.NORDiC.1080p",
+		"Show.S01.COMPLETE.1080p",
+		"Show.S02.1080p.WEB-DL",
+		"Show.S01E01-E08.1080p.WEB-DL",
+		"Show.S01E01-08.1080p.WEB-DL",
+		"Show.S01E01 - E08.1080p.WEB-DL",
+		"Show.S01.E01-E08.1080p.WEB-DL",
+		"Show.S01E01E02.1080p.WEB-DL",
+		"Show.Complete.Season.1.1080p.WEB-DL",
+		"Show.Season.1.Complete.1080p.WEB-DL",
+		"Show.The.Complete.First.Season.1080p",
+		"Show.Season.01.1080p.WEB-DL",
+		"Show.Complete.Series.1080p.BluRay",
+	} {
 		if !isSeasonPack(title) {
 			t.Fatalf("%q was not detected as a pack", title)
 		}
 	}
-	for _, title := range []string{"Show.S01E01.1080p", "Show.2025.1080p", "Show.S01E01.NORDiC"} {
+	for _, title := range []string{
+		"Show.S01E01.1080p",
+		"Show.S01.E01.1080p",
+		"Show.S01_E01.1080p",
+		"Show.Season.1.Episode.2.1080p",
+		"Season.of.the.Witch.2011.1080p",
+		"Show.2025.1080p",
+		"Show.S01E01.NORDiC",
+		"Show.S01E01-2024.1080p",
+		"Show.S01E01-1080p",
+	} {
 		if isSeasonPack(title) {
 			t.Fatalf("%q was incorrectly detected as a pack", title)
 		}
+	}
+}
+
+func TestSeasonPackScopeAndNeverStoredInPreparedTitles(t *testing.T) {
+	state := t.TempDir()
+	root := t.TempDir()
+	cfg := config{UsenetEnabled: true, UsenetStateDir: state, AltMountRoot: root}
+	a := newAddon(cfg, nil, cinemeta{})
+
+	scoped := usenetRelease{
+		ID:      choiceID,
+		Title:   "MiniSeries.2024.1080p.WEB-DL",
+		Indexer: "NZBFinder",
+		Facts:   []releaseFact{{Name: "release_scope", Values: []string{"season_pack"}, State: "observed"}},
+	}
+	a.usenet.rememberChoice(scoped, target{Kind: "series", IMDb: "tt1234567", Season: 1, Episode: 1}, "MiniSeries", 2024)
+	if info := a.usenet.choice(choiceID); !info.seasonPack {
+		t.Fatalf("release_scope=season_pack was not marked as seasonPack: %+v", info)
+	}
+
+	for _, tc := range []struct {
+		raw   string
+		title string
+	}{
+		{"/nuvio/Show.S01E01-E08.1080p/Show.S01E01.mkv", "Show.S01E01-E08.1080p"},
+		{"/nuvio/Show.Complete.Season.1.1080p/Show.S01E01.mkv", "Show.Complete.Season.1.1080p"},
+		{"/nuvio/Show.S01E01-E08.1080p/Show.S01E01.mkv", "Unmarked.Title"},
+	} {
+		a.usenet.rememberPrepared(tc.raw, tc.title)
+		if _, ok := a.usenet.preparedFor(tc.title); ok {
+			t.Fatalf("pack %q was stored in preparedTitles", tc.title)
+		}
+	}
+
+	// Persisted choice marked SeasonPack must also stay out of preparedTitles on restart.
+	raw, err := json.Marshal(preparedStream{
+		URL: "/nuvio/MiniSeries.2024.1080p.WEB-DL/ep1.mkv",
+		At:  time.Now(),
+		Choice: &storedChoiceInfo{
+			Release:    "MiniSeries.2024.1080p.WEB-DL",
+			SeasonPack: true,
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(state, choiceID+".json"), raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	restarted := newAddon(cfg, nil, cinemeta{})
+	if _, ok := restarted.usenet.preparedFor("MiniSeries.2024.1080p.WEB-DL"); ok {
+		t.Fatal("season_pack choice was loaded into preparedTitles on restart")
+	}
+}
+
+func TestEpisodeFromPackSkipsExtrasMatchesVariantsAndPicksLargest(t *testing.T) {
+	writeFile := func(t *testing.T, root, rel string, size int) {
+		t.Helper()
+		full := filepath.Join(root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(full), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, make([]byte, size), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	t.Run("skips extras and picks largest", func(t *testing.T) {
+		u := testHistoryService(t)
+		base := "nuvio/Show.S01.1080p"
+		writeFile(t, u.a.cfg.AltMountRoot, base+"/Show.S01E01.mkv", 100)
+		// Extra folders and extra filenames must be ignored even if larger.
+		writeFile(t, u.a.cfg.AltMountRoot, base+"/Sample/Show.S01E02.mkv", 5000)
+		writeFile(t, u.a.cfg.AltMountRoot, base+"/Extras/Show.S01E02.mkv", 5000)
+		writeFile(t, u.a.cfg.AltMountRoot, base+"/Featurettes/Show.S01E02.mkv", 5000)
+		writeFile(t, u.a.cfg.AltMountRoot, base+"/Trailers/Show.S01E02.mkv", 5000)
+		writeFile(t, u.a.cfg.AltMountRoot, base+"/Show.S01E02-sample.mkv", 5000)
+		writeFile(t, u.a.cfg.AltMountRoot, base+"/Show.S01E02.Trailer.mkv", 5000)
+		writeFile(t, u.a.cfg.AltMountRoot, base+"/Show.S01E02.Featurette.mkv", 5000)
+		writeFile(t, u.a.cfg.AltMountRoot, base+"/Show.S01E02.Extras.mkv", 5000)
+		// Two real matching files: must choose the larger one.
+		writeFile(t, u.a.cfg.AltMountRoot, base+"/alt/Show.S01E02.720p.mkv", 300)
+		writeFile(t, u.a.cfg.AltMountRoot, base+"/Season 1/Show.S01E02.1080p.mkv", 2000)
+
+		pack := savedPack{Kind: "series", IMDb: "tt1234567", Season: 1, Episode: 1, Release: "Show.S01.1080p", URL: "/" + base + "/Show.S01E01.mkv", Path: "/" + base + "/Show.S01E01.mkv", PreparedAt: time.Now()}
+		got, ok := u.episodeFromPack(pack, 1, 2)
+		if !ok || got != "/"+base+"/Season 1/Show.S01E02.1080p.mkv" {
+			t.Fatalf("episodeFromPack = %q, %v", got, ok)
+		}
+	})
+
+	for _, tc := range []struct {
+		name     string
+		filename string
+		episode  int
+		wantOK   bool
+	}{
+		{"compact", "Show.S01E02.1080p.mkv", 2, true},
+		{"dot", "Show.S01.E02.1080p.mkv", 2, true},
+		{"space", "Show S01 E02 1080p.mkv", 2, true},
+		{"underscore", "Show_S01_E02_1080p.mkv", 2, true},
+		{"dash range E", "Show.S01E01-E02.1080p.mkv", 2, true},
+		{"dash range numeric", "Show.S01E01-03.1080p.mkv", 2, true},
+		{"double E", "Show.S01E01E02.1080p.mkv", 2, true},
+		{"range excludes later", "Show.S01E01-E02.1080p.mkv", 3, false},
+		{"double E excludes later", "Show.S01E01E02.1080p.mkv", 3, false},
+		{"codec number not range", "Show.S01E01-264.1080p.mkv", 2, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			u := testHistoryService(t)
+			base := "nuvio/Show.S01.1080p"
+			writeFile(t, u.a.cfg.AltMountRoot, base+"/Show.S01E01.mkv", 100)
+			writeFile(t, u.a.cfg.AltMountRoot, base+"/"+tc.filename, 500)
+			pack := savedPack{Kind: "series", IMDb: "tt1234567", Season: 1, Episode: 1, Release: "Show.S01.1080p", URL: "/" + base + "/Show.S01E01.mkv", Path: "/" + base + "/Show.S01E01.mkv", PreparedAt: time.Now()}
+			got, ok := u.episodeFromPack(pack, 1, tc.episode)
+			if ok != tc.wantOK {
+				t.Fatalf("%s (ep %d): ok=%v (%q), want %v", tc.filename, tc.episode, ok, got, tc.wantOK)
+			}
+			if tc.wantOK && got != "/"+base+"/"+tc.filename {
+				t.Fatalf("%s: got %q", tc.filename, got)
+			}
+		})
+	}
+
+	t.Run("show named Trailer Park Boys", func(t *testing.T) {
+		u := testHistoryService(t)
+		base := "nuvio/Trailer.Park.Boys.S01.1080p"
+		writeFile(t, u.a.cfg.AltMountRoot, base+"/Trailer.Park.Boys.S01E01.mkv", 100)
+		writeFile(t, u.a.cfg.AltMountRoot, base+"/Trailer.Park.Boys.S01E02.Trailer.mkv", 5000)
+		writeFile(t, u.a.cfg.AltMountRoot, base+"/Trailer.Park.Boys.S01E02.1080p.mkv", 1000)
+		pack := savedPack{Kind: "series", IMDb: "tt0290988", Season: 1, Episode: 1, Release: "Trailer.Park.Boys.S01.1080p", URL: "/" + base + "/Trailer.Park.Boys.S01E01.mkv", Path: "/" + base + "/Trailer.Park.Boys.S01E01.mkv", PreparedAt: time.Now()}
+		got, ok := u.episodeFromPack(pack, 1, 2)
+		if !ok || got != "/"+base+"/Trailer.Park.Boys.S01E02.1080p.mkv" {
+			t.Fatalf("Trailer Park Boys: got %q, %v", got, ok)
+		}
+	})
+}
+
+func TestSavedPackPersistsMetadataAndBackwardsCompatibleJSON(t *testing.T) {
+	u := testHistoryService(t)
+	packDir := filepath.Join(u.a.cfg.AltMountRoot, "nuvio", "Show.S01.1080p.WEB-DL")
+	if err := os.MkdirAll(packDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"Show.S01E01.mkv", "Show.S01E02.mkv"} {
+		if err := os.WriteFile(filepath.Join(packDir, name), []byte("video"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const packSize = int64(14 << 30)
+	info := choiceInfo{
+		indexer:      "NZBFinder",
+		title:        "Show.S01.1080p.WEB-DL",
+		displayTitle: "Show",
+		year:         2025,
+		evidence:     "🇩🇰 Danish subtitles · Indexer reported",
+		danishAudio:  true,
+		size:         packSize,
+		target:       target{Kind: "series", IMDb: "tt1234567", Season: 1, Episode: 1},
+		seasonPack:   true,
+	}
+	u.rememberPack(info, "/nuvio/Show.S01.1080p.WEB-DL/Show.S01E01.mkv")
+
+	reloaded := testHistoryService(t)
+	reloaded.a.cfg.UsenetStateDir = u.a.cfg.UsenetStateDir
+	reloaded.a.cfg.AltMountRoot = u.a.cfg.AltMountRoot
+	reloaded.loadWatchHistory()
+	if len(reloaded.history.Packs) != 1 {
+		t.Fatalf("packs = %+v", reloaded.history.Packs)
+	}
+	gotPack := reloaded.history.Packs[0]
+	if gotPack.Evidence != info.evidence || !gotPack.DanishAudio || gotPack.Size != packSize {
+		t.Fatalf("reloaded pack metadata = %+v", gotPack)
+	}
+	streams, ok := reloaded.savedPackStreams(target{Kind: "series", IMDb: "tt1234567", Season: 1, Episode: 2})
+	if !ok || len(streams) != 1 {
+		t.Fatalf("savedPackStreams failed: %v %v", streams, ok)
+	}
+	title := streams[0]["title"].(string)
+	for _, want := range []string{"Ligger klar", "Dansk tale", "Danske undertekster", "Hele sæson 1 i én pakke", "14 GB"} {
+		if !strings.Contains(title, want) {
+			t.Fatalf("saved pack title %q missing %q", title, want)
+		}
+	}
+	hints := streams[0]["behaviorHints"].(map[string]any)
+	if hints["videoSize"] != packSize {
+		t.Fatalf("videoSize = %v, want %d", hints["videoSize"], packSize)
+	}
+
+	// Legacy watch-history.json without evidence/danish_audio/size still loads cleanly.
+	legacyDir := t.TempDir()
+	legacy := `{"version":1,"packs":[{"kind":"series","imdb":"tt1234567","title":"Show","season":1,"release":"Show.S01.1080p.WEB-DL","indexer":"NZBFinder","url":"/nuvio/Show.S01.1080p.WEB-DL/Show.S01E01.mkv","path":"/nuvio/Show.S01.1080p.WEB-DL/Show.S01E01.mkv","episode":1,"prepared_at":"` + time.Now().UTC().Format(time.RFC3339) + `"}]}`
+	if err := os.WriteFile(filepath.Join(legacyDir, watchHistoryFile), []byte(legacy), 0600); err != nil {
+		t.Fatal(err)
+	}
+	oldSvc := testHistoryService(t)
+	oldSvc.a.cfg.UsenetStateDir = legacyDir
+	oldSvc.a.cfg.AltMountRoot = u.a.cfg.AltMountRoot
+	oldSvc.loadWatchHistory()
+	legacyStreams, ok := oldSvc.savedPackStreams(target{Kind: "series", IMDb: "tt1234567", Season: 1, Episode: 2})
+	if !ok || len(legacyStreams) != 1 {
+		t.Fatalf("legacy saved pack failed: %v %v", legacyStreams, ok)
+	}
+	if _, hasSize := legacyStreams[0]["behaviorHints"].(map[string]any)["videoSize"]; hasSize {
+		t.Fatalf("legacy pack unexpectedly set videoSize: %v", legacyStreams[0]["behaviorHints"])
 	}
 }
 

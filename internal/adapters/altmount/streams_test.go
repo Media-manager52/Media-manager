@@ -116,3 +116,69 @@ func TestStreamClientRefusesBadConfigurationAndUploads(t *testing.T) {
 		t.Fatal("key leaked into the base URL")
 	}
 }
+
+func TestStreamClientDropsObviousExtraVideos(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		body     string
+		wantPath string
+		wantErr  error
+	}{
+		{
+			name:     "sample subfolder dropped",
+			body:     `{"streams":[{"url":"http://a/api/files/stream?path=/nuvio/Dune.2024.2160p/Dune.2024.2160p.mkv&download_key=k","name":"Dune.2024.2160p.mkv"},{"url":"http://a/api/files/stream?path=/nuvio/Dune.2024.2160p/Sample/dune-sample.mkv&download_key=k","name":"dune-sample.mkv"}]}`,
+			wantPath: "/nuvio/Dune.2024.2160p/Dune.2024.2160p.mkv",
+		},
+		{
+			name:     "sample subfolder with identical filename dropped",
+			body:     `{"streams":[{"url":"http://a/api/files/stream?path=/nuvio/Dune.2024.2160p/Sample/Dune.2024.2160p.mkv&download_key=k"},{"url":"http://a/api/files/stream?path=/nuvio/Dune.2024.2160p/Dune.2024.2160p.mkv&download_key=k"}]}`,
+			wantPath: "/nuvio/Dune.2024.2160p/Dune.2024.2160p.mkv",
+		},
+		{
+			name:     "sample trailer featurette extras all dropped",
+			body:     `{"streams":[{"url":"http://a/api/files/stream?path=/nuvio/Movie.2024/Movie.2024.1080p.mkv&download_key=k"},{"url":"http://a/api/files/stream?path=/nuvio/Movie.2024/Movie.2024-sample.mkv&download_key=k"},{"url":"http://a/api/files/stream?path=/nuvio/Movie.2024/Movie.2024.Trailer.mkv&download_key=k"},{"url":"http://a/api/files/stream?path=/nuvio/Movie.2024/Extras/Deleted.Scene.mkv&download_key=k"},{"url":"http://a/api/files/stream?path=/nuvio/Movie.2024/Featurettes/Making.Of.mkv&download_key=k"}]}`,
+			wantPath: "/nuvio/Movie.2024/Movie.2024.1080p.mkv",
+		},
+		{
+			name:     "movie titled Trailer Park Boys keeps main video",
+			body:     `{"streams":[{"url":"http://a/api/files/stream?path=/nuvio/Trailer.Park.Boys.2006/Trailer.Park.Boys.2006.1080p.mkv&download_key=k","name":"Trailer.Park.Boys.2006.1080p.mkv"},{"url":"http://a/api/files/stream?path=/nuvio/Trailer.Park.Boys.2006/Sample/tpb-sample.mkv&download_key=k","name":"tpb-sample.mkv"},{"url":"http://a/api/files/stream?path=/nuvio/Trailer.Park.Boys.2006/Trailer.Park.Boys.2006.Trailer.mkv&download_key=k","name":"Trailer.Park.Boys.2006.Trailer.mkv"}]}`,
+			wantPath: "/nuvio/Trailer.Park.Boys.2006/Trailer.Park.Boys.2006.1080p.mkv",
+		},
+		{
+			name:    "two real videos plus sample stays ambiguous",
+			body:    `{"streams":[{"url":"http://a/api/files/stream?path=/nuvio/Show.S01/Show.S01E01.mkv&download_key=k"},{"url":"http://a/api/files/stream?path=/nuvio/Show.S01/Show.S01E02.mkv&download_key=k"},{"url":"http://a/api/files/stream?path=/nuvio/Show.S01/Sample/sample.mkv&download_key=k"}]}`,
+			wantErr: ErrStreamAmbiguous,
+		},
+		{
+			name:    "only samples and extras stays ambiguous",
+			body:    `{"streams":[{"url":"http://a/api/files/stream?path=/nuvio/Movie.2024/Sample/sample.mkv&download_key=k"},{"url":"http://a/api/files/stream?path=/nuvio/Movie.2024/Trailers/trailer.mkv&download_key=k"}]}`,
+			wantErr: ErrStreamAmbiguous,
+		},
+		{
+			name:    "invalid path in multi-stream response rejected",
+			body:    `{"streams":[{"url":"http://a/api/files/stream?path=/nuvio/Movie.2024/Movie.2024.mkv&download_key=k"},{"url":"http://a/api/files/stream?path=/nuvio/../../etc/passwd&download_key=k"}]}`,
+			wantErr: ErrStreamResponse,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = io.WriteString(w, tc.body)
+			}))
+			defer server.Close()
+			client, err := NewStreamClient(server.URL, "key", true, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := client.Prepare(context.Background(), StreamRequest{Filename: "release.nzb", NZB: []byte("<nzb/>"), Category: "nuvio"})
+			if tc.wantErr != nil {
+				if !errors.Is(err, tc.wantErr) {
+					t.Fatalf("err = %v, want %v", err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil || got.Path != tc.wantPath {
+				t.Fatalf("got = %+v, err = %v, want path %q", got, err, tc.wantPath)
+			}
+		})
+	}
+}

@@ -577,13 +577,15 @@ func (a *addon) loadStreams(ctx context.Context, t target) ([]map[string]any, er
 		shared <- a.shareStreamsFor(ctx, t)
 	}()
 	streams := []map[string]any{}
+	var savedPacks []map[string]any
 	if a.usenet != nil {
 		if saved, ok := a.usenet.savedPackStreams(t); ok {
+			savedPacks = saved
 			streams = append(streams, saved...)
 		}
 	}
 	status, err := a.status(ctx, t)
-	extra := append(<-shared, <-usenet...)
+	extra := append(<-shared, dedupeSavedStreams(savedPacks, <-usenet)...)
 	if err != nil {
 		streams = append(streams, extra...)
 		if len(streams) > 0 {
@@ -608,6 +610,38 @@ func (a *addon) loadStreams(ctx context.Context, t target) ([]map[string]any, er
 		title = "⏳ " + status.Summary
 	}
 	return append(streams, map[string]any{"name": "Media Manager", "title": title + "\n" + requestPageNote, "externalUrl": pageURL}), nil
+}
+
+func streamReleaseKey(stream map[string]any) string {
+	hints, _ := stream["behaviorHints"].(map[string]any)
+	filename, _ := hints["filename"].(string)
+	if filename == "" {
+		return ""
+	}
+	return normalizeReleaseTitle(strings.TrimSuffix(filename, path.Ext(filename)))
+}
+
+func dedupeSavedStreams(saved, incoming []map[string]any) []map[string]any {
+	if len(saved) == 0 || len(incoming) == 0 {
+		return incoming
+	}
+	seen := make(map[string]bool, len(saved))
+	for _, stream := range saved {
+		if key := streamReleaseKey(stream); key != "" {
+			seen[key] = true
+		}
+	}
+	if len(seen) == 0 {
+		return incoming
+	}
+	out := make([]map[string]any, 0, len(incoming))
+	for _, stream := range incoming {
+		if key := streamReleaseKey(stream); key != "" && seen[key] {
+			continue
+		}
+		out = append(out, stream)
+	}
+	return out
 }
 
 // shareStreamsFor looks the target up on the shared Plex server. Failures are
@@ -671,7 +705,7 @@ func (a *addon) fileStream(file managedFile) map[string]any {
 			release.Facts = append(release.Facts, fact)
 		}
 	}
-	card := streamCard{release: release, role: cardReady, ready: true, kids: a.cfg.KidsMode, place: "I dit bibliotek"}
+	card := streamCard{release: release, role: cardReady, ready: true, kids: a.cfg.KidsMode, size: file.SourceSizeBytes, place: "I dit bibliotek"}
 	hints := map[string]any{"filename": name, "notWebReady": !webReady(name, facts)}
 	if group := releaseBingeGroup(release); group != "" {
 		hints["bingeGroup"] = group

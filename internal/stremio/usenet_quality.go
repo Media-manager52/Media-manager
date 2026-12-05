@@ -494,7 +494,7 @@ func (u *usenetService) releaseStream(r usenetRelease, role cardRole) map[string
 	if real := u.preparedSize(r.Title); real > 0 {
 		size = real
 	}
-	card := streamCard{release: r, role: role, ready: u.isPrepared(r.Title), kids: u.a.cfg.KidsMode}
+	card := streamCard{release: r, role: role, ready: u.isPrepared(r.Title), kids: u.a.cfg.KidsMode, size: size}
 	hints := map[string]any{"notWebReady": true, "filename": r.Title + ".mkv"}
 	if size > 0 {
 		hints["videoSize"] = size

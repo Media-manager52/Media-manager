@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -139,24 +140,135 @@ func (client *StreamClient) Prepare(ctx context.Context, request StreamRequest) 
 		return PreparedStream{}, APIError{StatusCode: response.StatusCode, Message: streamErrorMessage(payload)}
 	}
 	var result struct {
-		Streams []struct {
-			URL  string `json:"url"`
-			Name string `json:"name"`
-		} `json:"streams"`
-		QueueItemID int64 `json:"_queue_item_id"`
-		Cached      bool  `json:"_cached"`
+		Streams     []altmountStream `json:"streams"`
+		QueueItemID int64            `json:"_queue_item_id"`
+		Cached      bool             `json:"_cached"`
 	}
 	if err := json.Unmarshal(payload, &result); err != nil {
 		return PreparedStream{}, ErrStreamResponse
 	}
-	if len(result.Streams) != 1 {
-		return PreparedStream{}, ErrStreamAmbiguous
+	selected, err := selectMainStream(result.Streams)
+	if err != nil {
+		return PreparedStream{}, err
 	}
-	prepared, ok := streamPath(result.Streams[0].URL)
-	if !ok {
-		return PreparedStream{}, ErrStreamResponse
+	return PreparedStream{Path: selected.path, Name: selected.name, QueueItemID: result.QueueItemID, Cached: result.Cached}, nil
+}
+
+type altmountStream struct {
+	URL  string `json:"url"`
+	Name string `json:"name"`
+}
+
+type resolvedStream struct {
+	path string
+	name string
+}
+
+var streamExtraToken = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])(samples?|trailers?|featurettes?|extras?)(?:$|[^a-z0-9])`)
+
+func selectMainStream(streams []altmountStream) (resolvedStream, error) {
+	if len(streams) == 0 {
+		return resolvedStream{}, ErrStreamAmbiguous
 	}
-	return PreparedStream{Path: prepared, Name: result.Streams[0].Name, QueueItemID: result.QueueItemID, Cached: result.Cached}, nil
+	resolved := make([]resolvedStream, 0, len(streams))
+	for _, s := range streams {
+		prepared, ok := streamPath(s.URL)
+		if !ok {
+			return resolvedStream{}, ErrStreamResponse
+		}
+		resolved = append(resolved, resolvedStream{path: prepared, name: s.Name})
+	}
+	if len(resolved) == 1 {
+		return resolved[0], nil
+	}
+	commonParts := commonStreamDirParts(resolved)
+	var main []resolvedStream
+	for _, s := range resolved {
+		if !isExtraStream(s, commonParts) {
+			main = append(main, s)
+		}
+	}
+	if len(main) != 1 {
+		return resolvedStream{}, ErrStreamAmbiguous
+	}
+	return main[0], nil
+}
+
+func commonStreamDirParts(streams []resolvedStream) []string {
+	dirParts := func(p string) []string {
+		dir := strings.Trim(path.Dir(p), "/")
+		if dir == "" || dir == "." {
+			return nil
+		}
+		return strings.Split(dir, "/")
+	}
+	parts := dirParts(streams[0].path)
+	for _, s := range streams[1:] {
+		other := dirParts(s.path)
+		n := min(len(parts), len(other))
+		i := 0
+		for i < n && parts[i] == other[i] {
+			i++
+		}
+		parts = parts[:i]
+	}
+	return parts
+}
+
+func isExtraStreamDir(segment string) bool {
+	switch strings.ToLower(strings.TrimSpace(segment)) {
+	case "sample", "samples", "trailer", "trailers", "extra", "extras", "featurette", "featurettes":
+		return true
+	}
+	return false
+}
+
+func isExtraStream(s resolvedStream, commonParts []string) bool {
+	var releaseDir string
+	if len(commonParts) > 0 {
+		releaseDir = commonParts[len(commonParts)-1]
+	}
+	baseline := extraTokenCounts(releaseDir)
+	dir := strings.Trim(path.Dir(s.path), "/")
+	if dir != "" && dir != "." {
+		segments := strings.Split(dir, "/")
+		for i, segment := range segments {
+			if isExtraStreamDir(segment) {
+				return true
+			}
+			if i >= len(commonParts) && hasExtraTokenBeyond(segment, baseline) {
+				return true
+			}
+		}
+	}
+	base := path.Base(s.path)
+	if hasExtraTokenBeyond(strings.TrimSuffix(base, path.Ext(base)), baseline) {
+		return true
+	}
+	if name := strings.TrimSpace(s.name); name != "" {
+		if hasExtraTokenBeyond(strings.TrimSuffix(path.Base(name), path.Ext(name)), baseline) {
+			return true
+		}
+	}
+	return false
+}
+
+func extraTokenCounts(text string) map[string]int {
+	counts := map[string]int{}
+	for _, match := range streamExtraToken.FindAllStringSubmatch(text, -1) {
+		key := strings.TrimSuffix(strings.ToLower(match[1]), "s")
+		counts[key]++
+	}
+	return counts
+}
+
+func hasExtraTokenBeyond(text string, baseline map[string]int) bool {
+	for key, count := range extraTokenCounts(text) {
+		if count > baseline[key] {
+			return true
+		}
+	}
+	return false
 }
 
 // streamPath extracts the mount-relative file path from AltMount's stream URL
