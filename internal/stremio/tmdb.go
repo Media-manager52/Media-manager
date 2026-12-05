@@ -31,9 +31,10 @@ type tmdbResolver struct {
 }
 
 type tmdbCacheEntry struct {
-	meta  cinemetaMeta
-	imdb  string // set for TMDB-to-IMDb lookups; empty means TMDB has no link
-	until time.Time
+	meta   cinemetaMeta
+	danish tmdbDanishMeta // set for "da:" title-page overlays; separate from English meta
+	imdb   string         // set for TMDB-to-IMDb lookups; empty means TMDB has no link
+	until  time.Time
 }
 
 func newTMDBResolver(base, token string) *tmdbResolver {

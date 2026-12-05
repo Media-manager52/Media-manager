@@ -347,27 +347,45 @@ func (a *addon) contentMeta(ctx context.Context, kind, id string) ([]byte, error
 
 	providerCtx, cancel := context.WithTimeout(ctx, metaFetchTimeout)
 	defer cancel()
+	isIMDb := imdbIDPattern.MatchString(id)
 	var (
-		episodes []tvdbEpisode
-		tvdbErr  error
-		done     = make(chan struct{})
+		episodes   []tvdbEpisode
+		tvdbErr    error
+		tvdbDone   = make(chan struct{})
+		danish     tmdbDanishMeta
+		danishErr  error
+		danishDone = make(chan struct{})
 	)
 	go func() {
-		defer close(done)
-		if kind == "series" && a.tvdb != nil && imdbIDPattern.MatchString(id) {
+		defer close(tvdbDone)
+		if kind == "series" && a.tvdb != nil && isIMDb {
 			episodes, tvdbErr = a.tvdb.Episodes(providerCtx, id)
+		}
+	}()
+	danishCtx, danishCancel := context.WithCancel(providerCtx)
+	defer danishCancel()
+	wantDanish := isIMDb && a.tmdb != nil && a.cinemeta.base != "" && a.cinemeta.client != nil
+	go func() {
+		defer close(danishDone)
+		if wantDanish {
+			danish, danishErr = a.tmdb.DanishMeta(danishCtx, kind, id)
 		}
 	}()
 	var meta map[string]any
 	var err error
-	if imdbIDPattern.MatchString(id) {
+	if isIMDb {
 		meta, err = a.cinemeta.RawMeta(providerCtx, kind, id)
 	} else {
 		err = errors.New("TMDB metadata requested")
 	}
-	<-done
+	fromCinemeta := err == nil
+	if !fromCinemeta {
+		danishCancel()
+	}
+	<-tvdbDone
+	<-danishDone
 	ttl := metaCacheTTL
-	if err != nil {
+	if !fromCinemeta {
 		fallbackCtx, fallbackCancel := context.WithTimeout(ctx, 25*time.Second)
 		defer fallbackCancel()
 		meta, err = a.tmdb.FullMeta(fallbackCtx, kind, id)
@@ -383,11 +401,11 @@ func (a *addon) contentMeta(ctx context.Context, kind, id string) ([]byte, error
 		}
 	}
 	meta["id"], meta["type"] = id, kind
-	if imdbIDPattern.MatchString(id) && a.tmdb != nil {
-		// Cinemeta names Nordic titles in English ("Seaside Hotel"); show the
-		// original name the catalog rows and the search use (Badehotellet).
-		if tm, tmErr := a.tmdb.Meta(providerCtx, kind, id); tmErr == nil && tm.original {
-			meta["name"] = tm.Name
+	if fromCinemeta && wantDanish {
+		if danishErr != nil {
+			logf("meta %s: TMDB: %v", id, danishErr)
+		} else {
+			applyDanishMeta(meta, danish)
 		}
 	}
 	added := 0
@@ -404,11 +422,115 @@ func (a *addon) contentMeta(ctx context.Context, kind, id string) ([]byte, error
 	if err != nil {
 		return nil, err
 	}
-	if tvdbErr != nil {
+	if tvdbErr != nil || (fromCinemeta && danishErr != nil) {
 		ttl = metaErrorCacheTTL
 	}
 	a.metaCache.put(key, body, ttl)
 	return body, nil
+}
+
+// applyDanishMeta overlays Danish title, plot and genres from TMDB onto a
+// Cinemeta meta object without touching episode lists, IDs, ratings, cast,
+// links, trailers, or existing artwork.
+func applyDanishMeta(meta map[string]any, overlay tmdbDanishMeta) {
+	if overlay.Name != "" {
+		meta["name"] = overlay.Name
+	}
+	if overlay.Description != "" {
+		meta["description"] = overlay.Description
+	}
+	if len(overlay.Genres) > 0 {
+		genres := make([]string, len(overlay.Genres))
+		copy(genres, overlay.Genres)
+		meta["genres"] = genres
+	} else if overlay.matched {
+		if translated := translateDanishGenres(meta["genres"]); len(translated) > 0 {
+			meta["genres"] = translated
+		}
+	}
+	if overlay.Poster != "" && emptyMetaString(meta["poster"]) {
+		meta["poster"] = overlay.Poster
+	}
+	if overlay.Background != "" && emptyMetaString(meta["background"]) {
+		meta["background"] = overlay.Background
+	}
+}
+
+func emptyMetaString(value any) bool {
+	s, ok := value.(string)
+	return !ok || strings.TrimSpace(s) == ""
+}
+
+var danishGenreNames = map[string]string{
+	"action":             "Action",
+	"action & adventure": "Action og eventyr",
+	"adventure":          "Eventyr",
+	"animation":          "Animation",
+	"biography":          "Biografi",
+	"comedy":             "Komedie",
+	"crime":              "Krimi",
+	"documentary":        "Dokumentar",
+	"drama":              "Drama",
+	"family":             "Familie",
+	"fantasy":            "Fantasy",
+	"film-noir":          "Film noir",
+	"game-show":          "Quizshow",
+	"history":            "Historie",
+	"horror":             "Gyser",
+	"kids":               "Børn",
+	"music":              "Musik",
+	"musical":            "Musical",
+	"mystery":            "Mysterium",
+	"news":               "Nyheder",
+	"reality":            "Reality",
+	"reality-tv":         "Reality",
+	"romance":            "Romantik",
+	"sci-fi":             "Science Fiction",
+	"sci-fi & fantasy":   "Sci-Fi og fantasy",
+	"science fiction":    "Science Fiction",
+	"short":              "Kortfilm",
+	"soap":               "Sæbeopera",
+	"sport":              "Sport",
+	"talk":               "Talkshow",
+	"talk-show":          "Talkshow",
+	"thriller":           "Thriller",
+	"tv movie":           "TV-Film",
+	"war":                "Krig",
+	"war & politics":     "Krig og politik",
+	"western":            "Western",
+}
+
+func translateDanishGenres(raw any) []string {
+	var source []string
+	switch list := raw.(type) {
+	case []string:
+		source = list
+	case []any:
+		source = make([]string, 0, len(list))
+		for _, item := range list {
+			if s, ok := item.(string); ok {
+				source = append(source, s)
+			}
+		}
+	default:
+		return nil
+	}
+	if len(source) == 0 {
+		return nil
+	}
+	translated := make([]string, 0, len(source))
+	for _, genre := range source {
+		trimmed := strings.TrimSpace(genre)
+		if trimmed == "" {
+			continue
+		}
+		if da, ok := danishGenreNames[strings.ToLower(trimmed)]; ok {
+			translated = append(translated, da)
+		} else {
+			translated = append(translated, trimmed)
+		}
+	}
+	return translated
 }
 
 func (c *seriesMetaCache) get(imdb string) ([]byte, bool) {
