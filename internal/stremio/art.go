@@ -10,9 +10,10 @@ import (
 
 // Collection art: designed tile images and title logos for the Nuvio
 // collection tiles, rendered by scripts/collection-art into <state>/art.
-// A folder gets <folder id>.jpg as its tile and <folder id>-logo.png as the
-// logo Nuvio shows above the rows when the tile is focused. art.json may name
-// a hero backdrop per folder. Folders without files keep their plain artwork.
+// A folder gets <folder id>.jpg as its tile (with hideTitle so Nuvio doesn't
+// repeat the title that is already drawn on the tile) and <folder id>-logo.png
+// as the logo Nuvio shows above the rows when the tile is focused. art.json may
+// name a hero backdrop per folder. Folders without files keep their plain artwork.
 var artFileName = regexp.MustCompile(`^[a-z0-9-]+\.(jpg|png)$`)
 
 type artEntry struct {
@@ -35,6 +36,7 @@ func (a *addon) applyArt(collections []nuvioCollection) {
 			if a.artExists(folder.ID + ".jpg") {
 				folder.CoverImageURL = a.baseURL() + "/art/" + folder.ID + ".jpg"
 				folder.CoverEmoji = ""
+				folder.HideTitle = true
 			}
 			if a.artExists(folder.ID + "-logo.png") {
 				folder.TitleLogoURL = a.baseURL() + "/art/" + folder.ID + "-logo.png"

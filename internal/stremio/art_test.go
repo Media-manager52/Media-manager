@@ -30,10 +30,10 @@ func TestCollectionArtReplacesTileAndAddsLogo(t *testing.T) {
 	a.applyArt(collections)
 	base := "https://stremio.example.test/" + testToken + "/art/"
 	got := collections[0].Folders
-	if got[0].CoverImageURL != base+"mm-danish-movies.jpg" || got[0].TitleLogoURL != base+"mm-danish-movies-logo.png" || got[0].HeroBackdropURL != "https://image.tmdb.org/t/p/w1280/druk.jpg" {
+	if got[0].CoverImageURL != base+"mm-danish-movies.jpg" || got[0].TitleLogoURL != base+"mm-danish-movies-logo.png" || got[0].HeroBackdropURL != "https://image.tmdb.org/t/p/w1280/druk.jpg" || !got[0].HideTitle {
 		t.Fatalf("folder with art = %+v", got[0])
 	}
-	if got[1].CoverImageURL != "" || got[1].TitleLogoURL != "" || got[1].CoverEmoji != "🎄" {
+	if got[1].CoverImageURL != "" || got[1].TitleLogoURL != "" || got[1].CoverEmoji != "🎄" || got[1].HideTitle {
 		t.Fatalf("folder without art changed: %+v", got[1])
 	}
 

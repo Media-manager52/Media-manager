@@ -21,23 +21,41 @@ const css = `
 *{box-sizing:border-box;margin:0;padding:0}
 body{background:transparent}
 .tile{position:relative;width:1280px;height:720px;overflow:hidden;font-family:IT;color:#fff;
- background:radial-gradient(130% 150% at 0% 100%,#0e3a25 0%,#06150e 42%,#020604 100%)}
-.amb{position:absolute;right:-120px;top:-120px;width:900px;height:960px;background-size:cover;background-position:center;filter:blur(70px) saturate(1.3);opacity:.45}
-.stage{position:absolute;left:520px;top:0;width:810px;height:720px;perspective:1600px}
-.p{position:absolute;top:112px;width:330px;height:495px;border-radius:18px;background-size:cover;background-position:center;
- box-shadow:0 30px 60px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.08)}
-.p.l{left:40px;transform:translateZ(-180px) rotateY(24deg);filter:brightness(.62)}
-.p.r{left:440px;transform:translateZ(-180px) rotateY(-24deg);filter:brightness(.62)}
-.p.c{left:240px;top:96px;width:352px;height:528px;z-index:2;box-shadow:0 40px 80px rgba(0,0,0,.75),0 0 0 1px rgba(255,255,255,.12)}
-.txt{position:absolute;left:84px;top:0;bottom:0;width:520px;display:flex;flex-direction:column;justify-content:center}
-.tile h1{font-weight:780;font-size:112px;line-height:.98;letter-spacing:-.035em;white-space:nowrap;width:max-content}
-.ln{width:84px;height:6px;border-radius:3px;background:#43d98f;box-shadow:0 0 22px #43d98f;margin-top:30px}
+ background:
+  radial-gradient(66% 90% at 12% 92%,rgba(45,212,130,.24) 0%,rgba(16,86,52,.13) 44%,transparent 76%),
+  radial-gradient(125% 145% at 0% 100%,#0f3b26 0%,#06150e 46%,#030705 100%)}
+.tile::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:10;
+ box-shadow:inset 0 0 0 3px rgba(110,231,165,.18),inset 0 3px 0 rgba(167,243,208,.24)}
+.amb{position:absolute;right:-50px;top:-80px;width:780px;height:880px;background-size:cover;background-position:center;
+ filter:blur(80px) saturate(1.1);opacity:.22}
+.scrim{position:absolute;inset:0;z-index:1;
+ background:
+  linear-gradient(90deg,rgba(4,13,9,.90) 0%,rgba(4,13,9,.70) 40%,rgba(4,13,9,.16) 68%,rgba(3,7,6,.24) 100%),
+  linear-gradient(180deg,rgba(255,255,255,.035) 0%,transparent 22%,transparent 78%,rgba(0,0,0,.32) 100%)}
+.stage{position:absolute;left:552px;top:0;width:700px;height:720px;perspective:1550px;z-index:2}
+.glow-floor{position:absolute;left:125px;bottom:46px;width:460px;height:92px;border-radius:50%;
+ background:radial-gradient(ellipse at center,rgba(67,217,143,.26) 0%,rgba(0,0,0,.55) 55%,transparent 78%);
+ filter:blur(22px);z-index:0}
+.p{position:absolute;top:134px;width:296px;height:444px;border-radius:18px;background-size:cover;background-position:center;
+ box-shadow:0 28px 54px rgba(0,0,0,.68),0 0 0 1.5px rgba(255,255,255,.10)}
+.p.l{left:14px;transform:translateZ(-165px) rotateY(21deg) rotateZ(-2.6deg);filter:brightness(.68) saturate(.94);z-index:1}
+.p.r{left:392px;transform:translateZ(-165px) rotateY(-21deg) rotateZ(2.6deg);filter:brightness(.68) saturate(.94);z-index:1}
+.p.c{left:180px;top:92px;width:342px;height:513px;z-index:3;
+ box-shadow:0 36px 76px rgba(0,0,0,.84),0 10px 26px rgba(0,0,0,.55),0 0 0 2px rgba(255,255,255,.18),0 0 46px rgba(67,217,143,.18)}
+.txt{position:absolute;left:76px;top:0;bottom:0;width:455px;display:flex;flex-direction:column;justify-content:center;z-index:4}
+.tile h1{font-weight:780;font-size:108px;line-height:.96;letter-spacing:-.035em;white-space:nowrap;width:max-content;
+ text-shadow:0 6px 28px rgba(0,0,0,.6)}
+.ln{width:104px;height:6px;border-radius:3px;
+ background:linear-gradient(90deg,#5eeea5 0%,#2cc978 65%,rgba(44,201,120,.18) 100%);
+ box-shadow:0 0 24px rgba(67,217,143,.75);margin-top:28px}
 .logo{width:880px;height:400px;display:flex;flex-direction:column;justify-content:center;color:#fff;font-family:IT}
-.logo .k{font-weight:700;font-size:30px;letter-spacing:.34em;color:#6fe3a5;margin-bottom:14px;text-transform:uppercase}
-.logo h1{font-weight:790;font-size:150px;line-height:.9;letter-spacing:-.04em;white-space:nowrap;width:max-content;text-shadow:0 6px 30px rgba(0,0,0,.55)}
-.logo .ln{width:110px;height:8px;border-radius:4px;margin-top:26px}
+.logo .k{font-weight:700;font-size:30px;letter-spacing:.34em;color:#6fe3a5;margin-bottom:14px;text-transform:uppercase;
+ text-shadow:0 2px 14px rgba(67,217,143,.35)}
+.logo h1{font-weight:790;font-size:150px;line-height:.9;letter-spacing:-.04em;white-space:nowrap;width:max-content;text-shadow:0 6px 30px rgba(0,0,0,.6)}
+.logo .ln{width:124px;height:7px;border-radius:4px;margin-top:26px}
 /* Kids style: a bright colour per folder (--c), sticker posters, round letters. */
 .tile.kids{font-family:FR;background:radial-gradient(120% 140% at 0% 0%,color-mix(in srgb,var(--c) 70%,#fff) 0%,var(--c) 38%,color-mix(in srgb,var(--c) 45%,#000) 100%)}
+.tile.kids::after{display:none}
 .kids .dot{position:absolute;border-radius:50%;background:rgba(255,255,255,.16)}
 .kids .star{position:absolute;color:#ffe066;font-size:46px;text-shadow:0 4px 12px rgba(0,0,0,.25)}
 .kids .sp{position:absolute;top:120px;width:300px;height:450px;border-radius:26px;background-size:cover;background-position:center;
@@ -50,17 +68,17 @@ body{background:transparent}
  text-shadow:0 6px 0 color-mix(in srgb,var(--c) 55%,#000),0 14px 30px rgba(0,0,0,.35)}
 .kids .wave{margin-top:26px;width:150px;height:22px}
 .logo.kids{font-family:FR}
-.logo.kids .k{font-family:FR;font-weight:600;letter-spacing:.2em;color:#fff;background:var(--c);border-radius:999px;padding:8px 22px;width:max-content;font-size:28px}
+.logo.kids .k{font-family:FR;font-weight:600;letter-spacing:.2em;color:#fff;background:var(--c);border-radius:999px;padding:8px 22px;width:max-content;font-size:28px;text-shadow:none}
 .logo.kids h1{font-family:FR;font-weight:650;letter-spacing:0;text-shadow:0 6px 0 color-mix(in srgb,var(--c) 60%,#000),0 10px 30px rgba(0,0,0,.6)}`;
 // Long names wrap to two lines on the tile; anything still too wide shrinks.
 const fit = `<script>Promise.all([...document.fonts].map(f=>f.load().catch(()=>{}))).then(()=>document.fonts.ready).then(()=>{
 for(const h of document.querySelectorAll('.tile.kids h1')){let fs=108;h.style.whiteSpace='normal';h.style.width='480px';
  const words=()=>Math.max(...[...h.textContent.split(' ')].map(w=>{const r=document.createRange();const s=document.createElement('span');s.textContent=w;s.style.whiteSpace='nowrap';h.appendChild(s);const x=s.offsetWidth;s.remove();return x}));
  while((words()>480||h.scrollHeight>240)&&fs>40){fs-=2;h.style.fontSize=fs+'px'}}
-for(const h of document.querySelectorAll('.tile:not(.kids) h1')){let fs=112;
- if(h.scrollWidth>440&&/[ \u00ad]/.test(h.textContent)){h.style.whiteSpace='normal';h.style.width='460px';fs=104;h.style.fontSize=fs+'px'}
- while(h.scrollHeight>230&&fs>40){fs-=2;h.style.fontSize=fs+'px'}
- if(h.style.whiteSpace!=='normal')while(h.scrollWidth>440&&fs>40){fs-=2;h.style.fontSize=fs+'px'}}
+for(const h of document.querySelectorAll('.tile:not(.kids) h1')){let fs=108;
+ if(h.scrollWidth>430&&/[ \u00ad]/.test(h.textContent)){h.style.whiteSpace='normal';h.style.width='435px';fs=98;h.style.fontSize=fs+'px'}
+ while(h.scrollHeight>225&&fs>40){fs-=2;h.style.fontSize=fs+'px'}
+ if(h.style.whiteSpace!=='normal')while(h.scrollWidth>430&&fs>40){fs-=2;h.style.fontSize=fs+'px'}}
 for(const h of document.querySelectorAll('.logo h1')){let fs=150;while(h.scrollWidth>870&&fs>40){fs-=2;h.style.fontSize=fs+'px'}}
 document.body.dataset.ready=1})</script>`;
 const wave = c => `<svg class="wave" viewBox="0 0 150 22"><path d="M4 11 Q 22 -2 40 11 T 76 11 T 112 11 T 146 11" fill="none" stroke="#ffe066" stroke-width="7" stroke-linecap="round"/></svg>`;
@@ -77,8 +95,8 @@ const kidsTile = t => {
 const body = tiles.map(t => {
   if (t.style === 'kids') return kidsTile(t);
   const [c, l, r] = t.posters.map(u => `background-image:url('${esc(u)}')`);
-  return `<div class="tile" data-file="${t.id}.jpg"><div class="amb" style="${c}"></div>
-<div class="stage"><div class="p l" style="${l}"></div><div class="p r" style="${r}"></div><div class="p c" style="${c}"></div></div>
+  return `<div class="tile" data-file="${t.id}.jpg"><div class="amb" style="${c}"></div><div class="scrim"></div>
+<div class="stage"><div class="glow-floor"></div><div class="p l" style="${l}"></div><div class="p r" style="${r}"></div><div class="p c" style="${c}"></div></div>
 <div class="txt"><h1 lang="da">${esc(t.tile_title || t.title)}</h1><div class="ln"></div></div></div>
 <div class="logo" data-file="${t.id}-logo.png"><div class="k">${esc(t.kicker)}</div><h1>${esc(t.title)}</h1><div class="ln"></div></div>`;
 }).join('');
