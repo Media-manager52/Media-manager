@@ -360,12 +360,10 @@ func (client *Client) ItemsWithoutAudioLanguage(ctx context.Context, libraryKey 
 	var all []Item
 	for start := 0; ; start += sectionPageSize {
 		query := url.Values{
-			"type":                   {itemType},
-			"audioLanguage!":         {language},
-			"X-Plex-Container-Start": {strconv.Itoa(start)},
-			"X-Plex-Container-Size":  {strconv.Itoa(sectionPageSize)},
+			"type":           {itemType},
+			"audioLanguage!": {language},
 		}
-		body, err := client.get(ctx, "/library/sections/"+libraryKey+"/all", query)
+		body, err := client.getPage(ctx, "/library/sections/"+libraryKey+"/all", query, start, sectionPageSize)
 		if err != nil {
 			return nil, err
 		}
@@ -393,11 +391,9 @@ func (client *Client) SectionTitles(ctx context.Context, libraryKey string) ([]I
 	var all []Item
 	for start := 0; ; start += sectionPageSize {
 		query := url.Values{
-			"includeGuids":           {"1"},
-			"X-Plex-Container-Start": {strconv.Itoa(start)},
-			"X-Plex-Container-Size":  {strconv.Itoa(sectionPageSize)},
+			"includeGuids": {"1"},
 		}
-		body, err := client.get(ctx, "/library/sections/"+libraryKey+"/all", query)
+		body, err := client.getPage(ctx, "/library/sections/"+libraryKey+"/all", query, start, sectionPageSize)
 		if err != nil {
 			return nil, err
 		}
@@ -675,7 +671,21 @@ func (client *Client) get(ctx context.Context, path string, query url.Values) ([
 	return client.request(ctx, http.MethodGet, path, "", query)
 }
 
+func (client *Client) getPage(ctx context.Context, path string, query url.Values, start, size int) ([]byte, error) {
+	if !strings.HasPrefix(path, "/library/") || strings.Contains(path, "..") || strings.Contains(path, "//") {
+		return nil, ErrInvalidConfig
+	}
+	return client.requestWithHeaders(ctx, http.MethodGet, path, "", query, map[string]string{
+		"X-Plex-Container-Start": strconv.Itoa(start),
+		"X-Plex-Container-Size":  strconv.Itoa(size),
+	})
+}
+
 func (client *Client) request(ctx context.Context, method, path, rawPath string, query url.Values) ([]byte, error) {
+	return client.requestWithHeaders(ctx, method, path, rawPath, query, nil)
+}
+
+func (client *Client) requestWithHeaders(ctx context.Context, method, path, rawPath string, query url.Values, headers map[string]string) ([]byte, error) {
 	endpoint := *client.base
 	endpoint.Path = path
 	endpoint.RawPath = rawPath
@@ -688,6 +698,9 @@ func (client *Client) request(ctx context.Context, method, path, rawPath string,
 	request.Header.Set("Accept", "application/xml")
 	request.Header.Set("X-Plex-Product", "Media Manager")
 	request.Header.Set("X-Plex-Client-Identifier", "media-manager")
+	for key, value := range headers {
+		request.Header.Set(key, value)
+	}
 	response, err := client.http.Do(request)
 	if err != nil {
 		return nil, err
