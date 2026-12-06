@@ -59,9 +59,20 @@ The API and UI images come from the canonical application project
 (`https://github.com/Media-manager52/Media-manager`) via GHCR:
 
 ```text
-ghcr.io/media-manager52/media-manager-api:main
-ghcr.io/media-manager52/media-manager-ui:main
+ghcr.io/media-manager52/media-manager-api:stable
 ```
+
+`stable` moves only when a release is published, so the app (which Cosmos
+updates automatically) runs released code, never every commit on `main`. Before
+an update changes the database schema, the API writes a restore-verified copy
+of the database to the backups folder
+(`before-upgrade-schema-<old>-<time>.mmbackup`, newest three kept;
+`BACKUP_BEFORE_MIGRATE=true`) and refuses to upgrade if that copy fails. The
+NZB cache lives in its own volume (`<name>-cache`), so updates do not empty it.
+
+Plex (when installed with the app) stays on `lscr.io/linuxserver/plex:latest`
+on purpose: Plex ships security fixes often, and a pinned Plex would fall
+behind.
 
 They are built for `linux/amd64`. If a pull fails, the GHCR packages may still be
 private; make them public once at:

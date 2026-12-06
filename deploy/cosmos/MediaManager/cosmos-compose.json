@@ -98,7 +98,7 @@
   "minVersion": "0.23.4",
   "services": {
     "{ServiceName}": {
-      "image": "ghcr.io/media-manager52/media-manager-api:main",
+      "image": "ghcr.io/media-manager52/media-manager-api:stable",
       "container_name": "{ServiceName}",
       "restart": "unless-stopped",
       "user": "{Context.mediaUid}:{Context.mediaGid}",
@@ -131,6 +131,7 @@
         "PGSSLMODE=disable",
         "OWNER_TOKEN={Passwords.1}{Passwords.2}",
         "AUTO_MIGRATE=true",
+        "BACKUP_BEFORE_MIGRATE=true",
         "WEB_ROOT=/usr/share/media-manager/web",
         {if Context.stremioAddon}"STREMIO_ENABLED=true",
         "STREMIO_PUBLIC_BASE_URL=https://stremio-{ServiceName}.{RootHostname}",
@@ -138,6 +139,7 @@
         "STREMIO_PLAYBACK_READY_FIRST=true",{/if}
         {if Context.bundleAltmount}"BUNDLED_ALTMOUNT_URL=http://{ServiceName}-altmount:8080",{/if}
         "LISTEN_ADDR=0.0.0.0:8080",
+        "MEDIA_MANAGER_INTERNAL_URL=http://{ServiceName}:8080",
         "SERVARR_API_KEY={Passwords.3}",
         "SECRET_ENCRYPTION_KEY_FILE=/var/lib/media-manager/state/secret-encryption.key",
         "BACKUP_ENCRYPTION_KEY_FILE=/var/lib/media-manager/state/backup-encryption.key",
@@ -195,6 +197,11 @@
         {
           "source": "{ServiceName}-stremio",
           "target": "/var/lib/media-manager/stremio",
+          "type": "volume"
+        },
+        {
+          "source": "{ServiceName}-cache",
+          "target": "/var/lib/media-manager/cache",
           "type": "volume"
         }
       ],
@@ -406,7 +413,8 @@
   "volumes": {
     "{ServiceName}-postgres-data": {},
     "{ServiceName}-api-state": {},
-    "{ServiceName}-stremio": {}{if Context.bundleAltmount},
+    "{ServiceName}-stremio": {},
+    "{ServiceName}-cache": {}{if Context.bundleAltmount},
     "{ServiceName}-altmount-config": {}{/if}{if Context.bundlePlex},
     "{ServiceName}-plex-config": {}{/if}
   },

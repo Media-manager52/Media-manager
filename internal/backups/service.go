@@ -44,6 +44,9 @@ type Service struct {
 	Runner        CommandRunner
 	Offsite       OffsiteStore
 	OffsitePrefix string
+	// ExpectedSchema is the schema a restored copy must report; zero means
+	// the schema this build runs (CurrentSchemaVersion).
+	ExpectedSchema int64
 }
 
 type execRunner struct{}
@@ -274,7 +277,11 @@ func (service *Service) verifyRestore(ctx context.Context, runner CommandRunner,
 		return 0, phaseError{phase: "schema verification", err: err}
 	}
 	version, err := strconv.ParseInt(strings.TrimSpace(string(output)), 10, 64)
-	if err != nil || version != postgres.CurrentSchemaVersion {
+	expected := service.ExpectedSchema
+	if expected == 0 {
+		expected = postgres.CurrentSchemaVersion
+	}
+	if err != nil || version != expected {
 		_ = dropVerification()
 		return 0, phaseError{phase: "schema verification", err: fmt.Errorf("restored schema version %d", version)}
 	}

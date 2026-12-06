@@ -30,10 +30,6 @@ func (server *Server) saveOldBoysCredentials(writer http.ResponseWriter, request
 		writeError(writer, http.StatusUnsupportedMediaType, "json_required", "Credentials must be submitted as JSON")
 		return
 	}
-	if request.Header.Get("Sec-Fetch-Site") == "cross-site" {
-		writeError(writer, http.StatusForbidden, "origin_rejected", "Save credentials from the Media Manager settings page")
-		return
-	}
 	if server.config.OldBoysCredentials == nil {
 		writeError(writer, http.StatusServiceUnavailable, "oldboys_credentials_unavailable", "OldBoys credential storage is not configured on this server")
 		return
@@ -56,10 +52,6 @@ func (server *Server) saveOldBoysCredentials(writer http.ResponseWriter, request
 }
 
 func (server *Server) commissionOldBoys(writer http.ResponseWriter, request *http.Request) {
-	if request.Header.Get("Sec-Fetch-Site") == "cross-site" {
-		writeError(writer, http.StatusForbidden, "origin_rejected", "Validate OldBoys from Media Manager settings")
-		return
-	}
 	if server.config.CommissionOldBoys == nil {
 		writeError(writer, http.StatusServiceUnavailable, "commissioning_unavailable", "OldBoys commissioning is unavailable")
 		return
@@ -81,10 +73,6 @@ func (server *Server) setOldBoysBudget(writer http.ResponseWriter, request *http
 	contentType, _, err := mime.ParseMediaType(request.Header.Get("Content-Type"))
 	if err != nil || contentType != "application/json" {
 		writeError(writer, http.StatusUnsupportedMediaType, "json_required", "The budget must be submitted as JSON")
-		return
-	}
-	if request.Header.Get("Sec-Fetch-Site") == "cross-site" {
-		writeError(writer, http.StatusForbidden, "origin_rejected", "Change the OldBoys budget from Media Manager")
 		return
 	}
 	var input setOldBoysBudgetInput

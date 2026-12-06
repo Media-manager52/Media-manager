@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/media-manager/media-manager/internal/adapters/altmount"
@@ -23,12 +24,19 @@ type StreamPreparer struct {
 	// APIKey is AltMount's API key; its streaming endpoint accepts nothing
 	// else.
 	APIKey string
+	// BundledKey lets preparation work without APIKey when the AltMount
+	// connection in use is the one installed together with Media Manager:
+	// its key is then read from that AltMount (which also gets its stream
+	// endpoint turned on) and kept in memory only.
+	BundledKey bool
 	// Category is the AltMount queue category for viewer playback.
 	Category  string
 	Timeout   time.Duration
 	Transport http.RoundTripper
 	flights   singleflight.Group
 	probes    streamProbeCache
+	keyMu     sync.Mutex
+	bundled   string
 }
 
 var (
@@ -54,7 +62,7 @@ const DefaultStreamCategory = "nuvio"
 
 // Configured reports whether Prepare can work at all.
 func (p *StreamPreparer) Configured() bool {
-	return p != nil && p.Browse != nil && p.APIKey != ""
+	return p != nil && p.Browse != nil && (p.APIKey != "" || p.BundledKey)
 }
 
 // Prepare retrieves the chosen NZB and has AltMount prepare its one video.
@@ -97,7 +105,14 @@ func (p *StreamPreparer) prepare(ctx context.Context, token string) (PreparedStr
 	if category == "" {
 		category = DefaultStreamCategory
 	}
-	return client.Prepare(ctx, altmount.StreamRequest{Filename: filename, NZB: body, Category: category, Timeout: p.timeout(), Season: int(in.Season), Episode: int(in.Episode)})
+	prepared, err := client.Prepare(ctx, altmount.StreamRequest{Filename: filename, NZB: body, Category: category, Timeout: p.timeout(), Season: int(in.Season), Episode: int(in.Episode)})
+	var apiErr altmount.APIError
+	if errors.As(err, &apiErr) && (apiErr.StatusCode == http.StatusUnauthorized || apiErr.StatusCode == http.StatusNotFound) {
+		// The bundled AltMount's key was changed, or its stream endpoint
+		// was turned off: read both again on the next try.
+		p.forgetBundledKey()
+	}
+	return prepared, err
 }
 
 // EffectiveTimeout returns the configured preparation timeout or its 100s default.
@@ -135,5 +150,43 @@ func (p *StreamPreparer) client(ctx context.Context) (*altmount.StreamClient, er
 	if err := json.Unmarshal(chosen.Config, &config); err != nil {
 		return nil, err
 	}
-	return altmount.NewStreamClient(config.BaseURL, p.APIKey, config.AllowHTTP, p.Transport)
+	key := p.APIKey
+	if key == "" {
+		if !p.BundledKey || !config.Bundled {
+			return nil, ErrStreamPreparationUnavailable
+		}
+		if key, err = p.bundledKey(ctx, config, chosen.SecretRef); err != nil {
+			return nil, err
+		}
+	}
+	return altmount.NewStreamClient(config.BaseURL, key, config.AllowHTTP, p.Transport)
+}
+
+// bundledKey returns the bundled AltMount's API key, read once and then kept.
+func (p *StreamPreparer) bundledKey(ctx context.Context, config altMountConfig, secretRef string) (string, error) {
+	p.keyMu.Lock()
+	defer p.keyMu.Unlock()
+	if p.bundled != "" {
+		return p.bundled, nil
+	}
+	var resolve SecretResolver
+	if p.Browse != nil && p.Browse.Search != nil {
+		resolve = p.Browse.Search.ResolveSecret
+	}
+	client, err := newAltMountClient(config, secretRef, resolve, p.Transport)
+	if err != nil {
+		return "", err
+	}
+	key, err := client.StreamAccess(ctx)
+	if err != nil {
+		return "", fmt.Errorf("%w: %w", ErrStreamPreparationUnavailable, err)
+	}
+	p.bundled = key
+	return key, nil
+}
+
+func (p *StreamPreparer) forgetBundledKey() {
+	p.keyMu.Lock()
+	p.bundled = ""
+	p.keyMu.Unlock()
 }

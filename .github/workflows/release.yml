@@ -1,0 +1,42 @@
+name: Release
+
+# Points the `stable` image tag at a release when it is published. The Cosmos
+# app updates itself from `stable`, so it only ever receives released code.
+# Only repository collaborators can publish a release, and the job only copies
+# registry manifests (no repository code is built or run), so it runs on a
+# GitHub-hosted runner.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to point `stable` at (for example v0.1.0-beta.47)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: promote-stable
+  cancel-in-progress: false
+
+jobs:
+  stable:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          fetch-tags: true
+      - name: Point stable at the release's images
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: bash scripts/ci/promote-stable.sh "${TAG}"

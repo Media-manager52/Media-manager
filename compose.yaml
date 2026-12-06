@@ -72,6 +72,12 @@ services:
       SEERR_WEBHOOK_SECRET: ${SEERR_WEBHOOK_SECRET:-}
       SEERR_ALLOW_HTTP: ${SEERR_ALLOW_HTTP:-false}
       SERVARR_API_KEY: ${SERVARR_API_KEY:-}
+      # Keys for secrets saved on the website (Plex login, connection keys)
+      # and for backups. Each file is created on the first start when no key
+      # is set and kept in the api-state volume. A key set as
+      # SECRET_ENCRYPTION_KEY / BACKUP_ENCRYPTION_KEY is used instead.
+      SECRET_ENCRYPTION_KEY_FILE: ${SECRET_ENCRYPTION_KEY_FILE:-/var/lib/media-manager/state/secret-encryption.key}
+      BACKUP_ENCRYPTION_KEY_FILE: ${BACKUP_ENCRYPTION_KEY_FILE:-/var/lib/media-manager/state/backup-encryption.key}
       TMDB_ACCESS_TOKEN_FILE: /run/secrets/media_manager_tmdb_token
       TVDB_API_KEY_FILE: /run/secrets/media_manager_tvdb_key
       SIMKL_CLIENT_ID_FILE: /run/secrets/media_manager_simkl_client_id
@@ -105,6 +111,9 @@ services:
       - ${MEDIA_LIBRARY_HOST_PATH:-./data}:/srv/media:rw
       - ./data/backups:/var/lib/media-manager/backups:rw
       - streaming-cache:/var/lib/media-manager/cache:rw
+      # Generated encryption keys (see SECRET_ENCRYPTION_KEY_FILE above).
+      # Back this volume up: saved secrets and backups need these keys.
+      - api-state:/var/lib/media-manager/state:rw
       # The built-in Stremio/Nuvio addon's state, catalog settings and
       # catalog snapshots (state, state-kids, config, catalog, kids-catalog).
       - ${STREMIO_DATA_HOST_PATH:-./data/stremio}:/var/lib/media-manager/stremio:rw
@@ -135,6 +144,7 @@ services:
 volumes:
   postgres-data:
   streaming-cache:
+  api-state:
 
 secrets:
   media_manager_tmdb_token:

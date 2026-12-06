@@ -85,7 +85,7 @@ Runtime variables in `.env` (Compose interpolation):
 | `ACQUISITION_RETAINED_OUTPUT_LIMIT` | no (4) | Retained failed-output jobs per workflow before owner review, integer 1–12. Raising it never deletes failures or queues work. |
 | `OWNER_TOKEN` | yes, ≥32 bytes | Owner bearer. Cosmos injects it; loopback clients use it. |
 | `PLAYER_TOKEN` | no, ≥32 bytes, ≠ `OWNER_TOKEN` | Narrow bearer for a playback client such as the Nuvio/Stremio addon. Accepted only on the `owner_or_player` routes: library list, title detail, file detail, discovery search/metadata, adding a title or season, streaming search, the selected NZB and stream preparation. Refused everywhere else. |
-| `ALTMOUNT_API_KEY` | no | AltMount's API key, used only by `POST /api/v1/streaming/releases/{id}/prepare`, which submits the viewer-selected NZB to AltMount's stream endpoint (category `nuvio`) and returns just the file's path on the read-only mount. Without it that route answers 503. |
+| `ALTMOUNT_API_KEY` | no | AltMount's API key, used only by `POST /api/v1/streaming/releases/{id}/prepare`, which submits the viewer-selected NZB to AltMount's stream endpoint (category `nuvio`) and returns just the file's path on the read-only mount. Not needed for the AltMount installed together with Media Manager (connection marked `bundled`): the API reads that AltMount's key from it, keeps it in memory only, and turns its stream endpoint on. Without either that route answers 503. |
 | `MEDIA_MANAGER_API_PORT` | no (28081) | Loopback port for direct API. Never expose. |
 | `MEDIA_NETWORK` | no (`media-manager`) | External integrations network name. |
 | `MEDIA_MANAGER_UID`, `MEDIA_MANAGER_GID` | recommended | API container user (library permissions). |
@@ -103,6 +103,8 @@ API-only variables (set by Compose, overridable for standalone deploys):
 | --- | --- |
 | `DATABASE_URL` | Full libpq URL; alternative to `PGHOST`/`PGPORT`/`PGUSER`/`PGPASSWORD`/`PGDATABASE`. |
 | `AUTO_MIGRATE` | `true` runs embedded migrations at startup. |
+| `BACKUP_BEFORE_MIGRATE` | `true` (Cosmos app) writes a restore-verified copy of the database to the backups folder (`before-upgrade-schema-<old>-<time>.mmbackup`, newest three kept) before `AUTO_MIGRATE` upgrades the schema, and stops the start without touching the database when that copy fails. Needs a backup key. |
+| `MEDIA_MANAGER_INTERNAL_URL` | Address other containers on the shared network use for the API (default `http://media-manager-api-1:8080`; the Cosmos app sets `http://<service>:8080`). Used for the suggested Seerr webhook address. |
 | `LISTEN_ADDR` | API bind address (default `0.0.0.0:8080` in-container). |
 | `HEALTHCHECK_URL` | Target for `media-manager healthcheck`. |
 | `BACKUP_DIRECTORY` | Backup output directory (default `/var/lib/media-manager/backups`). |

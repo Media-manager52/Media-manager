@@ -4,15 +4,37 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
+	"os"
+	"strings"
 	"time"
 
 	"github.com/media-manager/media-manager/internal/acquisition"
 	"github.com/media-manager/media-manager/internal/postgres"
 )
 
-// defaultSeerrWebhookURL is the address Seerr reaches the API at when both run
-// on the shared Docker network of the standard install.
-const defaultSeerrWebhookURL = "http://media-manager-api:8080/api/v1/integrations/seerr/webhook"
+// defaultInternalURL is where other containers on the shared Docker network
+// reach the API in the compose install (its container name). The Cosmos app
+// names its container after the service and says so in
+// MEDIA_MANAGER_INTERNAL_URL.
+const defaultInternalURL = "http://media-manager-api-1:8080"
+
+// suggestedSeerrWebhookURL is the address Seerr reaches the API at when both
+// run on the shared Docker network.
+func suggestedSeerrWebhookURL() string {
+	return internalURL() + "/api/v1/integrations/seerr/webhook"
+}
+
+// internalURL is MEDIA_MANAGER_INTERNAL_URL when it is a plain http(s)
+// origin, else the compose install's address.
+func internalURL() string {
+	value := strings.TrimRight(strings.TrimSpace(os.Getenv("MEDIA_MANAGER_INTERNAL_URL")), "/")
+	parsed, err := url.Parse(value)
+	if value == "" || err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" || parsed.User != nil || parsed.Path != "" || parsed.RawQuery != "" || parsed.Fragment != "" {
+		return defaultInternalURL
+	}
+	return parsed.Scheme + "://" + parsed.Host
+}
 
 type seerrWebhookStatus struct {
 	// IntakeRunning is true when this API takes Seerr requests from this
@@ -53,7 +75,7 @@ func (server *Server) getSeerrWebhook(writer http.ResponseWriter, request *http.
 	if !ok {
 		return
 	}
-	status := seerrWebhookStatus{IntakeRunning: server.intakeRunsFor(integration), SuggestedURL: defaultSeerrWebhookURL}
+	status := seerrWebhookStatus{IntakeRunning: server.intakeRunsFor(integration), SuggestedURL: suggestedSeerrWebhookURL()}
 	secret := ""
 	if status.IntakeRunning {
 		secret = server.config.SeerrWebhookSecret

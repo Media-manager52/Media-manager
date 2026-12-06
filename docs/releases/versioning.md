@@ -35,6 +35,11 @@ must use the `sha-...` tag or a registry digest, never `main`/`latest`. The
 release record must include both index digests and both platform manifest
 digests.
 
+Publishing a release also points `stable` at the release's two index digests
+(`docker buildx imagetools create`). `stable` is the one moving tag meant for
+installs that update themselves: the Cosmos app runs
+`media-manager-api:stable`, so it only ever receives released code.
+
 ## License
 
 The product is `AGPL-3.0-only`. Every published image contains the unmodified

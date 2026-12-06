@@ -16,7 +16,7 @@
     "media manager"
   ],
   "repository": "https://github.com/Media-manager52/Media-manager",
-  "image": "ghcr.io/media-manager52/media-manager-api:main",
+  "image": "ghcr.io/media-manager52/media-manager-api:stable",
   "supported_architectures": [
     "amd64"
   ]
