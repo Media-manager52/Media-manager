@@ -107,8 +107,35 @@ for (const file of files) {
   }
 }
 
+// The README's "Latest beta" must name the newest release record, and every
+// record's status line must carry its own CHANGELOG date (records are made by
+// copying the previous one, so stale text is the usual mistake).
+const releaseDirectory = join(root, "docs", "releases")
+const releaseNumbers = (await readdir(releaseDirectory))
+  .map((name) => /^v0\.1\.0-beta\.(\d+)\.md$/.exec(name))
+  .filter(Boolean)
+  .map((match) => Number(match[1]))
+if (releaseNumbers.length > 0) {
+  const newest = Math.max(...releaseNumbers)
+  const readme = await readFile(join(root, "README.md"), "utf8")
+  const latest = /\*\*Latest beta: \[v0\.1\.0-beta\.(\d+)\]/.exec(readme)
+  if (!latest || Number(latest[1]) !== newest) {
+    errors.push(`README.md (Latest beta is ${latest ? `beta.${latest[1]}` : "missing"}, newest release record is beta.${newest})`)
+  }
+  const changelog = await readFile(join(root, "CHANGELOG.md"), "utf8")
+  for (const number of releaseNumbers) {
+    const date = new RegExp(`^## \\[0\\.1\\.0-beta\\.${number}\\] - (\\d{4}-\\d\\d-\\d\\d)`, "m").exec(changelog)
+    if (!date) continue
+    const record = await readFile(join(releaseDirectory, `v0.1.0-beta.${number}.md`), "utf8")
+    const status = /^Status: \*\*published (\d{4}-\d\d-\d\d)\*\*/m.exec(record)
+    if (status && status[1] !== date[1]) {
+      errors.push(`docs/releases/v0.1.0-beta.${number}.md (published ${status[1]}, CHANGELOG says ${date[1]})`)
+    }
+  }
+}
+
 if (errors.length > 0) {
-  console.error(`docs:check failed with ${errors.length} broken link(s):`)
+  console.error(`docs:check failed with ${errors.length} problem(s):`)
   for (const error of errors.sort()) console.error(`  - ${error}`)
   process.exit(1)
 }

@@ -65,19 +65,19 @@ both image variables. A missing variable fails closed.
 
 Use the existing screens; no generated defaults are assumed:
 
-1. **Connections** (`/settings/connections`): add AltMount and Plex; commission
-   a Newznab indexer. Secrets are referenced by environment name and are never
+1. **Indstillinger → Forbindelser** (`/indstillinger/forbindelser`): add AltMount
+   and Plex; add a Newznab indexer under **Kilder** (`/kilder`). Secrets are referenced by environment name and are never
    returned to the browser.
-2. **Storage** (`/settings/storage`): create the movie/TV library roots with the
+2. **Indstillinger → Biblioteker** (`/indstillinger/biblioteker`): create the movie/TV library roots with the
    Plex-visible and source-visible paths.
-3. **Quality profiles** (`/settings/profiles`): create at least one profile per
+3. **Indstillinger → Kvalitetsprofiler** (`/indstillinger/profiler`): create at least one profile per
    media kind and set required/preferred language rules. Danish is not invented
    as a default; the owner chooses it explicitly.
-4. **Add media** (`/discover`): add a movie or series; the form explicitly tells
+4. **Tilføj** (`/tilfoej`): add a movie or series; the form explicitly tells
    you which of the three prerequisites is missing and links to setup.
-5. **Wanted/workflows**: wait for a search, inspect evidence, and use only the
+5. **Arbejde** (`/arbejde`): wait for a search, inspect evidence, and use only the
    offered owner recovery actions. Waiting is not an error.
-6. **System → Backup**: create and verify an encrypted backup before relying on
+6. **System → Backup** (`/system/backup`): create and verify an encrypted backup before relying on
    the installation.
 
 ## Update, backup, rollback
@@ -86,12 +86,12 @@ Use the existing screens; no generated defaults are assumed:
   and recreating. Read the release's schema requirement first.
 - Back up before every migration. The encrypted backup and `BACKUP_ENCRYPTION_KEY`
   are separate; without the key the backup cannot be restored.
-- To turn an authenticated `.mmbak` file into the PostgreSQL custom dump:
+- To turn an authenticated `.mmbackup` file into the PostgreSQL custom dump:
   ```sh
-  docker compose -f compose.release.yaml cp media-manager.mmbak api:/tmp/media-manager.mmbak
-  docker compose -f compose.release.yaml exec -T --user root api chmod 0644 /tmp/media-manager.mmbak
+  docker compose -f compose.release.yaml cp media-manager.mmbackup api:/tmp/media-manager.mmbackup
+  docker compose -f compose.release.yaml exec -T --user root api chmod 0644 /tmp/media-manager.mmbackup
   docker compose -f compose.release.yaml exec -T api \
-    media-manager backup-decrypt /tmp/media-manager.mmbak /tmp/media-manager.dump
+    media-manager backup-decrypt /tmp/media-manager.mmbackup /tmp/media-manager.dump
   docker compose -f compose.release.yaml cp api:/tmp/media-manager.dump ./media-manager.dump
   ```
   `backup-decrypt` reads `BACKUP_ENCRYPTION_KEY` from the API environment and

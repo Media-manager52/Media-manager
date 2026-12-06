@@ -329,7 +329,7 @@ One Plex library can hold two folders, for example `/movies/1080p` and
 3. Choose **Tilføj mappe** again and pick the same library. Media Manager
    suggests the free 2160p folder and **4K**; check the paths and add it.
 4. In Seerr, add Media Manager as the normal Radarr server
-   (`http://media-manager-api:8080/radarr`) and as the 4K Radarr server
+   (`http://media-manager-api-1:8080/radarr`; in the Cosmos app `http://<service name>:8080/radarr`) and as the 4K Radarr server
    (`/radarr4k`), both with `SERVARR_API_KEY`.
 
 A normal request lands in the 1080p folder and a 4K request in the 2160p
@@ -406,15 +406,15 @@ Seerr connection; its webhook secret is derived from `SECRET_ENCRYPTION_KEY`, so
 nothing else has to be stored.
 
 Then press **Webhook** on the Seerr connection. Media Manager suggests
-`http://media-manager-api:8080/api/v1/integrations/seerr/webhook` (or the
-address Seerr already uses); change it to the address Seerr reaches the API at
+`http://media-manager-api-1:8080/api/v1/integrations/seerr/webhook` (the
+Cosmos app: `http://<service name>:8080/…`; or the address Seerr already uses); change it to the address Seerr reaches the API at
 on the shared Docker network. Seerr first sends a test notification with the
 new settings and saves them only when this API answered it, so a wrong address
 never replaces a working webhook. Other Seerr notification types and custom
 headers are kept.
 
 If Seerr is configured to use Radarr/Sonarr services, point them at
-`http://media-manager-api:8080/radarr` and `/sonarr` (`/radarr4k` and
+`http://media-manager-api-1:8080/radarr` and `/sonarr` (`/radarr4k` and
 `/sonarr4k` for 4K servers) with `SERVARR_API_KEY` from `.env` as the API key.
 The detailed Seerr and root-routing workflow is in
 [the runbook](operations/runbook.md). Seerr is optional; manual requests work
