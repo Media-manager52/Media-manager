@@ -32,7 +32,7 @@ export const contentSecurityPolicy = [
   "default-src 'self'",
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: https://image.tmdb.org https://artworks.thetvdb.com https://*.thetvdb.com https://us.simkl.in https://images.metahub.space",
+  "img-src 'self' data: https://image.tmdb.org https://artworks.thetvdb.com https://*.thetvdb.com https://us.simkl.in https://images.metahub.space https://r2.thesportsdb.com https://www.thesportsdb.com",
   "font-src 'self'",
   "connect-src 'self'",
   "frame-ancestors 'none'",
@@ -132,8 +132,32 @@ export function createWebServer() {
   })
 }
 
+/** Stop cleanly on SIGTERM/SIGINT so container stops never wait for SIGKILL. */
+export function installShutdown(server, target = process, exit = (code) => process.exit(code)) {
+  let closing = false
+  const stop = () => {
+    if (closing) return
+    closing = true
+    const force = setTimeout(() => exit(0), 5_000)
+    force.unref?.()
+    server.close(() => {
+      clearTimeout(force)
+      exit(0)
+    })
+    server.closeIdleConnections?.()
+  }
+  target.on("SIGTERM", stop)
+  target.on("SIGINT", stop)
+  return () => {
+    target.off?.("SIGTERM", stop)
+    target.off?.("SIGINT", stop)
+  }
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  createWebServer().listen(port, host, () => {
+  const server = createWebServer()
+  installShutdown(server)
+  server.listen(port, host, () => {
     console.log(`media-manager-web listening on http://${host}:${port}`)
   })
 }

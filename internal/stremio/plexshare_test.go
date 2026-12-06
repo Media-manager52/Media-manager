@@ -281,16 +281,16 @@ func TestConfigRequiresBothShareSettings(t *testing.T) {
 	t.Setenv("STREMIO_PUBLIC_BASE_URL", "https://stremio.example.test")
 	t.Setenv("STREMIO_MM_OWNER_TOKEN", "owner")
 	t.Setenv("STREMIO_PLEX_SHARE_URL", "https://share.example.test:32400")
-	if _, err := loadConfig(); err == nil {
+	if _, err := loadConfig(Options{}); err == nil {
 		t.Fatal("URL without token accepted")
 	}
 	t.Setenv("STREMIO_PLEX_SHARE_TOKEN", "token")
 	t.Setenv("STREMIO_PLEX_SHARE_URL", "http://share.example.test:32400")
-	if _, err := loadConfig(); err == nil {
+	if _, err := loadConfig(Options{}); err == nil {
 		t.Fatal("plain http share accepted")
 	}
 	t.Setenv("STREMIO_PLEX_SHARE_URL", "https://share.example.test:32400")
-	if cfg, err := loadConfig(); err != nil || cfg.PlexShareName != "Plex share" {
+	if cfg, err := loadConfig(Options{}); err != nil || cfg.PlexShareName != "Plex share" {
 		t.Fatal("valid share config refused", err)
 	}
 }

@@ -133,6 +133,7 @@ services:
       labels:
         org.opencontainers.image.version: ${MEDIA_MANAGER_VERSION:-development}
         org.opencontainers.image.revision: ${MEDIA_MANAGER_COMMIT:-local}
+    init: true
     restart: unless-stopped
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]

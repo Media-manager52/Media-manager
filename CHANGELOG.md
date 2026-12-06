@@ -16,11 +16,14 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 - **Stremio and Nuvio playback works on a new Cosmos install.** The AltMount installed with the app has no key to copy, so stream preparation answered 503. Media Manager now reads that AltMount's key from it (kept in memory only) and turns its stream endpoint on; `ALTMOUNT_API_KEY` is only needed for your own AltMount.
 - **Saved secrets work on a plain Docker install.** `compose.yaml` now creates the keys for website secrets (Plex login, connection keys) and backups on the first start in a new `api-state` volume, as the Cosmos app already did. A key you set yourself is still used instead.
+- **UI container stops cleanly and sports posters load.** `web/server.mjs` now handles `SIGTERM`/`SIGINT` cleanly (`init: true` in `compose.yaml`), and `img-src` in both the Node and Go CSP allows TheSportsDB artwork shown on the playback dashboard.
 
 ### Changed
 
 - **The Cosmos app follows releases, not every commit.** It runs `media-manager-api:stable`, which moves only when a release is published, and before an update changes the database schema it writes a restore-verified copy of the database to the backups folder (`before-upgrade-schema-…mmbackup`, newest three kept). If that copy fails the database is not touched. The NZB cache now has its own volume, so updates no longer empty it.
 - **The suggested Seerr webhook address uses a name that resolves**: `media-manager-api-1` in the compose install, the service name in the Cosmos app (`MEDIA_MANAGER_INTERNAL_URL`).
+- **Faster, lighter website.** Global search queries the server (`GET /api/v1/media?q=...`) instead of downloading the whole catalogue in the browser; pages are code-split with `React.lazy`; playback polling slows down when nobody is watching and pauses in background tabs; the mobile navigation drawer is an accessible modal dialog with a focus trap; and OpenAPI TypeScript types (`web/src/api/schema.d.ts`) are generated and checked in CI.
+- **Operational hygiene.** `DB_MAX_CONNS` (or `pool_max_conns` in `DATABASE_URL`) configures the PostgreSQL pool size, Stremio no longer relies on a package-global `inProcess` variable, `Dockerfile` pins `node:24-alpine` by digest, and Dependabot checks weekly updates.
 
 ## [0.1.0-beta.47] - 2026-12-06
 

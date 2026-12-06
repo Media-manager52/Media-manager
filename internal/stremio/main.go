@@ -51,7 +51,7 @@ type config struct {
 	PlexShareName  string
 }
 
-func loadConfig() (config, error) {
+func loadConfig(options Options) (config, error) {
 	cfg := config{
 		SourceProbe:      getenv("PLAYBACK_SOURCE_PROBE") == "true",
 		ReadyFirst:       getenv("PLAYBACK_READY_FIRST") == "true",
@@ -123,9 +123,9 @@ func loadConfig() (config, error) {
 		return cfg, errors.New("ADDON_TOKEN must be at least 32 URL-safe characters")
 	}
 	if cfg.MMOwnerToken == "" {
-		cfg.MMOwnerToken = inProcess.Token
+		cfg.MMOwnerToken = options.Token
 	}
-	if inProcess.Transport != nil && getenv("MM_API_URL") == "" {
+	if options.Transport != nil && getenv("MM_API_URL") == "" {
 		// The host only labels requests the in-process transport answers.
 		cfg.MMBaseURL = "http://media-manager.internal"
 	}
@@ -275,10 +275,6 @@ func token(setting, file string) (string, error) {
 	return value, nil
 }
 
-// inProcess holds the Media Manager connection NewServer was given; settings
-// then need no MM_API_URL or MM_OWNER_TOKEN.
-var inProcess Options
-
 // NewServer loads the addon's settings (STREMIO_*), starts its background
 // work (catalog reloads, the episode schedule) until ctx ends, and returns
 // the HTTP server to run. The server has no write timeout: playback streams
@@ -352,8 +348,7 @@ func (server *Server) RemoveViewer(name string) error {
 }
 
 func NewServer(ctx context.Context, options Options) (*Server, error) {
-	inProcess = options
-	configs, err := loadProfileConfigs()
+	configs, err := loadProfileConfigs(options)
 	if err != nil {
 		return nil, err
 	}
