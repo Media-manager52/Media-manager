@@ -57,7 +57,7 @@ class CosmosTemplateTest(unittest.TestCase):
 
     def test_wizard_compatible_volume_shape_and_one_writable_library_set(self):
         volumes = self.api["volumes"]
-        self.assertEqual(len(volumes), 7)
+        self.assertEqual(len(volumes), 8)
         # The upstream market wizard calls volume.source.startsWith(...), so
         # PascalCase Source silently crashes the supported install path.
         allowed = {"type", "source", "target", "readOnly", "bindOptions"}
@@ -65,7 +65,7 @@ class CosmosTemplateTest(unittest.TestCase):
             self.assertEqual(set(volume), set(volume) & allowed, volume)
             self.assertIsInstance(volume["source"], str)
             self.assertTrue(volume["source"])
-            self.assertIn(volume["target"], {"/mnt", "/libraries/movies", "/libraries/tv", "/srv/media", "/var/lib/media-manager/backups", "/var/lib/media-manager/state", "/var/lib/media-manager/stremio"})
+            self.assertIn(volume["target"], {"/mnt", "/libraries/movies", "/libraries/tv", "/srv/media", "/var/lib/media-manager/backups", "/var/lib/media-manager/state", "/var/lib/media-manager/stremio", "/var/lib/media-manager/cache"})
         library_targets = {"/libraries/movies", "/libraries/tv"}
         for volume in volumes:
             if volume["target"] in library_targets:
@@ -95,6 +95,21 @@ class CosmosTemplateTest(unittest.TestCase):
                 self.assertFalse(any(volume.get("source") == "{ServiceName}-api-state" for volume in service.get("volumes", [])), name)
         dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
         self.assertIn("install -d -m 1777 /var/lib/media-manager/state", dockerfile)
+
+    def test_app_runs_released_images_and_backs_up_before_upgrading(self):
+        # Cosmos updates the app by itself: it must follow releases, not
+        # every commit, and copy the database before a schema upgrade.
+        self.assertEqual(self.api["image"], "ghcr.io/media-manager52/media-manager-api:stable")
+        environment = self.api["environment"]
+        self.assertIn("AUTO_MIGRATE=true", environment)
+        self.assertIn("BACKUP_BEFORE_MIGRATE=true", environment)
+        self.assertIn("MEDIA_MANAGER_INTERNAL_URL=http://{ServiceName}:8080", environment)
+        for name in ("index.json", "MediaManager/description.json"):
+            text = (ROOT / "deploy" / "cosmos" / name).read_text(encoding="utf-8")
+            self.assertNotIn("media-manager-api:main", text, name)
+        cache = next(volume for volume in self.api["volumes"] if volume["target"] == "/var/lib/media-manager/cache")
+        self.assertEqual(cache, {"source": "{ServiceName}-cache", "target": "/var/lib/media-manager/cache", "type": "volume"})
+        self.assertIn("{ServiceName}-cache", self.template["volumes"])
 
     def test_backup_key_is_generated_in_the_same_private_volume(self):
         environment = self.api["environment"]

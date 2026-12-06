@@ -38,6 +38,8 @@ type altMountConfig struct {
 	RequestTimeoutMS  int64  `json:"request_timeout_ms"`
 	ReportedRoot      string `json:"reported_root"`
 	LocalReadOnlyRoot string `json:"local_read_only_root"`
+	// Bundled marks the AltMount installed together with Media Manager.
+	Bundled bool `json:"bundled"`
 }
 type altMountSecret struct {
 	Username string `json:"username"`

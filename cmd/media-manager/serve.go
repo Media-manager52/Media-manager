@@ -31,6 +31,9 @@ import (
 // built-in Stremio addon, and answers HTTP until it is stopped.
 func serve(store *postgres.Store) error {
 	if strings.EqualFold(os.Getenv("AUTO_MIGRATE"), "true") {
+		if err := backupBeforeUpgrade(store); err != nil {
+			return err
+		}
 		if err := postgres.Migrate(context.Background(), store.Pool); err != nil {
 			return err
 		}
@@ -162,7 +165,9 @@ func loadOldBoysCredentials(store *postgres.Store, integrationSecrets *integrati
 
 // newViewerStreaming builds viewer playback: release lists for any title and
 // AltMount stream preparation. Preparation needs AltMount's API key (its
-// stream endpoint accepts nothing else); without it the route answers 503.
+// stream endpoint accepts nothing else): ALTMOUNT_API_KEY, or, for the
+// AltMount installed together with Media Manager, the key read from it.
+// Without either the route answers 503.
 func newViewerStreaming(store *postgres.Store, scheduler *indexers.Scheduler, resolveSecret func(string) (string, error), oldBoys *oldboyscredentials.Service) (*acquisition.BrowseService, *acquisition.StreamPreparer) {
 	browse := &acquisition.BrowseService{Search: &acquisition.SearchService{Store: store, Scheduler: scheduler, ResolveSecret: resolveSecret, OldBoysCredentials: oldBoys}, EnrichDetails: strings.EqualFold(os.Getenv("BROWSE_ENRICH_DETAILS"), "true")}
 	if !strings.EqualFold(os.Getenv("STREAMING_NZB_CACHE"), "off") {
@@ -176,7 +181,7 @@ func newViewerStreaming(store *postgres.Store, scheduler *indexers.Scheduler, re
 			slog.Warn("streaming NZB cache is unavailable; playback will use guarded direct grabs")
 		}
 	}
-	preparer := &acquisition.StreamPreparer{Browse: browse, APIKey: optionalSecret("ALTMOUNT_API_KEY"), Category: acquisition.DefaultStreamCategory, Timeout: 100 * time.Second}
+	preparer := &acquisition.StreamPreparer{Browse: browse, APIKey: optionalSecret("ALTMOUNT_API_KEY"), BundledKey: true, Category: acquisition.DefaultStreamCategory, Timeout: 100 * time.Second}
 	return browse, preparer
 }
 

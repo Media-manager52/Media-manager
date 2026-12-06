@@ -4,6 +4,20 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Security
+
+- **Other sites cannot act through your browser.** Every request that can change data is refused when the browser marks it as coming from another site (or its Origin differs), and when it carries a form, multipart or text/plain body. Behind Cosmos the browser is signed in by a cookie, so before this a page you visited could send requests that arrived authenticated. The website, Seerr, the built-in addon and scripts are unaffected.
+
+### Fixed
+
+- **Stremio and Nuvio playback works on a new Cosmos install.** The AltMount installed with the app has no key to copy, so stream preparation answered 503. Media Manager now reads that AltMount's key from it (kept in memory only) and turns its stream endpoint on; `ALTMOUNT_API_KEY` is only needed for your own AltMount.
+- **Saved secrets work on a plain Docker install.** `compose.yaml` now creates the keys for website secrets (Plex login, connection keys) and backups on the first start in a new `api-state` volume, as the Cosmos app already did. A key you set yourself is still used instead.
+
+### Changed
+
+- **The Cosmos app follows releases, not every commit.** It runs `media-manager-api:stable`, which moves only when a release is published, and before an update changes the database schema it writes a restore-verified copy of the database to the backups folder (`before-upgrade-schema-…mmbackup`, newest three kept). If that copy fails the database is not touched. The NZB cache now has its own volume, so updates no longer empty it.
+- **The suggested Seerr webhook address uses a name that resolves**: `media-manager-api-1` in the compose install, the service name in the Cosmos app (`MEDIA_MANAGER_INTERNAL_URL`).
+
 ## [0.1.0-beta.47] - 2026-12-06
 
 ### Fixed

@@ -119,7 +119,7 @@ func New(config Config, store *postgres.Store) (*Server, error) {
 	return server, nil
 }
 
-func (server *Server) Handler() http.Handler { return server.security(server.mux) }
+func (server *Server) Handler() http.Handler { return server.security(refuseCrossSite(server.mux)) }
 
 func (server *Server) requireOwner(next http.HandlerFunc) http.HandlerFunc {
 	return func(writer http.ResponseWriter, request *http.Request) {
