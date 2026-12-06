@@ -141,7 +141,24 @@ func (u *usenetService) tryFallback(ctx context.Context, id string, primaryErr e
 	if ctx.Err() != nil {
 		return "", choiceInfo{}, false
 	}
-	if raw, info, ok := u.fallback(id); ok && u.validPrepared(raw) {
+	seen := map[string]bool{}
+	for range 8 {
+		raw, info, ok := u.fallback(id)
+		if !ok || seen[raw] {
+			break
+		}
+		seen[raw] = true
+		if !u.validPrepared(raw) {
+			u.evictPrepared(info.title)
+			continue
+		}
+		if u.sourceUnhealthy(ctx, raw) {
+			logf("Skipping unhealthy prepared fallback %s from %s", info.title, info.indexer)
+			u.evictPrepared(info.title)
+			u.evictPreparedByPath(raw)
+			u.blockRelease(info.healthKey, info.indexer, info.title)
+			continue
+		}
 		if u.bindReadyChoice(id, raw, info) == nil {
 			return raw, info, true
 		}
@@ -154,7 +171,10 @@ func (u *usenetService) tryFallback(ctx context.Context, id string, primaryErr e
 	// try) already bound a working replacement to this card: use it rather
 	// than walking on to a third release.
 	if raw, info, ok := u.boundReplacement(id); ok {
-		return raw, info, true
+		if !u.sourceUnhealthy(ctx, raw) {
+			return raw, info, true
+		}
+		u.markUnhealthyChoice(id, raw, info)
 	}
 	// tryFallback only gets here for a definitive failure (safePreparationFailure),
 	// so another release of the same target is worth its one attempt.
@@ -172,6 +192,13 @@ func (u *usenetService) tryFallback(ctx context.Context, id string, primaryErr e
 	}
 	raw, err := u.prepare(ctx, other)
 	if err != nil {
+		return "", choiceInfo{}, false
+	}
+	if u.sourceUnhealthy(ctx, raw) {
+		logf("Fallback release %s from %s is unhealthy; not serving it", info.title, info.indexer)
+		u.evictPrepared(info.title)
+		u.evictPreparedByPath(raw)
+		u.blockRelease(info.healthKey, info.indexer, info.title)
 		return "", choiceInfo{}, false
 	}
 	if info.seasonPack {

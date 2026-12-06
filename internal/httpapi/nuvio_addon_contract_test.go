@@ -31,6 +31,7 @@ var nuvioAddonRoutes = []string{
 	"GET /api/v1/discovery/{kind}/{id}",
 	"POST /api/v1/streaming/search",
 	"POST /api/v1/streaming/probe",
+	"GET /api/v1/streaming/health",
 	"POST /api/v1/streaming/releases/{id}/nzb",
 	"POST /api/v1/streaming/releases/{id}/prepare",
 }
@@ -84,6 +85,7 @@ var nuvioAddonPayloads = []struct {
 	}},
 	{"POST /api/v1/streaming/probe", "request body", sourceProbeInput{}, []string{"path"}},
 	{"POST /api/v1/streaming/probe", "response", acquisition.SourceProbeResult{}, []string{"status", "samples", "checked_at"}},
+	{"GET /api/v1/streaming/health", "response", acquisition.SourceHealthResult{}, []string{"status", "checked_at"}},
 	{"POST /api/v1/streaming/releases/{id}/prepare", "response", acquisition.PreparedStream{}, []string{"path"}},
 	{"POST /api/v1/media", "request body", createMediaInput{}, []string{
 		"kind", "title", "year", "identities", "search_immediately",
