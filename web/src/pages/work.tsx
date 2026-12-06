@@ -5,11 +5,10 @@ import { Link, useSearchParams } from "react-router"
 
 import { loadAttentionWorkflows, loadWorkflowsByState, type APIWorkflow } from "@/api/client"
 import { Poster, sizedArtwork } from "@/components/poster"
-import { Button, Card, Dot, Empty, ErrorBox, PageHeader, Progress, SearchField, Segmented } from "@/components/ui"
+import { Button, Card, Dot, Empty, ErrorBox, PageHeader, Progress, SearchField, Segmented, ListSkeleton } from "@/components/ui"
 import { formatRelative } from "@/format"
 import { attentionLabel, stateLabel, stateTone, workflowDisplayState } from "@/i18n"
 import { describeVariant, workflowHref } from "@/lib/links"
-import { ListSkeleton } from "@/pages/overview"
 
 type Tab = "henter" | "handling" | "venter" | "afventer" | "faerdig" | "annulleret"
 const tabs: Array<{ value: Tab; label: string }> = [

@@ -57,7 +57,17 @@ const routes: Array<[RegExp, (url: URL) => unknown]> = [
   [/^\/api\/v1\/system\/info$/, () => ({ version: "test", owner_only: true, browser_auth: "cosmos", api_auth: "bearer", seerr_webhook_enabled: true, metadata_providers: {}, recycle_retention_days: 30, checked_at: now })],
   [/^\/api\/v1\/system\/queue$/, () => ({ checked_at: now, due: 0, scheduled: 1, leased: 0, retrying: 0, completed_last_10m: 4, completed_last_hour: 20, by_type: [{ event_type: "workflow.search_requested", due: 0, scheduled: 1, leased: 0, retrying: 0 }] })],
   [/^\/api\/v1\/calendar$/, () => [{ media_id: ids.series, media_kind: "series", media_title: "Testserien", workflow_id: ids.season, variant: "season:2:episode:1", season: 2, episode: 1, episode_title: "Pilot", air_date: recentDay(-2), monitored: true, workflow_state: "waiting" }]],
-  [/^\/api\/v1\/media$/, (url) => (url.searchParams.get("offset") === "0" || !url.searchParams.get("offset") ? media : [])],
+  [/^\/api\/v1\/media$/, (url) => {
+    const q = url.searchParams.get("q")?.trim().toLowerCase()
+    if (q !== undefined && q !== "") {
+      if (q.length < 2) return []
+      const limit = Math.max(1, Math.min(50, Number(url.searchParams.get("limit")) || 6))
+      return media
+        .filter((item) => item.title.toLowerCase().includes(q) || String(item.year ?? "") === q)
+        .slice(0, limit)
+    }
+    return url.searchParams.get("offset") === "0" || !url.searchParams.get("offset") ? media : []
+  }],
   [/^\/api\/v1\/media\/gaps$/, () => ({
     series: [
       { media_id: ids.series, title: "Testserien", year: 2020, tmdb_id: "500", root_id: ids.root, season_count: 5, status: "Returning Series", known_seasons: [2, 3], new_seasons: [4, 5], older_seasons: [1], stopped_seasons: [1], metadata_at: now },

@@ -79,6 +79,24 @@ test("phone controls are big enough to hit", async ({ page, isMobile }) => {
   expect(filter?.height).toBeGreaterThanOrEqual(40)
 })
 
+test("phone menu opens as a modal dialog, traps focus and restores focus on Escape", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "only the phone layout has the slide-over menu")
+  await page.goto("/")
+  const trigger = page.getByRole("button", { name: "Åbn menu" })
+  await trigger.focus()
+  await trigger.click()
+  const dialog = page.getByRole("dialog", { name: "Menu" })
+  await expect(dialog).toBeVisible()
+  await expect(dialog).toHaveAttribute("aria-modal", "true")
+  await expect(dialog.getByRole("button", { name: "Luk menu" })).toBeFocused()
+  await page.keyboard.press("Shift+Tab")
+  const activeInDialog = await dialog.evaluate((el) => el.contains(document.activeElement))
+  expect(activeInDialog).toBe(true)
+  await page.keyboard.press("Escape")
+  await expect(dialog).toBeHidden()
+  await expect(trigger).toBeFocused()
+})
+
 test("the menu is grouped, counts films and series, and Ctrl+K jumps to search", async ({ page }) => {
   test.skip(test.info().project.name !== "desktop", "the grouped menu and top search are the desktop layout")
   await page.goto("/")

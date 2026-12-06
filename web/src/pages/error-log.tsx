@@ -4,13 +4,12 @@ import { useDeferredValue, useState } from "react"
 import { Link } from "react-router"
 
 import { loadErrorLog, type APIErrorLogEntry } from "@/api/client"
-import { Badge, Button, Card, CardHeader, Empty, ErrorBox, PageHeader, SearchField, Segmented, ShowMore } from "@/components/ui"
+import { Badge, Button, Card, CardHeader, Empty, ErrorBox, PageHeader, SearchField, Segmented, ShowMore, ListSkeleton } from "@/components/ui"
 import { useToast } from "@/components/toast"
 import { formatDateTime, formatRelative } from "@/format"
 import { errorAreaLabel, errorDetail, errorEntryText, errorExplanation, errorLogAreas, errorLogText, type ErrorLogArea } from "@/lib/error-log"
 import { describeVariant, titleHref, workflowHref } from "@/lib/links"
 import { useShowMore } from "@/lib/show-more"
-import { ListSkeleton } from "@/pages/overview"
 
 function scopeOf(entry: APIErrorLogEntry): string {
   if (!entry.variant || entry.variant === "default") return ""

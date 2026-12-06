@@ -9,11 +9,10 @@ import {
 import { OptionPicker } from "@/components/option-picker"
 import { fieldClass } from "@/components/setup-forms"
 import { useToast } from "@/components/toast"
-import { Badge, Button, Card, CardHeader, Empty, ErrorBox } from "@/components/ui"
+import { Badge, Button, Card, CardHeader, Empty, ErrorBox, ListSkeleton } from "@/components/ui"
 import { errorMessage, humanize } from "@/i18n"
 import { adoptionBatchLimit, adoptionPhrase, guessMedia, proposedName, seasonVariant, validSeasonVariant } from "@/lib/adoption"
 import { profileOptions, rootOptions } from "@/lib/pickers"
-import { ListSkeleton } from "@/pages/overview"
 
 const pageSize = 25
 const batchStates: Record<string, string> = { scanning: "Leder efter filer", review: "Gennemgås", approved: "Klar til overtagelse", executing: "Overtages nu", complete: "Færdig", failed: "Fejlet" }

@@ -6,12 +6,11 @@ import { Link } from "react-router"
 import { ApiError, createMDBList, deleteImportList, loadImportListEntries, loadImportLists, loadLibraryRoots, loadQualityProfiles, syncImportList, updateImportList, type APIImportList, type MDBListInput } from "@/api/client"
 import { OptionPicker } from "@/components/option-picker"
 import { useToast } from "@/components/toast"
-import { Badge, Button, Card, Dialog, Empty, ErrorBox, PageHeader } from "@/components/ui"
+import { Badge, Button, Card, Dialog, Empty, ErrorBox, PageHeader, ListSkeleton } from "@/components/ui"
 import { formatNumber, formatRelative } from "@/format"
 import { errorMessage, listEntryDetail, listEntryLabel, listEntryTone, listSyncDetail } from "@/i18n"
 import { titleHref } from "@/lib/links"
 import { profileOptions, rootOptions } from "@/lib/pickers"
-import { ListSkeleton } from "@/pages/overview"
 
 export function ListsPage() {
   const query = useQuery({ queryKey: ["import-lists"], queryFn: ({ signal }) => loadImportLists(signal), refetchInterval: 30_000 })

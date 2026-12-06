@@ -1,18 +1,17 @@
 import { useQuery } from "@tanstack/react-query"
 import { Search } from "lucide-react"
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react"
+import { useEffect, useId, useRef, useState, type FormEvent } from "react"
 import { Link, useNavigate } from "react-router"
 
-import { loadCatalogMediaBounded } from "@/api/client"
+import { searchCatalogMedia } from "@/api/client"
 import { Poster, sizedArtwork } from "@/components/poster"
 import { cx } from "@/components/ui"
-import { searchTitles } from "@/lib/library-filter"
 import { titleHref } from "@/lib/links"
 
 /**
- * Search field at the top of every page: finds a title in the library. The
- * library list is loaded the first time the field is used and then shared
- * with the library page. With `shortcut`, Ctrl+K (⌘K) or "/" jumps to it.
+ * Search field at the top of every page: queries the server for matching
+ * library titles so the full catalogue never has to be fetched just to search.
+ * With `shortcut`, Ctrl+K (⌘K) or "/" jumps to it.
  */
 export function GlobalSearch({ onNavigate, autoFocus = false, shortcut = false }: { onNavigate?: () => void; autoFocus?: boolean; shortcut?: boolean }) {
   const id = useId()
@@ -33,12 +32,26 @@ export function GlobalSearch({ onNavigate, autoFocus = false, shortcut = false }
   const navigate = useNavigate()
   const [value, setValue] = useState("")
   const [open, setOpen] = useState(autoFocus)
-  const catalog = useQuery({ queryKey: ["media", "catalog"], queryFn: ({ signal }) => loadCatalogMediaBounded(signal), staleTime: 60_000, refetchOnWindowFocus: false, enabled: open })
   const needle = value.trim()
-  const matches = useMemo(() => searchTitles(catalog.data?.items ?? [], needle, 6), [catalog.data, needle])
+  const [debounced, setDebounced] = useState("")
+  useEffect(() => {
+    if (needle.length < 2) return
+    const timer = window.setTimeout(() => setDebounced(needle), 150)
+    return () => window.clearTimeout(timer)
+  }, [needle])
+  const activeQuery = needle.length >= 2 ? debounced : ""
+  const search = useQuery({
+    queryKey: ["media", "search", activeQuery],
+    queryFn: ({ signal }) => searchCatalogMedia(activeQuery, 6, signal),
+    staleTime: 30_000,
+    refetchOnWindowFocus: false,
+    enabled: open && activeQuery.length >= 2,
+  })
+  const matches = activeQuery === needle ? (search.data ?? []) : []
   const leave = () => {
     setOpen(false)
     setValue("")
+    setDebounced("")
     onNavigate?.()
   }
   const onSubmit = (event: FormEvent) => {
@@ -48,6 +61,7 @@ export function GlobalSearch({ onNavigate, autoFocus = false, shortcut = false }
     leave()
   }
   const showResults = open && needle.length >= 2
+  const searching = activeQuery !== needle || search.isPending
   return (
     <div
       className={cx("px-1", shortcut && "relative")}
@@ -74,9 +88,9 @@ export function GlobalSearch({ onNavigate, autoFocus = false, shortcut = false }
       </form>
       {showResults ? (
         <div className={cx("mt-2 rounded-lg border border-line bg-surface text-sm shadow-card", shortcut && "absolute inset-x-0 z-40 shadow-lift")}>
-          {catalog.isPending ? <p role="status" className="px-3 py-2 text-text-2">Søger…</p> : null}
-          {catalog.error ? <p role="alert" className="px-3 py-2 text-bad">Biblioteket kunne ikke hentes. Prøv igen.</p> : null}
-          {catalog.data && matches.length === 0 ? <p className="px-3 py-2 text-text-2">Ingen af dine titler passer.</p> : null}
+          {searching ? <p role="status" className="px-3 py-2 text-text-2">Søger…</p> : null}
+          {!searching && search.error ? <p role="alert" className="px-3 py-2 text-bad">Biblioteket kunne ikke søges. Prøv igen.</p> : null}
+          {!searching && search.data && matches.length === 0 ? <p className="px-3 py-2 text-text-2">Ingen af dine titler passer.</p> : null}
           {matches.length > 0 ? (
             <ul aria-label="Fundne titler" className="divide-y divide-line">
               {matches.map((item) => (

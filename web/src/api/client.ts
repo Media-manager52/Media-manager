@@ -204,6 +204,10 @@ export async function loadCatalogMedia(signal?: AbortSignal): Promise<APIMedia[]
 export async function loadCatalogMediaBounded(signal?: AbortSignal): Promise<{ items: APIMedia[]; truncated: boolean }> {
   return loadCatalogMediaPage(signal)
 }
+
+/** Server-side library search (titles, original titles, aliases, exact year). */
+export const searchCatalogMedia = async (query: string, limit = 6, signal?: AbortSignal): Promise<APIMedia[]> =>
+  await requestJSON<APIMedia[] | null>(`/api/v1/media?q=${encodeURIComponent(query)}&limit=${limit}`, { signal }) ?? []
 /** `root_ids` are the library folders holding a file of the title; `added_at` is when its newest file was verified. */
 export type APIMediaStatus = { media_id: string; in_plex: boolean; missing: number; attention: boolean; root_ids?: string[]; added_at?: string }
 export type APIRecentAddition = { media_id: string; media_kind: "movie" | "series"; title: string; year?: number; poster_url?: string; backdrop_url?: string; variant: string; edition?: "standard" | "4k"; added_at: string }

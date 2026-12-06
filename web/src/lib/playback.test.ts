@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import type { APIPlaybackSession } from "@/api/client"
-import { episodeLabel, formatBitrate, formatPlayTime, playsPerViewer, progressPercent, progressText, viewerLabel } from "@/lib/playback"
+import { episodeLabel, formatBitrate, formatPlayTime, playbackPollInterval, playsPerViewer, progressPercent, progressText, viewerLabel } from "@/lib/playback"
 
 const session = (over: Partial<APIPlaybackSession> = {}): APIPlaybackSession => ({
   id: "x", viewer: "Liv", profile: "kids", kind: "movie", title: "Frost", source: "Usenet", position_bytes: 500, size_bytes: 1000, bytes_sent: 500,
@@ -30,5 +30,11 @@ describe("playback dashboard", () => {
       { name: "Liv", plays: 2, seconds: 3600 },
       { name: "Mommy", plays: 1, seconds: 1800 },
     ])
+  })
+  it("slows polling when nobody is watching", () => {
+    expect(playbackPollInterval(1, "section")).toBe(5_000)
+    expect(playbackPollInterval(0, "section")).toBe(15_000)
+    expect(playbackPollInterval(2, "card")).toBe(10_000)
+    expect(playbackPollInterval(0, "card")).toBe(30_000)
   })
 })

@@ -33,11 +33,18 @@ test("the overview says so when nothing has been added yet", async ({ page }) =>
 
 test("the search field finds a title from any page", async ({ page }) => {
   await mockApi(page)
+  const mediaQueries: string[] = []
+  page.on("request", (req) => {
+    const url = new URL(req.url())
+    if (url.pathname === "/api/v1/media") mediaQueries.push(url.search)
+  })
   await page.goto("/kilder")
   const field = await openSearch(page)
   await field.fill("testf")
   const results = page.getByRole("list", { name: "Fundne titler" })
   await expect(results.getByRole("link")).toHaveCount(1)
+  expect(mediaQueries.some((q) => q.includes("q=testf"))).toBe(true)
+  expect(mediaQueries.some((q) => q.includes("offset="))).toBe(false)
   await results.getByRole("link", { name: /Testfilmen/ }).click()
   await expect(page).toHaveURL(new RegExp(`/bibliotek/${ids.movie}$`))
   await expect(page.getByRole("list", { name: "Fundne titler" })).toBeHidden()

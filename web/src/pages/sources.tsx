@@ -5,9 +5,8 @@ import { deleteIntegration, loadIndexers, loadOldBoysCredentialStatus, saveOldBo
 import { AddIndexerDialog, DeleteSettingDialog, IndexerSetupActions } from "@/components/setup-forms"
 import { chipColor, IconChip, initials } from "@/components/icon-chip"
 import { useToast } from "@/components/toast"
-import { Badge, Button, Card, CardHeader, Dialog, Empty, ErrorBox, PageHeader, Progress } from "@/components/ui"
+import { Badge, Button, Card, CardHeader, Dialog, Empty, ErrorBox, PageHeader, Progress, ListSkeleton } from "@/components/ui"
 import { formatDateTime, formatNumber, formatRelative } from "@/format"
-import { ListSkeleton } from "@/pages/overview"
 import { errorMessage } from "@/i18n"
 
 export function SourcesPage() {

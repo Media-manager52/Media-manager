@@ -10,7 +10,7 @@ import { PlaybackSection } from "@/components/playback"
 import { PlexAccessFix } from "@/components/plex-access"
 import { QueueTimings } from "@/components/queue-timings"
 import { useToast } from "@/components/toast"
-import { Badge, Button, Card, CardHeader, cx, Dot, Empty, ErrorBox, KeyValue, PageHeader, PillNav, ShowMore } from "@/components/ui"
+import { Badge, Button, Card, CardHeader, cx, Dot, Empty, ErrorBox, KeyValue, PageHeader, PillNav, ShowMore, ListSkeleton } from "@/components/ui"
 import { formatBytes, formatDateTime, formatNumber, formatRelative, pluralize } from "@/format"
 import { activityActorLabel, activityLabel, backupStateLabel, componentKindLabel, componentOutcomeLabel, errorMessage, externalCopyLabel, humanize, queueEventLabel, repairReasonLabel, translateDetail } from "@/i18n"
 import { plexAltMountGuide, plexAltMountLine } from "@/lib/altmount-status"
@@ -18,7 +18,6 @@ import { confirmedExternalCopy, externalCopyState, latestExternalCopy, latestRes
 import { scopeLabel, titleHref, workflowHref } from "@/lib/links"
 import { useShowMore } from "@/lib/show-more"
 import type { Tone } from "@/lib/tone"
-import { ListSkeleton } from "@/pages/overview"
 
 const sections = [
   { id: "", label: "Status" },

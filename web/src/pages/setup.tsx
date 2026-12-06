@@ -5,11 +5,10 @@ import { Link } from "react-router"
 
 import { checkIntegration, loadSetupStatus, loadSystemHealth, type APIConnectionCheck } from "@/api/client"
 import { RecommendedSetupCard } from "@/components/recommended-setup"
-import { Badge, Button, Card, CardHeader, ErrorBox, PageHeader, Progress } from "@/components/ui"
+import { Badge, Button, Card, CardHeader, ErrorBox, PageHeader, Progress, ListSkeleton } from "@/components/ui"
 import { formatDateTime } from "@/format"
 import { errorMessage } from "@/i18n"
 import { checkText, connectionStepKinds, displaySetupSteps, setupStepDetail, setupStepText } from "@/lib/setup"
-import { ListSkeleton } from "@/pages/overview"
 
 export function SetupPage() {
   const query = useQuery({ queryKey: ["setup", "status"], queryFn: ({ signal }) => loadSetupStatus(signal) })

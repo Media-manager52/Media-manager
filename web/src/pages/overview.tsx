@@ -5,7 +5,7 @@ import { Link } from "react-router"
 import { loadAttentionWorkflows, loadCalendar, loadDashboard, loadRecentAdditions, loadSetupStatus, loadSystemHealth, type APIWorkflow } from "@/api/client"
 import { Poster, sizedArtwork } from "@/components/poster"
 import { OverviewHero } from "@/components/overview-hero"
-import { Badge, Card, CardHeader, Dot, Empty, ErrorBox, PageHeader, Skeleton } from "@/components/ui"
+import { Badge, Card, CardHeader, Dot, Empty, ErrorBox, ListSkeleton, PageHeader, Skeleton } from "@/components/ui"
 import { formatDateTime, formatNumber, formatRelative, formatWeekday } from "@/format"
 import { attentionLabel, stateLabel, stateTone, workflowDisplayState } from "@/i18n"
 import { plexAltMountSummary } from "@/lib/altmount-status"
@@ -232,10 +232,4 @@ function UpcomingCard() {
   )
 }
 
-export function ListSkeleton({ rows = 4 }: { rows?: number }) {
-  return (
-    <div className="space-y-3 px-5 py-4">
-      {Array.from({ length: rows }, (_, index) => <Skeleton key={index} className="h-10" />)}
-    </div>
-  )
-}
+

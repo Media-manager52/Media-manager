@@ -14,12 +14,11 @@ import { AddNotificationDialog, AddProfileDialog, AddRootDialog, ConnectionsSect
 import { useToast } from "@/components/toast"
 import { StremioAddonSection } from "@/components/stremio-addon"
 import { UsenetServersSection } from "@/components/usenet-servers"
-import { Badge, Button, Card, CardHeader, Dialog, Empty, ErrorBox, PageHeader, PillNav } from "@/components/ui"
+import { Badge, Button, Card, CardHeader, Dialog, Empty, ErrorBox, PageHeader, PillNav, ListSkeleton } from "@/components/ui"
 import { formatNumber, formatRelative, pluralize } from "@/format"
 import { errorMessage, kindLabel, languageName } from "@/i18n"
 import { profileOptions, rootOptions } from "@/lib/pickers"
 import { audioLabel, resolutionLabel, type RuleRecord } from "@/lib/quality-profile-rules"
-import { ListSkeleton } from "@/pages/overview"
 
 const sections = [
   { id: "profiler", label: "Kvalitetsprofiler" },

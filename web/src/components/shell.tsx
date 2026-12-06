@@ -2,12 +2,12 @@ import { useQuery } from "@tanstack/react-query"
 import {
   Activity, AlertTriangle, CalendarDays, Clapperboard, Film, Home, Inbox, LibraryBig, ListChecks, ListPlus, Menu, Monitor, Moon, Plus, Radio, Search, SearchCheck, Settings, Sun, Tv, X, Server, Bug,
 } from "lucide-react"
-import { useEffect, useState, type ReactNode } from "react"
+import { Suspense, useEffect, useRef, useState, type ReactNode } from "react"
 import { NavLink, Outlet, useLocation } from "react-router"
 
 import { loadDashboard } from "@/api/client"
 import { GlobalSearch } from "@/components/global-search"
-import { cx } from "@/components/ui"
+import { cx, ListSkeleton } from "@/components/ui"
 import { formatNumber } from "@/format"
 
 type NavItem = { to: string; label: string; icon: typeof Home; end?: boolean; badge?: "attention"; count?: "movies" | "series"; type?: string }
@@ -159,15 +159,42 @@ export function AppShell({ children }: { children?: ReactNode }) {
   const counts = useCounts()
   const [drawer, setDrawer] = useState(false)
   const [searching, setSearching] = useState(false)
+  const drawerRef = useRef<HTMLDivElement>(null)
+  const closeDrawerRef = useRef<HTMLButtonElement>(null)
+  const returnFocusRef = useRef<HTMLElement | null>(null)
   const location = useLocation()
   useEffect(() => {
     window.scrollTo(0, 0)
   }, [location.pathname])
   useEffect(() => {
     if (!drawer) return
-    const close = (event: KeyboardEvent) => { if (event.key === "Escape") setDrawer(false) }
-    window.addEventListener("keydown", close)
-    return () => window.removeEventListener("keydown", close)
+    returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    closeDrawerRef.current?.focus()
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setDrawer(false)
+        return
+      }
+      if (event.key !== "Tab" || !drawerRef.current) return
+      const focusables = drawerRef.current.querySelectorAll<HTMLElement>(
+        "a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex=\"-1\"])",
+      )
+      if (focusables.length === 0) return
+      const first = focusables[0]
+      const last = focusables[focusables.length - 1]
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+    window.addEventListener("keydown", onKeyDown)
+    return () => {
+      window.removeEventListener("keydown", onKeyDown)
+      if (returnFocusRef.current?.isConnected) returnFocusRef.current.focus()
+    }
   }, [drawer])
   return (
     <div className="min-h-dvh">
@@ -180,12 +207,12 @@ export function AppShell({ children }: { children?: ReactNode }) {
       {drawer ? (
         <div className="fixed inset-0 z-40 lg:hidden">
           <div className="absolute inset-0 bg-black/50" onClick={() => setDrawer(false)} aria-hidden />
-          <aside className="absolute inset-y-0 left-0 w-72 max-w-[85vw] overflow-y-auto border-r border-line bg-sidebar">
-            <button type="button" onClick={() => setDrawer(false)} aria-label="Luk menu" className="absolute right-3 top-4 rounded-md p-1 text-text-3 hover:text-text">
+          <div ref={drawerRef} role="dialog" aria-modal="true" aria-label="Menu" className="absolute inset-y-0 left-0 w-72 max-w-[85vw] overflow-y-auto border-r border-line bg-sidebar">
+            <button ref={closeDrawerRef} type="button" onClick={() => setDrawer(false)} aria-label="Luk menu" className="absolute right-3 top-4 rounded-md p-1 text-text-3 hover:text-text">
               <X className="size-5" />
             </button>
             <Sidebar counts={counts} onNavigate={() => setDrawer(false)} />
-          </aside>
+          </div>
         </div>
       ) : null}
       <div className="lg:pl-60">
@@ -210,7 +237,9 @@ export function AppShell({ children }: { children?: ReactNode }) {
           </div>
         ) : null}
         <main id="main" className="mx-auto w-full max-w-7xl px-4 pb-28 pt-6 sm:px-6 lg:px-10 lg:pb-12 lg:pt-8">
-          {children ?? <Outlet />}
+          <Suspense fallback={<div className="rounded-2xl border border-line bg-surface"><ListSkeleton rows={6} /></div>}>
+            {children ?? <Outlet />}
+          </Suspense>
         </main>
       </div>
       <nav aria-label="Genveje" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
