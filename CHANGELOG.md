@@ -4,6 +4,8 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+## [0.1.0-beta.48] - 2026-12-06
+
 ### Added
 
 - **Automatic daily backups.** Wherever background tasks run and a backup key exists, Media Manager takes a restore-verified backup every day (03:00 UTC by default, `BACKUP_HOUR`), keeps the newest 7 automatic ones and one from each of the 4 weeks before them, and deletes older automatic backup files. Backups you take yourself are never deleted. The backup page says when it runs and marks automatic backups. `BACKUP_SCHEDULE=off` turns it off.
@@ -890,6 +892,7 @@ The first public beta: `main` at `0041902`, database schema 51. Everything Media
 - A subtitle-failed season output remained unpublished, undeleted, and visible for owner review as required.
 - The supported Docker stack, schema 30, production UI build, Go race suite, browser suite, and GitLab pipeline have passing evidence.
 
+[0.1.0-beta.48]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.48
 [0.1.0-beta.47]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.47
 [0.1.0-beta.46]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.46
 [0.1.0-beta.45]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.45

@@ -54,6 +54,7 @@ The [changelog](../CHANGELOG.md) summarizes changes; the
 
 | Release record | Changes |
 | --- | --- |
+| [releases/v0.1.0-beta.48.md](releases/v0.1.0-beta.48.md) | Forty-eighth public beta (2026-12-06): CSRF protection, Cosmos stable tag and pre-upgrade backups, daily automatic backups, server-side search, code splitting and operational hardening |
 | [releases/v0.1.0-beta.47.md](releases/v0.1.0-beta.47.md) | Forty-seventh public beta (2026-12-06): one card and one history row per watch on the playback dashboard |
 | [releases/v0.1.0-beta.46.md](releases/v0.1.0-beta.46.md) | Forty-sixth public beta (2026-12-05): calmer Nuvio home: no duplicate tile titles, short row names, new tile art |
 | [releases/v0.1.0-beta.45.md](releases/v0.1.0-beta.45.md) | Forty-fifth public beta (2026-12-05): prepare in advance, short Danish-first list, faster lists, Danish title pages |
