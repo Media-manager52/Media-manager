@@ -14,6 +14,7 @@ import (
 // do, so it needs the same review as any other credential change.
 var playerRoutes = map[string]bool{
 	"POST /api/v1/streaming/probe":             true,
+	"GET /api/v1/streaming/health":             true,
 	"GET /api/v1/media":                        true,
 	"POST /api/v1/media":                       true,
 	"GET /api/v1/media/{id}/detail":            true,

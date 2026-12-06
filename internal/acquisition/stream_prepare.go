@@ -35,6 +35,7 @@ type StreamPreparer struct {
 	Transport http.RoundTripper
 	flights   singleflight.Group
 	probes    streamProbeCache
+	health    streamHealthCache
 	keyMu     sync.Mutex
 	bundled   string
 }

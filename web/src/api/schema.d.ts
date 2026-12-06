@@ -2100,6 +2100,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/streaming/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read AltMount's recorded health status for a prepared stream file
+         * @description Checks AltMount's local health table only (no NNTP reads). Status is healthy, degraded, corrupted or unknown; cached for ten seconds. Returns no credentials.
+         *
+         *     No state change and no provider contact. Always safe.
+         */
+        get: operations["streamingHealth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/streaming/probe": {
         parameters: {
             query?: never;
@@ -2860,6 +2882,11 @@ export interface components {
             enabled?: boolean;
             managed?: boolean;
             webhook_url?: string;
+        };
+        Acquisition_SourceHealthResult: {
+            /** Format: date-time */
+            checked_at?: string;
+            status?: string;
         };
         Acquisition_SourceProbeResult: {
             /** Format: date-time */
@@ -7879,6 +7906,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope"];
+                };
+            };
+            /** @description Error with a stable code. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    streamingHealth: {
+        parameters: {
+            query: {
+                /** @description Canonical mount-relative file path (starts with /). */
+                path: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. 202 means the work was queued; 204 means an idempotent no-op. */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"] & {
+                        data?: components["schemas"]["Acquisition_SourceHealthResult"];
+                    };
                 };
             };
             /** @description Error with a stable code. */

@@ -4,6 +4,14 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Fixed
+
+- **Stremio and Nuvio skip degraded prepared files.** When AltMount marks a prepared stream file as `degraded` (missing Usenet segments zero-filled during streaming) or `corrupted`, the built-in addon now checks `GET /api/v1/streaming/health`, evicts and blocks the damaged release, and falls back to a healthy copy on initial playback or dead-release fallback instead of serving video corruption. Mid-stream seeks on an already open file are left undisturbed.
+
+### Changed
+
+- **More Usenet stream choices shown per title.** The built-in addon now shows up to 8 Usenet cards per title (up to 4 in 4K and 4 in 1080p, up from 6 total / 3 per tier) so viewers can pick another copy directly if one upload is incomplete.
+
 ## [0.1.0-beta.48] - 2026-12-06
 
 ### Added

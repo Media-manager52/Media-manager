@@ -62,3 +62,33 @@ func TestSourceProbeIsBoundedCachedAndNeverAcquires(t *testing.T) {
 		t.Fatalf("sample not cached: %+v calls=%d", result, calls.Load())
 	}
 }
+
+func TestFileHealthReadsAndCachesAltMountStatus(t *testing.T) {
+	store := openMovieSearchTestStore(t)
+	ctx := context.Background()
+	integration, err := store.CreateIntegration(ctx, postgres.Integration{Kind: "altmount", Name: "Health client", Config: json.RawMessage(`{"base_url":"http://altmount:8080","authentication":"anonymous_admin","allow_http":true}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = store.Pool.Exec(ctx, `UPDATE integration_instances SET enabled=(id=$1) WHERE kind='altmount'`, integration.ID.String()); err != nil {
+		t.Fatal(err)
+	}
+	var calls atomic.Int32
+	p := &StreamPreparer{Browse: &BrowseService{Search: &SearchService{Store: store}}, APIKey: "private", Transport: oldBoysAcquisitionTransport(func(r *http.Request) (*http.Response, error) {
+		if r.Method != "GET" || r.URL.Path != "/api/health" || r.Header.Get("X-API-Key") != "private" {
+			t.Errorf("unexpected health request: %s %s key=%q", r.Method, r.URL.Path, r.Header.Get("X-API-Key"))
+		}
+		calls.Add(1)
+		body := `{"success":true,"data":[{"file_path":"nuvio/Release/ep.mkv","status":"degraded"}]}`
+		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+	})}
+	if got := p.FileHealth(ctx, "/nuvio/Release/ep.mkv"); got.Status != "degraded" {
+		t.Fatalf("FileHealth = %+v, want degraded", got)
+	}
+	if got := p.FileHealth(ctx, "/nuvio/Release/ep.mkv"); got.Status != "degraded" || calls.Load() != 1 {
+		t.Fatalf("FileHealth not cached: %+v calls=%d", got, calls.Load())
+	}
+	if got := p.FileHealth(ctx, "/nuvio/Other/ep.mkv"); got.Status != "unknown" {
+		t.Fatalf("unlisted FileHealth = %+v, want unknown", got)
+	}
+}
