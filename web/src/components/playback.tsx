@@ -5,11 +5,10 @@ import { Link } from "react-router"
 
 import { loadPlayback, type APIPlaybackSession } from "@/api/client"
 import { chipColor, initials } from "@/components/icon-chip"
-import { Badge, Card, CardHeader, cx, Empty, ErrorBox, ShowMore } from "@/components/ui"
+import { Badge, Card, CardHeader, cx, Empty, ErrorBox, ShowMore, ListSkeleton } from "@/components/ui"
 import { formatDateTime, formatRelative } from "@/format"
-import { episodeLabel, formatBitrate, formatPlayTime, playsPerViewer, progressPercent, progressText, sessionLength, viewerLabel } from "@/lib/playback"
+import { episodeLabel, formatBitrate, formatPlayTime, playbackPollInterval, playsPerViewer, progressPercent, progressText, sessionLength, viewerLabel } from "@/lib/playback"
 import { useShowMore } from "@/lib/show-more"
-import { ListSkeleton } from "@/pages/overview"
 
 /** A poster, or a quiet placeholder when there is none or it fails to load. */
 function Poster({ session, className }: { session: APIPlaybackSession; className?: string }) {
@@ -91,7 +90,12 @@ function Stat({ label, value }: { label: string; value: string }) {
 
 /** System → Afspilning: who watches what right now, and lately. */
 export function PlaybackSection() {
-  const query = useQuery({ queryKey: ["playback"], queryFn: ({ signal }) => loadPlayback(30, signal), refetchInterval: 2_000 })
+  const query = useQuery({
+    queryKey: ["playback"],
+    queryFn: ({ signal }) => loadPlayback(30, signal),
+    refetchInterval: (state) => playbackPollInterval(state.state.data?.live.length ?? 0, "section"),
+    refetchIntervalInBackground: false,
+  })
   const [person, setPerson] = useState("")
   const live = query.data?.live ?? []
   const history = query.data?.history ?? []
@@ -161,7 +165,12 @@ export function PlaybackSection() {
 
 /** On the overview: who watches right now; hidden when nobody does. */
 export function NowPlayingCard() {
-  const query = useQuery({ queryKey: ["playback", "live"], queryFn: ({ signal }) => loadPlayback(1, signal), refetchInterval: 5_000 })
+  const query = useQuery({
+    queryKey: ["playback", "live"],
+    queryFn: ({ signal }) => loadPlayback(1, signal),
+    refetchInterval: (state) => playbackPollInterval(state.state.data?.live.length ?? 0, "card"),
+    refetchIntervalInBackground: false,
+  })
   const live = query.data?.live ?? []
   if (live.length === 0) return null
   return (

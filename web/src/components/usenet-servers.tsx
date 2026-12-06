@@ -9,14 +9,13 @@ import {
 } from "@/api/client"
 import { fieldClass } from "@/components/setup-forms"
 import { useToast } from "@/components/toast"
-import { Badge, Button, Card, CardHeader, Dialog, Empty, ErrorBox } from "@/components/ui"
+import { Badge, Button, Card, CardHeader, Dialog, Empty, ErrorBox, ListSkeleton } from "@/components/ui"
 import { formatNumber, pluralize } from "@/format"
 import { errorMessage } from "@/i18n"
 import {
   draftFromServer, draftToCreate, draftToPatch, isLastActive, moveServer, newUsenetServerDraft, splitServerAddress, usenetDraftProblem,
   type UsenetServerDraft,
 } from "@/lib/usenet-servers"
-import { ListSkeleton } from "@/pages/overview"
 
 const queryKey = ["settings", "usenet-servers"]
 

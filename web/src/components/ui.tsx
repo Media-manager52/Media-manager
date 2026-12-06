@@ -117,6 +117,14 @@ export function Skeleton({ className }: { className?: string }) {
   return <div aria-hidden className={cx("animate-pulse rounded-lg bg-surface-3", className)} />
 }
 
+export function ListSkeleton({ rows = 4 }: { rows?: number }) {
+  return (
+    <div className="space-y-3 px-5 py-4">
+      {Array.from({ length: rows }, (_, index) => <Skeleton key={index} className="h-10" />)}
+    </div>
+  )
+}
+
 export function ErrorBox({ error, retry }: { error: unknown; retry?: () => void }) {
   const message = errorMessage(error)
   const unauthorized = typeof error === "object" && error !== null && "status" in error && (error as { status: number }).status === 401

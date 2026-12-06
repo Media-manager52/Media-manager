@@ -257,6 +257,19 @@ func (server *Server) listMedia(writer http.ResponseWriter, request *http.Reques
 		return
 	}
 	limit, _ := strconv.Atoi(request.URL.Query().Get("limit"))
+	if query := strings.TrimSpace(request.URL.Query().Get("q")); query != "" {
+		if len([]rune(query)) > 200 {
+			writeError(writer, http.StatusBadRequest, "invalid_query", "the search text is too long")
+			return
+		}
+		items, err := server.store.SearchMedia(request.Context(), query, limit)
+		if err != nil {
+			writeError(writer, http.StatusInternalServerError, "database_error", "could not search the library")
+			return
+		}
+		writeJSON(writer, http.StatusOK, dataEnvelope{Data: items, Meta: map[string]int{"count": len(items)}})
+		return
+	}
 	offset, _ := strconv.Atoi(request.URL.Query().Get("offset"))
 	items, err := server.store.ListMedia(request.Context(), limit, offset)
 	if err != nil {

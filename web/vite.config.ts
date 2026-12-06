@@ -15,5 +15,5 @@ export default defineConfig({
   resolve: { alias: { "@": new URL("./src", import.meta.url).pathname } },
   server: { proxy: { "/api": proxy, "/health": proxy } },
   preview: { proxy: { "/api": proxy, "/health": proxy } },
-  build: { outDir: "dist", sourcemap: false, chunkSizeWarningLimit: 700 },
+  build: { outDir: "dist", sourcemap: false },
 })

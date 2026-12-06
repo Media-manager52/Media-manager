@@ -138,6 +138,12 @@ func (store *Store) ListMedia(ctx context.Context, limit, offset int) ([]catalog
 		return nil, err
 	}
 	rows.Close()
+	return store.attachMediaDetails(ctx, items, idStrings)
+}
+
+// attachMediaDetails adds identities and metadata to items (idStrings in the
+// same order).
+func (store *Store) attachMediaDetails(ctx context.Context, items []catalog.MediaItem, idStrings []string) ([]catalog.MediaItem, error) {
 	if len(items) == 0 {
 		return items, nil
 	}

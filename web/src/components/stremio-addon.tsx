@@ -6,9 +6,8 @@ import { createStremioViewer, deleteStremioViewer, renameStremioViewer, loadStre
 import { chipColor, initials } from "@/components/icon-chip"
 import { fieldClass } from "@/components/setup-forms"
 import { useToast } from "@/components/toast"
-import { Button, Card, CardHeader, Dialog, Empty, ErrorBox } from "@/components/ui"
+import { Button, Card, CardHeader, Dialog, Empty, ErrorBox, ListSkeleton } from "@/components/ui"
 import { errorMessage } from "@/i18n"
-import { ListSkeleton } from "@/pages/overview"
 
 /** stremio:// opens the address in the Stremio app instead of the browser. */
 export function stremioAppLink(manifestURL: string): string {

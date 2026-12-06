@@ -1,24 +1,26 @@
+import { lazy } from "react"
 import { createBrowserRouter, Navigate, useRouteError } from "react-router"
 
 import { AppShell } from "@/components/shell"
 import { ErrorBox } from "@/components/ui"
-import { AddPage } from "@/pages/add"
-import { AttentionPage } from "@/pages/attention"
-import { ErrorLogPage } from "@/pages/error-log"
-import { CalendarPage } from "@/pages/calendar"
-import { LibraryPage } from "@/pages/library"
-import { ListsPage } from "@/pages/lists"
-import { MissingPage } from "@/pages/missing"
-import { NotFoundPage } from "@/pages/not-found"
-import { OverviewPage } from "@/pages/overview"
-import { RequestsPage } from "@/pages/requests"
-import { SettingsPage } from "@/pages/settings"
-import { SetupPage } from "@/pages/setup"
-import { SourcesPage } from "@/pages/sources"
-import { SystemPage } from "@/pages/system"
-import { TitlePage } from "@/pages/title"
-import { WorkPage } from "@/pages/work"
-import { WorkflowPage } from "@/pages/workflow"
+
+const AddPage = lazy(() => import("@/pages/add").then((m) => ({ default: m.AddPage })))
+const AttentionPage = lazy(() => import("@/pages/attention").then((m) => ({ default: m.AttentionPage })))
+const CalendarPage = lazy(() => import("@/pages/calendar").then((m) => ({ default: m.CalendarPage })))
+const ErrorLogPage = lazy(() => import("@/pages/error-log").then((m) => ({ default: m.ErrorLogPage })))
+const LibraryPage = lazy(() => import("@/pages/library").then((m) => ({ default: m.LibraryPage })))
+const ListsPage = lazy(() => import("@/pages/lists").then((m) => ({ default: m.ListsPage })))
+const MissingPage = lazy(() => import("@/pages/missing").then((m) => ({ default: m.MissingPage })))
+const NotFoundPage = lazy(() => import("@/pages/not-found").then((m) => ({ default: m.NotFoundPage })))
+const OverviewPage = lazy(() => import("@/pages/overview").then((m) => ({ default: m.OverviewPage })))
+const RequestsPage = lazy(() => import("@/pages/requests").then((m) => ({ default: m.RequestsPage })))
+const SettingsPage = lazy(() => import("@/pages/settings").then((m) => ({ default: m.SettingsPage })))
+const SetupPage = lazy(() => import("@/pages/setup").then((m) => ({ default: m.SetupPage })))
+const SourcesPage = lazy(() => import("@/pages/sources").then((m) => ({ default: m.SourcesPage })))
+const SystemPage = lazy(() => import("@/pages/system").then((m) => ({ default: m.SystemPage })))
+const TitlePage = lazy(() => import("@/pages/title").then((m) => ({ default: m.TitlePage })))
+const WorkPage = lazy(() => import("@/pages/work").then((m) => ({ default: m.WorkPage })))
+const WorkflowPage = lazy(() => import("@/pages/workflow").then((m) => ({ default: m.WorkflowPage })))
 
 function RouteError() {
   const error = useRouteError()

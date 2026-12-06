@@ -59,3 +59,9 @@ export function playsPerViewer(history: APIPlaybackSession[]): Array<{ name: str
   }
   return [...counts.entries()].map(([name, entry]) => ({ name, ...entry })).sort((a, b) => b.plays - a.plays || a.name.localeCompare(b.name, "da"))
 }
+
+/** Adaptive poll interval: quicker while someone watches, calmer when idle. */
+export function playbackPollInterval(liveCount: number, view: "section" | "card"): number {
+  if (view === "section") return liveCount > 0 ? 5_000 : 15_000
+  return liveCount > 0 ? 10_000 : 30_000
+}

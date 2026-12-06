@@ -10,12 +10,11 @@ import {
 } from "@/api/client"
 import { PlexLoginButton } from "@/components/plex-login"
 import { useToast } from "@/components/toast"
-import { Badge, Button, Card, CardHeader, Dialog, Empty, ErrorBox } from "@/components/ui"
+import { Badge, Button, Card, CardHeader, Dialog, Empty, ErrorBox, ListSkeleton } from "@/components/ui"
 import { errorMessage, languageName } from "@/i18n"
 import { indexerPresetFor, indexerPresets } from "@/lib/indexers"
 import { deriveSelections, mergeQualityRules, type AudioRequirement, type ResolutionRequirement, type RuleRecord } from "@/lib/quality-profile-rules"
 import { checkText, samePath, suggestDestination, suggestSourceRoot } from "@/lib/setup"
-import { ListSkeleton } from "@/pages/overview"
 
 export const fieldClass = "mt-1 h-9 w-full rounded-lg border border-line bg-surface px-3 text-text"
 

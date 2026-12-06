@@ -5,7 +5,7 @@ import { Link, useParams } from "react-router"
 
 import { isNotFound, loadWorkflow, loadWorkflowCandidates, loadWorkflowDryRun, loadWorkflowSearches, loadWorkflowVerifications, type APIDryRunResult, type APIWorkflow, type APIWorkflowCandidate } from "@/api/client"
 import { sizedArtwork } from "@/components/poster"
-import { Badge, Button, Card, CardHeader, cx, Dot, Empty, ErrorBox, KeyValue, Progress, Skeleton } from "@/components/ui"
+import { Badge, Button, Card, CardHeader, cx, Dot, Empty, ErrorBox, KeyValue, Progress, Skeleton, ListSkeleton } from "@/components/ui"
 import { WorkflowActions } from "@/components/workflow-actions"
 import { formatBytes, formatDateTime, formatNumber, formatRelative, pluralize } from "@/format"
 import { attentionLabel, humanize, stateLabel, stateTone, translateDetail, workflowDisplayState } from "@/i18n"
@@ -14,7 +14,6 @@ import { describeVariant, titleHref } from "@/lib/links"
 import type { Tone } from "@/lib/tone"
 import { explainWorkflow, indexerLanguageNote, languageCheckLines } from "@/lib/workflow-explanation"
 import { workflowStep } from "@/lib/workflow-presentation"
-import { ListSkeleton } from "@/pages/overview"
 
 const steps = ["Søg", "Vælg", "Send", "Hent", "Importér", "Kontrollér", "Udgiv", "Plex"]
 

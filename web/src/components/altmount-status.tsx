@@ -3,12 +3,11 @@ import { Link } from "react-router"
 
 import { loadAltMountStatus, type APIAltMountServerStatus, type APIAltMountStream } from "@/api/client"
 import { AltMountSwitch } from "@/components/altmount-switch"
-import { Badge, Card, CardHeader, Dot, Empty, ErrorBox, Progress, Stat } from "@/components/ui"
+import { Badge, Card, CardHeader, Dot, Empty, ErrorBox, Progress, Stat, ListSkeleton } from "@/components/ui"
 import { formatBytes, formatDateTime, formatRelative } from "@/format"
 import { altMountBuildText } from "@/lib/altmount-switch"
 import { quotaPercent, serverState, streamProgress, streamStatusLabel } from "@/lib/altmount-status"
 import { scopeLabel, titleHref } from "@/lib/links"
-import { ListSkeleton } from "@/pages/overview"
 
 const unavailableLabels: Record<string, string> = { drive: "drevet", servers: "serverne", streams: "afspilningerne" }
 
