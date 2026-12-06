@@ -110,7 +110,7 @@ func startBackground(ctx context.Context, deps background) (func(), error) {
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		maintain(ctx, store, deps.Seerr)
+		maintain(ctx, store, deps.Seerr, newBackupSchedule(store, deps.Backup))
 	}()
 	wait := func() {
 		done := make(chan struct{})
@@ -205,10 +205,11 @@ func outboxHandlers(deps background) (map[string]platform.Handler, *acquisition.
 }
 
 // maintain runs the periodic jobs once at start and then on their schedule:
-// cleanup hourly, repair sweeps every 30 minutes, and the quick queueing
+// cleanup and the automatic backup check hourly, repair sweeps every 30 minutes, and the quick queueing
 // checks (lists, attention, Seerr polls) every five minutes.
-func maintain(ctx context.Context, store *postgres.Store, seerr seerrSettings) {
+func maintain(ctx context.Context, store *postgres.Store, seerr seerrSettings, backups backupSchedule) {
 	hourlyCleanup(ctx, store)
+	backups.run(ctx, time.Now().UTC())
 	_, err := store.QueueAltMountRepairSweeps(ctx, time.Now().UTC())
 	logPeriodicError("queue_altmount_repair_sweeps", err)
 	frequentChecks(ctx, store, seerr)
@@ -222,6 +223,7 @@ func maintain(ctx context.Context, store *postgres.Store, seerr seerrSettings) {
 		select {
 		case <-purgeTicker.C:
 			hourlyCleanup(ctx, store)
+			backups.run(ctx, time.Now().UTC())
 		case <-repairTicker.C:
 			// AltMount marks files whose Usenet articles disappeared as
 			// corrupted; Media Manager acquires their replacement itself.

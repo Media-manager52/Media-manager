@@ -4,6 +4,10 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Added
+
+- **Automatic daily backups.** Wherever background tasks run and a backup key exists, Media Manager takes a restore-verified backup every day (03:00 UTC by default, `BACKUP_HOUR`), keeps the newest 7 automatic ones and one from each of the 4 weeks before them, and deletes older automatic backup files. Backups you take yourself are never deleted. The backup page says when it runs and marks automatic backups. `BACKUP_SCHEDULE=off` turns it off.
+
 ### Security
 
 - **Other sites cannot act through your browser.** Every request that can change data is refused when the browser marks it as coming from another site (or its Origin differs), and when it carries a form, multipart or text/plain body. Behind Cosmos the browser is signed in by a cookie, so before this a page you visited could send requests that arrived authenticated. The website, Seerr, the built-in addon and scripts are unaffected.

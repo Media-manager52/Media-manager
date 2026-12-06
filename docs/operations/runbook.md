@@ -109,6 +109,7 @@ API-only variables (set by Compose, overridable for standalone deploys):
 | `HEALTHCHECK_URL` | Target for `media-manager healthcheck`. |
 | `BACKUP_DIRECTORY` | Backup output directory (default `/var/lib/media-manager/backups`). |
 | `BACKUP_ENCRYPTION_KEY` / `BACKUP_ENCRYPTION_KEY_FILE` | Base64 32-byte key for encrypted backups. Absent → backup creation disabled in the UI. |
+| `BACKUP_SCHEDULE`, `BACKUP_HOUR`, `BACKUP_KEEP_DAILY`, `BACKUP_KEEP_WEEKLY` | Automatic daily backup (default on wherever background tasks run and a backup key exists; `BACKUP_SCHEDULE=off` turns it off). It runs at `BACKUP_HOUR` UTC (default 3), or at any hour once the newest backup is older than 26 hours; a backup younger than 20 hours (also the owner's) skips the day, and a failed automatic attempt is retried after 6 hours. The newest `BACKUP_KEEP_DAILY` (7) automatic backups and the newest of each of the `BACKUP_KEEP_WEEKLY` (4) weeks before them keep their file; older automatic backup files are deleted (records stay, shown as deleted; off-site copies are untouched). Backups the owner takes are never deleted. |
 | `BACKUP_OFFSITE_KIND` | `s3`, `webdav`, or empty. Enables copying the encrypted backup artifact to off-site storage. |
 | `BACKUP_OFFSITE_PREFIX` | Relative object/folder prefix (default `media-manager/backups`). Parent traversal and unsafe characters are refused. |
 | `BACKUP_OFFSITE_S3_ENDPOINT`, `_REGION`, `_BUCKET`, `_ACCESS_KEY`, `_SECRET_KEY` | Path-style S3-compatible destination. Keys accept `_FILE`. |

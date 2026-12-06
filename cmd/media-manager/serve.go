@@ -101,7 +101,7 @@ func serve(store *postgres.Store) error {
 		SeerrEnabled: seerr.Enabled, SeerrWebhookSecret: seerr.WebhookSecret, SeerrInstanceID: seerr.InstanceID, MetadataProvider: intake.SeerrProviderOrNil(seerr.Client),
 		TMDBDiscovery: metadata.TMDB, PlexDiscovery: metadata.Plex, TMDBChanged: metadata.TMDB.Invalidate, MetadataEnricher: metadata.Service, MetadataProviderStates: metadata.States,
 		StremioAddon:     stremioInfo,
-		BackupConfigured: backup.Configured, BackupKeyFile: backup.KeyFile, BackupDirectory: backup.Directory, BackupOffsite: backup.Offsite, BackupOffsiteKind: backup.OffsiteKind, BackupOffsitePrefix: backup.OffsitePrefix,
+		BackupConfigured: backup.Configured, BackupKeyFile: backup.KeyFile, BackupSchedule: backupScheduleView(backup, backgroundTasksEnabled(os.Getenv("BACKGROUND_TASKS"))), BackupDirectory: backup.Directory, BackupOffsite: backup.Offsite, BackupOffsiteKind: backup.OffsiteKind, BackupOffsitePrefix: backup.OffsitePrefix,
 		ServarrAPIKey: optionalSecret("SERVARR_API_KEY"), IntegrationSecrets: integrationSecrets, ResolveSecret: resolveSecret, PlexLogin: plexLogin,
 		RecommendedSetup: &quicksetup.Service{Store: store, OpenPlex: quicksetup.OpenPlex(resolveSecret)}, PlexAccess: plexaccess.NewService(),
 	}, store)

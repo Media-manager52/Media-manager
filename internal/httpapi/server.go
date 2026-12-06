@@ -60,7 +60,10 @@ type Config struct {
 	BackupConfigured       bool
 	// BackupKeyFile is where the backup key is kept when it is a file (shown
 	// to the owner so a copy can be saved; the key itself is never returned).
-	BackupKeyFile       string
+	BackupKeyFile string
+	// BackupSchedule describes the automatic daily backup (Enabled false
+	// when it does not run in this process).
+	BackupSchedule      BackupSchedule
 	BackupDirectory     string
 	BackupOffsite       backups.OffsiteStore
 	BackupOffsiteKind   string
@@ -299,4 +302,12 @@ func pathUUID(writer http.ResponseWriter, request *http.Request, subject string)
 		return uuid.UUID{}, false
 	}
 	return id, true
+}
+
+// BackupSchedule is the automatic backup as the backup page shows it.
+type BackupSchedule struct {
+	Enabled    bool `json:"enabled"`
+	HourUTC    int  `json:"hour_utc"`
+	KeepDaily  int  `json:"keep_daily"`
+	KeepWeekly int  `json:"keep_weekly"`
 }

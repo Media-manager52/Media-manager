@@ -1,4 +1,4 @@
-import type { APIBackupRecord } from "@/api/client"
+import type { APIBackupRecord, APIBackupSchedule } from "@/api/client"
 
 /** Configuration alone says nothing about a completed external copy. */
 export function confirmedExternalCopy(record: APIBackupRecord): boolean {
@@ -20,4 +20,15 @@ export function externalCopyState(record: APIBackupRecord, configured: boolean):
 /** A restore test only says something about a backup that still exists somewhere. */
 export function latestRestoreTest(records: APIBackupRecord[]): string | undefined {
   return records.filter((record) => record.state === "verified" && (!record.local_file_deleted || confirmedExternalCopy(record))).map((record) => record.completed_at ?? record.created_at).sort().at(-1)
+}
+
+// backupScheduleText says when automatic backups run and how many are kept.
+// The hour is stored in UTC and shown in the browser's own time.
+export function backupScheduleText(schedule?: APIBackupSchedule): string {
+  if (!schedule?.enabled) return "Automatiske backups er slået fra. Tag en backup med knappen, når du vil have en."
+  const at = new Date()
+  at.setUTCHours(schedule.hour_utc, 0, 0, 0)
+  const hour = at.toLocaleTimeString("da-DK", { hour: "2-digit", minute: "2-digit" })
+  const weeks = schedule.keep_weekly > 0 ? ` og én fra hver af de ${schedule.keep_weekly} uger før` : ""
+  return `Media Manager tager selv en backup hver dag omkring kl. ${hour}. De ${schedule.keep_daily} nyeste automatiske backups gemmes${weeks}; ældre automatiske backups slettes. Backups, du selv tager, slettes aldrig.`
 }
