@@ -197,7 +197,7 @@ is the supported way back), recreate containers.
 
 Two independent backup mechanisms:
 
-1. **Encrypted application backups** (`/system/backups`, durable worker job):
+1. **Encrypted application backups** (`/system/backup`, durable worker job):
    `pg_dump -Fc` + chunked AES-256-GCM (`MMBAK001`), checksum + schema version
    recorded, restore-verified into an isolated temporary database, encrypted
    download only on checksum match. Requires `BACKUP_ENCRYPTION_KEY` (base64 32
@@ -214,12 +214,12 @@ Two independent backup mechanisms:
 
 Restore procedure (manual):
 
-1. For an encrypted `.mmbak`, copy it into the running API container and
+1. For an encrypted `.mmbackup`, copy it into the running API container and
    decrypt it **before** stopping the stack:
    ```sh
-   docker compose cp media-manager.mmbak api:/tmp/media-manager.mmbak
-   docker compose exec -T --user root api chmod 0644 /tmp/media-manager.mmbak
-   docker compose exec -T api media-manager backup-decrypt /tmp/media-manager.mmbak /tmp/media-manager.dump
+   docker compose cp media-manager.mmbackup api:/tmp/media-manager.mmbackup
+   docker compose exec -T --user root api chmod 0644 /tmp/media-manager.mmbackup
+   docker compose exec -T api media-manager backup-decrypt /tmp/media-manager.mmbackup /tmp/media-manager.dump
    docker compose cp api:/tmp/media-manager.dump ./media-manager.dump
    ```
    `BACKUP_ENCRYPTION_KEY` must be present in the API environment. The command
@@ -292,7 +292,7 @@ and writes results to `.sites-runtime/live-playwright-results/`.
 - Container stdout/stderr carries structured `slog` records (`media manager API
   listening`, `outbox batch failed`, ...).
 - Durable task state: `/api/v1/system/tasks` (per-event-type pending/due/retry/
-  completed/attempts/latest) and `/system/logs` (persisted audit + workflow
+  completed/attempts/latest) and `/system/aktivitet` (persisted audit + workflow
   transitions). Container stdout is **not** the audit log and the UI must not
   present it as such.
 - **Fejllog** (`/fejl`, `GET /api/v1/errors`) lists every stored failure from the

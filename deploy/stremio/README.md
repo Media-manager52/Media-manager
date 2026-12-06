@@ -135,12 +135,16 @@ library acquisition. A new release is prepared only when the viewer selects it.
 Source lists are cached briefly to avoid repeating searches. No quality, language,
 identity or playback checks are relaxed.
 
-Set `USENET_ENABLED=true` in the private `.env.stremio` and create `state` owned
-by the addon UID before starting Compose. The addon holds **no AltMount
-credential**: Media Manager prepares releases with AltMount (it needs
-`ALTMOUNT_API_KEY` in its own `.env.stremio`, and AltMount's Stremio integration must be
-enabled). `MM_OWNER_TOKEN` should be Media Manager's `PLAYER_TOKEN`, which opens
-only the playback routes.
+Set `STREMIO_USENET_ENABLED=true` in the private `.env.stremio` and create `state`
+owned by the addon UID before starting Compose. The addon holds **no AltMount
+credential**: Media Manager prepares releases with AltMount. For your own
+AltMount, Media Manager needs `ALTMOUNT_API_KEY` in its own settings
+(`.env.integrations`) and AltMount's Stremio integration must be enabled; the
+AltMount installed with the Cosmos app needs neither (Media Manager reads its
+key and turns the integration on). The built-in addon calls Media Manager
+in-process and needs no token; an addon run on its own sets
+`STREMIO_MM_OWNER_TOKEN` to Media Manager's `PLAYER_TOKEN`, which opens only
+the playback routes.
 
 This requires Media Manager's `/api/v1/streaming/search`,
 `/api/v1/streaming/releases/{id}/nzb` (availability probe) and
@@ -250,7 +254,7 @@ python3 scripts/gen_catalog_snapshot.py
 ```
 
 The generator needs the private TMDB token (the same provider secret Media
-Manager uses) and `STREMIO_MDBLIST_API_KEY` in `.env.stremio`. Set `CATALOG_SNAPSHOT` to another
+Manager uses) and `STREMIO_MDBLIST_API_KEY` in `.env.stremio`. Set `STREMIO_CATALOG_SNAPSHOT` to another
 path inside the container to use a different snapshot.
 
 Compose mounts `config/` read-only at `/config` and `catalog` at
