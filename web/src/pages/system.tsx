@@ -14,7 +14,7 @@ import { Badge, Button, Card, CardHeader, cx, Dot, Empty, ErrorBox, KeyValue, Pa
 import { formatBytes, formatDateTime, formatNumber, formatRelative, pluralize } from "@/format"
 import { activityActorLabel, activityLabel, backupStateLabel, componentKindLabel, componentOutcomeLabel, errorMessage, externalCopyLabel, humanize, queueEventLabel, repairReasonLabel, translateDetail } from "@/i18n"
 import { plexAltMountGuide, plexAltMountLine } from "@/lib/altmount-status"
-import { confirmedExternalCopy, externalCopyState, latestExternalCopy, latestRestoreTest } from "@/lib/backup-evidence"
+import { backupScheduleText, confirmedExternalCopy, externalCopyState, latestExternalCopy, latestRestoreTest } from "@/lib/backup-evidence"
 import { scopeLabel, titleHref, workflowHref } from "@/lib/links"
 import { useShowMore } from "@/lib/show-more"
 import type { Tone } from "@/lib/tone"
@@ -261,13 +261,14 @@ function Backups() {
         <p>Prøvegendannelsen kontrollerer kun databasen. En samlet gendannelse af installation, nøgler, mapper og medier er ikke dokumenteret her.</p>
         <p>Gem backup-nøglen og nøglen til gemte forbindelser sikkert uden for serveren. Backup-nøglen åbner backupfilen; forbindelsernes nøgle åbner de gemte adgangsoplysninger.</p>
       </div>
+      {b.configured ? <p className="px-5 pb-3 text-sm text-text-2">{backupScheduleText(b.schedule)}</p> : null}
       {b.configured && b.key_file ? <p className="px-5 pb-3 text-sm text-text-2">Backup-nøglen blev lavet automatisk og ligger i <code className="break-all">{b.key_file}</code> i API-containeren. Gem en kopi et sikkert sted: uden den kan en backup ikke gendannes på en anden server.</p> : null}
       {b.records.length === 0 ? <Empty title="Ingen backups endnu" /> : null}
       <ul className="divide-y divide-line border-t border-line">
         {visibleRecords.map((record) => (
           <li key={record.id} className="flex flex-wrap items-center gap-3 px-5 py-3 text-sm">
             <Badge tone={record.local_file_deleted ? "neutral" : record.state === "verified" ? "good" : record.state === "failed" ? "bad" : "info"}>{backupStateLabel(record.state, record.local_file_deleted)}</Badge>
-            <span className="flex-1">{formatDateTime(record.completed_at ?? record.created_at)}</span>
+            <span className="flex-1">{formatDateTime(record.completed_at ?? record.created_at)}{record.automatic ? <span className="ml-2 text-text-3">Automatisk</span> : null}</span>
             <span className="tabular text-text-3">{formatBytes(record.size_bytes)}</span>
             {(!record.local_file_deleted || confirmedExternalCopy(record)) && externalCopyState(record, b.offsite.configured) !== "not_configured" ? (
               <div className="flex w-full flex-wrap items-center justify-between gap-2 text-text-2">
@@ -410,3 +411,4 @@ function ActivityLog() {
     </Card>
   )
 }
+

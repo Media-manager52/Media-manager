@@ -15,6 +15,16 @@ import (
 )
 
 var ErrBackupInProgress = errors.New("a backup is already in progress")
+
+// backupColumns are the columns scanBackup reads. A backup is automatic when
+// the system (not the owner) requested it; that is recorded in its audit
+// event, so no column is needed and a pruned audit history only ever makes a
+// backup count as the owner's (never deleted automatically).
+const backupColumns = `id::text,state,format,COALESCE(filename,''),size_bytes,COALESCE(sha256,''),schema_version,attempts,COALESCE(last_error,''),COALESCE(offsite_state,''),COALESCE(offsite_key,''),COALESCE(offsite_error,''),offsite_uploaded_at,created_at,started_at,completed_at,` + automaticBackup
+
+// automaticBackup is true for a backup the scheduler requested.
+const automaticBackup = `EXISTS(SELECT 1 FROM audit_events a WHERE a.aggregate_type='backup' AND a.aggregate_id=backup_records.id AND a.action='backup.requested' AND a.actor='system')`
+
 var backupChecksum = regexp.MustCompile(`^[a-f0-9]{64}$`)
 
 type BackupRecord struct {
@@ -37,9 +47,19 @@ type BackupRecord struct {
 	// LocalFileDeleted is not stored. The API sets it when the backup directory
 	// no longer holds this verified backup's file.
 	LocalFileDeleted bool `json:"local_file_deleted,omitempty"`
+	// Automatic marks a backup the daily schedule took (kept 7 days and 4
+	// weeks); the owner's own backups are never deleted automatically.
+	Automatic bool `json:"automatic,omitempty"`
 }
 
 func (store *Backups) CreateBackup(ctx context.Context, now time.Time) (BackupRecord, error) {
+	return store.createBackup(ctx, now, nil)
+}
+
+// createBackup queues a backup. due, when set, decides inside the backup lock
+// whether the scheduler's backup is still due (ErrBackupNotDue otherwise);
+// such a backup is recorded as requested by the system.
+func (store *Backups) createBackup(ctx context.Context, now time.Time, due func(context.Context, pgx.Tx) (bool, error)) (BackupRecord, error) {
 	transaction, err := store.Pool.Begin(ctx)
 	if err != nil {
 		return BackupRecord{}, err
@@ -55,7 +75,18 @@ func (store *Backups) CreateBackup(ctx context.Context, now time.Time) (BackupRe
 	if active {
 		return BackupRecord{}, ErrBackupInProgress
 	}
-	item := BackupRecord{ID: uuid.NewV7(), State: "queued", Format: "postgres_custom_aes256gcm_v1", CreatedAt: now.UTC()}
+	actor, detail := "owner", `{"production_restore":false,"automatic_deletion":false}`
+	if due != nil {
+		ok, err := due(ctx, transaction)
+		if err != nil {
+			return BackupRecord{}, err
+		}
+		if !ok {
+			return BackupRecord{}, ErrBackupNotDue
+		}
+		actor, detail = "system", `{"production_restore":false,"automatic":true}`
+	}
+	item := BackupRecord{ID: uuid.NewV7(), State: "queued", Format: "postgres_custom_aes256gcm_v1", CreatedAt: now.UTC(), Automatic: due != nil}
 	if _, err := transaction.Exec(ctx, `INSERT INTO backup_records(id,state,format,created_at) VALUES($1,$2,$3,$4)`, item.ID.String(), item.State, item.Format, item.CreatedAt); err != nil {
 		return BackupRecord{}, err
 	}
@@ -63,7 +94,7 @@ func (store *Backups) CreateBackup(ctx context.Context, now time.Time) (BackupRe
 	if _, err := transaction.Exec(ctx, `INSERT INTO outbox_events(id,aggregate_type,aggregate_id,aggregate_revision,event_type,payload,occurred_at,available_at) VALUES($1,'backup',$2,1,'backup.create_requested',$3,$4,$4)`, uuid.NewV7().String(), item.ID.String(), payload, item.CreatedAt); err != nil {
 		return BackupRecord{}, err
 	}
-	if _, err := transaction.Exec(ctx, `INSERT INTO audit_events(id,actor,action,aggregate_type,aggregate_id,detail,occurred_at) VALUES($1,'owner','backup.requested','backup',$2,'{"production_restore":false,"automatic_deletion":false}',$3)`, uuid.NewV7().String(), item.ID.String(), item.CreatedAt); err != nil {
+	if _, err := transaction.Exec(ctx, `INSERT INTO audit_events(id,actor,action,aggregate_type,aggregate_id,detail,occurred_at) VALUES($1,$2,'backup.requested','backup',$3,$4,$5)`, uuid.NewV7().String(), actor, item.ID.String(), detail, item.CreatedAt); err != nil {
 		return BackupRecord{}, err
 	}
 	return item, transaction.Commit(ctx)
@@ -73,7 +104,7 @@ func (store *Backups) ListBackups(ctx context.Context, limit int) ([]BackupRecor
 	if limit < 1 || limit > 200 {
 		limit = 100
 	}
-	rows, err := store.Pool.Query(ctx, `SELECT id::text,state,format,COALESCE(filename,''),size_bytes,COALESCE(sha256,''),schema_version,attempts,COALESCE(last_error,''),COALESCE(offsite_state,''),COALESCE(offsite_key,''),COALESCE(offsite_error,''),offsite_uploaded_at,created_at,started_at,completed_at FROM backup_records ORDER BY created_at DESC LIMIT $1`, limit)
+	rows, err := store.Pool.Query(ctx, `SELECT `+backupColumns+` FROM backup_records ORDER BY created_at DESC LIMIT $1`, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -90,7 +121,7 @@ func (store *Backups) ListBackups(ctx context.Context, limit int) ([]BackupRecor
 }
 
 func (store *Backups) Backup(ctx context.Context, id uuid.UUID) (BackupRecord, error) {
-	item, err := scanBackup(store.Pool.QueryRow(ctx, `SELECT id::text,state,format,COALESCE(filename,''),size_bytes,COALESCE(sha256,''),schema_version,attempts,COALESCE(last_error,''),COALESCE(offsite_state,''),COALESCE(offsite_key,''),COALESCE(offsite_error,''),offsite_uploaded_at,created_at,started_at,completed_at FROM backup_records WHERE id=$1`, id.String()))
+	item, err := scanBackup(store.Pool.QueryRow(ctx, `SELECT `+backupColumns+` FROM backup_records WHERE id=$1`, id.String()))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return BackupRecord{}, dbcore.ErrNotFound
 	}
@@ -100,7 +131,7 @@ func (store *Backups) Backup(ctx context.Context, id uuid.UUID) (BackupRecord, e
 func scanBackup(row dbcore.RowScanner) (BackupRecord, error) {
 	var item BackupRecord
 	var idText string
-	if err := row.Scan(&idText, &item.State, &item.Format, &item.Filename, &item.SizeBytes, &item.SHA256, &item.SchemaVersion, &item.Attempts, &item.LastError, &item.OffsiteState, &item.OffsiteKey, &item.OffsiteError, &item.OffsiteUploadedAt, &item.CreatedAt, &item.StartedAt, &item.CompletedAt); err != nil {
+	if err := row.Scan(&idText, &item.State, &item.Format, &item.Filename, &item.SizeBytes, &item.SHA256, &item.SchemaVersion, &item.Attempts, &item.LastError, &item.OffsiteState, &item.OffsiteKey, &item.OffsiteError, &item.OffsiteUploadedAt, &item.CreatedAt, &item.StartedAt, &item.CompletedAt, &item.Automatic); err != nil {
 		return BackupRecord{}, err
 	}
 	item.ID, _ = uuid.Parse(idText)

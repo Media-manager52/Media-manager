@@ -1,7 +1,7 @@
-import { expect, it } from "vitest"
+import { describe, expect, it } from "vitest"
 
 import type { APIBackupRecord } from "@/api/client"
-import { confirmedExternalCopy, externalCopyState, latestExternalCopy, latestRestoreTest } from "./backup-evidence"
+import { backupScheduleText, confirmedExternalCopy, externalCopyState, latestExternalCopy, latestRestoreTest } from "./backup-evidence"
 
 const local: APIBackupRecord = { id: "backup", state: "verified", format: "mmbackup", attempts: 1, created_at: "2026-01-01T00:00:00Z" }
 
@@ -34,4 +34,18 @@ it("does not report a restore test for a backup whose file was deleted", () => {
   expect(latestRestoreTest([old])).toBeUndefined()
   const copied = { ...old, offsite_state: "uploaded" as const, offsite_uploaded_at: "2026-02-01T00:00:00Z" }
   expect(latestRestoreTest([copied, kept])).toBe(copied.completed_at)
+})
+
+describe("backupScheduleText", () => {
+  it("says when automatic backups run and that the owner's are kept", () => {
+    const text = backupScheduleText({ enabled: true, hour_utc: 3, keep_daily: 7, keep_weekly: 4 })
+    expect(text).toContain("hver dag")
+    expect(text).toContain("7 nyeste")
+    expect(text).toContain("4 uger")
+    expect(text).toContain("slettes aldrig")
+  })
+  it("says when they are off", () => {
+    expect(backupScheduleText(undefined)).toContain("slået fra")
+    expect(backupScheduleText({ enabled: false, hour_utc: 3, keep_daily: 7, keep_weekly: 4 })).toContain("slået fra")
+  })
 })

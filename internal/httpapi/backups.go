@@ -26,8 +26,11 @@ func (server *Server) listBackups(writer http.ResponseWriter, request *http.Requ
 		"key_file":             server.config.BackupKeyFile,
 		"format":               "PostgreSQL custom format encrypted with chunked AES-256-GCM",
 		"restore_verification": "isolated temporary database and exact schema version",
-		"automatic_deletion":   false,
-		"production_restore":   false,
+		// Only automatic backups outside the schedule's retention are ever
+		// deleted; the owner's own backups never are.
+		"automatic_deletion": server.config.BackupSchedule.Enabled,
+		"schedule":           server.config.BackupSchedule,
+		"production_restore": false,
 		"offsite": map[string]any{
 			"configured": server.config.BackupOffsite != nil,
 			"kind":       server.config.BackupOffsiteKind,

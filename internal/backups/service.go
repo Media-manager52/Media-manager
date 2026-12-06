@@ -353,3 +353,33 @@ func safeFailure(err error) string {
 	}
 	return "backup operation failed"
 }
+
+// PruneAutomatic deletes the local files of the given automatic backups
+// (chosen by the retention rule). Only plain files named like a backup inside
+// the backup directory are removed; the records stay, and the backup page
+// shows such a backup as deleted. Off-site copies are left alone.
+func (service *Service) PruneAutomatic(records []postgres.BackupRecord) (int, error) {
+	directory, err := service.safeDirectory()
+	if err != nil {
+		return 0, err
+	}
+	removed := 0
+	for _, record := range records {
+		if !record.Automatic || record.State != "verified" || filepath.Base(record.Filename) != record.Filename || !strings.HasSuffix(record.Filename, ".mmbackup") || record.Filename != record.ID.String()+".mmbackup" {
+			continue
+		}
+		path := filepath.Join(directory, record.Filename)
+		info, err := os.Lstat(path)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil || !info.Mode().IsRegular() {
+			continue
+		}
+		if err := os.Remove(path); err != nil {
+			return removed, err
+		}
+		removed++
+	}
+	return removed, nil
+}

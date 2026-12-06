@@ -43,6 +43,7 @@ func newStore(pool *pgxpool.Pool) *Store {
 type BackupRecord = backupstore.BackupRecord
 
 var ErrBackupInProgress = backupstore.ErrBackupInProgress
+var ErrBackupNotDue = backupstore.ErrBackupNotDue
 
 type NotificationDelivery = notificationstore.NotificationDelivery
 type NotificationDeliveryContext = notificationstore.NotificationDeliveryContext
