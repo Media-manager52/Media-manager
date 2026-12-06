@@ -30,6 +30,13 @@ class ToolchainPinTest(unittest.TestCase):
         for pin in pins:
             self.assertEqual(pin, version, f"CI go-version {pin} differs from go.mod toolchain {version}")
 
+    def test_node_image_is_pinned_by_digest(self):
+        dockerfile = (ROOT / "Dockerfile").read_text()
+        images = re.findall(r"^FROM node:(\S+)", dockerfile, re.M)
+        self.assertTrue(images, "Dockerfile must build and serve the UI with a node image")
+        for image in images:
+            self.assertRegex(image, r"@sha256:[0-9a-f]{64}$", f"node:{image} must be pinned by sha256 digest")
+
     def test_analyzers_are_pinned(self):
         workflow = (ROOT / ".github" / "workflows" / "verify.yml").read_text()
         for tool in ("honnef.co/go/tools/cmd/staticcheck", "golang.org/x/vuln/cmd/govulncheck"):

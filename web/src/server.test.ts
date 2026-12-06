@@ -1,3 +1,4 @@
+import { EventEmitter } from "node:events"
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises"
 import type { AddressInfo } from "node:net"
 import { tmpdir } from "node:os"
@@ -7,6 +8,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 // The server reads ./dist next to server.mjs; point it at a temp copy.
 let base = ""
 let close: () => void = () => {}
+let serverModule: {
+  createWebServer: () => import("node:http").Server
+  installShutdown: (server: import("node:http").Server, target: EventEmitter, exit: (code: number) => void) => () => void
+}
 
 beforeAll(async () => {
   const dir = await mkdtemp(join(tmpdir(), "mm-web-"))
@@ -16,8 +21,8 @@ beforeAll(async () => {
   await writeFile(join(dir, "secret.txt"), "outside dist")
   const source = await import("node:fs/promises").then((fs) => fs.readFile(new URL("../server.mjs", import.meta.url), "utf8"))
   await writeFile(join(dir, "server.mjs"), source)
-  const { createWebServer } = await import(join(dir, "server.mjs"))
-  const server = createWebServer()
+  serverModule = await import(join(dir, "server.mjs"))
+  const server = serverModule.createWebServer()
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
   close = () => server.close()
@@ -59,5 +64,19 @@ describe("static web server", () => {
     const response = await fetch(`${base}/assets/%2e%2e/index.html`)
     expect(response.status).toBe(200)
     expect(response.headers.get("cache-control")).toBe("no-cache")
+  })
+
+  it("closes cleanly on SIGTERM", async () => {
+    const server = serverModule.createWebServer()
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
+    const signals = new EventEmitter()
+    let exitCode: number | undefined
+    const exited = new Promise<void>((resolve) => {
+      serverModule.installShutdown(server, signals, (code: number) => { exitCode = code; resolve() })
+    })
+    signals.emit("SIGTERM")
+    await exited
+    expect(exitCode).toBe(0)
+    expect(server.listening).toBe(false)
   })
 })

@@ -111,7 +111,7 @@ func TestProfileConfigUsesIndependentCredentialsAndState(t *testing.T) {
 	for key, value := range map[string]string{"ADDON_TOKEN": testToken, "PUBLIC_BASE_URL": "https://example.test", "MM_OWNER_TOKEN": "test-owner", "KIDS_ENABLED": "true", "KIDS_ADDON_TOKEN": kidsTestToken, "KIDS_MODE": "false", "USENET_ENABLED": "true", "USENET_STATE_DIR": "/state", "KIDS_USENET_STATE_DIR": "/state-kids", "PLEX_SHARE_URL": "https://plex.example.test", "PLEX_SHARE_TOKEN": "test-share"} {
 		t.Setenv("STREMIO_"+key, value)
 	}
-	profiles, err := loadProfileConfigs()
+	profiles, err := loadProfileConfigs(Options{})
 	if err != nil || len(profiles) != 2 {
 		t.Fatalf("configs=%v err=%v", len(profiles), err)
 	}
@@ -119,7 +119,7 @@ func TestProfileConfigUsesIndependentCredentialsAndState(t *testing.T) {
 		t.Fatal("profile credentials or state were shared")
 	}
 	t.Setenv("STREMIO_KIDS_ADDON_TOKEN", "")
-	if _, err := loadProfileConfigs(); err == nil {
+	if _, err := loadProfileConfigs(Options{}); err == nil {
 		t.Fatal("missing kids token fell back to owner")
 	}
 }

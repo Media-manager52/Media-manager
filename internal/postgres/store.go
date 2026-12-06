@@ -6,6 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"strconv"
+	"strings"
 	"time"
 	"uuid"
 
@@ -22,12 +25,30 @@ var (
 	ErrInvalidQualityProfilePolicy = errors.New("invalid quality profile policy")
 )
 
+const (
+	defaultDBMaxConns int32 = 12
+	minDBMaxConns     int32 = 2
+	maxDBMaxConns     int32 = 100
+)
+
+// resolveMaxConns picks the pool limit: DB_MAX_CONNS (2..100) when valid,
+// else a pool_max_conns explicitly set in databaseURL, else 12.
+func resolveMaxConns(envValue, databaseURL string, parsed int32) int32 {
+	if value, err := strconv.Atoi(strings.TrimSpace(envValue)); err == nil && value >= int(minDBMaxConns) && value <= int(maxDBMaxConns) {
+		return int32(value)
+	}
+	if strings.Contains(databaseURL, "pool_max_conns") && parsed >= minDBMaxConns && parsed <= maxDBMaxConns {
+		return parsed
+	}
+	return defaultDBMaxConns
+}
+
 func Open(ctx context.Context, databaseURL string) (*Store, error) {
 	config, err := pgxpool.ParseConfig(databaseURL)
 	if err != nil {
 		return nil, err
 	}
-	config.MaxConns = 12
+	config.MaxConns = resolveMaxConns(os.Getenv("DB_MAX_CONNS"), databaseURL, config.MaxConns)
 	config.MinConns = 1
 	config.MaxConnLifetime = 30 * time.Minute
 	// The owner read models are wide queries over few rows. PostgreSQL's cost

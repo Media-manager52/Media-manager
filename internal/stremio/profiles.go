@@ -14,8 +14,8 @@ const addonVersion = "3.12.3"
 
 // loadProfileConfigs keeps standalone KIDS_MODE compatible while allowing one
 // process to host both private addon identities and their existing URLs.
-func loadProfileConfigs() ([]config, error) {
-	owner, err := loadConfig()
+func loadProfileConfigs(options Options) ([]config, error) {
+	owner, err := loadConfig(options)
 	if err != nil {
 		return nil, err
 	}

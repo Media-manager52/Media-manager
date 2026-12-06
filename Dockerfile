@@ -11,7 +11,7 @@ ARG VERSION=development
 ARG COMMIT=unknown
 RUN --mount=type=cache,target=/root/.cache/go-build go build -trimpath -ldflags "-s -w -X main.version=${VERSION} -X main.commit=${COMMIT}" -o /out/media-manager ./cmd/media-manager
 
-FROM node:24-alpine AS ui-build
+FROM node:24-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54 AS ui-build
 WORKDIR /web
 COPY web/package.json web/package-lock.json web/.npmrc ./
 RUN --mount=type=cache,target=/root/.npm npm ci
@@ -48,7 +48,7 @@ CMD ["serve"]
 FROM ui-build AS ui-test
 RUN npx vitest run
 
-FROM node:24-alpine AS ui
+FROM node:24-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54 AS ui
 ARG VERSION=development
 ARG COMMIT=unknown
 LABEL org.opencontainers.image.title="Media Manager UI" \
