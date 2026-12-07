@@ -153,3 +153,144 @@ func TestSearchShowsEachFileOnceAndKeepsOtherCopies(t *testing.T) {
 		t.Fatal("source status exposed without profile token")
 	}
 }
+
+func TestTryFallbackSkipsDegradedPreparedRelease(t *testing.T) {
+	dir := t.TempDir()
+	mount := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(mount, "nuvio", "degraded"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(mount, "nuvio", "healthy"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	degradedPath := "/nuvio/degraded/ep.mkv"
+	healthyPath := "/nuvio/healthy/ep.mkv"
+	for _, rel := range []string{"nuvio/degraded/ep.mkv", "nuvio/healthy/ep.mkv"} {
+		if err := os.WriteFile(filepath.Join(mount, rel), []byte("video"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/streaming/health" {
+			status := "healthy"
+			if r.URL.Query().Get("path") == degradedPath {
+				status = "degraded"
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"data":{"status":"` + status + `"}}`))
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer mm.Close()
+
+	a := newAddon(config{
+		AddonToken:     testToken,
+		PublicBaseURL:  "https://stremio.example.test",
+		UsenetEnabled:  true,
+		UsenetStateDir: dir,
+		AltMountRoot:   mount,
+	}, newMediaManager(mm.URL, "player", mm.Client()), cinemeta{})
+
+	tgt := target{Kind: "series", IMDb: "tt1234567", Season: 1, Episode: 1}
+	failedID := "11111111-1111-4111-8111-111111111111"
+	degradedID := "22222222-2222-4222-8222-222222222222"
+	healthyID := "33333333-3333-4333-8333-333333333333"
+	a.usenet.mu.Lock()
+	a.usenet.choices[failedID] = choiceInfo{indexer: "IdxA", title: "Show.S01E01.1080p-Dead", evidence: "Indexer reported", healthKey: "k-dead", year: 2022, target: tgt, size: 2_000_000_000}
+	a.usenet.choices[degradedID] = choiceInfo{indexer: "IdxB", title: "Show.S01E01.2160p-Degraded", evidence: "Indexer reported", healthKey: "k-degraded", year: 2022, target: tgt, size: 1_000_000_000}
+	a.usenet.choices[healthyID] = choiceInfo{indexer: "IdxC", title: "Show.S01E01.2160p-Healthy", evidence: "Indexer reported", healthKey: "k-healthy", year: 2022, target: tgt, size: 4_000_000_000}
+	a.usenet.preparedTitles[normalizeReleaseTitle("Show.S01E01.2160p-Degraded")] = degradedPath
+	a.usenet.preparedTitles[normalizeReleaseTitle("Show.S01E01.2160p-Healthy")] = healthyPath
+	a.usenet.mu.Unlock()
+
+	raw, info, ok := a.usenet.tryFallback(context.Background(), failedID, errDeadRelease)
+	if !ok || raw != healthyPath || info.title != "Show.S01E01.2160p-Healthy" {
+		t.Fatalf("tryFallback = (%q, %+v, %v), want healthy release %q", raw, info, ok, healthyPath)
+	}
+	if _, stillReady := a.usenet.preparedFor("Show.S01E01.2160p-Degraded"); stillReady {
+		t.Fatal("degraded release must be evicted from preparedTitles")
+	}
+	if !a.usenet.isBlocked("k-degraded") {
+		t.Fatal("degraded release must be blocked from reuse")
+	}
+}
+
+func TestUsenetPlayEvictsDegradedReusedReleaseOnStartRangeOnly(t *testing.T) {
+	mount := t.TempDir()
+	for _, rel := range []string{"nuvio/degraded/ep.mkv", "nuvio/healthy/ep.mkv"} {
+		full := filepath.Join(mount, rel)
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(mount, "nuvio/degraded/ep.mkv"), []byte("DEGRADED00"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(mount, "nuvio/healthy/ep.mkv"), []byte("HEALTHY111"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	degradedPath := "/nuvio/degraded/ep.mkv"
+	healthyPath := "/nuvio/healthy/ep.mkv"
+	mm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/api/v1/streaming/health":
+			status := "healthy"
+			if r.URL.Query().Get("path") == degradedPath {
+				status = "degraded"
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"data":{"status":"` + status + `"}}`))
+		case strings.HasPrefix(r.URL.Path, "/api/v1/streaming/releases/") && strings.HasSuffix(r.URL.Path, "/prepare"):
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"data":{"path":"` + healthyPath + `"}}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer mm.Close()
+
+	newTestCase := func() (*addon, string, string) {
+		a := newAddon(config{
+			AddonToken:     testToken,
+			PublicBaseURL:  "https://stremio.example.test",
+			MMBaseURL:      mm.URL,
+			MMOwnerToken:   "owner",
+			UsenetEnabled:  true,
+			UsenetStateDir: t.TempDir(),
+			AltMountRoot:   mount,
+		}, newMediaManager(mm.URL, "player", mm.Client()), cinemeta{})
+		tgt := target{Kind: "series", IMDb: "tt1234567", Season: 1, Episode: 1}
+		degradedID := "22222222-2222-4222-8222-222222222222"
+		altID := "33333333-3333-4333-8333-333333333333"
+		a.usenet.mu.Lock()
+		a.usenet.choices[degradedID] = choiceInfo{indexer: "IdxA", title: "Show.S01E01.2160p-Degraded", evidence: "Indexer reported", healthKey: "k-degraded", year: 2022, target: tgt, rank: 1}
+		a.usenet.choices[altID] = choiceInfo{indexer: "IdxB", title: "Show.S01E01.2160p-Degraded", evidence: "Indexer reported", healthKey: "k-alt", year: 2022, target: tgt, rank: 2}
+		a.usenet.preparedTitles[normalizeReleaseTitle("Show.S01E01.2160p-Degraded")] = degradedPath
+		a.usenet.mu.Unlock()
+		return a, degradedID, altID
+	}
+
+	// Opening at byte 0 evicts the degraded file and serves the healthy fallback.
+	a, degradedID, _ := newTestCase()
+	req := httptest.NewRequest("GET", "/"+testToken+"/usenet/"+degradedID, nil)
+	req.Header.Set("Range", "bytes=0-6")
+	rec := httptest.NewRecorder()
+	a.routes().ServeHTTP(rec, req)
+	if rec.Code != http.StatusPartialContent || rec.Body.String() != "HEALTHY" {
+		t.Fatalf("start range response = %d %q, want 206 HEALTHY", rec.Code, rec.Body.String())
+	}
+	if !a.usenet.isBlocked("k-degraded") {
+		t.Fatal("degraded release must be blocked after start-range eviction")
+	}
+
+	// A mid-stream seek on an already-open stream does not swap files mid-demux.
+	a2, degradedID2, _ := newTestCase()
+	seekReq := httptest.NewRequest("GET", "/"+testToken+"/usenet/"+degradedID2, nil)
+	seekReq.Header.Set("Range", "bytes=2-5")
+	seekRec := httptest.NewRecorder()
+	a2.routes().ServeHTTP(seekRec, seekReq)
+	if seekRec.Code != http.StatusPartialContent || seekRec.Body.String() != "GRAD" {
+		t.Fatalf("mid-stream seek response = %d %q, want 206 GRAD from open file", seekRec.Code, seekRec.Body.String())
+	}
+}

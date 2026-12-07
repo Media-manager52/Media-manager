@@ -509,8 +509,8 @@ func smallerCopy(entries []streamEntry, taken map[int]cardRole, pick int, kind s
 // the same on screen are shown once. Every other release stays registered as
 // an automatic fallback behind the shown cards (rememberRanks).
 const (
-	max4KCards    = 3
-	max1080pCards = 3
+	max4KCards    = 4
+	max1080pCards = 4
 	maxOtherCards = 2
 	maxLookAlikes = 1
 )

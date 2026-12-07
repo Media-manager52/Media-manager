@@ -2,7 +2,11 @@ package stremio
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
+	"net/url"
+	"os"
+	"strings"
 	"sync"
 	"time"
 )
@@ -67,8 +71,123 @@ func (a *addon) sampleSource(r *http.Request, raw string) {
 			close(entry.done)
 			a.probes.mu.Unlock()
 			logf("Playback source sample: status=%s ranges=%d", result.Status, result.Samples)
+			if a.usenet != nil && a.usenet.sourceUnhealthy(context.Background(), raw) {
+				a.usenet.evictPreparedByPath(raw)
+			}
 		}()
 		return
 	}
 	a.probes.mu.Unlock()
+}
+
+// sourceUnhealthy asks Media Manager whether AltMount marked a prepared file
+// as degraded (missing segments zero-filled during streaming) or corrupted.
+// Fails open on errors or unknown status so playback is never blocked when the
+// health check cannot run.
+func (u *usenetService) sourceUnhealthy(ctx context.Context, raw string) bool {
+	if u == nil || u.a == nil || u.a.mm == nil {
+		return false
+	}
+	prepared, ok := preparedPath(raw)
+	if !ok {
+		return false
+	}
+	work, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	var result struct {
+		Status string `json:"status"`
+	}
+	endpoint := "/api/v1/streaming/health?path=" + url.QueryEscape(prepared)
+	if err := u.a.mm.do(work, http.MethodGet, endpoint, nil, &result); err != nil {
+		return false
+	}
+	status := strings.ToLower(strings.TrimSpace(result.Status))
+	return status == "degraded" || status == "corrupted"
+}
+
+// isStartRange reports whether an HTTP Range header starts at byte 0 (or is
+// absent), meaning the player is opening the file from the beginning and can
+// safely switch to a healthy fallback without breaking an active demuxer.
+func isStartRange(header string) bool {
+	h := strings.TrimSpace(header)
+	return h == "" || strings.HasPrefix(h, "bytes=0-")
+}
+
+// markUnhealthyChoice forgets a prepared file that AltMount marked degraded or
+// corrupted, blocks the release from future stream lists and fallbacks, and
+// transitions any durable choice record still pointing at raw into a
+// fallback-safe failure so tryFallback does not re-bind the broken file and
+// can still reserve its single alternate attempt.
+func (u *usenetService) markUnhealthyChoice(id, raw string, info choiceInfo) {
+	if u == nil {
+		return
+	}
+	u.evictPrepared(info.title)
+	u.evictPreparedByPath(raw)
+	u.blockRelease(info.healthKey, info.indexer, info.title)
+	if !releaseIDPattern.MatchString(id) {
+		return
+	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	old := u.streams[id]
+	if old == nil {
+		if data, err := os.ReadFile(u.recordPath(id)); err == nil {
+			var saved preparedStream
+			if json.Unmarshal(data, &saved) == nil {
+				saved.done = make(chan struct{})
+				close(saved.done)
+				old = &saved
+			}
+		}
+	}
+	if old != nil {
+		select {
+		case <-old.done:
+		default:
+			return
+		}
+		if old.URL != "" && old.URL != raw {
+			return
+		}
+	}
+	next := &preparedStream{
+		Error:        errDeadRelease.Error(),
+		At:           time.Now(),
+		FallbackSafe: true,
+		done:         make(chan struct{}),
+	}
+	if old != nil {
+		next.Target = old.Target
+		next.Choice = old.Choice
+		next.FallbackAttempt = old.FallbackAttempt
+	} else if info.target.Kind != "" {
+		t := info.target
+		next.Target = &t
+		next.Choice = storeChoice(info)
+	}
+	close(next.done)
+	if u.save(id, next) == nil {
+		u.streams[id] = next
+	}
+}
+
+// evictPreparedByPath removes cached ready-file entries pointing at raw and
+// clears the stream cache so degraded files stop showing as ready.
+func (u *usenetService) evictPreparedByPath(raw string) {
+	if u == nil || raw == "" {
+		return
+	}
+	changed := false
+	u.mu.Lock()
+	for key, path := range u.preparedTitles {
+		if path == raw {
+			delete(u.preparedTitles, key)
+			changed = true
+		}
+	}
+	u.mu.Unlock()
+	if changed && u.a != nil {
+		u.a.invalidateStreams()
+	}
 }

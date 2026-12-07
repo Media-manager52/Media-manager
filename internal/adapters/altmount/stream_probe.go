@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -13,6 +14,10 @@ import (
 	"strconv"
 	"strings"
 )
+
+// ErrInvalidStreamPath reports a path that is not a canonical mount-relative
+// stream path.
+var ErrInvalidStreamPath = errors.New("invalid stream path")
 
 // StreamProbe describes small reads, never a guarantee about the whole file.
 type StreamProbe struct {
@@ -56,6 +61,49 @@ func (client *StreamClient) Probe(ctx context.Context, filePath string) StreamPr
 	}
 	result.Status = "sampled"
 	return result
+}
+
+// FileHealthStatus asks AltMount's local health table for the current status
+// of one prepared file ("healthy", "degraded", "corrupted", or "" when not
+// listed). It reads only metadata (no NNTP traffic).
+func (client *StreamClient) FileHealthStatus(ctx context.Context, filePath string) (string, error) {
+	if !ValidStreamPath(filePath) {
+		return "", ErrInvalidStreamPath
+	}
+	want := strings.TrimPrefix(filePath, "/")
+	endpoint := client.base.JoinPath("/api/health")
+	endpoint.RawQuery = url.Values{"search": {path.Base(want)}, "limit": {"50"}}.Encode()
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint.String(), nil)
+	if err != nil {
+		return "", ErrStreamResponse
+	}
+	request.Header.Set("X-API-Key", client.apiKey)
+	request.Header.Set("Accept", "application/json")
+	response, err := client.http.Do(request)
+	if err != nil {
+		return "", err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 4<<10))
+		return "", APIError{StatusCode: response.StatusCode}
+	}
+	body, err := io.ReadAll(io.LimitReader(response.Body, 2<<20))
+	if err != nil {
+		return "", ErrStreamResponse
+	}
+	var envelope struct {
+		Data []HealthItem `json:"data"`
+	}
+	if err := json.Unmarshal(body, &envelope); err != nil {
+		return "", ErrStreamResponse
+	}
+	for _, item := range envelope.Data {
+		if strings.TrimPrefix(item.FilePath, "/") == want {
+			return strings.ToLower(strings.TrimSpace(item.Status)), nil
+		}
+	}
+	return "", nil
 }
 
 func (client *StreamClient) probeRange(ctx context.Context, filePath string, start, end, knownTotal int64) (int64, error) {

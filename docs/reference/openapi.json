@@ -208,6 +208,18 @@
         },
         "type": "object"
       },
+      "Acquisition_SourceHealthResult": {
+        "properties": {
+          "checked_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "Acquisition_SourceProbeResult": {
         "properties": {
           "checked_at": {
@@ -9518,6 +9530,71 @@
           "discovery"
         ],
         "x-mm-auth": "owner",
+        "x-mm-effect": "read"
+      }
+    },
+    "/api/v1/streaming/health": {
+      "get": {
+        "description": "Checks AltMount's local health table only (no NNTP reads). Status is healthy, degraded, corrupted or unknown; cached for ten seconds. Returns no credentials.\n\nNo state change and no provider contact. Always safe.",
+        "operationId": "streamingHealth",
+        "parameters": [
+          {
+            "description": "Canonical mount-relative file path (starts with /).",
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Acquisition_SourceHealthResult"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success. 202 means the work was queued; 204 means an idempotent no-op."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error with a stable code."
+          }
+        },
+        "security": [
+          {
+            "ownerToken": []
+          },
+          {
+            "playerToken": []
+          }
+        ],
+        "summary": "Read AltMount's recorded health status for a prepared stream file",
+        "tags": [
+          "streaming"
+        ],
+        "x-mm-auth": "owner_or_player",
         "x-mm-effect": "read"
       }
     },

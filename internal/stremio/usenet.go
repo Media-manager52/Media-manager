@@ -94,7 +94,7 @@ type streamEntry struct {
 
 const (
 	healthVersion     = 3
-	maxUsenetStreams  = 6
+	maxUsenetStreams  = 8
 	blockedReleaseTTL = 2 * time.Hour
 	// Missing Usenet articles do not come back, so a release AltMount could
 	// not assemble stays hidden far longer than a transient failure.
@@ -898,6 +898,7 @@ func (a *addon) usenetPlay(w http.ResponseWriter, r *http.Request) {
 	var prepErr error
 	var raw string
 	reused := false
+	degradedReused := false
 	if info.seasonPack {
 		raw, reused = a.usenet.packedEpisode(info)
 	} else {
@@ -909,8 +910,23 @@ func (a *addon) usenetPlay(w http.ResponseWriter, r *http.Request) {
 			raw, reused = "", false
 		}
 	}
+	startRange := isStartRange(r.Header.Get("Range"))
+	if reused && startRange && a.usenet.sourceUnhealthy(r.Context(), raw) {
+		logf("Evicting unhealthy prepared release %s from %s", info.title, info.indexer)
+		a.usenet.markUnhealthyChoice(id, raw, info)
+		raw, reused, degradedReused = "", false, true
+	}
 	if !reused {
-		raw, prepErr = a.usenet.prepare(r.Context(), id)
+		if degradedReused {
+			prepErr = errDeadRelease
+		} else {
+			raw, prepErr = a.usenet.prepare(r.Context(), id)
+			if prepErr == nil && startRange && a.usenet.sourceUnhealthy(r.Context(), raw) {
+				logf("Evicting unhealthy prepared release %s from %s", info.title, info.indexer)
+				a.usenet.markUnhealthyChoice(id, raw, info)
+				raw, prepErr = "", errDeadRelease
+			}
+		}
 		if prepErr == nil {
 			prepared = true
 			if info.seasonPack {

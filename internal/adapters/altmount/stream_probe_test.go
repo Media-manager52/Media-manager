@@ -88,3 +88,29 @@ func TestStreamProbeRejectsTruncationAndHonorsDeadline(t *testing.T) {
 		})
 	}
 }
+
+func TestStreamClientFileHealthStatusMatchesExactPath(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/health" || r.Header.Get("X-API-Key") != "private-api-key" {
+			t.Errorf("unexpected health request: %s key=%q", r.URL, r.Header.Get("X-API-Key"))
+		}
+		if r.URL.Query().Get("search") != "episode.mkv" {
+			t.Errorf("search=%q want episode.mkv", r.URL.Query().Get("search"))
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"success":true,"data":[{"file_path":"nuvio/Other/episode.mkv","status":"healthy"},{"file_path":"nuvio/Release/episode.mkv","status":"degraded"}]}`))
+	}))
+	defer server.Close()
+	client, _ := NewStreamClient(server.URL, "private-api-key", true, nil)
+	status, err := client.FileHealthStatus(context.Background(), "/nuvio/Release/episode.mkv")
+	if err != nil || status != "degraded" {
+		t.Fatalf("status=%q err=%v", status, err)
+	}
+	status, err = client.FileHealthStatus(context.Background(), "/nuvio/Missing/episode.mkv")
+	if err != nil || status != "" {
+		t.Fatalf("missing status=%q err=%v", status, err)
+	}
+	if _, err := client.FileHealthStatus(context.Background(), "/nuvio/../escape.mkv"); err == nil {
+		t.Fatal("expected invalid path to be rejected")
+	}
+}
