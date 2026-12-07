@@ -1,0 +1,73 @@
+#!/usr/bin/python3
+"""Start the backup worker for an API that runs with BACKGROUND_TASKS=off.
+
+The worker is `media-manager backup-worker` from the image the API runs now,
+with the API's database and backup settings, so it always has the API's
+schema. After an update it exits by itself; systemd starts it again from the
+new image. Install as /usr/local/libexec/start-media-manager-backup-worker.
+"""
+import json
+import os
+import subprocess
+
+DOCKER = "/usr/bin/docker"
+API = "media-manager-api-1"
+NETWORK = "media-manager_backend"
+DIRECTORY = "/var/lib/media-manager/backups"
+DATABASE = ("PGHOST", "PGPORT", "PGUSER", "PGPASSWORD", "PGDATABASE", "PGSSLMODE")
+# The worker reads the backup key the way the API does: the key file first
+# (when it exists), then BACKUP_ENCRYPTION_KEY.
+KEY, KEY_FILE = "BACKUP_ENCRYPTION_KEY", "BACKUP_ENCRYPTION_KEY_FILE"
+
+
+def key_file_mount(api, path):
+    """The API's mount holding the key file, mounted read-only for the worker."""
+    for item in sorted(api["Mounts"], key=lambda m: len(m["Destination"]), reverse=True):
+        destination = item["Destination"].rstrip("/") + "/"
+        if not path.startswith(destination):
+            continue
+        source = item["Name"] if item["Type"] == "volume" else item["Source"]
+        return f"type={item['Type']},src={source},dst={item['Destination']},readonly"
+    return None
+
+
+def main():
+    api = json.loads(subprocess.check_output([DOCKER, "inspect", API]))[0]
+    config = api["Config"]
+    values = dict(entry.split("=", 1) for entry in config["Env"])
+    if values.get("BACKGROUND_TASKS", "on").strip().lower() != "off":
+        print("The main Media Manager process already runs backups", flush=True)
+        return
+    if any(not values.get(key) for key in DATABASE):
+        raise SystemExit("The running API is missing its database settings")
+    if not values.get(KEY) and not values.get(KEY_FILE):
+        raise SystemExit("The running API has no backup key")
+    if NETWORK not in api["NetworkSettings"]["Networks"]:
+        raise SystemExit("The API is not connected to the private database network")
+    mount = next((item for item in api["Mounts"] if item["Destination"] == DIRECTORY), None)
+    if not mount or not mount["RW"] or mount["Type"] != "bind":
+        raise SystemExit("The API is missing its writable backup mount")
+    command = [
+        DOCKER, "run", "--rm", "--pull=never", "--name", "media-manager-backup-worker",
+        "--network", NETWORK, "--user", config["User"], "--no-healthcheck",
+        "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges:true",
+        "--mount", f"type=bind,src={mount['Source']},dst={DIRECTORY}",
+    ]
+    passed = [key for key in (*DATABASE, KEY) if values.get(key)]
+    if values.get(KEY_FILE):
+        mount_option = key_file_mount(api, values[KEY_FILE])
+        if mount_option:
+            command.extend(("--mount", mount_option))
+            passed.append(KEY_FILE)
+        elif not values.get(KEY):
+            raise SystemExit("The API's backup key file is not on a mount the worker can read")
+    for key in passed:
+        command.extend(("--env", key))
+    command.extend((api["Image"], "backup-worker"))
+    env = dict(os.environ)
+    env.update({key: values[key] for key in passed})
+    os.execve(DOCKER, command, env)
+
+
+if __name__ == "__main__":
+    main()

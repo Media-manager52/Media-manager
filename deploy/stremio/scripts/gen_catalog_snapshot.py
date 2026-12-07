@@ -713,16 +713,29 @@ def enrich_mdblist(items: list[dict], key: str) -> None:
             time.sleep(1.1)
 
 
+def row_every(every: dict, library: dict, row: dict) -> dict:
+    """The top-level "match" for one row. A library or row with
+    "all_languages": true is exempt from the top-level original-language rule
+    (Danish productions in another language, Studio Ghibli)."""
+    if every.get("original_language_any") and (row.get("all_languages") or library.get("all_languages")):
+        return {key: value for key, value in every.items() if key != "original_language_any"}
+    return every
+
+
 def apply_snapshot_options(config: dict, catalogs: dict[str, list[dict]]) -> dict[str, list[dict]]:
     languages = set((config.get("match") or {}).get("original_language_any") or [])
+    exempt = {row["id"] for library in config["libraries"] for row in library["rows"]
+              if row.get("all_languages") or library.get("all_languages")}
     snapshot = {}
     candidates = {}
     for row_id, items in catalogs.items():
-        eligible = [item for item in items if not languages or item.get("language") in languages]
+        eligible = [item for item in items
+                    if not languages or row_id in exempt or item.get("language") in languages]
         if eligible:
             snapshot[row_id] = eligible
         for item in eligible:
-            candidates.setdefault((item["type"], item["id"]), item)
+            if not languages or item.get("language") in languages:
+                candidates.setdefault((item["type"], item["id"]), item)
 
     for library in config["libraries"]:
         for row in library["rows"]:
@@ -749,6 +762,30 @@ def apply_snapshot_options(config: dict, catalogs: dict[str, list[dict]]) -> dic
     return snapshot
 
 
+def build_unions(config: dict, snapshot: dict[str, list[dict]], own_rows: set[str]) -> None:
+    """A "union" row ("Alle A–Å") lists every title of its library's other
+    rows, so it is complete without a discover query sorted by title. Its own
+    titles are kept only for the rows in own_rows."""
+    for library in config["libraries"]:
+        for row in library["rows"]:
+            if not row.get("union") or row.get("enabled") is False:
+                continue
+            # Its own discover results (with "candidates") plus every sibling row.
+            own = snapshot.get(row["id"]) if row.get("candidates") and row["id"] in own_rows else None
+            merged: dict[str, dict] = {meta["id"]: meta for meta in own or []}
+            for sibling in library["rows"]:
+                if sibling is not row and not sibling.get("union"):
+                    for meta in snapshot.get(sibling["id"]) or []:
+                        merged.setdefault(meta["id"], meta)
+            ordered = sorted(merged.values(), key=lambda meta: norm(meta["name"]))
+            ordered = ordered[:int(row.get("limit") or 3000)]
+            if ordered:
+                snapshot[row["id"]] = ordered
+            else:
+                snapshot.pop(row["id"], None)
+            print(f"  {row['id']}: {len(ordered)} (all rows)", flush=True)
+
+
 def main() -> int:
     global TOKEN
     parser = argparse.ArgumentParser()
@@ -762,7 +799,9 @@ def main() -> int:
     config = json.loads(Path(args.config).read_text())
     if args.from_existing:
         output = json.loads(Path(args.from_existing).read_text())
-        output["catalogs"] = apply_snapshot_options(config, output["catalogs"])
+        catalogs = apply_snapshot_options(config, output["catalogs"])
+        build_unions(config, catalogs, {row["id"] for library in config["libraries"] for row in library["rows"]})
+        output["catalogs"] = catalogs
         Path(args.out).write_text(json.dumps(output, ensure_ascii=False, separators=(",", ":")) + "\n")
         return 0
     TOKEN = tmdb_token()
@@ -808,7 +847,7 @@ def main() -> int:
             work.append((library, row, candidates))
             continue
         params = base_params(library, row)
-        add_filters(params, {"all": [every, row.get("match") or {}]}, kind)
+        add_filters(params, {"all": [row_every(every, library, row), row.get("match") or {}]}, kind)
         # A row's own TMDB sort_by wins: "Alle A–Å" shows titles A–Å but asks
         # TMDB for the most-voted ones.
         params["sort_by"] = str((row.get("tmdb") or {}).get("sort_by") or sort_param(row.get("sort") or "", kind))
@@ -820,7 +859,7 @@ def main() -> int:
         # Franchise rows and title-only rows need title search; discover can't
         # express "title contains" and some keywords are too sparse.
         terms: list[str] = []
-        for node in walk_filters({"all": [every, library.get("match") or {}, row.get("match") or {}]}):
+        for node in walk_filters({"all": [row_every(every, library, row), library.get("match") or {}, row.get("match") or {}]}):
             terms.extend(node.get("title_contains_any") or [])
         for term in dict.fromkeys(terms):
             for result in search(kind, term):
@@ -839,7 +878,7 @@ def main() -> int:
         # A film series row ("collections_any": TMDB collection ids) takes
         # every film of the series as a candidate.
         if kind == "movie":
-            for node in walk_filters({"all": [every, library.get("match") or {}, row.get("match") or {}]}):
+            for node in walk_filters({"all": [row_every(every, library, row), library.get("match") or {}, row.get("match") or {}]}):
                 for collection in node.get("collections_any") or []:
                     try:
                         parts = tmdb_get(f"/collection/{int(collection)}").get("parts") or []
@@ -932,7 +971,7 @@ def main() -> int:
             # year's julekalendere are listed the day before they start).
             if enriched.get("release_date") and enriched["release_date"] > today and not enriched["curated"]:
                 continue
-            if not matches_filter({"all": [every, library.get("match") or {}, row.get("match") or {}]}, enriched):
+            if not matches_filter({"all": [row_every(every, library, row), library.get("match") or {}, row.get("match") or {}]}, enriched):
                 continue
             seen.add(enriched["id"])
             filtered.append(enriched)
@@ -961,27 +1000,7 @@ def main() -> int:
         built = {row["id"] for _, row, _ in rows}
         snapshot = {**{k: v for k, v in previous.items() if k not in built}, **snapshot}
     snapshot = apply_snapshot_options(config, snapshot)
-    rebuilt = {row["id"] for _, row, _ in work}
-    # A "union" row ("Alle A–Å") lists every title of its library's other
-    # rows, so it is complete without a discover query sorted by title.
-    for library in config["libraries"]:
-        for row in library["rows"]:
-            if not row.get("union") or row.get("enabled") is False:
-                continue
-            # Its own discover results (with "candidates") plus every sibling row.
-            own = snapshot.get(row["id"]) if row.get("candidates") and row["id"] in rebuilt else None
-            merged: dict[str, dict] = {meta["id"]: meta for meta in own or []}
-            for sibling in library["rows"]:
-                if sibling is not row and not sibling.get("union"):
-                    for meta in snapshot.get(sibling["id"]) or []:
-                        merged.setdefault(meta["id"], meta)
-            ordered = sorted(merged.values(), key=lambda meta: norm(meta["name"]))
-            ordered = ordered[:int(row.get("limit") or 3000)]
-            if ordered:
-                snapshot[row["id"]] = ordered
-            else:
-                snapshot.pop(row["id"], None)
-            print(f"  {row['id']}: {len(ordered)} (all rows)", flush=True)
+    build_unions(config, snapshot, {row["id"] for _, row, _ in work})
     output = {
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "source": "tmdb+mdblist",

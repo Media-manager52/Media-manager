@@ -43,3 +43,34 @@ class NuvioCatalogSnapshotTests(unittest.TestCase):
         self.assertIn(danish, catalogs["other"])
         self.assertNotIn(wrong_language, catalogs["other"])
         self.assertNotIn(no_language, catalogs["other"])
+
+
+class NuvioCatalogLanguageTests(unittest.TestCase):
+    def run_generator(self, catalogs):
+        with tempfile.TemporaryDirectory() as directory:
+            previous = Path(directory) / "previous.json"
+            result = Path(directory) / "result.json"
+            previous.write_text(json.dumps({"source": "test", "catalogs": catalogs}))
+            subprocess.run([sys.executable, "-I", str(GENERATOR), "--config", str(CONFIG),
+                            "--from-existing", str(previous), "--out", str(result)],
+                           check=True, capture_output=True)
+            return json.loads(result.read_text())["catalogs"]
+
+    def test_nordic_and_silent_titles_stay_and_exempt_rows_keep_every_language(self):
+        swedish = title("swedish", "sv", "Drama")
+        silent = title("silent", "xx", "Drama")
+        japanese = title("japanese", "ja", "Animation")
+        arabic_danish = title("arabic-danish", "ar", "Documentary")
+        catalogs = self.run_generator({
+            "studier-nordisk-film": [swedish, japanese],
+            "studier-ghibli": [japanese],
+            "danish-movies-dokumentar": [arabic_danish],
+            "classic-danish-movies-film-fr-1950": [silent],
+        })
+        self.assertEqual(catalogs["studier-nordisk-film"], [swedish])
+        self.assertEqual(catalogs["studier-ghibli"], [japanese])
+        self.assertEqual(catalogs["danish-movies-dokumentar"], [arabic_danish])
+        self.assertEqual(catalogs["classic-danish-movies-film-fr-1950"], [silent])
+        # "Alle A–Å" rows are rebuilt from their (filtered) siblings.
+        self.assertIn(japanese, catalogs["studier-alle"])
+        self.assertIn(arabic_danish, catalogs["danish-movies-alle"])

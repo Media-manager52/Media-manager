@@ -3,6 +3,7 @@ import { createBrowserRouter, Navigate, useRouteError } from "react-router"
 
 import { AppShell } from "@/components/shell"
 import { ErrorBox } from "@/components/ui"
+import { isStaleBuildError, reloadForNewBuild, safeSession } from "@/lib/stale-build"
 
 const AddPage = lazy(() => import("@/pages/add").then((m) => ({ default: m.AddPage })))
 const AttentionPage = lazy(() => import("@/pages/attention").then((m) => ({ default: m.AttentionPage })))
@@ -25,6 +26,8 @@ const WorkflowPage = lazy(() => import("@/pages/workflow").then((m) => ({ defaul
 
 function RouteError() {
   const error = useRouteError()
+  // An open tab from before an update asks for page files that are gone.
+  if (isStaleBuildError(error) && reloadForNewBuild(safeSession(), () => window.location.reload())) return null
   return <AppShell><ErrorBox error={error} retry={() => window.location.reload()} /></AppShell>
 }
 

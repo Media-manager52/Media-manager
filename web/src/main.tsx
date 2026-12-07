@@ -7,7 +7,10 @@ import { RouterProvider } from "react-router"
 
 import { ApiError } from "@/api/client"
 import { ToastProvider } from "@/components/toast"
+import { installStaleBuildReload } from "@/lib/stale-build"
 import { router } from "@/routes"
+
+installStaleBuildReload()
 
 const queryClient = new QueryClient({
   defaultOptions: {

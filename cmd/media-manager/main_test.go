@@ -172,3 +172,12 @@ func TestConnectionSecretsNeverResolveServerCredentials(t *testing.T) {
 		t.Fatalf("PLEX_TOKEN=%q err=%v, want the connection secret", value, err)
 	}
 }
+
+func TestBackupWorkerRefusesToStartWithoutABackupKey(t *testing.T) {
+	t.Setenv("BACKUP_ENCRYPTION_KEY", "")
+	t.Setenv("BACKUP_ENCRYPTION_KEY_FILE", "")
+	err := runBackupWorker()
+	if err == nil || !strings.Contains(err.Error(), "backup encryption key") {
+		t.Fatalf("err = %v", err)
+	}
+}

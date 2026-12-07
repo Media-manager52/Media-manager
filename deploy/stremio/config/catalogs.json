@@ -1,5 +1,5 @@
 {
-  "match": {"original_language_any": ["da", "en"]},
+  "match": {"original_language_any": ["da", "en", "sv", "no", "nb", "nn", "xx"]},
   "episodes_exclude_note": "Svengoolie, Good Mythical Morning, Critical Role, TNA iMPACT!, AEW Dynamite, Strictly Come Dancing: It Takes Two — kept out of Nye afsnit/Kommende afsnit only.",
   "episodes_exclude": [
     "tt0414777",
@@ -12,6 +12,7 @@
   "libraries": [
     {
       "id": "danish-movies",
+      "all_languages": true,
       "name": "Danske film",
       "type": "movie",
       "match": {
@@ -186,6 +187,7 @@
     },
     {
       "id": "classic-danish-movies",
+      "all_languages": true,
       "name": "Danske klassikere",
       "type": "movie",
       "match": {
@@ -1617,6 +1619,7 @@
         },
         {
           "id": "studier-ghibli",
+          "all_languages": true,
           "name": "Studio Ghibli",
           "sort": "year_asc",
           "limit": 100,
@@ -1739,6 +1742,7 @@
     },
     {
       "id": "danish-series",
+      "all_languages": true,
       "name": "Danske serier",
       "type": "series",
       "match": {
@@ -2002,6 +2006,7 @@
     },
     {
       "id": "christmas-calendars",
+      "all_languages": true,
       "name": "Julekalendere",
       "type": "series",
       "match": {

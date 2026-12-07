@@ -58,7 +58,10 @@ type playbackInfo struct {
 }
 
 const (
-	playbackPlayingGrace       = 50 * time.Second
+	playbackPlayingGrace = 50 * time.Second
+	// How often a running stream looks for an earlier, finished watch of the
+	// same person to move to the history.
+	playbackRetireCheckEvery   = 10 * time.Second
 	playbackEOFEndAfter        = 90 * time.Second
 	playbackEndAfter           = 4 * time.Minute
 	playbackHistoryMergeWindow = 3 * time.Hour
@@ -162,7 +165,7 @@ func (tracker *playbackTracker) begin(key string, viewer requestViewer, info pla
 	session.Device, session.Address = deviceName(r.UserAgent()), clientAddress(r)
 	tracker.mu.Unlock()
 	var reported int64
-	var retiredChecked bool
+	var retireCheckedAt time.Time
 	return func(sent int64, done bool) {
 		tracker.mu.Lock()
 		defer tracker.mu.Unlock()
@@ -192,8 +195,8 @@ func (tracker *playbackTracker) begin(key string, viewer requestViewer, info pla
 				copy(session.samples, session.samples[cut:])
 				session.samples = session.samples[:remaining]
 			}
-			if !retiredChecked && session.BytesSent >= playbackMinimumBytes {
-				retiredChecked = true
+			if session.BytesSent >= playbackMinimumBytes && (retireCheckedAt.IsZero() || at.Sub(retireCheckedAt) >= playbackRetireCheckEvery) {
+				retireCheckedAt = at
 				tracker.retireSupersededLocked(key, session)
 			}
 		}
@@ -218,8 +221,11 @@ func (tracker *playbackTracker) noteFileSize(key string, total int64) {
 }
 
 // retireSupersededLocked ends any earlier closed (open == 0) session from the
-// same person and address when they start watching a different title or
-// episode, so switching episodes never leaves a ghost paused card behind.
+// same person and address when they watch a different title or episode, so
+// switching episodes never leaves a ghost paused card behind. Another title
+// read within playbackPlayingGrace is left alone: burst-buffering players
+// close their connection between chunks, so it may still be playing on a
+// second screen of the same household.
 func (tracker *playbackTracker) retireSupersededLocked(key string, current *liveSession) {
 	currentWatch := playbackWatchKey(current.PlaybackSession)
 	var retired []PlaybackSession
@@ -233,7 +239,16 @@ func (tracker *playbackTracker) retireSupersededLocked(key string, current *live
 		if current.Viewer == "" && other.Device != "" && current.Device != "" && other.Device != current.Device {
 			continue
 		}
-		if playbackWatchKey(other.PlaybackSession) == currentWatch || !other.LastActivity.Before(current.LastActivity) {
+		if playbackWatchKey(other.PlaybackSession) == currentWatch {
+			continue
+		}
+		// The next episode of the same show replaces the previous one at once;
+		// another title may still be playing on a second screen.
+		nextEpisode := sameShow(other.PlaybackSession, current.PlaybackSession)
+		if !nextEpisode && current.LastActivity.Sub(other.LastActivity) < playbackPlayingGrace {
+			continue
+		}
+		if !other.LastActivity.Before(current.LastActivity) {
 			continue
 		}
 		delete(tracker.sessions, otherKey)
@@ -253,6 +268,19 @@ func (tracker *playbackTracker) retireSupersededLocked(key string, current *live
 		tracker.dirty = true
 		tracker.pruneAndSaveHistoryLocked(current.LastActivity)
 	}
+}
+
+// sameShow reports two episodes of one series: the same IMDb (or tmdb:) id,
+// or the same title when neither has one. Films never match: TMDB film and
+// series ids are separate number ranges.
+func sameShow(a, b PlaybackSession) bool {
+	if a.Kind != "series" || b.Kind != "series" {
+		return false
+	}
+	if a.IMDb != "" || b.IMDb != "" {
+		return a.IMDb == b.IMDb
+	}
+	return a.Title != "" && strings.EqualFold(a.Title, b.Title)
 }
 
 // playbackGroupKey identifies one person watching one title (or episode) from

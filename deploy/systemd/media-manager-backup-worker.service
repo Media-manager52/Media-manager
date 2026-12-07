@@ -1,0 +1,21 @@
+# Backups for a production API with BACKGROUND_TASKS=off (playback only).
+# The worker exits when an update changes the database schema; Restart=always
+# starts it again from the API's new image.
+[Unit]
+Description=Media Manager encrypted backup worker in playback-only mode
+After=docker.service
+Requires=docker.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+UMask=0077
+ExecStartPre=-/usr/bin/docker rm -f media-manager-backup-worker
+ExecStart=/usr/local/libexec/start-media-manager-backup-worker
+ExecStop=-/usr/bin/docker stop --timeout 60 media-manager-backup-worker
+Restart=always
+RestartSec=20
+TimeoutStopSec=75
+
+[Install]
+WantedBy=multi-user.target
