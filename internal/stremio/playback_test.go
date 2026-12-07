@@ -89,7 +89,108 @@ func TestQualityAndDeviceNames(t *testing.T) {
 	if got := qualityLabel("x.mkv", "3840x2160"); got != "4K" {
 		t.Errorf("resolution fact = %q", got)
 	}
-	if deviceName("Stremio/4.4 (Windows)") != "Stremio" || deviceName("") != "" {
+	if deviceName("Stremio/4.4 (Windows)") != "Stremio" || deviceName("okhttp/4.12.0") != "Nuvio / Android" || deviceName("Lavf/60.16.100") != "Nuvio / Afspiller" || deviceName("") != "" {
 		t.Error("device names")
+	}
+}
+
+func TestBufferGapBitrateSeasonPackSizeAndEpisodeSwitch(t *testing.T) {
+	now := time.Date(2026, 12, 6, 20, 0, 0, 0, time.UTC)
+	tracker := newPlaybackTracker(filepath.Join(t.TempDir(), "playback.json"))
+	tracker.now = func() time.Time { return now }
+
+	viewer := requestViewer{Name: "ViewerA", Profile: "main"}
+	ep9 := playbackInfo{Kind: "series", Title: "Show", IMDb: "tt1111111", Season: 1, Episode: 9, Source: "Usenet", SizeBytes: 22_000_000_000}
+	ep10 := playbackInfo{Kind: "series", Title: "Show", IMDb: "tt1111111", Season: 1, Episode: 10, Source: "Usenet", SizeBytes: 22_000_000_000}
+
+	// Simulate an HTTP 206 range response revealing actual episode size (650 MB instead of 22 GB pack).
+	req9 := httptest.NewRequest(http.MethodGet, "/usenet/ep9", nil)
+	req9.RemoteAddr = "198.51.100.10:50000"
+	req9.Header.Set("User-Agent", "okhttp/4.12.0")
+	report9 := tracker.begin("main|ViewerA|usenet/ep9", viewer, ep9, req9, 0)
+	rec := httptest.NewRecorder()
+	cw := &countingWriter{
+		ResponseWriter: rec,
+		onTotal:        func(total int64) { tracker.noteFileSize("main|ViewerA|usenet/ep9", total) },
+		report:         report9,
+	}
+	cw.Header().Set("Content-Range", "bytes 0-1048575/650000000")
+	cw.WriteHeader(http.StatusPartialContent)
+	now = now.Add(time.Second)
+	report9(20<<20, true) // 20 MiB burst closed
+
+	// 25s into the buffer gap (open == 0): must remain "playing" with smooth non-zero bitrate and real 650 MB size.
+	now = now.Add(25 * time.Second)
+	live, _ := tracker.snapshot()
+	if len(live) != 1 || live[0].State != "playing" || live[0].BitsPerSecond <= 0 || live[0].SizeBytes != 650_000_000 {
+		t.Fatalf("during buffer gap: %+v", live)
+	}
+
+	// Starting Episode 10 (>= 1 MiB) from the same viewer & address immediately retires closed Episode 9 to history.
+	now = now.Add(5 * time.Second)
+	req10 := httptest.NewRequest(http.MethodGet, "/usenet/ep10", nil)
+	req10.RemoteAddr = "198.51.100.10:50001"
+	req10.Header.Set("User-Agent", "okhttp/4.12.0")
+	report10 := tracker.begin("main|ViewerA|usenet/ep10", viewer, ep10, req10, 620_000_000)
+	tracker.noteFileSize("main|ViewerA|usenet/ep10", 650_000_000)
+	report10(25_000_000, true) // position = 645 MB (99.2% -> near EOF)
+
+	live, history := tracker.snapshot()
+	if len(live) != 1 || live[0].Episode != 10 || len(history) != 1 || history[0].Episode != 9 {
+		t.Fatalf("after episode switch: live=%+v history=%+v", live, history)
+	}
+
+	// Near-EOF closed session expires after 90s instead of waiting 4 minutes.
+	now = now.Add(95 * time.Second)
+	live, history = tracker.snapshot()
+	if len(live) != 0 || len(history) != 2 {
+		t.Fatalf("after near-EOF grace: live=%+v history=%+v", live, history)
+	}
+
+	// Shared-link history cleanup deletes only Viewer == "" rows.
+	shared := requestViewer{Profile: "main"}
+	rShared := tracker.begin("main||usenet/shared", shared, ep9, req9, 0)
+	rShared(5<<20, true)
+	now = now.Add(playbackEndAfter + time.Minute)
+	_, history = tracker.snapshot()
+	if len(history) != 3 {
+		t.Fatalf("want 3 history rows before cleanup, got %d", len(history))
+	}
+	if removed := tracker.clearSharedHistory(); removed != 1 {
+		t.Fatalf("removed = %d, want 1", removed)
+	}
+	_, history = tracker.snapshot()
+	if len(history) != 2 || history[0].Viewer == "" || history[1].Viewer == "" {
+		t.Fatalf("shared row remained or named rows lost: %+v", history)
+	}
+}
+
+func TestSharedLinksToggleBlocksSharedTokensOnly(t *testing.T) {
+	_, _, kids := newKidsAddonWithService(t)
+	kids.cfg.AddonToken = kidsTestToken
+	owner := newAddon(config{AddonToken: testToken, PublicBaseURL: "https://owner.example.test", AltMountRoot: kids.cfg.AltMountRoot}, kids.mm, cinemeta{})
+	store := newViewerStore(filepath.Join(t.TempDir(), "viewers.json"))
+	liv, err := store.add("Liv", "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler, err := newProfileHandler(store, newPlaybackTracker(""), owner, kids)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.setSharedLinksEnabled(false); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/" + testToken + "/manifest.json", "/" + kidsTestToken + "/manifest.json"} {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("shared path %s answered %d when disabled, want 404", path, rec.Code)
+		}
+	}
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/"+liv.Token+"/manifest.json", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("personal viewer token answered %d, want 200", rec.Code)
 	}
 }

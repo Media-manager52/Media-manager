@@ -58,12 +58,13 @@ type playbackInfo struct {
 }
 
 const (
-	playbackPausedAfter        = 30 * time.Second
-	playbackEndAfter           = 10 * time.Minute
+	playbackPlayingGrace       = 50 * time.Second
+	playbackEOFEndAfter        = 90 * time.Second
+	playbackEndAfter           = 4 * time.Minute
 	playbackHistoryMergeWindow = 3 * time.Hour
 	playbackHistoryMax         = 2000
 	playbackHistoryKeep        = 90 * 24 * time.Hour
-	playbackRateWindow         = 15 * time.Second
+	playbackRateWindow         = 45 * time.Second
 	// Players read a few kilobytes to look at a file before they play it;
 	// such a look is not a session.
 	playbackMinimumBytes = 1 << 20
@@ -76,8 +77,10 @@ type rateSample struct {
 
 type liveSession struct {
 	PlaybackSession
-	open    int
-	samples []rateSample
+	open           int
+	samples        []rateSample
+	burstStartAt   time.Time
+	burstStartSent int64
 }
 
 type playbackTracker struct {
@@ -148,14 +151,18 @@ func (tracker *playbackTracker) begin(key string, viewer requestViewer, info pla
 			Season: info.Season, Episode: info.Episode, IMDb: info.IMDb, Poster: info.Poster, Release: info.Release,
 			Source: info.Source, Quality: info.Quality, SizeBytes: info.SizeBytes, DurationSeconds: info.DurationSeconds,
 			StartedAt: now,
-		}}
+		}, burstStartAt: now}
 		tracker.sessions[key] = session
+	} else if len(session.samples) == 0 || now.Sub(session.samples[len(session.samples)-1].at) > playbackRateWindow {
+		session.burstStartAt = now
+		session.burstStartSent = session.BytesSent
 	}
 	session.open++
 	session.LastActivity = now
 	session.Device, session.Address = deviceName(r.UserAgent()), clientAddress(r)
 	tracker.mu.Unlock()
 	var reported int64
+	var retiredChecked bool
 	return func(sent int64, done bool) {
 		tracker.mu.Lock()
 		defer tracker.mu.Unlock()
@@ -185,10 +192,66 @@ func (tracker *playbackTracker) begin(key string, viewer requestViewer, info pla
 				copy(session.samples, session.samples[cut:])
 				session.samples = session.samples[:remaining]
 			}
+			if !retiredChecked && session.BytesSent >= playbackMinimumBytes {
+				retiredChecked = true
+				tracker.retireSupersededLocked(key, session)
+			}
 		}
 		if done {
 			session.open--
 		}
+	}
+}
+
+// noteFileSize updates a session's real byte length once the HTTP response
+// reveals the actual file size on the mount (fixing progress and next-episode
+// prewarming for season packs where choice.size is the entire pack).
+func (tracker *playbackTracker) noteFileSize(key string, total int64) {
+	if tracker == nil || total <= 0 {
+		return
+	}
+	tracker.mu.Lock()
+	if session := tracker.sessions[key]; session != nil {
+		session.SizeBytes = total
+	}
+	tracker.mu.Unlock()
+}
+
+// retireSupersededLocked ends any earlier closed (open == 0) session from the
+// same person and address when they start watching a different title or
+// episode, so switching episodes never leaves a ghost paused card behind.
+func (tracker *playbackTracker) retireSupersededLocked(key string, current *liveSession) {
+	currentWatch := playbackWatchKey(current.PlaybackSession)
+	var retired []PlaybackSession
+	for otherKey, other := range tracker.sessions {
+		if otherKey == key || other.open > 0 {
+			continue
+		}
+		if other.Profile != current.Profile || other.Viewer != current.Viewer || other.Address != current.Address {
+			continue
+		}
+		if current.Viewer == "" && other.Device != "" && current.Device != "" && other.Device != current.Device {
+			continue
+		}
+		if playbackWatchKey(other.PlaybackSession) == currentWatch || !other.LastActivity.Before(current.LastActivity) {
+			continue
+		}
+		delete(tracker.sessions, otherKey)
+		if other.BytesSent < playbackMinimumBytes {
+			continue
+		}
+		ended := other.LastActivity
+		finished := other.PlaybackSession
+		finished.EndedAt, finished.State, finished.BitsPerSecond = &ended, "stopped", 0
+		retired = append(retired, finished)
+	}
+	if len(retired) > 0 {
+		sortFinishedSessions(retired)
+		for _, finished := range retired {
+			tracker.recordHistoryLocked(finished)
+		}
+		tracker.dirty = true
+		tracker.pruneAndSaveHistoryLocked(current.LastActivity)
 	}
 }
 
@@ -328,12 +391,20 @@ func (tracker *playbackTracker) pruneAndSaveHistoryLocked(now time.Time) {
 	tracker.saveLocked()
 }
 
-// expireLocked moves sessions nobody read for playbackEndAfter to the
-// history; short looks at a file are dropped.
+// expireLocked moves sessions nobody read for playbackEndAfter (or
+// playbackEOFEndAfter once end credits are reached) to the history; short
+// looks at a file are dropped.
 func (tracker *playbackTracker) expireLocked(now time.Time) {
 	var expired []PlaybackSession
 	for key, session := range tracker.sessions {
-		if session.open > 0 || now.Sub(session.LastActivity) < playbackEndAfter {
+		if session.open > 0 {
+			continue
+		}
+		limit := playbackEndAfter
+		if session.SizeBytes >= 16<<20 && session.PositionBytes >= session.SizeBytes*94/100 {
+			limit = playbackEOFEndAfter
+		}
+		if now.Sub(session.LastActivity) < limit {
 			continue
 		}
 		delete(tracker.sessions, key)
@@ -353,6 +424,33 @@ func (tracker *playbackTracker) expireLocked(now time.Time) {
 		tracker.dirty = true
 	}
 	tracker.pruneAndSaveHistoryLocked(now)
+}
+
+// clearSharedHistory deletes finished history entries recorded on a shared
+// profile link (Viewer == "") and returns the number of removed entries.
+func (tracker *playbackTracker) clearSharedHistory() int {
+	if tracker == nil {
+		return 0
+	}
+	now := tracker.now()
+	tracker.mu.Lock()
+	defer tracker.mu.Unlock()
+	tracker.loadLocked()
+	kept := make([]PlaybackSession, 0, len(tracker.history))
+	removed := 0
+	for _, session := range tracker.history {
+		if session.Viewer == "" {
+			removed++
+			continue
+		}
+		kept = append(kept, session)
+	}
+	if removed > 0 {
+		tracker.history = kept
+		tracker.dirty = true
+		tracker.pruneAndSaveHistoryLocked(now)
+	}
+	return removed
 }
 
 func (tracker *playbackTracker) saveLocked() {
@@ -417,17 +515,30 @@ func moreActiveLiveSession(a, b PlaybackSession) bool {
 	return a.ID > b.ID
 }
 
+type liveCandidate struct {
+	PlaybackSession
+	open bool
+}
+
 // mergeLiveGroup collapses concurrent streams for the same watch into one card:
 // the most recently active stream provides ID, Release, Quality, PositionBytes,
 // SizeBytes, Source, Device, and LastActivity; StartedAt is the earliest start
 // across the group so the card reflects when the watch began (matching merged
-// history rows); State is "playing" if any member is playing; BitsPerSecond and
-// BytesSent are summed across all members.
-func mergeLiveGroup(members []PlaybackSession) PlaybackSession {
-	base := members[0]
+// history rows); State is "playing" if any member is playing; BytesSent is
+// summed across all members; BitsPerSecond sums open transfers when any socket
+// is currently open, or uses the smoothed buffer bitrate otherwise.
+func mergeLiveGroup(members []liveCandidate) PlaybackSession {
+	base := members[0].PlaybackSession
 	for _, m := range members[1:] {
-		if moreActiveLiveSession(m, base) {
-			base = m
+		if moreActiveLiveSession(m.PlaybackSession, base) {
+			base = m.PlaybackSession
+		}
+	}
+	anyOpenPlaying := false
+	for _, m := range members {
+		if m.open && m.State == "playing" {
+			anyOpenPlaying = true
+			break
 		}
 	}
 	merged := base
@@ -441,19 +552,24 @@ func mergeLiveGroup(members []PlaybackSession) PlaybackSession {
 			merged.State = "playing"
 		}
 		merged.BytesSent += m.BytesSent
-		merged.BitsPerSecond += m.BitsPerSecond
+		if m.State == "playing" && (!anyOpenPlaying || m.open) {
+			merged.BitsPerSecond += m.BitsPerSecond
+		}
 	}
 	return merged
 }
 
-func mergeLiveSessions(views []PlaybackSession) []PlaybackSession {
-	if len(views) <= 1 {
-		return views
+func mergeLiveSessions(views []liveCandidate) []PlaybackSession {
+	if len(views) == 0 {
+		return nil
+	}
+	if len(views) == 1 {
+		return []PlaybackSession{views[0].PlaybackSession}
 	}
 	order := make([]playbackGroupKey, 0, len(views))
-	groups := make(map[playbackGroupKey][]PlaybackSession, len(views))
+	groups := make(map[playbackGroupKey][]liveCandidate, len(views))
 	for _, view := range views {
-		key := playbackWatchKey(view)
+		key := playbackWatchKey(view.PlaybackSession)
 		if _, exists := groups[key]; !exists {
 			order = append(order, key)
 		}
@@ -466,6 +582,37 @@ func mergeLiveSessions(views []PlaybackSession) []PlaybackSession {
 	return merged
 }
 
+func sessionBitrate(session *liveSession, now time.Time) int64 {
+	if len(session.samples) == 0 {
+		return 0
+	}
+	last := session.samples[len(session.samples)-1]
+	if session.open > 0 {
+		if len(session.samples) > 1 {
+			first := session.samples[0]
+			if seconds := last.at.Sub(first.at).Seconds(); seconds > 0 && last.bytes > first.bytes {
+				return int64(float64(last.bytes-first.bytes) * 8 / seconds)
+			}
+		}
+		delta := last.bytes - session.burstStartSent
+		seconds := max(last.at.Sub(session.burstStartAt).Seconds(), now.Sub(session.burstStartAt).Seconds())
+		if delta > 0 && seconds > 0 {
+			return int64(float64(delta) * 8 / max(seconds, 1))
+		}
+		return 0
+	}
+	startAt, startBytes := session.burstStartAt, session.burstStartSent
+	if len(session.samples) > 1 && session.samples[0].bytes < last.bytes && (startAt.IsZero() || session.samples[0].at.Before(startAt)) {
+		startAt, startBytes = session.samples[0].at, session.samples[0].bytes
+	}
+	delta := last.bytes - startBytes
+	if delta <= 0 || startAt.IsZero() {
+		return 0
+	}
+	seconds := max(now.Sub(startAt).Seconds(), 1)
+	return int64(float64(delta) * 8 / seconds)
+}
+
 // Playback returns the live sessions, newest first, and the history. Live
 // streams belonging to the same person watching the same title from the same
 // address are merged into one card using the earliest StartedAt of the group.
@@ -475,24 +622,26 @@ func (tracker *playbackTracker) snapshot() (live []PlaybackSession, history []Pl
 	defer tracker.mu.Unlock()
 	tracker.loadLocked()
 	tracker.expireLocked(now)
+	var candidates []liveCandidate
 	for _, session := range tracker.sessions {
 		if session.BytesSent == 0 || (session.BytesSent < playbackMinimumBytes && session.open == 0) {
 			continue
 		}
 		view := session.PlaybackSession
+		idle := now.Sub(session.LastActivity)
+		nearEOF := session.SizeBytes >= 16<<20 && session.PositionBytes >= session.SizeBytes*96/100
 		view.State = "paused"
-		if session.open > 0 && now.Sub(session.LastActivity) < playbackPausedAfter || now.Sub(session.LastActivity) < playbackPausedAfter/3 {
+		if session.open > 0 && idle < playbackPlayingGrace {
+			view.State = "playing"
+		} else if session.open == 0 && idle < playbackPlayingGrace && !(nearEOF && idle >= 20*time.Second) {
 			view.State = "playing"
 		}
-		if len(session.samples) > 1 && view.State == "playing" {
-			first, last := session.samples[0], session.samples[len(session.samples)-1]
-			if seconds := last.at.Sub(first.at).Seconds(); seconds > 0 {
-				view.BitsPerSecond = int64(float64(last.bytes-first.bytes) * 8 / seconds)
-			}
+		if view.State == "playing" {
+			view.BitsPerSecond = sessionBitrate(session, now)
 		}
-		live = append(live, view)
+		candidates = append(candidates, liveCandidate{PlaybackSession: view, open: session.open > 0})
 	}
-	live = mergeLiveSessions(live)
+	live = mergeLiveSessions(candidates)
 	sort.Slice(live, func(i, j int) bool {
 		if !live[i].StartedAt.Equal(live[j].StartedAt) {
 			return live[i].StartedAt.After(live[j].StartedAt)
@@ -583,8 +732,16 @@ func deviceName(agent string) string {
 		return "Nuvio"
 	case strings.Contains(lower, "exoplayer") || strings.Contains(lower, "media3"):
 		return "Android-afspiller (Nuvio/Stremio)"
+	case strings.Contains(lower, "okhttp"):
+		return "Nuvio / Android"
+	case strings.Contains(lower, "lavf"):
+		return "Nuvio / Afspiller"
 	case strings.Contains(lower, "stremio"):
 		return "Stremio"
+	case strings.Contains(lower, "kodi"):
+		return "Kodi"
+	case strings.Contains(lower, "infuse"):
+		return "Infuse"
 	case strings.Contains(lower, "mpv") || strings.Contains(lower, "libmpv"):
 		return "mpv"
 	case strings.Contains(lower, "vlc"):
@@ -619,18 +776,49 @@ func clientAddress(r *http.Request) string {
 	return host
 }
 
+// parseResponseTotalSize extracts the underlying media file's total byte size
+// from Content-Range (206) or Content-Length (200).
+func parseResponseTotalSize(code int, header http.Header) int64 {
+	switch code {
+	case http.StatusPartialContent:
+		if _, totalStr, ok := strings.Cut(header.Get("Content-Range"), "/"); ok {
+			if total, err := strconv.ParseInt(strings.TrimSpace(totalStr), 10, 64); err == nil && total > 0 {
+				return total
+			}
+		}
+	case http.StatusOK:
+		if total, err := strconv.ParseInt(strings.TrimSpace(header.Get("Content-Length")), 10, 64); err == nil && total > 0 {
+			return total
+		}
+	}
+	return 0
+}
+
 // countingWriter reports every byte of a successful video answer to the tracker.
 type countingWriter struct {
 	http.ResponseWriter
-	status int
-	sent   int64
-	report func(sent int64, done bool)
-	last   time.Time
+	status  int
+	sent    int64
+	sized   bool
+	onTotal func(total int64)
+	report  func(sent int64, done bool)
+	last    time.Time
+}
+
+func (writer *countingWriter) noteSize() {
+	if writer.sized || writer.onTotal == nil {
+		return
+	}
+	writer.sized = true
+	if total := parseResponseTotalSize(writer.status, writer.Header()); total > 0 {
+		writer.onTotal(total)
+	}
 }
 
 func (writer *countingWriter) WriteHeader(code int) {
 	if writer.status == 0 {
 		writer.status = code
+		writer.noteSize()
 	}
 	writer.ResponseWriter.WriteHeader(code)
 }
@@ -638,6 +826,7 @@ func (writer *countingWriter) WriteHeader(code int) {
 func (writer *countingWriter) Write(data []byte) (int, error) {
 	if writer.status == 0 {
 		writer.status = http.StatusOK
+		writer.noteSize()
 	}
 	n, err := writer.ResponseWriter.Write(data)
 	if writer.status == http.StatusOK || writer.status == http.StatusPartialContent {

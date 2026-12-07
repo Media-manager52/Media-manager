@@ -23,9 +23,23 @@ export function progressText(session: APIPlaybackSession): string {
   return session.size_bytes ? `${Math.round(percent)} %` : ""
 }
 
+/** Remaining running time when known ("28 min tilbage"). */
+export function remainingTimeText(session: APIPlaybackSession): string {
+  if (!session.duration_seconds || session.duration_seconds <= 0 || !session.size_bytes) return ""
+  const percent = progressPercent(session)
+  const remaining = Math.max(0, ((100 - percent) / 100) * session.duration_seconds)
+  if (remaining < 60) return ""
+  return `${formatPlayTime(remaining)} tilbage`
+}
+
 /** "S1 E2" for an episode. */
 export function episodeLabel(session: APIPlaybackSession): string {
   return session.season || session.episode ? `S${session.season ?? 0} E${session.episode ?? 0}` : ""
+}
+
+/** Whether a session used a profile-wide shared link instead of a personal viewer link. */
+export function isSharedLinkSession(session: Pick<APIPlaybackSession, "viewer">): boolean {
+  return !session.viewer
 }
 
 /** The person, or which shared link was used. */
@@ -47,7 +61,7 @@ export function sessionLength(session: APIPlaybackSession): number {
   return Math.max(0, (Date.parse(end) - Date.parse(session.started_at)) / 1000)
 }
 
-/** Plays per person in the history, most first. */
+/** Plays per viewer label in the history, most first. */
 export function playsPerViewer(history: APIPlaybackSession[]): Array<{ name: string; plays: number; seconds: number }> {
   const counts = new Map<string, { plays: number; seconds: number }>()
   for (const session of history) {
@@ -58,6 +72,72 @@ export function playsPerViewer(history: APIPlaybackSession[]): Array<{ name: str
     counts.set(name, entry)
   }
   return [...counts.entries()].map(([name, entry]) => ({ name, ...entry })).sort((a, b) => b.plays - a.plays || a.name.localeCompare(b.name, "da"))
+}
+
+export type NamedViewerSummary = {
+  name: string
+  profile: string
+  plays: number
+  seconds: number
+  lastTitle: string
+  lastAt: string
+}
+
+/** Per-person stats for named viewers only (excludes shared-link sessions). */
+export function namedViewerSummaries(history: APIPlaybackSession[]): NamedViewerSummary[] {
+  const map = new Map<string, NamedViewerSummary>()
+  for (const session of history) {
+    if (!session.viewer) continue
+    const existing = map.get(session.viewer)
+    const ep = episodeLabel(session)
+    const label = ep ? `${session.title} · ${ep}` : session.title
+    if (!existing) {
+      map.set(session.viewer, {
+        name: session.viewer,
+        profile: session.profile,
+        plays: 1,
+        seconds: sessionLength(session),
+        lastTitle: label,
+        lastAt: session.started_at,
+      })
+      continue
+    }
+    existing.plays++
+    existing.seconds += sessionLength(session)
+    if (Date.parse(session.started_at) > Date.parse(existing.lastAt)) {
+      existing.lastTitle = label
+      existing.lastAt = session.started_at
+    }
+  }
+  return [...map.values()].sort((a, b) => b.plays - a.plays || a.name.localeCompare(b.name, "da"))
+}
+
+export type SharedLinkSummary = {
+  liveCount: number
+  historyCount: number
+  labels: Array<{ label: string; count: number }>
+  addresses: string[]
+}
+
+/** Summarizes any remaining usage of the profile-wide shared links. */
+export function sharedLinkSummary(live: APIPlaybackSession[], history: APIPlaybackSession[]): SharedLinkSummary {
+  const liveShared = live.filter(isSharedLinkSession)
+  const historyShared = history.filter(isSharedLinkSession)
+  const byLabel = new Map<string, number>()
+  for (const s of historyShared) {
+    const label = viewerLabel(s)
+    byLabel.set(label, (byLabel.get(label) ?? 0) + 1)
+  }
+  const addresses = new Set<string>()
+  for (const s of [...liveShared, ...historyShared]) {
+    if (s.address) addresses.add(s.address)
+  }
+  return {
+    liveCount: liveShared.length,
+    historyCount: historyShared.length,
+    labels: [...byLabel.entries()].map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count),
+    addresses: [...addresses].slice(0, 5),
+  }
 }
 
 /** Adaptive poll interval: quicker while someone watches, calmer when idle. */

@@ -24,6 +24,36 @@ test("Afspilning shows who watches what, live and lately", async ({ page }) => {
   await expect(row).toContainText("Voksen (fælles link)")
 })
 
+test("Afspilning is in the main menu with live count and supports clearing shared-link history", async ({ page }) => {
+  test.skip(test.info().project.name !== "desktop", "tests desktop sidebar live badge and cleanup")
+  const writes = await mockApi(page)
+  let historyRows = [
+    finished,
+    { ...live, id: "kids|Liv|usenet/3", state: "stopped", title: "Frost", season: undefined, episode: undefined, ended_at: new Date().toISOString() },
+  ]
+  await page.route("**/api/v1/system/playback**", async (route) => {
+    if (route.request().method() === "DELETE") {
+      writes.push({ method: "DELETE", path: new URL(route.request().url()).pathname, body: null })
+      historyRows = historyRows.filter((item) => item.viewer !== "")
+      return route.fulfill({ json: { data: { removed: 1 } } })
+    }
+    return route.fulfill({ json: { data: { live: [live], history: historyRows } } })
+  })
+  await page.goto("/")
+  const menu = page.getByRole("navigation", { name: "Hovedmenu" })
+  const navLink = menu.getByRole("link", { name: /^Afspilning/ })
+  await expect(navLink).toContainText("1")
+  await navLink.click()
+  await expect(page).toHaveURL(/\/afspilning$/)
+  await expect(page.getByRole("heading", { level: 1, name: "Afspilning" })).toBeVisible()
+  await page.getByRole("button", { name: "Ryd fælles-link historik" }).click()
+  const dialog = page.getByRole("dialog", { name: "Ryd fælles-link historik" })
+  await dialog.getByRole("button", { name: "Ryd fælles-link poster" }).click()
+  await expect.poll(() => writes.at(-1)).toEqual({ method: "DELETE", path: "/api/v1/system/playback/shared-history", body: null })
+  await expect(page.getByRole("listitem").filter({ hasText: "Marty Supreme" })).toHaveCount(0)
+  await expect(page.getByRole("listitem").filter({ hasText: "Frost" })).toBeVisible()
+})
+
 test("the overview shows who watches right now and hides when nobody does", async ({ page }) => {
   await mockApi(page)
   let sessions = [live]
@@ -72,4 +102,22 @@ test("a person can be renamed without a new address", async ({ page }) => {
   await dialog.getByLabel("Nyt navn").fill("Mor")
   await dialog.getByRole("button", { name: "Gem navn" }).click()
   await expect.poll(() => writes.at(-1)).toEqual({ method: "PATCH", path: "/api/v1/settings/stremio/viewers/Main%201", body: { name: "Mor" } })
+})
+
+test("shared Stremio addresses can be turned off once everyone has a personal address", async ({ page }) => {
+  const writes = await mockApi(page)
+  let sharedEnabled = true
+  await page.route("**/api/v1/settings/stremio", async (route) => {
+    if (route.request().method() === "PATCH") {
+      const body = JSON.parse(route.request().postData() ?? "{}")
+      writes.push({ method: "PATCH", path: "/api/v1/settings/stremio", body })
+      sharedEnabled = Boolean(body.shared_links_enabled)
+    }
+    return route.fulfill({ json: { data: { enabled: true, shared_links_enabled: sharedEnabled, manifest_url: "https://stremio.example.test/t/manifest.json" } } })
+  })
+  await page.route("**/api/v1/settings/stremio/viewers", (route) => route.fulfill({ json: { data: [] } }))
+  await page.goto("/indstillinger/stremio")
+  await page.getByRole("button", { name: "Slå fælles adresser fra" }).click()
+  await expect.poll(() => writes.at(-1)).toEqual({ method: "PATCH", path: "/api/v1/settings/stremio", body: { shared_links_enabled: false } })
+  await expect(page.getByText("Slået fra", { exact: true })).toBeVisible()
 })

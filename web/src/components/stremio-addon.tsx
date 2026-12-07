@@ -2,11 +2,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Pencil, Trash2 } from "lucide-react"
 import { useState, type FormEvent } from "react"
 
-import { createStremioViewer, deleteStremioViewer, renameStremioViewer, loadStremioAddon, loadStremioViewers, type APIStremioViewer } from "@/api/client"
+import { createStremioViewer, deleteStremioViewer, loadStremioAddon, loadStremioViewers, renameStremioViewer, updateStremioSettings, type APIStremioViewer } from "@/api/client"
 import { chipColor, initials } from "@/components/icon-chip"
 import { fieldClass } from "@/components/setup-forms"
 import { useToast } from "@/components/toast"
-import { Button, Card, CardHeader, Dialog, Empty, ErrorBox, ListSkeleton } from "@/components/ui"
+import { Badge, Button, Card, CardHeader, Dialog, Empty, ErrorBox, ListSkeleton } from "@/components/ui"
 import { errorMessage } from "@/i18n"
 
 /** stremio:// opens the address in the Stremio app instead of the browser. */
@@ -27,7 +27,7 @@ function AddonLinks({ title, description, manifest, configure }: { title: string
   return (
     <Card>
       <CardHeader title={title} description={description} />
-      <div className="space-y-3 px-5 pb-5">
+      <div className="space-y-3 px-5 pb-5 pt-4">
         <label className="block text-sm font-medium" htmlFor={`${title}-url`}>Adresse til at installere tilføjelsen</label>
         <input id={`${title}-url`} readOnly value={manifest} onFocus={(event) => event.currentTarget.select()} className="w-full rounded-lg border border-line bg-surface-2 px-3 py-2 font-mono text-xs" />
         <div className="flex flex-wrap gap-2">
@@ -42,7 +42,18 @@ function AddonLinks({ title, description, manifest, configure }: { title: string
 }
 
 export function StremioAddonSection() {
+  const toast = useToast()
+  const queryClient = useQueryClient()
   const query = useQuery({ queryKey: ["stremio-addon"], queryFn: ({ signal }) => loadStremioAddon(signal) })
+  const toggleShared = useMutation({
+    mutationFn: (enabled: boolean) => updateStremioSettings(enabled),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(["stremio-addon"], updated)
+      toast("good", updated.shared_links_enabled ? "De fælles adresser er slået til igen." : "De fælles adresser er slået fra. Kun personlige adresser virker nu.")
+    },
+    onError: (error) => toast("bad", errorMessage(error)),
+  })
+
   if (query.error) return <ErrorBox error={query.error} retry={() => query.refetch()} />
   if (query.isPending) return <Card><ListSkeleton rows={3} /></Card>
   const addon = query.data
@@ -62,11 +73,43 @@ export function StremioAddonSection() {
       </Card>
     )
   }
+
+  const sharedEnabled = addon.shared_links_enabled !== false
+
   return (
     <div className="space-y-6">
-      <AddonLinks title="Stremio og Nuvio" description={`Dit bibliotek, kataloger og udgivelser fra Usenet afspillet gennem AltMount. Version ${addon.version ?? ""}.`} manifest={addon.manifest_url} configure={addon.configure_url} />
-      {addon.kids_manifest_url ? <AddonLinks title="Børneprofil" description="Kun titler fra børnekataloget; installér den på børnenes profil." manifest={addon.kids_manifest_url} configure={addon.kids_configure_url} /> : null}
       <ViewersCard kids={Boolean(addon.kids_manifest_url)} />
+      <Card>
+        <CardHeader
+          title={(
+            <span className="inline-flex items-center gap-2">
+              Fælles adresser
+              <Badge tone={sharedEnabled ? "good" : "neutral"}>{sharedEnabled ? "Slået til" : "Slået fra"}</Badge>
+            </span>
+          )}
+          description="Når alle har fået deres egen personlige adresse ovenfor, kan du slå de fælles adresser fra her — så kan kun personlige links bruges, og Afspilning viser altid præcis hvem der ser hvad."
+          action={(
+            <Button
+              variant={sharedEnabled ? "secondary" : "primary"}
+              busy={toggleShared.isPending}
+              onClick={() => toggleShared.mutate(!sharedEnabled)}
+            >
+              {sharedEnabled ? "Slå fælles adresser fra" : "Slå fælles adresser til"}
+            </Button>
+          )}
+        />
+        {!sharedEnabled ? (
+          <div className="px-5 py-4 text-sm text-text-2">
+            De fælles adresser til voksen- og børneprofilen er slået fra. Alle personlige adresser i listen ovenfor virker som normalt.
+          </div>
+        ) : null}
+      </Card>
+      {sharedEnabled ? (
+        <>
+          <AddonLinks title="Stremio og Nuvio (fælles voksen-adresse)" description={`Dit bibliotek, kataloger og udgivelser fra Usenet afspillet gennem AltMount. Version ${addon.version ?? ""}.`} manifest={addon.manifest_url} configure={addon.configure_url} />
+          {addon.kids_manifest_url ? <AddonLinks title="Børneprofil (fælles børne-adresse)" description="Kun titler fra børnekataloget; installér den på børnenes profil." manifest={addon.kids_manifest_url} configure={addon.kids_configure_url} /> : null}
+        </>
+      ) : null}
     </div>
   )
 }
@@ -126,8 +169,8 @@ function ViewersCard({ kids }: { kids: boolean }) {
   }
   return (
     <Card>
-      <CardHeader title="Personer" description="Giv hver person sin egen adresse, så System → Afspilning viser, hvem der ser hvad. Den åbner den samme profil som ovenfor; installér den i personens Nuvio-profil i stedet for den fælles adresse." />
-      {viewers.error ? <div className="px-5 pb-3"><ErrorBox error={viewers.error} retry={() => viewers.refetch()} /></div> : null}
+      <CardHeader title="Personer" description="Giv hver person sin egen adresse, så Afspilning viser præcis hvem der ser hvad. Installér adressen i personens Nuvio-profil i stedet for den fælles adresse." />
+      {viewers.error ? <div className="px-5 pb-3 pt-3"><ErrorBox error={viewers.error} retry={() => viewers.refetch()} /></div> : null}
       <ul className="divide-y divide-line">
         {(viewers.data ?? []).map((viewer) => (
           <li key={viewer.name} className="flex flex-wrap items-center gap-3 px-5 py-2.5">
@@ -158,21 +201,21 @@ function ViewersCard({ kids }: { kids: boolean }) {
         footer={
           <>
             <Button variant="ghost" disabled={rename.isPending} onClick={() => setRenaming(null)}>Fortryd</Button>
-            <Button variant="primary" busy={rename.isPending} disabled={!renaming || !renameText.trim() || renameText.trim() === renaming.name} onClick={() => { if (renaming && renameText.trim()) rename.mutate({ viewer: renaming, newName: renameText.trim() }) }}>Gem navn</Button>
+            <Button variant="primary" busy={rename.isPending} disabled={!renameText.trim() || renameText.trim() === renaming?.name} onClick={() => { const trimmed = renameText.trim(); if (renaming && trimmed) rename.mutate({ viewer: renaming, newName: trimmed }) }}>Gem navn</Button>
           </>
         }
       >
         {renaming ? (
           <form onSubmit={submitRename}>
-            <p className="mb-3">Adressen bliver den samme, så intet skal installeres igen.</p>
-            <label className="block text-sm font-medium text-text">Nyt navn<input value={renameText} onChange={(event) => setRenameText(event.target.value)} maxLength={40} className={fieldClass} /></label>
+            <p className="mb-3">Adressen i Nuvio eller Stremio ændrer sig ikke; fremtidige afspilninger vises under det nye navn.</p>
+            <label className="block text-sm font-medium text-text">Nyt navn<input autoFocus value={renameText} onChange={(event) => setRenameText(event.target.value)} maxLength={40} className={fieldClass} /></label>
           </form>
         ) : null}
       </Dialog>
       <Dialog
         open={removing !== null}
         onClose={() => { if (!remove.isPending) setRemoving(null) }}
-        title={removing ? `Slet ${removing.name}?` : "Slet person"}
+        title={removing ? `Slet ${removing.name}?` : "Slet"}
         footer={
           <>
             <Button variant="ghost" disabled={remove.isPending} onClick={() => setRemoving(null)}>Fortryd</Button>
@@ -180,7 +223,7 @@ function ViewersCard({ kids }: { kids: boolean }) {
           </>
         }
       >
-        {removing ? <p>Adressen holder op med at virke med det samme.</p> : null}
+        {removing ? `${removing.name}s adresse holder op med at virke med det samme i Stremio og Nuvio.` : null}
       </Dialog>
     </Card>
   )

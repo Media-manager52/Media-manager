@@ -41,14 +41,16 @@ var (
 type viewerStore struct {
 	path string
 
-	mu        sync.Mutex
-	viewers   []Viewer
-	modTime   time.Time
-	checkedAt time.Time
+	mu                  sync.Mutex
+	viewers             []Viewer
+	sharedLinksDisabled bool
+	modTime             time.Time
+	checkedAt           time.Time
 }
 
 type viewerFile struct {
-	Viewers []Viewer `json:"viewers"`
+	Viewers             []Viewer `json:"viewers"`
+	SharedLinksDisabled bool     `json:"shared_links_disabled,omitempty"`
 }
 
 func newViewerStore(path string) *viewerStore {
@@ -72,7 +74,7 @@ func (store *viewerStore) reloadLocked() {
 	info, err := os.Stat(store.path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			store.viewers, store.modTime = nil, time.Time{}
+			store.viewers, store.sharedLinksDisabled, store.modTime = nil, false, time.Time{}
 		}
 		return
 	}
@@ -87,11 +89,15 @@ func (store *viewerStore) reloadLocked() {
 	if json.Unmarshal(raw, &file) != nil {
 		return
 	}
-	store.viewers, store.modTime = file.Viewers, info.ModTime()
+	store.viewers, store.sharedLinksDisabled, store.modTime = file.Viewers, file.SharedLinksDisabled, info.ModTime()
 }
 
 func (store *viewerStore) saveListLocked(list []Viewer) error {
-	raw, err := json.MarshalIndent(viewerFile{Viewers: list}, "", "  ")
+	return store.saveStateLocked(list, store.sharedLinksDisabled)
+}
+
+func (store *viewerStore) saveStateLocked(list []Viewer, sharedDisabled bool) error {
+	raw, err := json.MarshalIndent(viewerFile{Viewers: list, SharedLinksDisabled: sharedDisabled}, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -215,6 +221,32 @@ func (store *viewerStore) remove(name string) error {
 		}
 	}
 	return ErrViewerNotFound
+}
+
+// sharedLinksEnabled reports whether the profile-wide shared links are allowed.
+func (store *viewerStore) sharedLinksEnabled() bool {
+	if store == nil {
+		return true
+	}
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	store.reloadLocked()
+	return !store.sharedLinksDisabled
+}
+
+// setSharedLinksEnabled turns the profile-wide shared links on or off while
+// keeping every personal viewer token active.
+func (store *viewerStore) setSharedLinksEnabled(enabled bool) error {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	store.checkedAt = time.Time{}
+	store.reloadLocked()
+	disabled := !enabled
+	if err := store.saveStateLocked(store.viewers, disabled); err != nil {
+		return fmt.Errorf("save viewer settings: %w", err)
+	}
+	store.sharedLinksDisabled = disabled
+	return nil
 }
 
 type viewerKey struct{}

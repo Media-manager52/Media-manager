@@ -347,6 +347,31 @@ func (server *Server) RemoveViewer(name string) error {
 	return server.viewers.remove(name)
 }
 
+// SharedLinksEnabled reports whether the profile-wide shared links are allowed.
+func (server *Server) SharedLinksEnabled() bool {
+	if server == nil || server.viewers == nil {
+		return true
+	}
+	return server.viewers.sharedLinksEnabled()
+}
+
+// SetSharedLinksEnabled turns the profile-wide shared links on or off.
+func (server *Server) SetSharedLinksEnabled(enabled bool) error {
+	if server == nil || server.viewers == nil {
+		return nil
+	}
+	return server.viewers.setSharedLinksEnabled(enabled)
+}
+
+// ClearSharedPlaybackHistory removes finished playback entries recorded on a
+// shared profile link and returns how many rows were removed.
+func (server *Server) ClearSharedPlaybackHistory() int {
+	if server == nil || server.tracker == nil {
+		return 0
+	}
+	return server.tracker.clearSharedHistory()
+}
+
 func NewServer(ctx context.Context, options Options) (*Server, error) {
 	configs, err := loadProfileConfigs(options)
 	if err != nil {
