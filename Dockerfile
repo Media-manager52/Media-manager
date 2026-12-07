@@ -19,7 +19,7 @@ COPY web/ ./
 # CI checks out source with a private umask; the runtime user must read the build.
 RUN npm run build && chmod -R a+rX /web/dist && chmod a+r /web/server.mjs
 
-FROM alpine:3.23 AS api
+FROM alpine:3.25 AS api
 ARG VERSION=development
 ARG COMMIT=unknown
 LABEL org.opencontainers.image.title="Media Manager API" \
