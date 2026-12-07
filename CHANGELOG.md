@@ -4,6 +4,14 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Changed
+
+- **Nuvio Discover is sorted by library.** The built-in addon lists each library's rows under the library's name as their catalog type, so Nuvio's Discover screen offers the libraries (and WWE, AEW, UFC and Boksning) as Types, each with only its own rows, instead of every row under "Film" or "Serie". Titles keep their movie or series type; home rows are still offered under their media type for the home screen; requests by media type keep working for links saved earlier. Collections point at the new types, so re-sync profiles after updating (addon 3.13.0).
+
+### Added
+
+- **Genre filter in Nuvio Discover.** Rows with at least 15 titles get a genre picker with the genres they have, in Danish (Action, Gyser, Krimi …), for both the main and the kids addon.
+
 ## [0.1.0-beta.50] - 2026-12-07
 
 ### Fixed

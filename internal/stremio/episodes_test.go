@@ -94,6 +94,13 @@ func TestEpisodeRowsListNewAndUpcomingEpisodes(t *testing.T) {
 			t.Fatalf("description %q", d)
 		}
 	}
+	// The library's own row also answers under its shelf (Discover Type).
+	if response, body := get(t, server.URL+"/"+testToken+"/catalog/Danske%20serier/dks-new-episodes.json"); response.StatusCode != 200 || !strings.Contains(body, `"tt1"`) {
+		t.Fatalf("shelf episode row: %d %s", response.StatusCode, body)
+	}
+	if response, _ := get(t, server.URL+"/"+testToken+"/catalog/Danske%20film/dks-new-episodes.json"); response.StatusCode != 404 {
+		t.Fatalf("other shelf: %d", response.StatusCode)
+	}
 	for _, id := range []string{upcomingEpisodesRowID, "dks-upcoming"} {
 		got := row(id)
 		if len(got) != 1 || got[0]["releaseInfo"] != "I morgen · S4 E5" {

@@ -101,8 +101,13 @@ func TestBoxingRowMetaAndStreamSearch(t *testing.T) {
 		t.Fatalf("payload=%v", sent)
 	}
 	folder, ok := a.boxingFolder()
-	if !ok || folder.Title != "Boksning" || folder.CoverImageURL != "" || folder.CoverEmoji != "🥊" {
+	if !ok || folder.Title != "Boksning" || folder.CoverImageURL != "" || folder.CoverEmoji != "🥊" || folder.Sources[0].Type != boxingShelf {
 		t.Fatalf("folder=%+v", folder)
+	}
+	shelf := httptest.NewRecorder()
+	a.routes().ServeHTTP(shelf, httptest.NewRequest("GET", "/"+testToken+"/catalog/Boksning/boxing-fights.json", nil))
+	if shelf.Code != 200 || !strings.Contains(shelf.Body.String(), `"metas"`) {
+		t.Fatalf("Boksning shelf: %d %s", shelf.Code, shelf.Body)
 	}
 
 	// Saved: a restart asks only for the recent days again.

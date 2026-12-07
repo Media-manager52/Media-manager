@@ -64,7 +64,7 @@ func TestKidsManifestHasItsOwnIDAndOnlyKidsCatalogs(t *testing.T) {
 	for _, catalog := range manifest.Catalogs {
 		ids = append(ids, catalog["id"].(string))
 	}
-	if got := strings.Join(ids, ","); got != "kids-movies-popular,kids-movies-search,kids-series-popular,kids-series-search" {
+	if got := strings.Join(ids, ","); got != "kids-movies-popular,kids-series-popular,kids-movies-popular,kids-movies-search,kids-series-search" {
 		t.Fatalf("catalogs=%s", got)
 	}
 }

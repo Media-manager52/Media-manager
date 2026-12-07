@@ -91,6 +91,19 @@ type catalogDefinition struct {
 	// Episodes ("new" or "upcoming") and Days describe an episode row.
 	Episodes string
 	Days     int
+	// Shelf is the type the row is listed under in the manifest: its
+	// library's name. Nuvio's Discover screen offers one Type per catalog
+	// type, so each library becomes a Type with only its own rows, instead
+	// of every library's rows under "Film" or "Serie". The titles keep their
+	// real type (Type). Search catalogs have no shelf.
+	Shelf string
+}
+
+// servesType reports whether a catalog request's type addresses this row:
+// its shelf, or its media type (home rows, and links saved before rows had
+// shelves).
+func (d catalogDefinition) servesType(kind string) bool {
+	return kind == d.Type || (d.Shelf != "" && kind == d.Shelf)
 }
 
 // catalogLibraryInfo is a library as Nuvio collections present it: one tile
@@ -167,7 +180,7 @@ func loadCatalogSet(path string) (*catalogSet, error) {
 				logf("catalog config: skipping %q: episodes must be %q or %q on a series library", id, episodesNew, episodesUpcoming)
 				continue
 			}
-			set.defs = append(set.defs, catalogDefinition{ID: id, Type: library.Type, Name: name, Filter: filter, Sort: row.Sort, Limit: limit, ShortName: short, Home: row.Home, Library: info.ID, Episodes: episodes, Days: row.Days})
+			set.defs = append(set.defs, catalogDefinition{ID: id, Type: library.Type, Name: name, Filter: filter, Sort: row.Sort, Limit: limit, ShortName: short, Home: row.Home, Library: info.ID, Episodes: episodes, Days: row.Days, Shelf: info.Name})
 			set.byID[id] = set.defs[len(set.defs)-1]
 			info.Rows = append(info.Rows, id)
 		}
@@ -200,15 +213,23 @@ func slug(value string) string {
 	}
 	return strings.Trim(b.String(), "-")
 }
-func (s *catalogSet) Manifest() []map[string]any {
+
+// Manifest lists the catalogs: every row under its library's shelf (short
+// name, never on the home screen), then the home rows a second time under
+// their media type with the library in the name, then the search-only
+// catalogs. Shelves come first so Nuvio's Discover lists the libraries in
+// config order. genres holds a row's genre picker options (catalogExtras).
+func (s *catalogSet) Manifest(genres map[string][]string) []map[string]any {
 	if s == nil {
 		return nil
 	}
-	out := make([]map[string]any, 0, len(s.defs))
+	shelves := make([]map[string]any, 0, len(s.defs))
+	home := []map[string]any{}
+	search := []map[string]any{}
 	for _, def := range s.defs {
 		if def.Search {
 			// Search-only: never a home row, and one search row per library.
-			out = append(out, map[string]any{
+			search = append(search, map[string]any{
 				"type": def.Type,
 				"id":   def.ID,
 				"name": def.Name,
@@ -219,22 +240,41 @@ func (s *catalogSet) Manifest() []map[string]any {
 			})
 			continue
 		}
-		name := def.ShortName
+		shelf := def.Shelf
+		if shelf == "" || shelf == def.Type {
+			// No shelf of its own: one entry under the media type.
+			name := def.ShortName
+			if def.Home {
+				name = def.Name
+			}
+			home = append(home, map[string]any{
+				"type":       def.Type,
+				"id":         def.ID,
+				"name":       name,
+				"showInHome": def.Home,
+				"extra":      catalogExtras(genres[def.ID]),
+			})
+			continue
+		}
+		shelves = append(shelves, map[string]any{
+			"type":       shelf,
+			"id":         def.ID,
+			"name":       def.ShortName,
+			"showInHome": false,
+			"extra":      catalogExtras(genres[def.ID]),
+		})
 		if def.Home {
 			// A front-page row needs its library in the name.
-			name = def.Name
+			home = append(home, map[string]any{
+				"type":       def.Type,
+				"id":         def.ID,
+				"name":       def.Name,
+				"showInHome": true,
+				"extra":      catalogExtras(genres[def.ID]),
+			})
 		}
-		out = append(out, map[string]any{
-			"type":       def.Type,
-			"id":         def.ID,
-			"name":       name,
-			"showInHome": def.Home,
-			"extra": []map[string]any{
-				{"name": "skip", "isRequired": false},
-			},
-		})
 	}
-	return out
+	return append(append(shelves, home...), search...)
 }
 
 // Libraries returns the configured libraries in config order.
@@ -534,6 +574,7 @@ func (a *addon) curatedCatalog(w http.ResponseWriter, r *http.Request, def catal
 	extra, _ := url.ParseQuery(extraRaw)
 	search := strings.ToLower(strings.TrimSpace(extra.Get("search")))
 	skip, _ := strconv.Atoi(extra.Get("skip"))
+	genre := strings.TrimSpace(extra.Get("genre"))
 	library, err := a.mm.Library(r.Context())
 	if err != nil {
 		logf("catalog %s: %v", def.ID, err)
@@ -546,6 +587,9 @@ func (a *addon) curatedCatalog(w http.ResponseWriter, r *http.Request, def catal
 			continue
 		}
 		if search != "" && !strings.Contains(strings.ToLower(item.Title), search) {
+			continue
+		}
+		if genre != "" && (item.Metadata == nil || !hasGenre(item.Metadata.Genres, genre)) {
 			continue
 		}
 		items = append(items, item)
@@ -562,17 +606,26 @@ func (a *addon) curatedCatalog(w http.ResponseWriter, r *http.Request, def catal
 	writeJSON(w, http.StatusOK, 60, map[string]any{"metas": metas})
 }
 
-func catalogCounts(set *catalogSet, library *libraryIndex) map[string]int {
+func catalogCounts(set *catalogSet, library *libraryIndex) (map[string]int, map[string][]string) {
 	counts := map[string]int{}
+	genres := map[string][]string{}
 	if set == nil || library == nil {
-		return counts
+		return counts, genres
 	}
 	for _, def := range set.defs {
+		counter := &genreCounter{}
 		for _, item := range library.items {
 			if item.Kind == def.Type && item.identity("imdb") != "" && def.Filter.Matches(item) {
 				counts[def.ID]++
+				if item.Metadata != nil {
+					counter.add(item.Metadata.Genres)
+				}
 			}
 		}
+		if !def.Search && def.Episodes == "" {
+			// Episode rows list shows by air date and have no genre filter.
+			genres[def.ID] = counter.options()
+		}
 	}
-	return counts
+	return counts, genres
 }

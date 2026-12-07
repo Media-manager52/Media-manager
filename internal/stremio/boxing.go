@@ -326,11 +326,14 @@ func (a *addon) boxingMeta(fight boxingFight, full bool) map[string]any {
 
 func boxingRowID() string { return "boxing-fights" }
 
+// boxingShelf is the manifest type (Nuvio Discover Type) of the boxing row.
+const boxingShelf = "Boksning"
+
 func (a *addon) boxingManifestRows() []map[string]any {
 	if !a.boxingEnabled() {
 		return nil
 	}
-	return []map[string]any{{"type": "movie", "id": boxingRowID(), "name": "Seneste kampe", "showInHome": false, "extra": []map[string]any{{"name": "skip", "isRequired": false}}}}
+	return []map[string]any{{"type": boxingShelf, "id": boxingRowID(), "name": "Seneste kampe", "showInHome": false, "extra": []map[string]any{{"name": "skip", "isRequired": false}}}}
 }
 
 func (a *addon) boxingRow() ([]map[string]any, bool) {
@@ -356,7 +359,7 @@ func (a *addon) boxingCatalog(w http.ResponseWriter, r *http.Request, kind, cata
 	if catalogID != boxingRowID() {
 		return false
 	}
-	if !a.boxingEnabled() || kind != "movie" {
+	if !a.boxingEnabled() || (kind != "movie" && kind != boxingShelf) {
 		http.NotFound(w, r)
 		return true
 	}
@@ -389,7 +392,7 @@ func (a *addon) boxingFolder() (nuvioFolder, bool) {
 		return nuvioFolder{}, false
 	}
 	folder := nuvioFolder{ID: "mm-boxing", Title: "Boksning", TileShape: "LANDSCAPE", CoverEmoji: "🥊", Sources: []nuvioSource{
-		{Provider: "addon", AddonID: a.manifestID(), Type: "movie", CatalogID: boxingRowID()},
+		{Provider: "addon", AddonID: a.manifestID(), Type: boxingShelf, CatalogID: boxingRowID()},
 	}}
 	metas, _ := a.boxingRow()
 	for _, meta := range metas {

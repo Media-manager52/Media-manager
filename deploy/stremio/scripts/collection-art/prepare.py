@@ -7,7 +7,7 @@ kids style with the folder colours in picks.json "_colors") use the titles in pi
 textless TMDB backdrop for the hero); other tiles (fight sports) use the
 newest posters from their own rows and keep their own hero backdrop.
 """
-import json, os, sys, urllib.request
+import json, os, sys, urllib.parse, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 addon, token_file, out_path = sys.argv[1].rstrip("/"), sys.argv[2], sys.argv[3]
@@ -63,7 +63,7 @@ for collection in fetch(addon + "/collections.json"):
         metas, seen = [], set()
         for source in folder["sources"][:12]:
             try:
-                rows = fetch(f"{addon}/catalog/{source['type']}/{source['catalogId']}.json").get("metas", [])
+                rows = fetch(f"{addon}/catalog/{urllib.parse.quote(source['type'], safe='')}/{source['catalogId']}.json").get("metas", [])
             except Exception as err:  # a broken row must not stop the other tiles
                 print(f"{folder['id']}: row {source['catalogId']} skipped ({err})", file=sys.stderr)
                 continue

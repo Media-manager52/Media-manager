@@ -60,12 +60,28 @@ func TestWrestlingRowsAndCollection(t *testing.T) {
 	if len(weekly) != 3 || weekly[0]["id"] != "tt0185103" || weekly[0]["name"] != "WWE Raw" || weekly[0]["poster"] != "https://image.tmdb.org/t/p/w500/raw.jpg" {
 		t.Fatalf("weekly=%v", weekly)
 	}
+	// The promotion's shelf (Nuvio Discover Type "WWE") answers the same
+	// rows, with the titles under their own types.
+	if shelf := get("/catalog/WWE/wrestling-wwe-weekly.json"); len(shelf) != 3 || shelf[0]["type"] != "series" {
+		t.Fatalf("WWE shelf weekly=%v", shelf)
+	}
+	if shelf := get("/catalog/WWE/wrestling-wwe-events.json"); len(shelf) != 3 || shelf[0]["type"] != "movie" {
+		t.Fatalf("WWE shelf events=%v", shelf)
+	}
+	for _, row := range a.wrestlingManifestRows() {
+		if row["type"] != "WWE" && row["type"] != "AEW" {
+			t.Fatalf("manifest row=%v", row)
+		}
+	}
 	if more := get("/catalog/movie/wrestling-wwe-events/skip=60.json"); len(more) != 0 {
 		t.Fatalf("skip page=%v", more)
 	}
 	collection, ok := a.wrestlingCollection(t.Context())
 	if !ok || len(collection.Folders) != 2 || collection.Folders[0].Title != "WWE" || collection.Folders[0].CoverImageURL != tmdbImageBase+"/ssb.jpg" || len(collection.Folders[0].Sources) != 2 {
 		t.Fatalf("collection=%+v", collection)
+	}
+	if source := collection.Folders[0].Sources[1]; source.Type != "WWE" || source.CatalogID != "wrestling-wwe-weekly" {
+		t.Fatalf("WWE tab source=%+v", source)
 	}
 	kids := newAddon(config{AddonToken: testToken, KidsMode: true}, nil, cinemeta{})
 	kids.tmdb = a.tmdb

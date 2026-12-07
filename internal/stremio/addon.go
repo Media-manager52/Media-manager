@@ -252,7 +252,7 @@ func (a *addon) manifest(w http.ResponseWriter, r *http.Request) {
 	catalogs := []map[string]any{}
 	snapshotMode := a.currentSnapshot() != nil && a.catalogs != nil
 	if snapshotMode {
-		for _, entry := range a.catalogs.Manifest() {
+		for _, entry := range a.catalogs.Manifest(a.currentSnapshot().Genres()) {
 			id, _ := entry["id"].(string)
 			if a.currentSnapshot().Has(id) || len(a.snapshotSearchRows(id)) > 0 || a.episodeRowServed(id) {
 				catalogs = append(catalogs, entry)
@@ -260,15 +260,15 @@ func (a *addon) manifest(w http.ResponseWriter, r *http.Request) {
 		}
 	} else {
 		if a.catalogs != nil {
-			counts := map[string]int{}
+			counts, genres := map[string]int{}, map[string][]string{}
 			loaded := false
 			if library, err := a.mm.Library(r.Context()); err == nil {
-				counts = catalogCounts(a.catalogs, library)
+				counts, genres = catalogCounts(a.catalogs, library)
 				loaded = true
 			} else {
 				logf("manifest: catalog counts: %v", err)
 			}
-			for _, entry := range a.catalogs.Manifest() {
+			for _, entry := range a.catalogs.Manifest(genres) {
 				id, _ := entry["id"].(string)
 				if !loaded || counts[id] > 0 {
 					catalogs = append(catalogs, entry)
@@ -363,11 +363,16 @@ func (a *addon) catalog(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if a.currentSnapshot() != nil && a.currentSnapshot().Has(catalogID) {
-		if def, ok := a.catalogs.Lookup(catalogID); ok && def.Type != kind {
-			http.NotFound(w, r)
-			return
+		mediaType := kind
+		if def, ok := a.catalogs.Lookup(catalogID); ok {
+			if !def.servesType(kind) {
+				http.NotFound(w, r)
+				return
+			}
+			// A shelf request still lists the titles under their own type.
+			mediaType = def.Type
 		}
-		a.snapshotCatalog(w, r, []string{catalogID}, kind, extraRaw, false)
+		a.snapshotCatalog(w, r, []string{catalogID}, mediaType, extraRaw, false)
 		return
 	}
 	if rows := a.snapshotSearchRows(catalogID); len(rows) > 0 {
@@ -385,7 +390,7 @@ func (a *addon) catalog(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if def, ok := a.catalogs.Lookup(catalogID); ok {
-		if kind != def.Type {
+		if !def.servesType(kind) {
 			http.NotFound(w, r)
 			return
 		}
@@ -920,6 +925,7 @@ func (a *addon) snapshotCatalog(w http.ResponseWriter, r *http.Request, catalogI
 	extra, _ := url.ParseQuery(extraRaw)
 	search := strings.ToLower(strings.TrimSpace(extra.Get("search")))
 	skip, _ := strconv.Atoi(extra.Get("skip"))
+	genre := strings.TrimSpace(extra.Get("genre"))
 	items := []catalogSnapshotItem{}
 	seen := map[string]bool{}
 	for _, catalogID := range catalogIDs {
@@ -931,6 +937,9 @@ func (a *addon) snapshotCatalog(w http.ResponseWriter, r *http.Request, catalogI
 				continue
 			}
 			if search != "" && !strings.Contains(strings.ToLower(item.Name), search) {
+				continue
+			}
+			if genre != "" && !hasGenre(item.Genres, genre) {
 				continue
 			}
 			seen[item.ID] = true
