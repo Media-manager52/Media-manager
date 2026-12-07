@@ -4,6 +4,8 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+## [0.1.0-beta.51] - 2026-12-07
+
 ### Fixed
 
 - **Collection tiles are re-rendered again with shared links off.** `render.sh` (Nuvio collection art) asked the addon with the profile-wide shared token, which answers 404 once shared links are turned off, so the nightly tiles stopped updating. It now uses a personal viewer address of the profile (`ART_VIEWER`, default the profile's first viewer) while shared links are off.
@@ -929,6 +931,7 @@ The first public beta: `main` at `0041902`, database schema 51. Everything Media
 - A subtitle-failed season output remained unpublished, undeleted, and visible for owner review as required.
 - The supported Docker stack, schema 30, production UI build, Go race suite, browser suite, and GitLab pipeline have passing evidence.
 
+[0.1.0-beta.51]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.51
 [0.1.0-beta.50]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.50
 [0.1.0-beta.49]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.49
 [0.1.0-beta.48]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.48
