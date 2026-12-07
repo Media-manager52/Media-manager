@@ -31,6 +31,8 @@ var genreLabels = map[string][]string{
 	"familie":            {"Familie"},
 	"fantasy":            {"Fantasy"},
 	"science fiction":    {"Science fiction"},
+	"science-fiction":    {"Science fiction"},
+	"sci-fi":             {"Science fiction"},
 	"sci-fi & fantasy":   {"Science fiction", "Fantasy"},
 	"history":            {"Historie"},
 	"historie":           {"Historie"},
@@ -44,9 +46,11 @@ var genreLabels = map[string][]string{
 	"romantik":           {"Romantik"},
 	"thriller":           {"Thriller"},
 	"tv movie":           {"TV-film"},
+	"tv-film":            {"TV-film"},
 	"war":                {"Krig"},
 	"krig":               {"Krig"},
 	"war & politics":     {"Krig og politik"},
+	"krig og politik":    {"Krig og politik"},
 	"western":            {"Western"},
 	"kids":               {"Børn"},
 	"children":           {"Børn"},
@@ -93,9 +97,14 @@ func hasGenre(genres []string, picked string) bool {
 	if picked == "" {
 		return true
 	}
+	// The picked name is read like a stored one, so "Comedy", "Komedie"
+	// and "komedie" all mean Komedie.
+	wanted := itemGenreLabels([]string{picked})
 	for _, label := range itemGenreLabels(genres) {
-		if strings.EqualFold(label, picked) {
-			return true
+		for _, want := range wanted {
+			if strings.EqualFold(label, want) {
+				return true
+			}
 		}
 	}
 	for _, genre := range genres {
@@ -146,8 +155,9 @@ func (c *genreCounter) options() []string {
 	return out
 }
 
-// danishSortKey orders æ, ø and å after z, as Danish does.
-var danishSortReplacer = strings.NewReplacer("æ", "z\x01", "ø", "z\x02", "å", "z\x03")
+// danishSortKey orders æ, ø and å after z, as Danish does ('{', '|' and
+// '}' follow 'z' in ASCII).
+var danishSortReplacer = strings.NewReplacer("æ", "{", "ø", "|", "å", "}")
 
 func danishSortKey(value string) string {
 	return danishSortReplacer.Replace(strings.ToLower(value))

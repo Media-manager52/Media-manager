@@ -241,8 +241,20 @@ func (s *catalogSet) Manifest(genres map[string][]string) []map[string]any {
 			continue
 		}
 		shelf := def.Shelf
-		if shelf == "" {
-			shelf = def.Type
+		if shelf == "" || shelf == def.Type {
+			// No shelf of its own: one entry under the media type.
+			name := def.ShortName
+			if def.Home {
+				name = def.Name
+			}
+			home = append(home, map[string]any{
+				"type":       def.Type,
+				"id":         def.ID,
+				"name":       name,
+				"showInHome": def.Home,
+				"extra":      catalogExtras(genres[def.ID]),
+			})
+			continue
 		}
 		shelves = append(shelves, map[string]any{
 			"type":       shelf,
@@ -610,7 +622,8 @@ func catalogCounts(set *catalogSet, library *libraryIndex) (map[string]int, map[
 				}
 			}
 		}
-		if !def.Search {
+		if !def.Search && def.Episodes == "" {
+			// Episode rows list shows by air date and have no genre filter.
 			genres[def.ID] = counter.options()
 		}
 	}

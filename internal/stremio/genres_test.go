@@ -176,7 +176,19 @@ func TestGenreOptionsNeedTwoGenresWithTwoTitles(t *testing.T) {
 	if got := single.options(); got != nil {
 		t.Fatalf("one usable genre must give no picker, got %v", got)
 	}
-	if got := danishSortKey("Børn") < danishSortKey("Bz"); got {
-		t.Fatal("ø must sort after z")
+	if danishSortKey("Børn") < danishSortKey("Bz") || danishSortKey("Øst") < danishSortKey("Zoo") || danishSortKey("Æble") > danishSortKey("Ørn") {
+		t.Fatal("æ, ø, å must sort after z, in that order")
+	}
+	// English, Danish and other spellings of a genre are the same genre.
+	for _, picked := range []string{"Komedie", "Comedy", "komedie"} {
+		if !hasGenre([]string{"Komedie"}, picked) || !hasGenre([]string{"Comedy"}, picked) {
+			t.Fatalf("%q must match both spellings", picked)
+		}
+	}
+	if !hasGenre([]string{"Sci-Fi & Fantasy"}, "Science fiction") || hasGenre([]string{"Drama"}, "Gyser") {
+		t.Fatal("combined/unrelated genre match")
+	}
+	if got := itemGenreLabels([]string{"TV-Film", "TV Movie", "Sci-Fi"}); !reflect.DeepEqual(got, []string{"TV-film", "Science fiction"}) {
+		t.Fatalf("aliases=%v", got)
 	}
 }
