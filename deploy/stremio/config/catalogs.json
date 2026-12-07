@@ -825,26 +825,29 @@
         {
           "id": "english-movies-nyt-pa-netflix",
           "name": "Nyt på Netflix",
-          "enabled": false,
-          "sort": "created_desc",
-          "limit": 30,
-          "note": "Kræver streaming-udbudsdata, som Media Manager ikke har."
+          "enabled": true,
+          "sort": "list",
+          "limit": 100,
+          "note": "Ejerens MDBList-liste nyt-på-netflix-film.",
+          "mdblist": "mdblist-j6vvf1/nyt-på-netflix-film"
         },
         {
           "id": "english-movies-nyt-pa-disney",
           "name": "Nyt på Disney+",
-          "enabled": false,
-          "sort": "created_desc",
-          "limit": 30,
-          "note": "Kræver streaming-udbudsdata, som Media Manager ikke har."
+          "enabled": true,
+          "sort": "list",
+          "limit": 100,
+          "note": "Ejerens MDBList-liste nyt-på-disney-film.",
+          "mdblist": "mdblist-j6vvf1/nyt-på-disney-film"
         },
         {
           "id": "english-movies-nyt-pa-hbo-max",
           "name": "Nyt på HBO Max",
-          "enabled": false,
-          "sort": "created_desc",
-          "limit": 30,
-          "note": "Kræver streaming-udbudsdata, som Media Manager ikke har."
+          "enabled": true,
+          "sort": "list",
+          "limit": 100,
+          "note": "Ejerens MDBList-liste nyt-på-hbo-max-film.",
+          "mdblist": "mdblist-j6vvf1/nyt-på-hbo-max-film"
         },
         {
           "id": "english-movies-nyt-pa-prime-video",
@@ -1951,18 +1954,20 @@
         {
           "id": "danish-series-nyt-pa-tv-2-play",
           "name": "Nyt på TV 2 Play",
-          "enabled": false,
-          "sort": "created_desc",
-          "limit": 30,
-          "note": "Kræver streaming-udbudsdata, som Media Manager ikke har."
+          "enabled": true,
+          "sort": "list",
+          "limit": 100,
+          "note": "Ejerens MDBList-liste nyt-på-tv-2-play-serier.",
+          "mdblist": "mdblist-j6vvf1/nyt-på-tv-2-play-serier"
         },
         {
           "id": "danish-series-nyt-pa-drtv",
           "name": "Nyt på DRTV",
-          "enabled": false,
-          "sort": "created_desc",
-          "limit": 30,
-          "note": "Kræver streaming-udbudsdata, som Media Manager ikke har."
+          "enabled": true,
+          "sort": "list",
+          "limit": 100,
+          "note": "Ejerens MDBList-liste nyt-på-drtv-serier.",
+          "mdblist": "mdblist-j6vvf1/nyt-på-drtv-serier"
         },
         {
           "id": "danish-series-nyt-pa-viaplay",
@@ -2423,26 +2428,29 @@
         {
           "id": "english-series-nyt-pa-netflix",
           "name": "Nyt på Netflix",
-          "enabled": false,
-          "sort": "created_desc",
-          "limit": 30,
-          "note": "Kræver streaming-udbudsdata, som Media Manager ikke har."
+          "enabled": true,
+          "sort": "list",
+          "limit": 100,
+          "note": "Ejerens MDBList-liste nyt-på-netflix-serier.",
+          "mdblist": "mdblist-j6vvf1/nyt-på-netflix-serier"
         },
         {
           "id": "english-series-nyt-pa-disney",
           "name": "Nyt på Disney+",
-          "enabled": false,
-          "sort": "created_desc",
-          "limit": 30,
-          "note": "Kræver streaming-udbudsdata, som Media Manager ikke har."
+          "enabled": true,
+          "sort": "list",
+          "limit": 100,
+          "note": "Ejerens MDBList-liste nyt-på-disney-serier.",
+          "mdblist": "mdblist-j6vvf1/nyt-på-disney-serier"
         },
         {
           "id": "english-series-nyt-pa-hbo-max",
           "name": "Nyt på HBO Max",
-          "enabled": false,
-          "sort": "created_desc",
-          "limit": 30,
-          "note": "Kræver streaming-udbudsdata, som Media Manager ikke har."
+          "enabled": true,
+          "sort": "list",
+          "limit": 100,
+          "note": "Ejerens MDBList-liste nyt-på-hbo-max-serier.",
+          "mdblist": "mdblist-j6vvf1/nyt-på-hbo-max-serier"
         },
         {
           "id": "english-series-nyt-pa-prime-video",
@@ -2479,10 +2487,11 @@
         {
           "id": "english-series-nyt-pa-viaplay",
           "name": "Nyt på Viaplay",
-          "enabled": false,
-          "sort": "created_desc",
-          "limit": 30,
-          "note": "Kræver streaming-udbudsdata, som Media Manager ikke har."
+          "enabled": true,
+          "sort": "list",
+          "limit": 100,
+          "note": "Ejerens MDBList-liste nyt-på-viaplay-serier.",
+          "mdblist": "mdblist-j6vvf1/nyt-på-viaplay-serier"
         },
         {
           "id": "english-series-top-250",
@@ -2755,6 +2764,60 @@
           "episodes": "upcoming",
           "days": 365,
           "limit": 100
+        },
+        {
+          "id": "streaming-nyt-pa-netflix",
+          "name": "Nyt på Netflix",
+          "enabled": true,
+          "mdblist": "mdblist-j6vvf1/nyt-på-netflix-serier",
+          "sort": "list",
+          "limit": 100,
+          "note": "Ejerens MDBList-liste nyt-på-netflix-serier."
+        },
+        {
+          "id": "streaming-nyt-pa-hbo-max",
+          "name": "Nyt på HBO Max",
+          "enabled": true,
+          "mdblist": "mdblist-j6vvf1/nyt-på-hbo-max-serier",
+          "sort": "list",
+          "limit": 100,
+          "note": "Ejerens MDBList-liste nyt-på-hbo-max-serier."
+        },
+        {
+          "id": "streaming-nyt-pa-disney",
+          "name": "Nyt på Disney+",
+          "enabled": true,
+          "mdblist": "mdblist-j6vvf1/nyt-på-disney-serier",
+          "sort": "list",
+          "limit": 100,
+          "note": "Ejerens MDBList-liste nyt-på-disney-serier."
+        },
+        {
+          "id": "streaming-nyt-pa-viaplay",
+          "name": "Nyt på Viaplay",
+          "enabled": true,
+          "mdblist": "mdblist-j6vvf1/nyt-på-viaplay-serier",
+          "sort": "list",
+          "limit": 100,
+          "note": "Ejerens MDBList-liste nyt-på-viaplay-serier."
+        },
+        {
+          "id": "streaming-nyt-pa-tv-2-play",
+          "name": "Nyt på TV 2 Play",
+          "enabled": true,
+          "mdblist": "mdblist-j6vvf1/nyt-på-tv-2-play-serier",
+          "sort": "list",
+          "limit": 100,
+          "note": "Ejerens MDBList-liste nyt-på-tv-2-play-serier."
+        },
+        {
+          "id": "streaming-nyt-pa-drtv",
+          "name": "Nyt på DRTV",
+          "enabled": true,
+          "mdblist": "mdblist-j6vvf1/nyt-på-drtv-serier",
+          "sort": "list",
+          "limit": 100,
+          "note": "Ejerens MDBList-liste nyt-på-drtv-serier."
         },
         {
           "id": "streaming-netflix",
