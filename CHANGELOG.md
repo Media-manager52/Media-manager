@@ -7,6 +7,11 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 ### Added
 
 - **"Nyt på …" rows for the Danish streaming services.** New MDBList lists of the films and series (new series and new seasons) recently added to Netflix, HBO Max, Disney+, Viaplay, TV 2 Play and DRTV in Denmark feed "Nyt på …" rows in Streaming og kanaler and switch on the planned rows in Engelske film, Engelske serier and Danske serier (TV 2 Play, DRTV). Services without new Danish series keep their Danske serier row off.
+- **omgwtfnzbs stream cards learn audio and subtitle languages from the NFO.** omgwtfnzbs search answers name only one language and never mention their NFO, yet its `getnfo` lists every audio and subtitle track. For the first matching release per open, Media Manager now fetches that NFO in the background (at most one request per release per day, four at a time), so the provider's answer is never late; the next open shows "Danske undertekster" or "Tysk og engelsk tale". Release-group NFO lines such as `AUDiO....: German E-AC3 5.1` now count as audio languages.
+
+### Fixed
+
+- **"GERMAN.DL" cards no longer say only "Tysk tale".** German scene names use `DL` (Dual Language) for the named language plus the original; such cards now say "Tysk tale + originalsprog", and `GERMAN.ML` says "Tysk tale (+ flere sprog)". `WEB-DL` is unaffected.
 
 ## [0.1.0-beta.52] - 2026-12-07
 

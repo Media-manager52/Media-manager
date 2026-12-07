@@ -367,10 +367,11 @@ func (c *Client) InspectAdvertisedNFO(ctx context.Context, o releases.Observatio
 	}
 	function, raw, ok := AdvertisedNFOFunction(o, c.config.BaseURL)
 	if !ok {
-		if !advertisesNFOFlag(o) {
+		if !advertisesNFOFlag(o) && !servesUnadvertisedNFO(c.config.BaseURL) {
 			return nil, ErrNFOUnavailable
 		}
-		// Newznab's nfo=1 attribute without a link: the standard function.
+		// Newznab's nfo=1 attribute without a link, or a provider whose
+		// search answers omit the link: the standard function.
 		function, raw = "getnfo", true
 	}
 	params := []Param{{Name: "t", Value: function}, {Name: "id", Value: native}}
@@ -394,7 +395,28 @@ func (c *Client) AdvertisesNFO(o releases.Observation) bool {
 		return false
 	}
 	_, _, ok := AdvertisedNFOFunction(o, c.config.BaseURL)
-	return ok || advertisesNFOFlag(o)
+	return ok || advertisesNFOFlag(o) || servesUnadvertisedNFO(c.config.BaseURL)
+}
+
+// FetchesNFOInBackground reports whether this provider's NFO is worth fetching
+// for streaming cards even when detail enrichment is off: its search answers
+// carry no media attributes, but its getnfo answers list audio and subtitle
+// languages. The fetch must not delay the provider's search answer.
+func (c *Client) FetchesNFOInBackground() bool {
+	return servesUnadvertisedNFO(c.config.BaseURL)
+}
+
+// servesUnadvertisedNFO matches omgwtfnzbs's API endpoint. Its t=search items
+// carry neither an "info" link nor nfo=1, yet t=getnfo&id=<guid>&raw=1 returns
+// the release NFO as HTML (measured 2026-12-07). Match the configured endpoint
+// exactly, never the integration name or a release-supplied URL.
+func servesUnadvertisedNFO(configuredBaseURL string) bool {
+	base, err := url.ParseRequestURI(strings.TrimSpace(configuredBaseURL))
+	if err != nil || base.User != nil {
+		return false
+	}
+	return strings.EqualFold(base.Scheme, "https") && strings.EqualFold(base.Hostname(), "api.omgwtfnzbs.org") &&
+		(base.Port() == "" || base.Port() == "443") && strings.TrimSuffix(base.EscapedPath(), "/") == "/api" && base.RawQuery == "" && base.Fragment == ""
 }
 
 // The measured treasure-maps /api contract advertises getnfo but answered

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log/slog"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -40,6 +41,10 @@ const (
 	// search omitted the fields. Keep that work off the critical path when a
 	// provider is slow.
 	browseEnrichmentTimeout = 5 * time.Second
+	// A background NFO request may wait for the provider's pacing; it never
+	// delays a stream list. At most a few run at once.
+	backgroundNFOTimeout = 30 * time.Second
+	maxBackgroundNFO     = 4
 	// Bounded retention for interactive choices and search results. Evict the
 	// oldest entries instead of failing every new search once a heavy viewer
 	// has opened enough titles.
@@ -168,6 +173,7 @@ type BrowseService struct {
 	oldBoysCache  map[string]oldBoysBrowseCache
 	seasonCache   map[string]seasonBrowseCache
 	detailCache   map[string]detailBrowseCache
+	nfoFlights    map[string]bool
 	answers       map[string]providerAnswer
 	EnrichDetails bool
 	flights       singleflight.Group
@@ -357,6 +363,19 @@ func (s *BrowseService) search(ctx context.Context, in BrowseInput, allowances m
 			// opening a title cannot fan out hundreds of API requests. A short
 			// budget keeps a slow details/NFO endpoint from delaying playback
 			// choices; the unenriched extended-search facts remain usable.
+			if e == nil && client != nil && !s.EnrichDetails && client.FetchesNFOInBackground() {
+				// Without detail enrichment, a provider whose NFO lists the
+				// languages its search answer omits gets that NFO fetched
+				// after this answer, so its releases are never late; later
+				// opens read the cached facts.
+				for n, observation := range observations {
+					if !browseMatches(releases.InferTitleFacts(observation, time.Now().UTC()), media, in) {
+						continue
+					}
+					observations[n] = s.backgroundNFO(client, i.ID.String(), observation)
+					break
+				}
+			}
 			if e == nil && client != nil && s.EnrichDetails {
 				enrichCtx, cancel := context.WithTimeout(ctx, browseEnrichmentTimeout)
 				defer cancel()
@@ -518,6 +537,50 @@ func (s *BrowseService) search(ctx context.Context, in BrowseInput, allowances m
 	return result, nil
 }
 
+// backgroundNFO returns the cached NFO-enriched release, or the release as
+// it is while one bounded background request fetches the NFO for the next
+// open. A failed or empty answer is cached too, so a release costs at most
+// one NFO request per cache period.
+func (s *BrowseService) backgroundNFO(client *newznab.Client, providerID string, observation releases.Observation) releases.Observation {
+	if hasProviderSubtitles(observation) {
+		return observation
+	}
+	key := providerID + "|" + observation.NativeGUID
+	now := time.Now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if cached, ok := s.detailCache[key]; ok && now.Before(cached.until) {
+		return cached.observation
+	}
+	if s.nfoFlights == nil {
+		s.nfoFlights = map[string]bool{}
+	}
+	if s.nfoFlights[key] || len(s.nfoFlights) >= maxBackgroundNFO {
+		return observation
+	}
+	s.nfoFlights[key] = true
+	// The request appends to its own copy; the caller keeps using the original.
+	observation.Fields = slices.Clone(observation.Fields)
+	observation.Facts = slices.Clone(observation.Facts)
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), backgroundNFOTimeout)
+		defer cancel()
+		enriched, err := client.InspectNFO(ctx, observation)
+		if waitBrowsePacing(ctx, err) {
+			enriched, err = client.InspectNFO(ctx, observation)
+		}
+		result, ttl := enriched, 24*time.Hour
+		if err != nil {
+			result, ttl = observation, time.Hour
+		}
+		s.mu.Lock()
+		delete(s.nfoFlights, key)
+		s.storeDetail(key, result, time.Now().Add(ttl))
+		s.mu.Unlock()
+	}()
+	return observation
+}
+
 // enrichObservation caches optional details/NFO lookups by provider release.
 // The same release is otherwise inspected again for every episode that hits
 // the provider's search result.
@@ -550,6 +613,14 @@ func (s *BrowseService) enrichObservation(ctx context.Context, client *newznab.C
 		}
 	}
 	s.mu.Lock()
+	s.storeDetail(key, observation, now.Add(24*time.Hour))
+	s.mu.Unlock()
+	return observation
+}
+
+// storeDetail caches one enriched release; the caller holds s.mu.
+func (s *BrowseService) storeDetail(key string, observation releases.Observation, until time.Time) {
+	now := time.Now()
 	if s.detailCache == nil {
 		s.detailCache = map[string]detailBrowseCache{}
 	}
@@ -566,9 +637,7 @@ func (s *BrowseService) enrichObservation(ctx context.Context, client *newznab.C
 			}
 		}
 	}
-	s.detailCache[key] = detailBrowseCache{observation: observation, until: now.Add(24 * time.Hour)}
-	s.mu.Unlock()
-	return observation
+	s.detailCache[key] = detailBrowseCache{observation: observation, until: until}
 }
 
 // browseNewznab performs a season-wide Newznab search once and reuses it for

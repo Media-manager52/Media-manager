@@ -86,6 +86,16 @@ func MediaInfoFields(body []byte) []releases.RawField {
 			}
 			continue
 		}
+		if section == "" && strings.EqualFold(strings.Trim(strings.TrimSpace(key), "._ "), "audio") {
+			// Release-group layout: "AUDiO..........: German E-AC3 5.1 640 kb/s".
+			// Only a leading language word counts; "Audio: DD5.1" names none.
+			if words := nfoLanguageWord.FindAllString(value, 1); len(words) == 1 {
+				if language, ok := nfoLanguageNames[strings.ToLower(words[0])]; ok && strings.HasPrefix(strings.TrimSpace(value), words[0]) {
+					add("audiolanguage", language)
+				}
+			}
+			continue
+		}
 		key = strings.ToLower(strings.TrimSpace(key))
 		value = strings.TrimSpace(value)
 		switch key {
