@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"log/slog"
 	"regexp"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -537,126 +536,6 @@ func (s *BrowseService) search(ctx context.Context, in BrowseInput, allowances m
 	return result, nil
 }
 
-// backgroundNFO returns the cached NFO-enriched release, or the release as
-// it is while one bounded background request fetches the NFO for the next
-// open. A failed or empty answer is cached too, so a release costs at most
-// one NFO request per cache period.
-func (s *BrowseService) backgroundNFO(client *newznab.Client, providerID string, observation releases.Observation) releases.Observation {
-	if hasProviderSubtitles(observation) {
-		return observation
-	}
-	key := providerID + "|" + observation.NativeGUID
-	now := time.Now()
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if cached, ok := s.detailCache[key]; ok && now.Before(cached.until) {
-		// Callers infer title facts in place; never hand out the cached copy.
-		return cloneObservation(cached.observation)
-	}
-	if s.nfoFlights == nil {
-		s.nfoFlights = map[string]bool{}
-	}
-	if s.nfoFlights[key] || len(s.nfoFlights) >= maxBackgroundNFO {
-		return observation
-	}
-	s.nfoFlights[key] = true
-	work := cloneObservation(observation)
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), backgroundNFOTimeout)
-		defer cancel()
-		enriched, err := client.InspectNFO(ctx, work)
-		// The provider's search request just used its pacing slot; wait for
-		// the next one instead of giving up.
-		for attempt := 0; attempt < 3 && waitPacing(ctx, err, backgroundNFOTimeout); attempt++ {
-			enriched, err = client.InspectNFO(ctx, work)
-		}
-		var retry interface{ RetryAt() time.Time }
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		delete(s.nfoFlights, key)
-		switch {
-		case err == nil:
-			s.storeDetail(key, enriched, time.Now().Add(24*time.Hour))
-		case errors.As(err, &retry):
-			// No request was sent (pacing or budget): the next open tries again.
-		default:
-			s.storeDetail(key, work, time.Now().Add(time.Hour))
-		}
-	}()
-	return observation
-}
-
-// cloneObservation copies the slices a caller may change in place.
-func cloneObservation(o releases.Observation) releases.Observation {
-	o.Fields = slices.Clone(o.Fields)
-	o.Problems = slices.Clone(o.Problems)
-	o.Facts = slices.Clone(o.Facts)
-	for n := range o.Facts {
-		o.Facts[n].Values = slices.Clone(o.Facts[n].Values)
-		o.Facts[n].EvidenceAt = slices.Clone(o.Facts[n].EvidenceAt)
-	}
-	return o
-}
-
-// enrichObservation caches optional details/NFO lookups by provider release.
-// The same release is otherwise inspected again for every episode that hits
-// the provider's search result.
-func (s *BrowseService) enrichObservation(ctx context.Context, client *newznab.Client, providerID string, observation releases.Observation) releases.Observation {
-	if hasProviderSubtitles(observation) {
-		return observation
-	}
-	key := providerID + "|" + observation.NativeGUID
-	now := time.Now()
-	s.mu.Lock()
-	cached, ok := s.detailCache[key]
-	s.mu.Unlock()
-	if ok && now.Before(cached.until) {
-		return cached.observation
-	}
-	enriched, err := client.InspectMedia(ctx, observation)
-	if waitBrowsePacing(ctx, err) {
-		enriched, err = client.InspectMedia(ctx, observation)
-	}
-	if err == nil {
-		observation = enriched
-	}
-	if ctx.Err() == nil && !hasProviderSubtitles(observation) && client.AdvertisesNFO(observation) {
-		enriched, err = client.InspectNFO(ctx, observation)
-		if waitBrowsePacing(ctx, err) {
-			enriched, err = client.InspectNFO(ctx, observation)
-		}
-		if err == nil {
-			observation = enriched
-		}
-	}
-	s.mu.Lock()
-	s.storeDetail(key, observation, now.Add(24*time.Hour))
-	s.mu.Unlock()
-	return observation
-}
-
-// storeDetail caches one enriched release; the caller holds s.mu.
-func (s *BrowseService) storeDetail(key string, observation releases.Observation, until time.Time) {
-	now := time.Now()
-	if s.detailCache == nil {
-		s.detailCache = map[string]detailBrowseCache{}
-	}
-	if len(s.detailCache) >= 2000 {
-		for oldKey, entry := range s.detailCache {
-			if now.After(entry.until) {
-				delete(s.detailCache, oldKey)
-			}
-		}
-		if len(s.detailCache) >= 2000 {
-			for oldKey := range s.detailCache {
-				delete(s.detailCache, oldKey)
-				break
-			}
-		}
-	}
-	s.detailCache[key] = detailBrowseCache{observation: observation, until: until}
-}
-
 // browseNewznab performs a season-wide Newznab search once and reuses it for
 // later episodes. A season query is intentionally attempted first because it
 // can return the complete season or a pack; if that provider only returns
@@ -1011,45 +890,6 @@ func browseRank(facts []releases.Fact) int {
 		}
 	}
 	return rank
-}
-
-func hasProviderSubtitles(o releases.Observation) bool {
-	for _, f := range o.Facts {
-		if f.Name == "subtitle_languages" && f.State == releases.FactObserved && len(f.Values) > 0 {
-			return true
-		}
-	}
-	return false
-}
-func waitBrowsePacing(ctx context.Context, err error) bool {
-	return waitPacing(ctx, err, 5*time.Second)
-}
-
-// waitPacing waits for a paced provider's next slot when err says when it
-// comes and it comes within limit.
-func waitPacing(ctx context.Context, err error, limit time.Duration) bool {
-	if err == nil {
-		return false
-	}
-	var retry interface{ RetryAt() time.Time }
-	if !errors.As(err, &retry) {
-		return false
-	}
-	delay := time.Until(retry.RetryAt()) + 50*time.Millisecond
-	if delay < 0 {
-		delay = 0
-	}
-	if delay > limit {
-		return false
-	}
-	timer := time.NewTimer(delay)
-	defer timer.Stop()
-	select {
-	case <-ctx.Done():
-		return false
-	case <-timer.C:
-		return true
-	}
 }
 
 // browseTiming is one provider's share of a stream-list search: from the
