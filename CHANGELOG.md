@@ -4,6 +4,10 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Fixed
+
+- **Collection tiles are re-rendered again with shared links off.** `render.sh` (Nuvio collection art) asked the addon with the profile-wide shared token, which answers 404 once shared links are turned off, so the nightly tiles stopped updating. It now uses a personal viewer address of the profile (`ART_VIEWER`, default the profile's first viewer) while shared links are off.
+
 ### Changed
 
 - **Nuvio Discover is sorted by library.** The built-in addon lists each library's rows under the library's name as their catalog type, so Nuvio's Discover screen offers the libraries (and WWE, AEW, UFC and Boksning) as Types, each with only its own rows, instead of every row under "Film" or "Serie". Titles keep their movie or series type; home rows are still offered under their media type for the home screen; requests by media type keep working for links saved earlier. Collections point at the new types, so re-sync profiles after updating (addon 3.13.0).
