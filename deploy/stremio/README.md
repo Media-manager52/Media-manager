@@ -235,7 +235,7 @@ serier, Julekalendere and Engelske serier, with genre, decade, studio, network
 and franchise rows where the metadata source supports them. Rows that need
 Plex watch history, Plex availability, or unsupported score data stay disabled.
 
-The adult snapshot uses `original_languages` to include only Danish and English
+The adult snapshot uses `original_language_any` to include only Danish and English
 originals. The English Action and Action & Adventure rows keep their discovery
 order and add matching English titles from the rest of the snapshot. Nuvio
 loads these rows in pages of 100. Playback release audio still depends on the

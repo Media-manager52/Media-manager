@@ -714,7 +714,7 @@ def enrich_mdblist(items: list[dict], key: str) -> None:
 
 
 def apply_snapshot_options(config: dict, catalogs: dict[str, list[dict]]) -> dict[str, list[dict]]:
-    languages = set(config.get("original_languages") or [])
+    languages = set((config.get("match") or {}).get("original_language_any") or [])
     snapshot = {}
     candidates = {}
     for row_id, items in catalogs.items():
