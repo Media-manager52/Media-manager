@@ -1,6 +1,7 @@
 package acquisition
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"os"
@@ -35,11 +36,17 @@ func TestBackgroundNFOFetchesOnceAndNeverDelaysTheAnswer(t *testing.T) {
 	})
 	scheduler := indexers.NewScheduler(1, nil)
 	id := uuid.NewV7()
-	if err := scheduler.Configure(id.String(), indexers.Budget{MinimumInterval: time.Millisecond, FailureBackoff: time.Second, MaximumBackoff: time.Minute, QueryLimit: 100, GrabLimit: 10, LimitWindow: time.Hour}); err != nil {
+	// The provider's search request has just used its pacing slot.
+	if err := scheduler.Configure(id.String(), indexers.Budget{MinimumInterval: 300 * time.Millisecond, FailureBackoff: time.Second, MaximumBackoff: time.Minute, QueryLimit: 100, GrabLimit: 10, LimitWindow: time.Hour}); err != nil {
 		t.Fatal(err)
 	}
 	client, err := newznab.New(newznab.Config{IndexerID: id.String(), BaseURL: "https://api.omgwtfnzbs.org/api", APIKey: "key", Timeout: time.Second}, scheduler, transport)
 	if err != nil {
+		t.Fatal(err)
+	}
+	if permit, err := scheduler.Acquire(context.Background(), id.String(), indexers.WorkloadInteractive); err != nil {
+		t.Fatal(err)
+	} else if err := permit.Record(context.Background(), indexers.OutcomeSuccess, nil); err != nil {
 		t.Fatal(err)
 	}
 	if !client.FetchesNFOInBackground() {

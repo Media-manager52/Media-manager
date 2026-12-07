@@ -550,7 +550,8 @@ func (s *BrowseService) backgroundNFO(client *newznab.Client, providerID string,
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if cached, ok := s.detailCache[key]; ok && now.Before(cached.until) {
-		return cached.observation
+		// Callers infer title facts in place; never hand out the cached copy.
+		return cloneObservation(cached.observation)
 	}
 	if s.nfoFlights == nil {
 		s.nfoFlights = map[string]bool{}
@@ -559,26 +560,42 @@ func (s *BrowseService) backgroundNFO(client *newznab.Client, providerID string,
 		return observation
 	}
 	s.nfoFlights[key] = true
-	// The request appends to its own copy; the caller keeps using the original.
-	observation.Fields = slices.Clone(observation.Fields)
-	observation.Facts = slices.Clone(observation.Facts)
+	work := cloneObservation(observation)
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), backgroundNFOTimeout)
 		defer cancel()
-		enriched, err := client.InspectNFO(ctx, observation)
-		if waitBrowsePacing(ctx, err) {
-			enriched, err = client.InspectNFO(ctx, observation)
+		enriched, err := client.InspectNFO(ctx, work)
+		// The provider's search request just used its pacing slot; wait for
+		// the next one instead of giving up.
+		for attempt := 0; attempt < 3 && waitPacing(ctx, err, backgroundNFOTimeout); attempt++ {
+			enriched, err = client.InspectNFO(ctx, work)
 		}
-		result, ttl := enriched, 24*time.Hour
-		if err != nil {
-			result, ttl = observation, time.Hour
-		}
+		var retry interface{ RetryAt() time.Time }
 		s.mu.Lock()
+		defer s.mu.Unlock()
 		delete(s.nfoFlights, key)
-		s.storeDetail(key, result, time.Now().Add(ttl))
-		s.mu.Unlock()
+		switch {
+		case err == nil:
+			s.storeDetail(key, enriched, time.Now().Add(24*time.Hour))
+		case errors.As(err, &retry):
+			// No request was sent (pacing or budget): the next open tries again.
+		default:
+			s.storeDetail(key, work, time.Now().Add(time.Hour))
+		}
 	}()
 	return observation
+}
+
+// cloneObservation copies the slices a caller may change in place.
+func cloneObservation(o releases.Observation) releases.Observation {
+	o.Fields = slices.Clone(o.Fields)
+	o.Problems = slices.Clone(o.Problems)
+	o.Facts = slices.Clone(o.Facts)
+	for n := range o.Facts {
+		o.Facts[n].Values = slices.Clone(o.Facts[n].Values)
+		o.Facts[n].EvidenceAt = slices.Clone(o.Facts[n].EvidenceAt)
+	}
+	return o
 }
 
 // enrichObservation caches optional details/NFO lookups by provider release.
@@ -1005,6 +1022,12 @@ func hasProviderSubtitles(o releases.Observation) bool {
 	return false
 }
 func waitBrowsePacing(ctx context.Context, err error) bool {
+	return waitPacing(ctx, err, 5*time.Second)
+}
+
+// waitPacing waits for a paced provider's next slot when err says when it
+// comes and it comes within limit.
+func waitPacing(ctx context.Context, err error, limit time.Duration) bool {
 	if err == nil {
 		return false
 	}
@@ -1016,7 +1039,7 @@ func waitBrowsePacing(ctx context.Context, err error) bool {
 	if delay < 0 {
 		delay = 0
 	}
-	if delay > 5*time.Second {
+	if delay > limit {
 		return false
 	}
 	timer := time.NewTimer(delay)

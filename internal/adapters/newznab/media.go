@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -86,13 +87,10 @@ func MediaInfoFields(body []byte) []releases.RawField {
 			}
 			continue
 		}
-		if section == "" && strings.EqualFold(strings.Trim(strings.TrimSpace(key), "._ "), "audio") {
+		if section != "text" && section != "menu" && strings.EqualFold(strings.Trim(strings.TrimSpace(key), "._ "), "audio") {
 			// Release-group layout: "AUDiO..........: German E-AC3 5.1 640 kb/s".
-			// Only a leading language word counts; "Audio: DD5.1" names none.
-			if words := nfoLanguageWord.FindAllString(value, 1); len(words) == 1 {
-				if language, ok := nfoLanguageNames[strings.ToLower(words[0])]; ok && strings.HasPrefix(strings.TrimSpace(value), words[0]) {
-					add("audiolanguage", language)
-				}
+			for _, language := range nfoLeadingLanguages(value) {
+				add("audiolanguage", language)
 			}
 			continue
 		}
@@ -244,4 +242,23 @@ func splitAudioCodecChannels(value string) (string, string, bool) {
 		return "", "", false
 	}
 	return match[1], match[2] + " channels", true
+}
+
+// nfoLeadingLanguages reads the language words that open a release-group
+// audio line ("German E-AC3", "GER/ENG DTS") and stops at the first other
+// word, so "HE-AAC 5.1", "PL2" and "DD5.1 English" name no language.
+func nfoLeadingLanguages(value string) []string {
+	languages := []string{}
+	for _, token := range strings.FieldsFunc(value, func(r rune) bool {
+		return r == ' ' || r == '\t' || r == '/' || r == ',' || r == '+' || r == '&'
+	}) {
+		language, ok := nfoLanguageNames[strings.ToLower(token)]
+		if !ok || !nfoLanguageWord.MatchString(token) || nfoLanguageWord.FindString(token) != token {
+			break
+		}
+		if !slices.Contains(languages, language) {
+			languages = append(languages, language)
+		}
+	}
+	return languages
 }

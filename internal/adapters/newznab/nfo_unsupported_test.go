@@ -117,15 +117,20 @@ func TestSceneNFOAudioLinesNameAudioLanguages(t *testing.T) {
 		t.Fatalf("audio=%v subtitles=%v", audio, subtitles)
 	}
 	for line, want := range map[string]string{
-		"AUDIO......: English DD5.1":   "en",
-		"AUDiO......: DD5.1 English":   "",
-		"Audio: Dolby Digital 5.1":     "",
-		"AUDIO.......: Danish AAC 2.0": "da",
+		"AUDIO......: English DD5.1":                            "en",
+		"AUDiO......: DD5.1 English":                            "",
+		"Audio: Dolby Digital 5.1":                              "",
+		"AUDIO.......: Danish AAC 2.0":                          "da",
+		"AUDiO......: HE-AAC 5.1":                               "",
+		"AUDIO......: PL2":                                      "",
+		"AUDIO......: GER/ENG DTS":                              "de,en",
+		"&#9553; AUDiO...: English DD5.1 &#9553;":               "en",
+		"<pre>\n=== AUDIO ===\nAUDIO.....: Swedish AC3\n</pre>": "sv",
 	} {
 		got := ""
 		for _, f := range MediaInfoFields([]byte(line)) {
 			if f.Name == "audiolanguage" {
-				got = f.Value
+				got = strings.TrimPrefix(got+","+f.Value, ",")
 			}
 		}
 		if got != want {

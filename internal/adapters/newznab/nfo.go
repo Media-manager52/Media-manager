@@ -140,7 +140,9 @@ func nfoText(body []byte) (string, bool) {
 		}
 		text = rss.Channel.Items[0].Description
 	}
-	if nfoBreak.MatchString(text) || strings.Contains(text, "&nbsp;") || strings.Contains(text, "&amp;") {
+	if nfoBreak.MatchString(text) || strings.Contains(text, "&nbsp;") || strings.Contains(text, "&amp;") || strings.Contains(text, "&#") ||
+		strings.HasPrefix(strings.ToLower(strings.TrimSpace(text)), "<pre") {
+		// HTML NFO: <br> lines, or a <pre> block with numeric entities (omgwtfnzbs).
 		text = nfoBreak.ReplaceAllString(text, "\n")
 		text = nfoTag.ReplaceAllString(text, "")
 		text = html.UnescapeString(text)
