@@ -54,6 +54,7 @@ The [changelog](../CHANGELOG.md) summarizes changes; the
 
 | Release record | Changes |
 | --- | --- |
+| [releases/v0.1.0-beta.50.md](releases/v0.1.0-beta.50.md) | Fiftieth public beta (2026-12-07): backups follow updates in playback-only mode, Nordic, silent and Ghibli films back in the Nuvio rows, open tabs survive updates |
 | [releases/v0.1.0-beta.49.md](releases/v0.1.0-beta.49.md) | Forty-ninth public beta (2026-12-07): steadier playback tracking, shared-link controls, and degraded source fallback |
 | [releases/v0.1.0-beta.48.md](releases/v0.1.0-beta.48.md) | Forty-eighth public beta (2026-12-06): CSRF protection, Cosmos stable tag and pre-upgrade backups, daily automatic backups, server-side search, code splitting and operational hardening |
 | [releases/v0.1.0-beta.47.md](releases/v0.1.0-beta.47.md) | Forty-seventh public beta (2026-12-06): one card and one history row per watch on the playback dashboard |

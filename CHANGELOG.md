@@ -4,6 +4,8 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+## [0.1.0-beta.50] - 2026-12-07
+
 ### Fixed
 
 - **Backups in playback-only mode follow updates.** The backup worker is now `media-manager backup-worker` in the API image, started by `deploy/systemd/media-manager-backup-worker.service` from the image the API runs. It exits when an update changes the database schema and is started again from the new image. Before, a separate binary stayed at the old schema after the schema 73 update and no backup was made from 2026-12-06 until it was rebuilt.
@@ -915,6 +917,7 @@ The first public beta: `main` at `0041902`, database schema 51. Everything Media
 - A subtitle-failed season output remained unpublished, undeleted, and visible for owner review as required.
 - The supported Docker stack, schema 30, production UI build, Go race suite, browser suite, and GitLab pipeline have passing evidence.
 
+[0.1.0-beta.50]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.50
 [0.1.0-beta.49]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.49
 [0.1.0-beta.48]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.48
 [0.1.0-beta.47]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.47
