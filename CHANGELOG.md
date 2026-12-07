@@ -4,8 +4,16 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+## [0.1.0-beta.49] - 2026-12-07
+
+### Added
+
+- **Playback in the main menu.** Afspilning shows live sessions, searchable history and watch time by person over 24 hours, 7 days or 30 days.
+- **Shared-link controls.** Owners can turn shared Stremio and Nuvio addresses on or off and clear finished shared-link sessions. Personal links and their history are preserved.
+
 ### Fixed
 
+- **Playback during buffering and episode changes.** Brief read gaps keep the playing state, bandwidth is averaged over 45 seconds, and a switch to another title or episode ends the previous session. Season-pack progress uses the actual episode file size.
 - **Stremio and Nuvio skip degraded prepared files.** When AltMount marks a prepared stream file as `degraded` (missing Usenet segments zero-filled during streaming) or `corrupted`, the built-in addon now checks `GET /api/v1/streaming/health`, evicts and blocks the damaged release, and falls back to a healthy copy on initial playback or dead-release fallback instead of serving video corruption. Mid-stream seeks on an already open file are left undisturbed.
 
 ### Changed
@@ -900,6 +908,7 @@ The first public beta: `main` at `0041902`, database schema 51. Everything Media
 - A subtitle-failed season output remained unpublished, undeleted, and visible for owner review as required.
 - The supported Docker stack, schema 30, production UI build, Go race suite, browser suite, and GitLab pipeline have passing evidence.
 
+[0.1.0-beta.49]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.49
 [0.1.0-beta.48]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.48
 [0.1.0-beta.47]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.47
 [0.1.0-beta.46]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.46
