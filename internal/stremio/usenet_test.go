@@ -622,19 +622,27 @@ func TestStreamCardPresentation(t *testing.T) {
 
 func TestStreamCardSpeechAndSound(t *testing.T) {
 	for title, want := range map[string]string{
-		"Show.S01E01.2160p.NF.WEB-DL.DV.HDR.DDP.Atmos.5.1.English-HONE":             "Engelsk tale | Dolby Atmos 5.1",
-		"Movie.2160p.BluRay.Remux.DV.HDR.HEVC.Atmos-SGF":                            " | Dolby Atmos",
-		"The.Matrix.1999.Eng.Fre.Ger.Ita.2160p.BluRay.Remux.DV.HEVC.TrueHD.7.1-SGF": "Engelsk tale (+3 sprog) | Dolby TrueHD 7.1",
-		"Monster.The.Ed.Gein.Story.S01E01.MULTi.DV.2160p.WEB.H265-HiggsBoson":       "Flere sprog | ",
-		"Movie.2020.1080p.BluRay.DUAL.DTS-HD.MA.5.1-X":                              "To sprog | DTS-HD 5.1",
-		"The.English.Patient.1996.1080p.BluRay.x264-GRP":                            " | ",
-		"The.Italian.Job.2003.1080p.BluRay.English.MULTi.AC3.5.1-GRP":               "Engelsk tale (+ flere sprog) | Dolby Digital 5.1",
-		"Movie.2020.1080p.WEB-DL.English.German.EAC3-GRP":                           "Engelsk og tysk tale | Dolby Digital+",
+		"Show.S01E01.2160p.NF.WEB-DL.DV.HDR.DDP.Atmos.5.1.English-HONE":                "Engelsk tale | Dolby Atmos 5.1",
+		"Movie.2160p.BluRay.Remux.DV.HDR.HEVC.Atmos-SGF":                               " | Dolby Atmos",
+		"The.Matrix.1999.Eng.Fre.Ger.Ita.2160p.BluRay.Remux.DV.HEVC.TrueHD.7.1-SGF":    "Engelsk tale (+3 sprog) | Dolby TrueHD 7.1",
+		"Monster.The.Ed.Gein.Story.S01E01.MULTi.DV.2160p.WEB.H265-HiggsBoson":          "Flere sprog | ",
+		"Movie.2020.1080p.BluRay.DUAL.DTS-HD.MA.5.1-X":                                 "To sprog | DTS-HD 5.1",
+		"The.English.Patient.1996.1080p.BluRay.x264-GRP":                               " | ",
+		"The.Italian.Job.2003.1080p.BluRay.English.MULTi.AC3.5.1-GRP":                  "Engelsk tale (+ flere sprog) | Dolby Digital 5.1",
+		"Movie.2020.1080p.WEB-DL.English.German.EAC3-GRP":                              "Engelsk og tysk tale | Dolby Digital+",
+		"The.Bastard.Son.and.The.Devil.Himself.S01.GERMAN.DL.2160p.DV.HDR.WEB.H265-FX": "Tysk tale + originalsprog | ",
+		"Movie.2020.GERMAN.ML.1080p.BluRay.x264-GRP":                                   "Tysk tale (+ flere sprog) | ",
+		"Movie.2020.German.1080p.WEB-DL.x264-GRP":                                      "Tysk tale | ",
 	} {
 		r := usenetRelease{Title: title}
 		if got := speechLabel(r) + " | " + friendlySound(r); got != want {
 			t.Errorf("%s:\n got %q\nwant %q", title, got, want)
 		}
+	}
+	// The indexer's language attribute names only German; the title's DL still adds the original language.
+	reported := usenetRelease{Title: "Show.S01.GERMAN.DL.2160p.WEB.H265-FX", Facts: []releaseFact{{Name: "language", Values: []string{"German"}, State: "observed"}}}
+	if got := speechLabel(reported); got != "Tysk tale + originalsprog" {
+		t.Errorf("reported German DL: %q", got)
 	}
 	stereo := usenetRelease{Title: "Movie", Facts: []releaseFact{{Name: "audio_codec", Values: []string{"aac"}, State: "observed"}, {Name: "audio_channels", Values: []string{"2 channels"}, State: "observed"}}}
 	if got := friendlySound(stereo); got != "AAC stereo" {

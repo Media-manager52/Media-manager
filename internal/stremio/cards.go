@@ -134,8 +134,8 @@ func friendlyRange(r usenetRelease) string {
 	}
 }
 
-// speechLabel is "Engelsk tale", "Engelsk og tysk tale" or "Engelsk tale
-// (+2 sprog)". Danish speech always comes first.
+// speechLabel is "Engelsk tale", "Engelsk og tysk tale", "Tysk tale +
+// originalsprog" or "Engelsk tale (+2 sprog)". Danish speech always comes first.
 func speechLabel(r usenetRelease) string {
 	if hasDanishAudio(r) {
 		return "Dansk tale"
@@ -144,9 +144,9 @@ func speechLabel(r usenetRelease) string {
 	if len(values) == 0 {
 		values = r.values("language")
 	}
-	multi, dual := false, false
+	titleValues, multi, dual, original := titleAudioCodes(r.Title)
 	if len(values) == 0 {
-		values, multi, dual = titleAudioCodes(r.Title)
+		values = titleValues
 	}
 	names := []string{}
 	if list := languageNames(values); list != "" {
@@ -165,6 +165,8 @@ func speechLabel(r usenetRelease) string {
 		return ""
 	case len(names) == 1 && multi:
 		return capitalize(names[0]) + " tale (+ flere sprog)"
+	case len(names) == 1 && original:
+		return capitalize(names[0]) + " tale + originalsprog"
 	case len(names) == 1:
 		return capitalize(names[0]) + " tale"
 	case len(names) == 2:
@@ -182,23 +184,34 @@ func capitalize(s string) string {
 }
 
 // titleAudioCodes reads audio languages from scene tags after the title.
-func titleAudioCodes(title string) (codes []string, multi, dual bool) {
+//
+// "GERMAN.DL" (German scene "Dual Language") is the named language plus the
+// original language, and "GERMAN.ML" is several; "WEB-DL" is not, because
+// "DL" only counts right after a language word.
+func titleAudioCodes(title string) (codes []string, multi, dual, original bool) {
 	rest := title
 	if loc := releaseTagStart.FindStringIndex(title); loc != nil {
 		rest = title[loc[0]:]
 	}
+	previousWasLanguage := false
 	for _, token := range releaseTokenSep.Split(strings.ToLower(rest), -1) {
 		switch token {
 		case "multi":
 			multi = true
 		case "dual":
 			dual = true
+		case "dl":
+			original = original || previousWasLanguage
+		case "ml":
+			multi = multi || previousWasLanguage
 		}
-		if code := titleLanguages[token]; code != "" {
+		code := titleLanguages[token]
+		if code != "" {
 			codes = append(codes, code)
 		}
+		previousWasLanguage = code != ""
 	}
-	return codes, multi, dual
+	return codes, multi, dual, original
 }
 
 // friendlySubtitles only speaks about Danish subtitles, and only when there
