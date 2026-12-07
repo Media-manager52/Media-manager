@@ -64,7 +64,7 @@ func TestNuvioCollectionHasOneTilePerLibrary(t *testing.T) {
 	if len(movies.Sources) != 2 || movies.Sources[0].CatalogID != "dk-new" || movies.Sources[1].CatalogID != "dk-comedy" || movies.Sources[0].AddonID != addonID || movies.Sources[0].Provider != "addon" {
 		t.Fatalf("movie sources=%+v (empty rows must be left out)", movies.Sources)
 	}
-	if series.CoverImageURL != "" || series.CoverEmoji != "📺" || series.Sources[0].Type != "series" {
+	if series.CoverImageURL != "" || series.CoverEmoji != "📺" || series.Sources[0].Type != "Danske serier" {
 		t.Fatalf("series folder without backdrop=%+v", series)
 	}
 

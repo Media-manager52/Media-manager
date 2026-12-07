@@ -67,7 +67,7 @@ func TestCatalogConfigLoadsPrefixesAndHidesDisabled(t *testing.T) {
 	if _, ok := set.Lookup("two"); ok {
 		t.Fatal("disabled catalog was exposed")
 	}
-	if len(set.Manifest()) != 3 {
+	if len(set.Manifest(nil)) != 3 {
 		t.Fatal("manifest did not include both enabled catalogs and the library search")
 	}
 }
@@ -86,7 +86,7 @@ func TestCatalogManifestKeepsLibraryRowsOffTheFrontPage(t *testing.T) {
 		t.Fatal(err)
 	}
 	byID := map[string]map[string]any{}
-	for _, entry := range set.Manifest() {
+	for _, entry := range set.Manifest(nil) {
 		byID[entry["id"].(string)] = entry
 	}
 	if home := byID["new"]; home["showInHome"] != true || home["name"] != "Danske film · Nye danske film" {
@@ -126,7 +126,7 @@ func TestCatalogRowPrefixOverrideAvoidsDoubleNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	byID := map[string]map[string]any{}
-	for _, entry := range set.Manifest() {
+	for _, entry := range set.Manifest(nil) {
 		byID[entry["id"].(string)] = entry
 	}
 	if got := byID["new"]["name"]; got != "Nye danske film" {

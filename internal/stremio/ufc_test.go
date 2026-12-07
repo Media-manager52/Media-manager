@@ -185,6 +185,14 @@ func TestUFCRowsMetaAndStreamSearch(t *testing.T) {
 	if !ok || folder.Title != "UFC" || len(folder.Sources) != 2 || folder.CoverImageURL != "https://img/t334.jpg" || folder.CoverEmoji != "" {
 		t.Fatalf("folder=%+v", folder)
 	}
+	if folder.Sources[0].Type != ufcShelf {
+		t.Fatalf("UFC tab type=%q", folder.Sources[0].Type)
+	}
+	shelf := httptest.NewRecorder()
+	a.routes().ServeHTTP(shelf, httptest.NewRequest("GET", "/"+testToken+"/catalog/UFC/ufc-fight-nights.json", nil))
+	if shelf.Code != 200 || !strings.Contains(shelf.Body.String(), `"type":"movie"`) {
+		t.Fatalf("UFC shelf: %d %s", shelf.Code, shelf.Body)
+	}
 	manifest := httptest.NewRecorder()
 	a.routes().ServeHTTP(manifest, httptest.NewRequest("GET", "/"+testToken+"/manifest.json", nil))
 	if !strings.Contains(manifest.Body.String(), `"ufc-fight-nights"`) || !strings.Contains(manifest.Body.String(), `"ufc:"`) {

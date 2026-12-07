@@ -630,7 +630,11 @@ func (a *addon) episodesCatalog(w http.ResponseWriter, r *http.Request, kind, ca
 	if !ok || a.episodes == nil {
 		return false
 	}
-	if kind != "series" {
+	served := kind == "series"
+	if def, found := a.catalogs.Lookup(catalogID); found && def.servesType(kind) {
+		served = true // a library's own episode row, asked for by its shelf
+	}
+	if !served {
 		http.NotFound(w, r)
 		return true
 	}

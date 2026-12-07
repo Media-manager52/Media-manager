@@ -92,8 +92,10 @@ func (a *addon) wrestlingManifestRows() []map[string]any {
 	extra := []map[string]any{{"name": "skip", "isRequired": false}}
 	for _, p := range wrestlingPromotions {
 		rows = append(rows,
-			map[string]any{"type": "movie", "id": wrestlingEventsRowID(p), "name": "Store shows", "showInHome": false, "extra": extra},
-			map[string]any{"type": "series", "id": wrestlingWeeklyRowID(p), "name": "Ugentlige shows", "showInHome": false, "extra": extra},
+			// Each promotion is its own shelf (Discover Type), so its two
+			// rows keep the short names its Kampsport tile shows as tabs.
+			map[string]any{"type": p.Name, "id": wrestlingEventsRowID(p), "name": "Store shows", "showInHome": false, "extra": extra},
+			map[string]any{"type": p.Name, "id": wrestlingWeeklyRowID(p), "name": "Ugentlige shows", "showInHome": false, "extra": extra},
 		)
 	}
 	return rows
@@ -117,13 +119,13 @@ func (a *addon) wrestlingCatalog(w http.ResponseWriter, r *http.Request, kind, c
 	if !ok {
 		return false
 	}
-	if !a.wrestlingEnabled() || kind != rowKind {
+	if !a.wrestlingEnabled() || (kind != rowKind && kind != p.Name) {
 		http.NotFound(w, r)
 		return true
 	}
 	extra, _ := url.ParseQuery(extraRaw)
 	skip, _ := strconv.Atoi(extra.Get("skip"))
-	metas := a.wrestlingMetas(r.Context(), p, kind)
+	metas := a.wrestlingMetas(r.Context(), p, rowKind)
 	if skip > 0 {
 		// Each row is one page; Nuvio asks for more only past its end.
 		metas = nil
@@ -368,8 +370,8 @@ func (a *addon) wrestlingCollection(ctx context.Context) (nuvioCollection, bool)
 			break
 		}
 		folder := nuvioFolder{ID: "mm-wrestling-" + p.ID, Title: p.Name, TileShape: "LANDSCAPE", CoverEmoji: "🤼", Sources: []nuvioSource{
-			{Provider: "addon", AddonID: a.manifestID(), Type: "movie", CatalogID: wrestlingEventsRowID(p)},
-			{Provider: "addon", AddonID: a.manifestID(), Type: "series", CatalogID: wrestlingWeeklyRowID(p)},
+			{Provider: "addon", AddonID: a.manifestID(), Type: p.Name, CatalogID: wrestlingEventsRowID(p)},
+			{Provider: "addon", AddonID: a.manifestID(), Type: p.Name, CatalogID: wrestlingWeeklyRowID(p)},
 		}}
 		for _, meta := range a.wrestlingMetas(ctx, p, "movie") {
 			if background, _ := meta["background"].(string); background != "" {

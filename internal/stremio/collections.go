@@ -103,7 +103,8 @@ func (a *addon) buildCollection(ctx context.Context) nuvioCollection {
 			if a.currentSnapshot() != nil && !a.currentSnapshot().Has(row) && !a.episodeRowServed(row) {
 				continue
 			}
-			folder.Sources = append(folder.Sources, nuvioSource{Provider: "addon", AddonID: a.manifestID(), Type: library.Type, CatalogID: row})
+			// The row's shelf type, as the manifest lists it (catalogs.go).
+			folder.Sources = append(folder.Sources, nuvioSource{Provider: "addon", AddonID: a.manifestID(), Type: library.Name, CatalogID: row})
 		}
 		if len(folder.Sources) == 0 {
 			continue

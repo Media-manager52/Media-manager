@@ -489,14 +489,17 @@ func (a *addon) ufcMeta(event ufcEvent, full bool) (map[string]any, bool) {
 func ufcBigEventsRowID() string  { return "ufc-events" }
 func ufcFightNightRowID() string { return "ufc-fight-nights" }
 
+// ufcShelf is the manifest type (Nuvio Discover Type) of the UFC rows.
+const ufcShelf = "UFC"
+
 func (a *addon) ufcManifestRows() []map[string]any {
 	if !a.ufcEnabled() {
 		return nil
 	}
 	extra := []map[string]any{{"name": "skip", "isRequired": false}}
 	return []map[string]any{
-		{"type": "movie", "id": ufcBigEventsRowID(), "name": "Store events", "showInHome": false, "extra": extra},
-		{"type": "movie", "id": ufcFightNightRowID(), "name": "Fight Nights", "showInHome": false, "extra": extra},
+		{"type": ufcShelf, "id": ufcBigEventsRowID(), "name": "Store events", "showInHome": false, "extra": extra},
+		{"type": ufcShelf, "id": ufcFightNightRowID(), "name": "Fight Nights", "showInHome": false, "extra": extra},
 	}
 }
 
@@ -529,7 +532,7 @@ func (a *addon) ufcCatalog(w http.ResponseWriter, r *http.Request, kind, catalog
 	if catalogID != ufcBigEventsRowID() && catalogID != ufcFightNightRowID() {
 		return false
 	}
-	if !a.ufcEnabled() || kind != "movie" {
+	if !a.ufcEnabled() || (kind != "movie" && kind != ufcShelf) {
 		http.NotFound(w, r)
 		return true
 	}
@@ -569,8 +572,8 @@ func (a *addon) ufcFolder(ctx context.Context) (nuvioFolder, bool) {
 		return nuvioFolder{}, false
 	}
 	folder := nuvioFolder{ID: "mm-ufc", Title: "UFC", TileShape: "LANDSCAPE", CoverEmoji: "🥊", Sources: []nuvioSource{
-		{Provider: "addon", AddonID: a.manifestID(), Type: "movie", CatalogID: ufcBigEventsRowID()},
-		{Provider: "addon", AddonID: a.manifestID(), Type: "movie", CatalogID: ufcFightNightRowID()},
+		{Provider: "addon", AddonID: a.manifestID(), Type: ufcShelf, CatalogID: ufcBigEventsRowID()},
+		{Provider: "addon", AddonID: a.manifestID(), Type: ufcShelf, CatalogID: ufcFightNightRowID()},
 	}}
 	events, _ := a.ufcEvents(ctx)
 	today := ufcAiredToday(time.Now())

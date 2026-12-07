@@ -69,7 +69,7 @@ func TestNoTeenURLLeavesOutTheTeenSection(t *testing.T) {
 		t.Fatalf("full manifest catalogs=%s", got)
 	}
 	_, body = get(t, small+"/manifest.json")
-	if got := manifestCatalogIDs(t, body); got != "kids-movies-popular,kids-movies-search" {
+	if got := manifestCatalogIDs(t, body); got != "kids-movies-popular,kids-movies-popular,kids-movies-search" {
 		t.Fatalf("uden-unge manifest catalogs=%s", got)
 	}
 

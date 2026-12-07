@@ -15,6 +15,8 @@ type catalogSnapshot struct {
 	Catalogs    map[string][]catalogSnapshotItem `json:"catalogs"`
 
 	byID map[string]catalogSnapshotItem
+	// genres holds each row's genre picker options (genres.go).
+	genres map[string][]string
 }
 
 type catalogSnapshotItem struct {
@@ -47,14 +49,26 @@ func parseCatalogSnapshot(raw []byte, path string) (*catalogSnapshot, error) {
 		return nil, fmt.Errorf("%s contains no catalogs", path)
 	}
 	snapshot.byID = make(map[string]catalogSnapshotItem)
-	for _, items := range snapshot.Catalogs {
+	snapshot.genres = make(map[string][]string)
+	for id, items := range snapshot.Catalogs {
+		counter := &genreCounter{}
 		for _, item := range items {
 			if item.ID != "" {
 				snapshot.byID[item.ID] = item
 			}
+			counter.add(item.Genres)
 		}
+		snapshot.genres[id] = counter.options()
 	}
 	return &snapshot, nil
+}
+
+// Genres returns the genre picker options of every row.
+func (s *catalogSnapshot) Genres() map[string][]string {
+	if s == nil {
+		return nil
+	}
+	return s.genres
 }
 
 func (s *catalogSnapshot) Has(id string) bool {
