@@ -4,6 +4,12 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Changed
+
+- **Nuvio rows use the owner's MDBList lists where they are better.** Rows that ranked by TMDB rating showed little-known titles with a few votes (a "10.0" documentary at the top of Danske film · Bedst bedømte). They now show curated MDBList lists in list order: Danske film · Bedst bedømte, Danske klassikere · Højest bedømte, Julefilm · Top 100, Danske serier · Mest populære, Engelske film · Populære film lige nu and Nye film, Engelske serier · Populære serier lige nu, Top 250 and Afsluttede serier. The rows the catalog plan kept switched off for lack of such data are on: Kritikerroste, Publikumsfavoritter, Letterboxd top 250, Nyt på streaming, Børnefilm 0–6 år and 7–10 år. New rows: Oscarvindere, Dokumentarfilm, Miniserier, Stand-up, Håndplukkede klassikere, Julefilm · Klassikere and Danske julefilm, Børnefilm · Med dansk tale and Hele familien, Filmserier · Første film i serien.
+- **Topfilm and Topserier rows need enough votes.** The English "Bedst bedømte" rows, now the same titles as Topfilm and Top 250, are switched off. Topfilm and Topserier ask TMDB for the most-voted titles and keep those with at least 5,000 IMDb votes (Danish films), 1,000 (Danish classics and series), 25,000 or 100,000 (English), so the top is Jagten, Festen and Matador instead of titles with three votes.
+- **Catalog generator:** a row's own `tmdb` parameters win over those derived from its filters, and an `mdblist` row with `"trust_list": true` skips its library's rule (a curated Christmas list keeps Nøddebo præstegård).
+
 ### Fixed
 
 - **Kids catalog "Alle A–Å" rows are complete.** The four kids "Alle A–Å" rows (Børnefilm, Danske børnefilm, Børneserier, Danske børneserier) asked TMDB for the first 200 titles by original title, so "Danske børnefilm" stopped at H. Like the adult rows, they now combine their library's other rows with the 1,000 (Danish: 400–600) most-voted titles and sort them A–Å themselves.

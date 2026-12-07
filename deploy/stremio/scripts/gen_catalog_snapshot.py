@@ -834,7 +834,8 @@ def main() -> int:
             continue
         # A row with "mdblist": "user/slug" shows that list, in the list's
         # order, instead of a TMDB discover query. The library's filters still
-        # apply (e.g. Danske klassikere keeps only films up to 1989).
+        # apply (e.g. Danske klassikere keeps only films up to 1989), unless
+        # the row says "trust_list": true.
         if row.get("mdblist"):
             if not key:
                 print(f"  {row['id']}: mdblist row without MDBLIST_API_KEY", file=sys.stderr)
@@ -848,6 +849,12 @@ def main() -> int:
             continue
         params = base_params(library, row)
         add_filters(params, {"all": [row_every(every, library, row), row.get("match") or {}]}, kind)
+        # A row's own TMDB parameters win over the ones derived from its
+        # filters: a Danish "Topfilm" row needs 5,000 IMDb votes but asks TMDB
+        # (where Danish films have far fewer votes) with its own low floor.
+        for tmdb_key, tmdb_value in (row.get("tmdb") or {}).items():
+            if tmdb_key != "sort_by":
+                params[tmdb_key] = str(tmdb_value)
         # A row's own TMDB sort_by wins: "Alle A–Å" shows titles A–Å but asks
         # TMDB for the most-voted ones.
         params["sort_by"] = str((row.get("tmdb") or {}).get("sort_by") or sort_param(row.get("sort") or "", kind))
@@ -971,7 +978,12 @@ def main() -> int:
             # year's julekalendere are listed the day before they start).
             if enriched.get("release_date") and enriched["release_date"] > today and not enriched["curated"]:
                 continue
-            if not matches_filter({"all": [row_every(every, library, row), library.get("match") or {}, row.get("match") or {}]}, enriched):
+            # A hand-curated list ("trust_list": true on an "mdblist" row) is
+            # taken as it is: the library's own rule (Julefilm wants "jul" in
+            # the title or a Christmas keyword) would drop films such as
+            # Nøddebo præstegård. The top-level rule and the row's own still apply.
+            library_match = {} if row.get("trust_list") and row.get("mdblist") else library.get("match") or {}
+            if not matches_filter({"all": [row_every(every, library, row), library_match, row.get("match") or {}]}, enriched):
                 continue
             seen.add(enriched["id"])
             filtered.append(enriched)

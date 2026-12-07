@@ -69,8 +69,10 @@
           "id": "danish-movies-bedst-bedmte",
           "name": "Bedst bedømte",
           "enabled": true,
-          "sort": "rating_desc",
-          "limit": 100
+          "sort": "list",
+          "limit": 100,
+          "mdblist": "mdblist-j6vvf1/danske-film-bedst-bedømte",
+          "note": "Ejerens MDBList-liste danske-film-bedst-bedømte."
         },
         {
           "id": "danish-movies-prisvindere",
@@ -144,12 +146,28 @@
           "limit": 100
         },
         {
+          "id": "danish-movies-stand-up",
+          "name": "Stand-up",
+          "enabled": true,
+          "mdblist": "mdblist-j6vvf1/stand-up-dansk",
+          "sort": "list",
+          "limit": 100,
+          "note": "Ejerens MDBList-liste stand-up-dansk."
+        },
+        {
           "id": "danish-movies-top",
           "name": "Topfilm",
-          "match": {},
+          "match": {
+            "votes_min": 5000
+          },
           "sort": "rating_desc",
           "limit": 100,
-          "enabled": true
+          "enabled": true,
+          "tmdb": {
+            "sort_by": "vote_count.desc",
+            "vote_count.gte": "20"
+          },
+          "candidates": 400
         },
         {
           "id": "danish-movies-continue",
@@ -231,8 +249,10 @@
           "id": "classic-danish-movies-hjest-bedmte",
           "name": "Højest bedømte",
           "enabled": true,
-          "sort": "rating_desc",
-          "limit": 100
+          "sort": "list",
+          "limit": 100,
+          "mdblist": "mdblist-j6vvf1/danske-film-klassikere-før-1990",
+          "note": "Ejerens MDBList-liste danske-film-klassikere-før-1990."
         },
         {
           "id": "classic-danish-movies-filmserier",
@@ -242,6 +262,15 @@
           "sort": "list",
           "limit": 40,
           "note": "Olsen-banden, Far til fire, Min søsters børn, Soldaterkammerater i rækkefølge (MDBList)."
+        },
+        {
+          "id": "classic-danish-movies-handplukkede",
+          "name": "Håndplukkede klassikere",
+          "enabled": true,
+          "mdblist": "mdblist-j6vvf1/danske-film-handplukkede-klassikere",
+          "sort": "list",
+          "limit": 400,
+          "note": "Ejerens MDBList-liste danske-film-handplukkede-klassikere."
         },
         {
           "id": "classic-danish-movies-komedieklassikere",
@@ -314,10 +343,17 @@
         {
           "id": "classic-danish-movies-top",
           "name": "Topfilm",
-          "match": {},
+          "match": {
+            "votes_min": 1000
+          },
           "sort": "rating_desc",
           "limit": 100,
-          "enabled": true
+          "enabled": true,
+          "tmdb": {
+            "sort_by": "vote_count.desc",
+            "vote_count.gte": "10"
+          },
+          "candidates": 400
         },
         {
           "id": "classic-danish-movies-continue",
@@ -440,11 +476,33 @@
         },
         {
           "id": "christmas-movies-top",
-          "name": "Topfilm",
-          "match": {},
-          "sort": "rating_desc",
+          "name": "Top 100",
+          "sort": "list",
           "limit": 100,
-          "enabled": true
+          "enabled": true,
+          "mdblist": "mdblist-j6vvf1/julefilm-top-100",
+          "note": "Ejerens MDBList-liste julefilm-top-100.",
+          "trust_list": true
+        },
+        {
+          "id": "christmas-movies-klassikere",
+          "name": "Klassikere",
+          "enabled": true,
+          "mdblist": "mdblist-j6vvf1/julefilm-klassikere",
+          "sort": "list",
+          "limit": 100,
+          "note": "Ejerens MDBList-liste julefilm-klassikere.",
+          "trust_list": true
+        },
+        {
+          "id": "christmas-movies-danske",
+          "name": "Danske julefilm",
+          "enabled": true,
+          "mdblist": "mdblist-j6vvf1/julefilm-danske",
+          "sort": "list",
+          "limit": 100,
+          "note": "Ejerens MDBList-liste julefilm-danske.",
+          "trust_list": true
         },
         {
           "id": "christmas-movies-continue",
@@ -530,6 +588,24 @@
           "note": "Håndplukkede danske børnefilm fra 1953-2002 (MDBList)."
         },
         {
+          "id": "kids-movies-dansk-tale",
+          "name": "Med dansk tale",
+          "enabled": true,
+          "mdblist": "mdblist-j6vvf1/familiefilm-dansk-tale",
+          "sort": "list",
+          "limit": 300,
+          "note": "Ejerens MDBList-liste familiefilm-dansk-tale."
+        },
+        {
+          "id": "kids-movies-hele-familien",
+          "name": "Hele familien",
+          "enabled": true,
+          "mdblist": "mdblist-j6vvf1/familiefilm-hele-familien",
+          "sort": "list",
+          "limit": 250,
+          "note": "Ejerens MDBList-liste familiefilm-hele-familien."
+        },
+        {
           "id": "kids-movies-nyt-pa-streaming",
           "name": "Nyt på streaming",
           "enabled": false,
@@ -540,30 +616,29 @@
         {
           "id": "kids-movies-for-de-mindste-06-ar",
           "name": "For de mindste (0–6 år)",
-          "enabled": false,
-          "sort": "votes_desc",
-          "limit": 40,
-          "note": "Kræver Common Sense Media-alder."
+          "enabled": true,
+          "sort": "list",
+          "limit": 300,
+          "note": "Ejerens MDBList-liste børnefilm-06-år.",
+          "mdblist": "mdblist-j6vvf1/børnefilm-06-år"
         },
         {
           "id": "kids-movies-fra-7-ar",
-          "name": "Fra 7 år",
-          "enabled": false,
-          "sort": "votes_desc",
-          "limit": 40,
-          "note": "Kræver Common Sense Media-alder."
+          "name": "7–10 år",
+          "enabled": true,
+          "sort": "list",
+          "limit": 300,
+          "note": "Ejerens MDBList-liste børnefilm-710-år.",
+          "mdblist": "mdblist-j6vvf1/børnefilm-710-år"
         },
         {
           "id": "kids-movies-tegnefilm",
           "name": "Tegnefilm",
           "enabled": true,
-          "sort": "votes_desc",
-          "limit": 100,
-          "match": {
-            "genres_any": [
-              "Animation"
-            ]
-          }
+          "sort": "list",
+          "limit": 300,
+          "mdblist": "mdblist-j6vvf1/tegnefilm-med-dansk-tale",
+          "note": "Ejerens MDBList-liste tegnefilm-med-dansk-tale."
         },
         {
           "id": "kids-movies-animationsfilm",
@@ -606,10 +681,16 @@
         {
           "id": "kids-movies-top",
           "name": "Topfilm",
-          "match": {},
+          "match": {
+            "votes_min": 25000
+          },
           "sort": "rating_desc",
           "limit": 100,
-          "enabled": true
+          "enabled": true,
+          "tmdb": {
+            "sort_by": "vote_count.desc"
+          },
+          "candidates": 400
         },
         {
           "id": "kids-movies-continue",
@@ -706,20 +787,20 @@
           "name": "Populære film lige nu",
           "prefix": false,
           "enabled": true,
-          "sort": "votes_desc",
-          "limit": 100,
-          "note": "Approksimeret med popularitet; Media Manager har ikke trending-data.",
-          "home": true
+          "sort": "list",
+          "limit": 50,
+          "note": "Ejerens MDBList-liste populære-film-lige-nu.",
+          "home": true,
+          "mdblist": "mdblist-j6vvf1/populære-film-lige-nu"
         },
         {
           "id": "english-movies-nye-film-fra-2026",
-          "name": "Nye film fra 2026",
+          "name": "Nye film",
           "enabled": true,
-          "match": {
-            "year_min": 2026
-          },
-          "sort": "votes_desc",
-          "limit": 100
+          "sort": "list",
+          "limit": 150,
+          "mdblist": "mdblist-j6vvf1/nye-film-engelsk-tale",
+          "note": "Ejerens MDBList-liste nye-film-engelsk-tale."
         },
         {
           "id": "english-movies-film-fra-2026",
@@ -733,12 +814,13 @@
         },
         {
           "id": "english-movies-nye-film-pa-streaming",
-          "name": "Nye film på streaming",
-          "enabled": false,
-          "sort": "year_desc",
-          "limit": 40,
-          "note": "Kræver streaming-udbudsdata, som Media Manager ikke har.",
-          "home": true
+          "name": "Nyt på streaming",
+          "enabled": true,
+          "sort": "list",
+          "limit": 60,
+          "note": "Ejerens MDBList-liste nyt-på-streaming-danmark.",
+          "home": false,
+          "mdblist": "mdblist-j6vvf1/nyt-på-streaming-danmark"
         },
         {
           "id": "english-movies-nyt-pa-netflix",
@@ -807,12 +889,30 @@
         {
           "id": "english-movies-bedst-bedmte",
           "name": "Bedst bedømte",
-          "enabled": true,
+          "enabled": false,
           "match": {
-            "votes_min": 1000
+            "votes_min": 50000,
+            "genres_none": [
+              "Music",
+              "Documentary"
+            ]
           },
           "sort": "rating_desc",
-          "limit": 100
+          "limit": 100,
+          "tmdb": {
+            "sort_by": "vote_count.desc"
+          },
+          "candidates": 400,
+          "note": "Slukket: samme titler som Topfilm/Top 250 efter stemmekravet."
+        },
+        {
+          "id": "english-movies-oscarvindere",
+          "name": "Oscarvindere",
+          "enabled": true,
+          "mdblist": "mdblist-j6vvf1/bedst-bedømt-oscarvindere",
+          "sort": "list",
+          "limit": 250,
+          "note": "Ejerens MDBList-liste bedst-bedømt-oscarvindere."
         },
         {
           "id": "english-movies-mest-populre",
@@ -824,26 +924,29 @@
         {
           "id": "english-movies-kritikerroste",
           "name": "Kritikerroste",
-          "enabled": false,
-          "sort": "rating_desc",
-          "limit": 40,
-          "note": "Kræver Rotten Tomatoes/Letterboxd/MDBList-scores."
+          "enabled": true,
+          "sort": "list",
+          "limit": 300,
+          "note": "Ejerens MDBList-liste bedst-bedømt-kritikerroste-film.",
+          "mdblist": "mdblist-j6vvf1/bedst-bedømt-kritikerroste-film"
         },
         {
           "id": "english-movies-publikumsfavoritter",
           "name": "Publikumsfavoritter",
-          "enabled": false,
-          "sort": "rating_desc",
-          "limit": 40,
-          "note": "Kræver Rotten Tomatoes/Letterboxd/MDBList-scores."
+          "enabled": true,
+          "sort": "list",
+          "limit": 300,
+          "note": "Ejerens MDBList-liste bedst-bedømt-publikumsfavoritter.",
+          "mdblist": "mdblist-j6vvf1/bedst-bedømt-publikumsfavoritter"
         },
         {
           "id": "english-movies-letterboxd-favoritter",
-          "name": "Letterboxd-favoritter",
-          "enabled": false,
-          "sort": "rating_desc",
-          "limit": 40,
-          "note": "Kræver Rotten Tomatoes/Letterboxd/MDBList-scores."
+          "name": "Letterboxd top 250",
+          "enabled": true,
+          "sort": "list",
+          "limit": 250,
+          "note": "Ejerens MDBList-liste bedst-bedømt-letterboxd-top-250.",
+          "mdblist": "mdblist-j6vvf1/bedst-bedømt-letterboxd-top-250"
         },
         {
           "id": "english-movies-ulsete-topfilm",
@@ -864,7 +967,9 @@
             "genres_any": [
               "Action"
             ],
-            "original_language_any": ["en"]
+            "original_language_any": [
+              "en"
+            ]
           },
           "sort": "votes_desc",
           "limit": 600,
@@ -981,6 +1086,15 @@
           "limit": 100
         },
         {
+          "id": "english-movies-dokumentar",
+          "name": "Dokumentarfilm",
+          "enabled": true,
+          "mdblist": "mdblist-j6vvf1/bedst-bedømt-dokumentarfilm",
+          "sort": "list",
+          "limit": 150,
+          "note": "Ejerens MDBList-liste bedst-bedømt-dokumentarfilm."
+        },
+        {
           "id": "english-movies-familiefilm-op-til-9-ar",
           "name": "Familiefilm (op til 9 år)",
           "enabled": false,
@@ -1035,10 +1149,20 @@
         {
           "id": "english-movies-top",
           "name": "Topfilm",
-          "match": {},
+          "match": {
+            "votes_min": 100000,
+            "genres_none": [
+              "Music",
+              "Documentary"
+            ]
+          },
           "sort": "rating_desc",
           "limit": 100,
-          "enabled": true
+          "enabled": true,
+          "tmdb": {
+            "sort_by": "vote_count.desc"
+          },
+          "candidates": 400
         },
         {
           "id": "english-movies-continue",
@@ -1515,6 +1639,15 @@
           }
         },
         {
+          "id": "filmserier-forste-film",
+          "name": "Første film i serien",
+          "enabled": true,
+          "mdblist": "mdblist-j6vvf1/filmserier-første-film",
+          "sort": "list",
+          "limit": 300,
+          "note": "Ejerens MDBList-liste filmserier-første-film."
+        },
+        {
           "id": "filmserier-alle",
           "name": "Alle A–Å",
           "sort": "title",
@@ -1802,8 +1935,10 @@
           "id": "danish-series-mest-populre",
           "name": "Mest populære",
           "enabled": true,
-          "sort": "votes_desc",
-          "limit": 100
+          "sort": "list",
+          "limit": 100,
+          "mdblist": "mdblist-j6vvf1/danske-serier-mest-populære",
+          "note": "Ejerens MDBList-liste danske-serier-mest-populære."
         },
         {
           "id": "danish-series-bedst-bedomte-imdb",
@@ -1951,10 +2086,17 @@
         {
           "id": "danish-series-top",
           "name": "Topserier",
-          "match": {},
+          "match": {
+            "votes_min": 1000
+          },
           "sort": "rating_desc",
           "limit": 100,
-          "enabled": true
+          "enabled": true,
+          "tmdb": {
+            "sort_by": "vote_count.desc",
+            "vote_count.gte": "10"
+          },
+          "candidates": 300
         },
         {
           "id": "danish-series-continue",
@@ -2253,10 +2395,11 @@
           "name": "Populære serier lige nu",
           "prefix": false,
           "enabled": true,
-          "sort": "votes_desc",
-          "limit": 100,
-          "note": "Approksimeret med popularitet; Media Manager har ikke trending-data.",
-          "home": true
+          "sort": "list",
+          "limit": 50,
+          "note": "Ejerens MDBList-liste populære-serier-lige-nu.",
+          "home": true,
+          "mdblist": "mdblist-j6vvf1/populære-serier-lige-nu"
         },
         {
           "id": "english-series-nye-serier-fra-2026",
@@ -2345,22 +2488,25 @@
           "id": "english-series-top-250",
           "name": "Top 250",
           "enabled": true,
-          "match": {
-            "rating_min": 8.0,
-            "votes_min": 1000
-          },
-          "sort": "rating_desc",
-          "limit": 100
+          "sort": "list",
+          "limit": 250,
+          "mdblist": "mdblist-j6vvf1/bedst-bedømt-serier-top-250",
+          "note": "Ejerens MDBList-liste bedst-bedømt-serier-top-250."
         },
         {
           "id": "english-series-bedst-bedmte",
           "name": "Bedst bedømte",
-          "enabled": true,
+          "enabled": false,
           "match": {
-            "votes_min": 1000
+            "votes_min": 25000
           },
           "sort": "rating_desc",
-          "limit": 100
+          "limit": 100,
+          "tmdb": {
+            "sort_by": "vote_count.desc"
+          },
+          "candidates": 400,
+          "note": "Slukket: samme titler som Topfilm/Top 250 efter stemmekravet."
         },
         {
           "id": "english-series-mest-populre",
@@ -2416,14 +2562,19 @@
           "id": "english-series-afsluttede-serier",
           "name": "Afsluttede serier",
           "enabled": true,
-          "match": {
-            "status_any": [
-              "Ended",
-              "Canceled"
-            ]
-          },
-          "sort": "votes_desc",
-          "limit": 100
+          "sort": "list",
+          "limit": 250,
+          "mdblist": "mdblist-j6vvf1/bedst-bedømt-afsluttede-serier",
+          "note": "Ejerens MDBList-liste bedst-bedømt-afsluttede-serier."
+        },
+        {
+          "id": "english-series-miniserier",
+          "name": "Miniserier",
+          "enabled": true,
+          "mdblist": "mdblist-j6vvf1/bedst-bedømt-miniserier",
+          "sort": "list",
+          "limit": 150,
+          "note": "Ejerens MDBList-liste bedst-bedømt-miniserier."
         },
         {
           "id": "english-series-krimi",
@@ -2481,7 +2632,9 @@
             "genres_any": [
               "Action & Adventure"
             ],
-            "original_language_any": ["en"]
+            "original_language_any": [
+              "en"
+            ]
           },
           "sort": "votes_desc",
           "limit": 400,
@@ -2515,10 +2668,16 @@
         {
           "id": "english-series-top",
           "name": "Topserier",
-          "match": {},
+          "match": {
+            "votes_min": 25000
+          },
           "sort": "rating_desc",
           "limit": 100,
-          "enabled": true
+          "enabled": true,
+          "tmdb": {
+            "sort_by": "vote_count.desc"
+          },
+          "candidates": 400
         },
         {
           "id": "english-series-continue",
