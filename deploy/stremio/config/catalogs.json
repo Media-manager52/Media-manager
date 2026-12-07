@@ -1,4 +1,5 @@
 {
+  "original_languages": ["da", "en"],
   "episodes_exclude_note": "Svengoolie, Good Mythical Morning, Critical Role, TNA iMPACT!, AEW Dynamite, Strictly Come Dancing: It Takes Two — kept out of Nye afsnit/Kommende afsnit only.",
   "episodes_exclude": [
     "tt0414777",
@@ -860,10 +861,12 @@
           "match": {
             "genres_any": [
               "Action"
-            ]
+            ],
+            "original_language_any": ["en"]
           },
           "sort": "votes_desc",
-          "limit": 100
+          "limit": 600,
+          "extend_from_snapshot": true
         },
         {
           "id": "english-movies-komedie",
@@ -2471,10 +2474,12 @@
           "match": {
             "genres_any": [
               "Action & Adventure"
-            ]
+            ],
+            "original_language_any": ["en"]
           },
           "sort": "votes_desc",
-          "limit": 100
+          "limit": 400,
+          "extend_from_snapshot": true
         },
         {
           "id": "english-series-gyser",

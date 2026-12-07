@@ -223,8 +223,8 @@ credential boundaries and seeking.
 ### Curated Nuvio catalogs
 
 `config/catalogs.json` defines the row layout and filters. `catalog/catalog-snapshot.json`
-is the prebuilt catalog data served to Nuvio: 110 non-empty rows and 2,998
-titles, generated from TMDB discovery with IMDb ratings and votes from MDBList.
+is the prebuilt catalog data served to Nuvio, generated from TMDB discovery
+with IMDb ratings and votes from MDBList.
 The addon serves that snapshot directly and never asks Plex or the Media Manager
 library which titles exist. Selecting a title calls the stream handler, which
 searches the Usenet indexers through Media Manager.
@@ -234,6 +234,12 @@ Danske film, Danske klassikere, Julefilm, Børnefilm, Engelske film, Danske
 serier, Julekalendere and Engelske serier, with genre, decade, studio, network
 and franchise rows where the metadata source supports them. Rows that need
 Plex watch history, Plex availability, or unsupported score data stay disabled.
+
+The adult snapshot uses `original_languages` to include only Danish and English
+originals. The English Action and Action & Adventure rows keep their discovery
+order and add matching English titles from the rest of the snapshot. Nuvio
+loads these rows in pages of 100. Playback release audio still depends on the
+available files.
 
 The live snapshot is `catalog/catalog-snapshot.json`, outside git, and a
 nightly cron job rebuilds it, so new films and series show up in the rows by
@@ -252,6 +258,10 @@ the committed seed instead:
 ```sh
 python3 scripts/gen_catalog_snapshot.py
 ```
+
+To apply updated language and row settings to an existing snapshot without
+contacting providers, run the generator with `--from-existing <snapshot>` and
+write to a separate file with `--out <preview>` for verification.
 
 The generator needs the private TMDB token (the same provider secret Media
 Manager uses) and `STREMIO_MDBLIST_API_KEY` in `.env.stremio`. Set `STREMIO_CATALOG_SNAPSHOT` to another

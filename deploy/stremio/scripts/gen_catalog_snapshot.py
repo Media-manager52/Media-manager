@@ -713,6 +713,42 @@ def enrich_mdblist(items: list[dict], key: str) -> None:
             time.sleep(1.1)
 
 
+def apply_snapshot_options(config: dict, catalogs: dict[str, list[dict]]) -> dict[str, list[dict]]:
+    languages = set(config.get("original_languages") or [])
+    snapshot = {}
+    candidates = {}
+    for row_id, items in catalogs.items():
+        eligible = [item for item in items if not languages or item.get("language") in languages]
+        if eligible:
+            snapshot[row_id] = eligible
+        for item in eligible:
+            candidates.setdefault((item["type"], item["id"]), item)
+
+    for library in config["libraries"]:
+        for row in library["rows"]:
+            if not row.get("extend_from_snapshot") or row.get("enabled") is False:
+                continue
+            row_id = row["id"]
+            match = row["match"]
+            row_languages = set(match["original_language_any"])
+            genres = {norm(genre) for genre in match["genres_any"]}
+            items = {
+                item["id"]: item for item in snapshot.get(row_id, [])
+                if item.get("language") in row_languages
+            }
+            additions = [item for (kind, item_id), item in candidates.items()
+                         if kind == library["type"] and item_id not in items
+                         and item.get("language") in row_languages
+                         and genres.intersection(norm(genre) for genre in item.get("genres", []))]
+            additions.sort(key=lambda item: (-(item.get("imdbRating") or 0), norm(item["name"]), item["id"]))
+            ordered = [*items.values(), *additions][:row["limit"]]
+            if ordered:
+                snapshot[row_id] = ordered
+            else:
+                snapshot.pop(row_id, None)
+    return snapshot
+
+
 def main() -> int:
     global TOKEN
     parser = argparse.ArgumentParser()
@@ -721,10 +757,16 @@ def main() -> int:
     parser.add_argument("--out", default=str(OUT))
     parser.add_argument("--merge", action="store_true",
                         help="keep the other rows of the existing --out snapshot (use with --only)")
+    parser.add_argument("--from-existing", help="apply catalog options to a snapshot without requesting provider data")
     args = parser.parse_args()
+    config = json.loads(Path(args.config).read_text())
+    if args.from_existing:
+        output = json.loads(Path(args.from_existing).read_text())
+        output["catalogs"] = apply_snapshot_options(config, output["catalogs"])
+        Path(args.out).write_text(json.dumps(output, ensure_ascii=False, separators=(",", ":")) + "\n")
+        return 0
     TOKEN = tmdb_token()
     key = mdblist_key()
-    config = json.loads(Path(args.config).read_text())
     global DANISH_POSTERS
     DANISH_POSTERS = config.get("danish_posters") or "titles"
     global DANISH_TITLES
@@ -918,6 +960,7 @@ def main() -> int:
         previous = json.loads(Path(args.out).read_text()).get("catalogs") or {}
         built = {row["id"] for _, row, _ in rows}
         snapshot = {**{k: v for k, v in previous.items() if k not in built}, **snapshot}
+    snapshot = apply_snapshot_options(config, snapshot)
     rebuilt = {row["id"] for _, row, _ in work}
     # A "union" row ("Alle A–Å") lists every title of its library's other
     # rows, so it is complete without a discover query sorted by title.
