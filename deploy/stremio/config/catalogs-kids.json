@@ -47,6 +47,16 @@
                 "runtime_min": 40
               }
             ]
+          },
+          {
+            "genres_none": [
+              "Thriller"
+            ],
+            "title_not_contains_any": [
+              "Case Closed",
+              "Detective Conan",
+              "Detektiv Conan"
+            ]
           }
         ]
       },
@@ -243,7 +253,12 @@
           "id": "kids-film-alle",
           "name": "Alle A–Å",
           "sort": "title",
-          "limit": 3000
+          "limit": 3000,
+          "union": true,
+          "candidates": 1000,
+          "tmdb": {
+            "sort_by": "vote_count.desc"
+          }
         }
       ],
       "mdblist": [
@@ -329,8 +344,21 @@
           "id": "kids-dk-film-alle",
           "name": "Alle A–Å",
           "sort": "title",
-          "limit": 3000
+          "limit": 3000,
+          "union": true,
+          "candidates": 600,
+          "tmdb": {
+            "sort_by": "vote_count.desc"
+          }
         }
+      ],
+      "curated": [
+        73398,
+        73397,
+        337662,
+        317746,
+        317745,
+        317747
       ]
     },
     {
@@ -502,7 +530,12 @@
           "id": "kids-serier-alle",
           "name": "Alle A–Å",
           "sort": "title",
-          "limit": 3000
+          "limit": 3000,
+          "union": true,
+          "candidates": 1000,
+          "tmdb": {
+            "sort_by": "vote_count.desc"
+          }
         }
       ],
       "mdblist": [
@@ -610,7 +643,12 @@
           "id": "kids-dk-serier-alle",
           "name": "Alle A–Å",
           "sort": "title",
-          "limit": 3000
+          "limit": 3000,
+          "union": true,
+          "candidates": 400,
+          "tmdb": {
+            "sort_by": "vote_count.desc"
+          }
         }
       ]
     },
@@ -1014,6 +1052,11 @@
           "limit": 3000,
           "union": true
         }
+      ],
+      "curated": [
+        73398,
+        73397,
+        337662
       ]
     },
     {
@@ -1607,7 +1650,7 @@
           "id": "unge-film-danske",
           "name": "Danske film",
           "sort": "votes_desc",
-          "limit": 60,
+          "limit": 80,
           "match": {
             "original_language_any": [
               "da"
@@ -1621,13 +1664,13 @@
             ]
           },
           "tmdb": {
-            "certification_country": "DK",
-            "certification.gte": "11",
-            "certification.lte": "11",
+            "certification_country": "",
+            "certification.gte": "",
+            "certification.lte": "",
             "vote_count.gte": "1",
             "with_original_language": "da"
           },
-          "candidates": 250
+          "candidates": 300
         },
         {
           "id": "unge-film-filmserier",

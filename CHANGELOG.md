@@ -4,6 +4,12 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Fixed
+
+- **Kids catalog "Alle A–Å" rows are complete.** The four kids "Alle A–Å" rows (Børnefilm, Danske børnefilm, Børneserier, Danske børneserier) asked TMDB for the first 200 titles by original title, so "Danske børnefilm" stopped at H. Like the adult rows, they now combine their library's other rows with the 1,000 (Danish: 400–600) most-voted titles and sort them A–Å themselves.
+- **More Danish films for teens.** "Film for unge · Danske film" no longer asks TMDB only for films rated exactly 11 in Denmark; the section's own age rule (8–13) decides, so films such as Olsen-banden, Gummi T and Vildheks are listed.
+- **Cirkeline and Rasmus Klump in the kids catalog.** These unrated Danish films are hand-picked for "Danske børnefilm", Cirkeline also for its film series row. Kids films for the youngest leave out thrillers and the Detective Conan films.
+
 ## [0.1.0-beta.51] - 2026-12-07
 
 ### Fixed
