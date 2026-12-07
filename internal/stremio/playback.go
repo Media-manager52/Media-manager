@@ -244,7 +244,7 @@ func (tracker *playbackTracker) retireSupersededLocked(key string, current *live
 		}
 		// The next episode of the same show replaces the previous one at once;
 		// another title may still be playing on a second screen.
-		nextEpisode := other.IMDb != "" && other.IMDb == current.IMDb
+		nextEpisode := sameShow(other.PlaybackSession, current.PlaybackSession)
 		if !nextEpisode && current.LastActivity.Sub(other.LastActivity) < playbackPlayingGrace {
 			continue
 		}
@@ -268,6 +268,19 @@ func (tracker *playbackTracker) retireSupersededLocked(key string, current *live
 		tracker.dirty = true
 		tracker.pruneAndSaveHistoryLocked(current.LastActivity)
 	}
+}
+
+// sameShow reports two episodes of one series: the same IMDb (or tmdb:) id,
+// or the same title when neither has one. Films never match: TMDB film and
+// series ids are separate number ranges.
+func sameShow(a, b PlaybackSession) bool {
+	if a.Kind != "series" || b.Kind != "series" {
+		return false
+	}
+	if a.IMDb != "" || b.IMDb != "" {
+		return a.IMDb == b.IMDb
+	}
+	return a.Title != "" && strings.EqualFold(a.Title, b.Title)
 }
 
 // playbackGroupKey identifies one person watching one title (or episode) from

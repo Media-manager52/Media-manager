@@ -1,5 +1,5 @@
 {
-  "match": {"original_language_any": ["da", "en", "sv", "no", "nb", "xx"]},
+  "match": {"original_language_any": ["da", "en", "sv", "no", "nb", "nn", "xx"]},
   "episodes_exclude_note": "Svengoolie, Good Mythical Morning, Critical Role, TNA iMPACT!, AEW Dynamite, Strictly Come Dancing: It Takes Two — kept out of Nye afsnit/Kommende afsnit only.",
   "episodes_exclude": [
     "tt0414777",

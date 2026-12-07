@@ -55,7 +55,9 @@ func runBackupWorker() error {
 	const eventType = "backup.create_requested"
 	handle := func(ctx context.Context, event postgres.OutboxEvent) error {
 		if err := backupWorkerSchemaMatches(ctx, store); err != nil {
-			stopRun(err)
+			if errors.Is(err, errBackupWorkerSchema) {
+				stopRun(err)
+			}
 			return err
 		}
 		return service.Handle(ctx, event)

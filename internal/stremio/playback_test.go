@@ -225,3 +225,25 @@ func TestTwoScreensWatchingDifferentTitlesKeepBothCards(t *testing.T) {
 		t.Fatalf("stopped film was not retired: live=%+v history=%+v", live, history)
 	}
 }
+
+func TestSameShowNeedsTwoEpisodesOfOneSeries(t *testing.T) {
+	episode := func(kind, id, title string) PlaybackSession {
+		return PlaybackSession{Kind: kind, IMDb: id, Title: title}
+	}
+	cases := []struct {
+		name string
+		a, b PlaybackSession
+		want bool
+	}{
+		{"same imdb", episode("series", "tt1", "Show"), episode("series", "tt1", "Show"), true},
+		{"no id, same title", episode("series", "", "Show"), episode("series", "", "show"), true},
+		{"no id, other title", episode("series", "", "Show"), episode("series", "", "Other"), false},
+		{"tmdb film and series share a number", episode("movie", "tmdb:42", "Film"), episode("series", "tmdb:42", "Show"), false},
+		{"one id missing", episode("series", "tt1", "Show"), episode("series", "", "Show"), false},
+	}
+	for _, c := range cases {
+		if got := sameShow(c.a, c.b); got != c.want {
+			t.Errorf("%s: sameShow = %v, want %v", c.name, got, c.want)
+		}
+	}
+}
