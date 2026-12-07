@@ -1,13 +1,28 @@
-import { useQuery } from "@tanstack/react-query"
-import { Film, Pause, Play, Tv } from "lucide-react"
-import { useState } from "react"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { Activity, Clock, Film, Gauge, Link2Off, Pause, Play, Radio, Trash2, Tv, Users } from "lucide-react"
+import { useState, type ReactNode } from "react"
 import { Link } from "react-router"
 
-import { loadPlayback, type APIPlaybackSession } from "@/api/client"
+import { clearSharedPlaybackHistory, loadPlayback, type APIPlaybackSession } from "@/api/client"
 import { chipColor, initials } from "@/components/icon-chip"
-import { Badge, Card, CardHeader, cx, Empty, ErrorBox, ShowMore, ListSkeleton } from "@/components/ui"
-import { formatDateTime, formatRelative } from "@/format"
-import { episodeLabel, formatBitrate, formatPlayTime, playbackPollInterval, playsPerViewer, progressPercent, progressText, sessionLength, viewerLabel } from "@/lib/playback"
+import { useToast } from "@/components/toast"
+import { Badge, Button, Card, CardHeader, cx, Dialog, Empty, ErrorBox, ListSkeleton, SearchField, Segmented, ShowMore } from "@/components/ui"
+import { formatBytes, formatDateTime, formatRelative } from "@/format"
+import { errorMessage } from "@/i18n"
+import {
+  episodeLabel,
+  formatBitrate,
+  formatPlayTime,
+  isSharedLinkSession,
+  namedViewerSummaries,
+  playbackPollInterval,
+  progressPercent,
+  progressText,
+  remainingTimeText,
+  sessionLength,
+  sharedLinkSummary,
+  viewerLabel,
+} from "@/lib/playback"
 import { useShowMore } from "@/lib/show-more"
 
 /** A poster, or a quiet placeholder when there is none or it fails to load. */
@@ -15,150 +30,408 @@ function Poster({ session, className }: { session: APIPlaybackSession; className
   const [failed, setFailed] = useState(false)
   const Icon = session.kind === "series" ? Tv : Film
   if (!session.poster || failed) {
-    return <div aria-hidden className={cx("flex items-center justify-center rounded-lg bg-surface-3 text-text-3", className)}><Icon className="size-6" /></div>
+    return (
+      <div aria-hidden className={cx("flex items-center justify-center rounded-xl border border-line/70 bg-surface-3 text-text-3", className)}>
+        <Icon className="size-6" />
+      </div>
+    )
   }
-  return <img src={session.poster} alt="" loading="lazy" onError={() => setFailed(true)} className={cx("rounded-lg object-cover shadow-poster", className)} />
+  return <img src={session.poster} alt="" loading="lazy" onError={() => setFailed(true)} className={cx("rounded-xl object-cover shadow-poster ring-1 ring-black/10", className)} />
 }
 
 /** A round badge with the viewer's initials in their own colour. */
-function ViewerAvatar({ name, className }: { name: string; className?: string }) {
+function ViewerAvatar({ name, shared = false, className }: { name: string; shared?: boolean; className?: string }) {
   // "Voksen (fælles link)" → "VF": only letters count.
   const letters = initials(name.replace(/[^\p{L}\s]/gu, " "))
-  return <span aria-hidden className={cx("flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white", className)} style={{ background: chipColor(name) }}>{letters}</span>
+  return (
+    <span
+      aria-hidden
+      className={cx(
+        "flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-bold shadow-sm",
+        shared ? "border border-line bg-surface-3 text-text-2" : "text-white",
+        className,
+      )}
+      style={shared ? undefined : { background: chipColor(name) }}
+    >
+      {letters}
+    </span>
+  )
 }
 
 function titleLine(session: APIPlaybackSession): string {
   return [session.year ? String(session.year) : "", episodeLabel(session)].filter(Boolean).join(" · ")
 }
 
-/** One live session, the way Plex' dashboard shows a stream. */
+/** One live session, styled like a dedicated media-room stream monitor. */
 function LiveSessionCard({ session }: { session: APIPlaybackSession }) {
   const playing = session.state === "playing"
   const percent = progressPercent(session)
   const viewer = viewerLabel(session)
+  const shared = isSharedLinkSession(session)
+  const subtitle = titleLine(session)
+  const remaining = remainingTimeText(session)
+  const bitrate = playing && session.bits_per_second > 0 ? formatBitrate(session.bits_per_second) : ""
   return (
-    <article className="relative overflow-hidden rounded-2xl border border-line bg-surface p-3" aria-label={`${viewer} ser ${session.title}`}>
-      {session.poster ? <div aria-hidden className="pointer-events-none absolute inset-0 scale-110 bg-cover bg-center opacity-[0.12] blur-2xl" style={{ backgroundImage: `url("${session.poster}")` }} /> : null}
+    <article
+      className={cx(
+        "group relative flex flex-col justify-between overflow-hidden rounded-2xl border bg-surface p-4 shadow-card transition-colors",
+        playing ? "border-good/35" : "border-line",
+      )}
+      aria-label={`${viewer} ser ${session.title}`}
+    >
+      {playing ? <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-good/20 via-good to-good/20" /> : null}
+      {session.poster ? (
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 scale-110 bg-cover bg-center opacity-[0.14] blur-2xl transition-opacity group-hover:opacity-[0.18]"
+          style={{ backgroundImage: `url("${session.poster}")` }}
+        />
+      ) : null}
       <div className="relative flex gap-4">
         <Poster session={session} className="h-36 w-24 shrink-0" />
         <div className="flex min-w-0 flex-1 flex-col">
-          <div className="flex items-start justify-between gap-2">
+          <div className="flex items-start justify-between gap-2.5">
             <div className="min-w-0">
-              <h3 className="truncate text-base font-semibold" title={session.title}>{session.title}</h3>
-              <div className="truncate text-sm text-text-2">{titleLine(session)}</div>
+              <h3 className="truncate text-base font-semibold leading-snug" title={session.title}>{session.title}</h3>
+              {subtitle ? <div className="mt-0.5 truncate text-sm text-text-2">{subtitle}</div> : null}
             </div>
-            <Badge tone={playing ? "good" : "neutral"} className="shrink-0">
+            <Badge tone={playing ? "good" : "warn"} className="shrink-0 px-2.5 py-0.5">
               {playing ? <Play aria-hidden className="size-3 fill-current" /> : <Pause aria-hidden className="size-3" />}
               {playing ? "Spiller" : "Pause"}
             </Badge>
           </div>
-          <div className="mt-2 flex flex-wrap gap-1.5">
+          <div className="mt-2.5 flex flex-wrap gap-1.5">
             {session.quality ? <Badge tone="info">{session.quality}</Badge> : null}
             <Badge>{session.source}</Badge>
-            {playing && session.bits_per_second > 0 ? <Badge>{formatBitrate(session.bits_per_second)}</Badge> : null}
+            {bitrate ? <Badge tone="good">{bitrate}</Badge> : null}
           </div>
-          <div className="mt-auto flex items-center gap-2 pt-3">
-            <ViewerAvatar name={viewer} />
-            <div className="min-w-0 text-sm">
-              <div className="truncate font-medium">{viewer}</div>
-              <div className="truncate text-xs text-text-3">{[session.device, session.address, `startede ${formatRelative(session.started_at)}`].filter(Boolean).join(" · ")}</div>
+          <div className="mt-auto flex items-center gap-2.5 pt-3.5">
+            <ViewerAvatar name={viewer} shared={shared} className="size-8" />
+            <div className="min-w-0 flex-1 text-sm">
+              <div className="flex items-center gap-1.5">
+                <span className="truncate font-semibold">{viewer}</span>
+              </div>
+              <div className="truncate text-xs text-text-3">
+                {[session.device, session.address, `startede ${formatRelative(session.started_at)}`].filter(Boolean).join(" · ")}
+              </div>
             </div>
           </div>
         </div>
       </div>
-      <div className="relative mt-3">
-        <div className="h-1.5 overflow-hidden rounded-full bg-surface-3" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(percent)} aria-label="Hvor langt">
-          <div className={cx("h-full rounded-full transition-[width] duration-1000", playing ? "bg-accent" : "bg-text-3")} style={{ width: `${percent}%` }} />
+      <div className="relative mt-4 border-t border-line/70 pt-3">
+        <div
+          className="h-2 overflow-hidden rounded-full bg-surface-3"
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(percent)}
+          aria-label="Hvor langt"
+        >
+          <div
+            className={cx("h-full rounded-full transition-[width] duration-700", playing ? "bg-accent" : "bg-text-3")}
+            style={{ width: `${percent}%` }}
+          />
         </div>
-        <div className="mt-1 flex justify-between text-xs text-text-3">
-          <span>{progressText(session)}</span>
-          {session.release ? <span className="ml-3 truncate" title={session.release}>{session.release}</span> : null}
+        <div className="mt-1.5 flex items-center justify-between gap-3 text-xs text-text-3">
+          <span className="shrink-0 font-medium text-text-2">
+            {[progressText(session), remaining].filter(Boolean).join(" · ")}
+          </span>
+          {session.release ? <span className="truncate" title={session.release}>{session.release}</span> : null}
         </div>
       </div>
     </article>
   )
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function MetricCard({ label, value, detail, icon, liveDot }: { label: string; value: string; detail: string; icon: ReactNode; liveDot?: boolean }) {
   return (
-    <div className="rounded-2xl border border-line bg-surface px-4 py-3">
-      <div className="text-xs font-medium uppercase tracking-wide text-text-3">{label}</div>
-      <div className="mt-1 text-2xl font-semibold tabular-nums">{value}</div>
+    <div className="relative overflow-hidden rounded-2xl border border-line bg-surface p-4 shadow-card">
+      <div className="flex items-center justify-between gap-2 text-xs font-medium text-text-2">
+        <span className="inline-flex items-center gap-1.5">
+          {liveDot ? (
+            <span aria-hidden className="relative flex size-2">
+              <span className="absolute inline-flex size-full animate-ping rounded-full bg-good opacity-75" />
+              <span className="relative inline-flex size-2 rounded-full bg-good" />
+            </span>
+          ) : null}
+          {label}
+        </span>
+        <span aria-hidden className="flex size-7 items-center justify-center rounded-lg bg-surface-2 text-text-2">{icon}</span>
+      </div>
+      <div className="tabular mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">{value}</div>
+      <div className="mt-1 truncate text-xs text-text-3">{detail}</div>
     </div>
   )
 }
 
-/** System → Afspilning: who watches what right now, and lately. */
+type DayWindow = "1" | "7" | "30"
+
+const windowLabels: Record<DayWindow, string> = {
+  "1": "24 timer",
+  "7": "7 dage",
+  "30": "30 dage",
+}
+
+/** Afspilning: who watches what right now, per-person overview, and history. */
 export function PlaybackSection() {
+  const toast = useToast()
+  const queryClient = useQueryClient()
+  const [days, setDays] = useState<DayWindow>("30")
+  const [person, setPerson] = useState("")
+  const [search, setSearch] = useState("")
+  const [confirmClearShared, setConfirmClearShared] = useState(false)
+
   const query = useQuery({
-    queryKey: ["playback"],
-    queryFn: ({ signal }) => loadPlayback(30, signal),
+    queryKey: ["playback", Number(days)],
+    queryFn: ({ signal }) => loadPlayback(Number(days), signal),
     refetchInterval: (state) => playbackPollInterval(state.state.data?.live.length ?? 0, "section"),
     refetchIntervalInBackground: false,
   })
-  const [person, setPerson] = useState("")
+
+  const clearShared = useMutation({
+    mutationFn: () => clearSharedPlaybackHistory(),
+    onSuccess: ({ removed }) => {
+      setConfirmClearShared(false)
+      if (person.includes("fælles link")) setPerson("")
+      void queryClient.invalidateQueries({ queryKey: ["playback"] })
+      toast("good", removed === 1 ? "1 gammel fælles-link afspilning er fjernet." : `${removed} gamle fælles-link afspilninger er fjernet.`)
+    },
+    onError: (error) => toast("bad", errorMessage(error)),
+  })
+
   const live = query.data?.live ?? []
   const history = query.data?.history ?? []
-  const people = playsPerViewer(history)
-  const filtered = person ? history.filter((session) => viewerLabel(session) === person) : history
+  const needle = search.trim().toLowerCase()
+  const filtered = history.filter((session) => {
+    if (person && viewerLabel(session) !== person) return false
+    if (!needle) return true
+    const haystack = [session.title, viewerLabel(session), session.device ?? "", session.quality ?? "", session.release ?? ""].join(" ").toLowerCase()
+    return haystack.includes(needle)
+  })
   const { shown, remaining, showMore } = useShowMore(filtered, 25)
+
   if (query.error) return <ErrorBox error={query.error} retry={() => query.refetch()} />
-  if (query.isPending) return <Card><ListSkeleton rows={4} /></Card>
+  if (query.isPending) return <Card><ListSkeleton rows={5} /></Card>
+
+  const namedPeople = namedViewerSummaries(history)
+  const shared = sharedLinkSummary(live, history)
+
+  const playingCount = live.filter((session) => session.state === "playing").length
+  const pausedCount = live.length - playingCount
   const bandwidth = live.filter((session) => session.state === "playing").reduce((sum, session) => sum + session.bits_per_second, 0)
+  const liveBytes = live.reduce((sum, session) => sum + session.bytes_sent, 0)
+  const totalSeconds = history.reduce((sum, session) => sum + sessionLength(session), 0)
+
+  const liveDetail = live.length === 0
+    ? "Ingen aktive streams lige nu"
+    : pausedCount === 0
+      ? `${playingCount} spiller aktivt`
+      : `${playingCount} spiller · ${pausedCount} på pause`
+
+  const bandwidthDetail = liveBytes > 0 ? `${formatBytes(liveBytes)} streamet i aktive sessioner` : "Ingen aktiv overførsel"
+  const playsDetail = totalSeconds > 0 ? `${formatPlayTime(totalSeconds)} set i perioden` : `Ingen registreret spilletid (${windowLabels[days]})`
+  const viewersDetail = shared.liveCount + shared.historyCount > 0
+    ? `${shared.liveCount + shared.historyCount} på fælles link`
+    : namedPeople.length > 0
+      ? "Alle bruger personligt link"
+      : "Ingen seere i perioden"
+
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Stat label="Ser lige nu" value={String(live.length)} />
-        <Stat label="Båndbredde" value={formatBitrate(bandwidth) || "0"} />
-        <Stat label="Afspilninger, 30 dage" value={String(history.length)} />
-        <Stat label="Seere, 30 dage" value={String(people.length)} />
+      <div className="grid grid-cols-2 gap-3.5 xl:grid-cols-4">
+        <MetricCard label="Ser lige nu" value={String(live.length)} detail={liveDetail} liveDot={playingCount > 0} icon={<Radio className="size-4" />} />
+        <MetricCard label="Båndbredde" value={formatBitrate(bandwidth) || "0 Mbit/s"} detail={bandwidthDetail} icon={<Gauge className="size-4" />} />
+        <MetricCard label={`Afspilninger (${windowLabels[days]})`} value={String(history.length)} detail={playsDetail} icon={<Activity className="size-4" />} />
+        <MetricCard label="Personer" value={String(namedPeople.length)} detail={viewersDetail} icon={<Users className="size-4" />} />
       </div>
+
       <section aria-label="Ser lige nu">
-        <h2 className="mb-3 flex items-center gap-2 text-lg font-semibold">
-          {live.length > 0 ? <span aria-hidden className="relative flex size-2.5"><span className="absolute inline-flex size-full animate-ping rounded-full bg-good opacity-60" /><span className="relative inline-flex size-2.5 rounded-full bg-good" /></span> : null}
-          Ser lige nu
-        </h2>
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <h2 className="flex items-center gap-2 text-lg font-semibold">
+            {live.length > 0 ? (
+              <span aria-hidden className="relative flex size-2.5">
+                <span className="absolute inline-flex size-full animate-ping rounded-full bg-good opacity-60" />
+                <span className="relative inline-flex size-2.5 rounded-full bg-good" />
+              </span>
+            ) : null}
+            Ser lige nu
+          </h2>
+          {live.length > 0 ? <span className="text-xs text-text-3">Opdaterer automatisk hvert 5. sekund</span> : null}
+        </div>
         {live.length === 0 ? (
-          <Card><Empty title="Ingen ser noget lige nu">Når nogen afspiller noget i Stremio eller Nuvio, vises det her med det samme.</Empty></Card>
+          <Card>
+            <Empty title="Ingen ser noget lige nu" icon={<Tv className="size-8" />}>
+              Når nogen afspiller en film eller et afsnit i Stremio eller Nuvio, vises det her med det samme.
+            </Empty>
+          </Card>
         ) : (
-          <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">{live.map((session) => <LiveSessionCard key={session.id} session={session} />)}</div>
+          <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
+            {live.map((session) => <LiveSessionCard key={session.id} session={session} />)}
+          </div>
         )}
       </section>
-      <Card>
-        <CardHeader title="Seneste afspilninger" description="De sidste 30 dage. Giv hver person sin egen adresse under Indstillinger → Stremio og Nuvio, så du kan se, hvem der så hvad." />
-        {people.length > 1 ? (
-          <div className="flex flex-wrap gap-2 px-5 pb-3" role="group" aria-label="Vis for">
-            <button type="button" onClick={() => setPerson("")} aria-pressed={person === ""} className={cx("rounded-full border px-3 py-1 text-sm", person === "" ? "border-accent bg-accent-soft font-medium" : "border-line hover:bg-surface-2")}>Alle</button>
-            {people.map((entry) => (
-              <button key={entry.name} type="button" onClick={() => setPerson(entry.name)} aria-pressed={person === entry.name} className={cx("inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm", person === entry.name ? "border-accent bg-accent-soft font-medium" : "border-line hover:bg-surface-2")}>
-                <ViewerAvatar name={entry.name} className="size-5 text-[10px]" />{entry.name}<span className="text-text-3">{entry.plays}</span>
-              </button>
-            ))}
+
+      {namedPeople.length > 0 ? (
+        <Card>
+          <CardHeader
+            title="Hvem ser med"
+            description="Tryk på en person for kun at vise vedkommendes afspilninger nedenfor."
+            action={person ? <Button variant="ghost" onClick={() => setPerson("")} className="h-8 px-2.5 text-xs">Vis alle</Button> : null}
+          />
+          <div className="grid gap-2.5 p-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" role="group" aria-label="Filtrér efter person">
+            {namedPeople.map((entry) => {
+              const selected = person === entry.name
+              return (
+                <button
+                  key={entry.name}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => setPerson(selected ? "" : entry.name)}
+                  className={cx(
+                    "flex items-center gap-3 rounded-xl border p-3 text-left transition-colors",
+                    selected ? "border-accent bg-accent-soft/70 shadow-sm" : "border-line bg-surface hover:bg-surface-2",
+                  )}
+                >
+                  <ViewerAvatar name={entry.name} className="size-9 text-xs" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate text-sm font-semibold">{entry.name}</span>
+                      <span className="tabular shrink-0 rounded-full bg-surface-2 px-2 py-0.5 text-xs font-medium text-text-2">{entry.plays}</span>
+                    </div>
+                    <div className="mt-0.5 flex items-center gap-1 text-xs text-text-3">
+                      <Clock aria-hidden className="size-3 shrink-0" />
+                      <span className="truncate">{formatPlayTime(entry.seconds)} · {entry.lastTitle}</span>
+                    </div>
+                  </div>
+                </button>
+              )
+            })}
           </div>
-        ) : null}
-        {filtered.length === 0 ? <Empty title="Ingen afspilninger endnu" /> : (
-          <ul className="divide-y divide-line">
-            {shown.map((session) => (
-              <li key={session.id + session.started_at} className="flex items-center gap-3 px-5 py-2.5">
-                <Poster session={session} className="h-14 w-10 shrink-0" />
-                <div className="min-w-0 flex-1">
-                  <div className="truncate font-medium">{session.title}{episodeLabel(session) ? <span className="text-text-2"> · {episodeLabel(session)}</span> : null}</div>
-                  <div className="truncate text-xs text-text-3"><span className="sm:hidden">{viewerLabel(session)} · </span>{[session.quality, session.source, session.device].filter(Boolean).join(" · ")}</div>
-                </div>
-                <div className="hidden items-center gap-2 sm:flex">
-                  <ViewerAvatar name={viewerLabel(session)} className="size-6 text-[10px]" />
-                  <span className="w-36 truncate text-sm">{viewerLabel(session)}</span>
-                </div>
-                <div className="w-32 shrink-0 text-right text-sm">
-                  <div title={formatDateTime(session.started_at)}>{formatRelative(session.started_at)}</div>
-                  <div className="text-xs text-text-3">{formatPlayTime(sessionLength(session))}</div>
-                </div>
-              </li>
+        </Card>
+      ) : null}
+
+      {shared.liveCount + shared.historyCount > 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-4 py-3 text-sm shadow-card">
+          <div className="flex min-w-0 flex-1 items-start gap-3">
+            <span aria-hidden className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-xl bg-warn-soft text-warn">
+              <Link2Off className="size-4" />
+            </span>
+            <div className="min-w-0">
+              <div className="font-medium">
+                {shared.liveCount > 0
+                  ? `${shared.liveCount === 1 ? "1 aktiv afspilning bruger" : `${shared.liveCount} aktive afspilninger bruger`} stadig det gamle fælles link`
+                  : `${shared.historyCount} tidligere ${shared.historyCount === 1 ? "afspilning" : "afspilninger"} fra det gamle fælles link`}
+              </div>
+              <div className="mt-0.5 text-xs text-text-2">
+                {shared.addresses.length > 0 ? `Set fra IP: ${shared.addresses.join(", ")}. ` : ""}
+                Når alle enheder har fået deres personlige adresse under{" "}
+                <Link to="/indstillinger/stremio" className="font-medium text-accent-strong hover:underline">Indstillinger → Stremio og Nuvio</Link>,
+                kan du slå fælles link fra og rydde gamle fælles-link poster her.
+              </div>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {shared.labels.map((item) => (
+              <Button
+                key={item.label}
+                variant={person === item.label ? "primary" : "secondary"}
+                className="h-8 px-3 text-xs"
+                onClick={() => setPerson(person === item.label ? "" : item.label)}
+              >
+                {item.label} ({item.count})
+              </Button>
             ))}
+            {shared.historyCount > 0 ? (
+              <Button variant="ghost" className="h-8 px-3 text-xs text-bad hover:text-bad" onClick={() => setConfirmClearShared(true)}>
+                <Trash2 aria-hidden className="size-3.5" />
+                Ryd fælles-link historik
+              </Button>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+
+      <Card>
+        <CardHeader
+          title="Seneste afspilninger"
+          description={person ? `Viser afspilninger for ${person}.` : "Afsluttede afspilninger, nyeste først."}
+          action={(
+            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+              <SearchField value={search} onChange={setSearch} placeholder="Søg efter titel eller person…" label="Søg i afspilninger" />
+              <Segmented
+                label="Periode"
+                value={days}
+                onChange={setDays}
+                options={[
+                  { value: "1", label: "24 t" },
+                  { value: "7", label: "7 dage" },
+                  { value: "30", label: "30 dage" },
+                ]}
+              />
+            </div>
+          )}
+        />
+        {filtered.length === 0 ? (
+          <Empty title={history.length === 0 ? "Ingen afspilninger endnu" : "Ingen afspilninger matcher filteret"}>
+            {history.length > 0 && (person || search) ? "Prøv at nulstille søgningen eller person-filteret." : undefined}
+          </Empty>
+        ) : (
+          <ul className="divide-y divide-line">
+            {shown.map((session) => {
+              const viewer = viewerLabel(session)
+              const sharedRow = isSharedLinkSession(session)
+              const pct = progressPercent(session)
+              const ep = episodeLabel(session)
+              return (
+                <li key={session.id + session.started_at} className="flex items-center gap-3.5 px-5 py-3 transition-colors hover:bg-surface-2/50">
+                  <Poster session={session} className="h-14 w-10 shrink-0" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="truncate font-medium">{session.title}</span>
+                      {ep ? <span className="shrink-0 rounded-md bg-surface-2 px-1.5 py-0.5 text-xs font-medium text-text-2">{ep}</span> : null}
+                    </div>
+                    <div className="mt-0.5 truncate text-xs text-text-3">
+                      <span className="sm:hidden">{viewer} · </span>
+                      {[session.quality, session.source, session.device].filter(Boolean).join(" · ")}
+                    </div>
+                    {pct > 0 ? (
+                      <div className="mt-1.5 flex max-w-44 items-center gap-2">
+                        <div className="h-1 flex-1 overflow-hidden rounded-full bg-surface-3">
+                          <div className="h-full rounded-full bg-accent/80" style={{ width: `${pct}%` }} />
+                        </div>
+                        <span className="tabular text-[11px] text-text-3">{Math.round(pct)} %</span>
+                      </div>
+                    ) : null}
+                  </div>
+                  <div className="hidden items-center gap-2 sm:flex">
+                    <ViewerAvatar name={viewer} shared={sharedRow} className="size-6 text-[10px]" />
+                    <span className={cx("w-40 truncate text-sm", sharedRow ? "text-text-2" : "font-medium")}>{viewer}</span>
+                  </div>
+                  <div className="w-32 shrink-0 text-right text-sm">
+                    <div className="font-medium" title={formatDateTime(session.started_at)}>{formatRelative(session.started_at)}</div>
+                    <div className="tabular text-xs text-text-3">{formatPlayTime(sessionLength(session))}</div>
+                  </div>
+                </li>
+              )
+            })}
           </ul>
         )}
         <ShowMore remaining={remaining} onClick={showMore} />
       </Card>
+
+      <Dialog
+        open={confirmClearShared}
+        onClose={() => { if (!clearShared.isPending) setConfirmClearShared(false) }}
+        title="Ryd fælles-link historik"
+        footer={(
+          <>
+            <Button variant="ghost" disabled={clearShared.isPending} onClick={() => setConfirmClearShared(false)}>Fortryd</Button>
+            <Button variant="danger" busy={clearShared.isPending} onClick={() => clearShared.mutate()}>Ryd fælles-link poster</Button>
+          </>
+        )}
+      >
+        Dette fjerner {shared.historyCount} afsluttede afspilninger, der blev set via det gamle fælles link. Alle personers egne afspilninger beholdes.
+      </Dialog>
     </div>
   )
 }
@@ -175,20 +448,38 @@ export function NowPlayingCard() {
   if (live.length === 0) return null
   return (
     <Card className="mt-6">
-      <CardHeader title={live.length === 1 ? "1 ser lige nu" : `${live.length} ser lige nu`} description="I Stremio og Nuvio." action={<Link to="/system/afspilning" className="text-sm font-medium text-accent-strong hover:underline">Afspilning</Link>} />
+      <CardHeader
+        title={live.length === 1 ? "1 ser lige nu" : `${live.length} ser lige nu`}
+        description="I Stremio og Nuvio."
+        action={<Link to="/afspilning" className="text-sm font-medium text-accent-strong hover:underline">Afspilning</Link>}
+      />
       <ul className="grid gap-3 px-5 pb-5 md:grid-cols-2">
-        {live.slice(0, 4).map((session) => (
-          <li key={session.id}>
-            <Link to="/system/afspilning" className="flex items-center gap-3 rounded-xl border border-line p-2 hover:bg-surface-2">
-              <Poster session={session} className="h-16 w-11 shrink-0" />
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-sm font-medium">{session.title}{episodeLabel(session) ? ` · ${episodeLabel(session)}` : ""}</div>
-                <div className="flex items-center gap-1.5 text-xs text-text-2"><ViewerAvatar name={viewerLabel(session)} className="size-4 text-[8px]" /><span className="truncate">{viewerLabel(session)}</span></div>
-                <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-surface-3"><div className={cx("h-full rounded-full", session.state === "playing" ? "bg-accent" : "bg-text-3")} style={{ width: `${progressPercent(session)}%` }} /></div>
-              </div>
-            </Link>
-          </li>
-        ))}
+        {live.slice(0, 4).map((session) => {
+          const viewer = viewerLabel(session)
+          return (
+            <li key={session.id}>
+              <Link to="/afspilning" className="flex items-center gap-3 rounded-xl border border-line p-2.5 transition-colors hover:bg-surface-2">
+                <Poster session={session} className="h-16 w-11 shrink-0" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate text-sm font-semibold">{session.title}{episodeLabel(session) ? ` · ${episodeLabel(session)}` : ""}</span>
+                    <Badge tone={session.state === "playing" ? "good" : "neutral"} className="shrink-0">
+                      {session.state === "playing" ? "Spiller" : "Pause"}
+                    </Badge>
+                  </div>
+                  <div className="mt-0.5 flex items-center gap-1.5 text-xs text-text-2">
+                    <ViewerAvatar name={viewer} shared={isSharedLinkSession(session)} className="size-4 text-[8px]" />
+                    <span className="truncate">{viewer}</span>
+                    {session.state === "playing" && session.bits_per_second > 0 ? <span className="text-text-3">· {formatBitrate(session.bits_per_second)}</span> : null}
+                  </div>
+                  <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-3">
+                    <div className={cx("h-full rounded-full", session.state === "playing" ? "bg-accent" : "bg-text-3")} style={{ width: `${progressPercent(session)}%` }} />
+                  </div>
+                </div>
+              </Link>
+            </li>
+          )
+        })}
       </ul>
     </Card>
   )

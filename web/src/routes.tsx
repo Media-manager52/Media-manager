@@ -13,6 +13,7 @@ const ListsPage = lazy(() => import("@/pages/lists").then((m) => ({ default: m.L
 const MissingPage = lazy(() => import("@/pages/missing").then((m) => ({ default: m.MissingPage })))
 const NotFoundPage = lazy(() => import("@/pages/not-found").then((m) => ({ default: m.NotFoundPage })))
 const OverviewPage = lazy(() => import("@/pages/overview").then((m) => ({ default: m.OverviewPage })))
+const PlaybackPage = lazy(() => import("@/pages/playback").then((m) => ({ default: m.PlaybackPage })))
 const RequestsPage = lazy(() => import("@/pages/requests").then((m) => ({ default: m.RequestsPage })))
 const SettingsPage = lazy(() => import("@/pages/settings").then((m) => ({ default: m.SettingsPage })))
 const SetupPage = lazy(() => import("@/pages/setup").then((m) => ({ default: m.SetupPage })))
@@ -55,6 +56,7 @@ export const router = createBrowserRouter([
     errorElement: <RouteError />,
     children: [
       { index: true, element: <OverviewPage /> },
+      { path: "afspilning", element: <PlaybackPage /> },
       { path: "handling", element: <AttentionPage /> },
       { path: "fejl", element: <ErrorLogPage /> },
       { path: "bibliotek", element: <LibraryPage /> },

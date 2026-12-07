@@ -14,31 +14,43 @@ import (
 // Media Manager fills it in after the addon has started, before the API
 // serves requests.
 type StremioAddon struct {
-	Enabled          bool   `json:"enabled"`
-	Version          string `json:"version,omitempty"`
-	ManifestURL      string `json:"manifest_url,omitempty"`
-	ConfigureURL     string `json:"configure_url,omitempty"`
-	KidsManifestURL  string `json:"kids_manifest_url,omitempty"`
-	KidsConfigureURL string `json:"kids_configure_url,omitempty"`
+	Enabled            bool   `json:"enabled"`
+	SharedLinksEnabled bool   `json:"shared_links_enabled"`
+	Version            string `json:"version,omitempty"`
+	ManifestURL        string `json:"manifest_url,omitempty"`
+	ConfigureURL       string `json:"configure_url,omitempty"`
+	KidsManifestURL    string `json:"kids_manifest_url,omitempty"`
+	KidsConfigureURL   string `json:"kids_configure_url,omitempty"`
 	// Error says why the addon did not start although it was asked to.
 	Error string `json:"error,omitempty"`
 }
 
-func (server *Server) stremioAddon(writer http.ResponseWriter, _ *http.Request) {
-	addon := StremioAddon{}
+func (server *Server) stremioAddonSnapshot() StremioAddon {
+	addon := StremioAddon{SharedLinksEnabled: true}
 	if server.config.StremioAddon != nil {
 		addon = *server.config.StremioAddon
+		addon.SharedLinksEnabled = true
 	}
-	writeJSON(writer, http.StatusOK, dataEnvelope{Data: addon})
+	if server.stremio != nil {
+		addon.SharedLinksEnabled = server.stremio.SharedLinksEnabled()
+	}
+	return addon
+}
+
+func (server *Server) stremioAddon(writer http.ResponseWriter, _ *http.Request) {
+	writeJSON(writer, http.StatusOK, dataEnvelope{Data: server.stremioAddonSnapshot()})
 }
 
 // StremioControl is the running addon's playback and viewer list.
 type StremioControl interface {
 	Playback() (live, history []stremio.PlaybackSession)
+	ClearSharedPlaybackHistory() int
 	Viewers() []stremio.ViewerLink
 	AddViewer(name, profile string) (stremio.ViewerLink, error)
 	RenameViewer(name, newName string) (stremio.ViewerLink, error)
 	RemoveViewer(name string) error
+	SharedLinksEnabled() bool
+	SetSharedLinksEnabled(enabled bool) error
 }
 
 // SetStremio connects the running addon; call it before serving requests.
@@ -161,4 +173,36 @@ func (server *Server) renameStremioViewer(writer http.ResponseWriter, request *h
 	default:
 		writeJSON(writer, http.StatusOK, dataEnvelope{Data: viewer})
 	}
+}
+
+type stremioSettingsInput struct {
+	SharedLinksEnabled *bool `json:"shared_links_enabled"`
+}
+
+func (server *Server) updateStremioSettings(writer http.ResponseWriter, request *http.Request) {
+	if !server.requireStremio(writer) {
+		return
+	}
+	var input stremioSettingsInput
+	if err := decodeJSON(request, &input, 4<<10); err != nil || input.SharedLinksEnabled == nil {
+		writeError(writer, http.StatusBadRequest, "invalid_json", "request body must specify shared_links_enabled")
+		return
+	}
+	if err := server.stremio.SetSharedLinksEnabled(*input.SharedLinksEnabled); err != nil {
+		writeError(writer, http.StatusInternalServerError, "settings_not_saved", "the Stremio settings could not be saved")
+		return
+	}
+	writeJSON(writer, http.StatusOK, dataEnvelope{Data: server.stremioAddonSnapshot()})
+}
+
+type sharedHistoryCleared struct {
+	Removed int `json:"removed"`
+}
+
+func (server *Server) clearSharedPlaybackHistory(writer http.ResponseWriter, _ *http.Request) {
+	if !server.requireStremio(writer) {
+		return
+	}
+	removed := server.stremio.ClearSharedPlaybackHistory()
+	writeJSON(writer, http.StatusOK, dataEnvelope{Data: sharedHistoryCleared{Removed: removed}})
 }

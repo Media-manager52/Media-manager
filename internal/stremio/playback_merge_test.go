@@ -83,8 +83,8 @@ func TestSnapshotMergesSameWatchLiveSessions(t *testing.T) {
 	if got.ID != "main||usenet/choice-new" {
 		t.Errorf("ID = %q, want main||usenet/choice-new", got.ID)
 	}
-	if got.Release != filmB.Release || got.Quality != filmB.Quality || got.Device != "okhttp" {
-		t.Errorf("base fields = (release=%q quality=%q device=%q), want (%q %q okhttp)", got.Release, got.Quality, got.Device, filmB.Release, filmB.Quality)
+	if got.Release != filmB.Release || got.Quality != filmB.Quality || got.Device != "Nuvio / Android" {
+		t.Errorf("base fields = (release=%q quality=%q device=%q), want (%q %q Nuvio / Android)", got.Release, got.Quality, got.Device, filmB.Release, filmB.Quality)
 	}
 	if got.PositionBytes != 184<<20 || got.SizeBytes != 200<<20 {
 		t.Errorf("position/size = %d/%d, want %d/%d", got.PositionBytes, got.SizeBytes, 184<<20, 200<<20)

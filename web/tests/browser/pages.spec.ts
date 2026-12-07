@@ -5,6 +5,7 @@ import { ids, mockApi } from "./mock-api"
 
 const pages: Array<[string, string]> = [
   ["/", "Oversigt"],
+  ["/afspilning", "Afspilning"],
   ["/handling", "Kræver handling"],
   ["/bibliotek", "Bibliotek"],
   ["/bibliotek/mangler", "Find manglende"],

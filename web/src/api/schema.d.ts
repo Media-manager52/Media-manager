@@ -1791,7 +1791,13 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Turn the profile-wide shared Stremio/Nuvio links on or off
+         * @description When shared_links_enabled is false, only personal viewer addresses work; the shared main and kids addresses answer 404. 409 stremio_off when the addon is not running.
+         *
+         *     Changes Media Manager state or queues local work. Audited.
+         */
+        patch: operations["updateStremioSettings"];
         trace?: never;
     };
     "/api/v1/settings/stremio/viewers": {
@@ -2279,7 +2285,7 @@ export interface paths {
         };
         /**
          * Who watches what through the Stremio/Nuvio addon, live and recently
-         * @description live lists sessions read in the last ten minutes (state playing or paused, bits_per_second while playing); history lists finished sessions, newest first, at most 1000. viewer is empty for the profile's shared link. Empty lists when the addon is off.
+         * @description live lists active and paused sessions (state playing or paused, smoothed bits_per_second while playing); history lists finished sessions, newest first, at most 1000. viewer is empty for the profile's shared link. Empty lists when the addon is off.
          *
          *     No state change and no provider contact. Always safe.
          */
@@ -2287,6 +2293,28 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/playback/shared-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove finished playback history entries recorded on a shared link
+         * @description Deletes saved history rows where viewer is empty while keeping every named viewer's history intact. 409 stremio_off when the addon is not running.
+         *
+         *     Changes Media Manager state or queues local work. Audited.
+         */
+        delete: operations["clearSharedPlaybackHistory"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3904,6 +3932,9 @@ export interface components {
             id?: string;
             optional?: boolean;
         };
+        SharedHistoryCleared: {
+            removed?: number;
+        };
         SourceProbeInput: {
             path?: string;
         };
@@ -3914,7 +3945,11 @@ export interface components {
             kids_configure_url?: string;
             kids_manifest_url?: string;
             manifest_url?: string;
+            shared_links_enabled?: boolean;
             version?: string;
+        };
+        StremioSettingsInput: {
+            shared_links_enabled?: boolean;
         };
         StremioViewerInput: {
             name?: string;
@@ -7325,6 +7360,41 @@ export interface operations {
             };
         };
     };
+    updateStremioSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": WithRequired<components["schemas"]["StremioSettingsInput"], "shared_links_enabled">;
+            };
+        };
+        responses: {
+            /** @description Success. 202 means the work was queued; 204 means an idempotent no-op. */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"] & {
+                        data?: components["schemas"]["StremioAddon"];
+                    };
+                };
+            };
+            /** @description Error with a stable code. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     listStremioViewers: {
         parameters: {
             query?: never;
@@ -8170,6 +8240,37 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Envelope"] & {
                         data?: components["schemas"]["PlaybackView"];
+                    };
+                };
+            };
+            /** @description Error with a stable code. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    clearSharedPlaybackHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. 202 means the work was queued; 204 means an idempotent no-op. */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"] & {
+                        data?: components["schemas"]["SharedHistoryCleared"];
                     };
                 };
             };

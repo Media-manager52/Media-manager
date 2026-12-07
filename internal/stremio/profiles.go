@@ -144,6 +144,10 @@ func newProfileHandler(viewers *viewerStore, tracker *playbackTracker, profiles 
 			return
 		}
 		if identity.Name == "" {
+			if viewers != nil && !viewers.sharedLinksEnabled() {
+				http.NotFound(w, r)
+				return
+			}
 			profile := "main"
 			if configs[selected].KidsMode {
 				profile = "kids"
@@ -167,7 +171,7 @@ func newProfileHandler(viewers *viewerStore, tracker *playbackTracker, profiles 
 					usenet.noteProgress(id, tracker, key)
 				}
 			}
-			counter := &countingWriter{ResponseWriter: w, report: report}
+			counter := &countingWriter{ResponseWriter: w, onTotal: func(total int64) { tracker.noteFileSize(key, total) }, report: report}
 			defer func() { report(counter.sent, true) }()
 			w = counter
 		}

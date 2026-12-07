@@ -3182,6 +3182,14 @@
         },
         "type": "object"
       },
+      "SharedHistoryCleared": {
+        "properties": {
+          "removed": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "SourceProbeInput": {
         "properties": {
           "path": {
@@ -3210,8 +3218,19 @@
           "manifest_url": {
             "type": "string"
           },
+          "shared_links_enabled": {
+            "type": "boolean"
+          },
           "version": {
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "StremioSettingsInput": {
+        "properties": {
+          "shared_links_enabled": {
+            "type": "boolean"
           }
         },
         "type": "object"
@@ -8583,6 +8602,67 @@
         ],
         "x-mm-auth": "owner",
         "x-mm-effect": "read"
+      },
+      "patch": {
+        "description": "When shared_links_enabled is false, only personal viewer addresses work; the shared main and kids addresses answer 404. 409 stremio_off when the addon is not running.\n\nChanges Media Manager state or queues local work. Audited.",
+        "operationId": "updateStremioSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/StremioSettingsInput"
+                  }
+                ],
+                "required": [
+                  "shared_links_enabled"
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "2XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/StremioAddon"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success. 202 means the work was queued; 204 means an idempotent no-op."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error with a stable code."
+          }
+        },
+        "summary": "Turn the profile-wide shared Stremio/Nuvio links on or off",
+        "tags": [
+          "settings"
+        ],
+        "x-mm-auth": "owner",
+        "x-mm-effect": "write"
       }
     },
     "/api/v1/settings/stremio/viewers": {
@@ -9962,7 +10042,7 @@
     },
     "/api/v1/system/playback": {
       "get": {
-        "description": "live lists sessions read in the last ten minutes (state playing or paused, bits_per_second while playing); history lists finished sessions, newest first, at most 1000. viewer is empty for the profile's shared link. Empty lists when the addon is off.\n\nNo state change and no provider contact. Always safe.",
+        "description": "live lists active and paused sessions (state playing or paused, smoothed bits_per_second while playing); history lists finished sessions, newest first, at most 1000. viewer is empty for the profile's shared link. Empty lists when the addon is off.\n\nNo state change and no provider contact. Always safe.",
         "operationId": "stremioPlayback",
         "parameters": [
           {
@@ -10015,6 +10095,52 @@
         ],
         "x-mm-auth": "owner",
         "x-mm-effect": "read"
+      }
+    },
+    "/api/v1/system/playback/shared-history": {
+      "delete": {
+        "description": "Deletes saved history rows where viewer is empty while keeping every named viewer's history intact. 409 stremio_off when the addon is not running.\n\nChanges Media Manager state or queues local work. Audited.",
+        "operationId": "clearSharedPlaybackHistory",
+        "responses": {
+          "2XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/SharedHistoryCleared"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success. 202 means the work was queued; 204 means an idempotent no-op."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error with a stable code."
+          }
+        },
+        "summary": "Remove finished playback history entries recorded on a shared link",
+        "tags": [
+          "system"
+        ],
+        "x-mm-auth": "owner",
+        "x-mm-effect": "write"
       }
     },
     "/api/v1/system/queue": {
