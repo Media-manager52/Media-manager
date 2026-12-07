@@ -1,0 +1,49 @@
+#!/usr/bin/python3
+"""Start the backup worker for an API that runs with BACKGROUND_TASKS=off.
+
+The worker is `media-manager backup-worker` from the image the API runs now,
+with the API's database and backup settings, so it always has the API's
+schema. After an update it exits by itself; systemd starts it again from the
+new image. Install as /usr/local/libexec/start-media-manager-backup-worker.
+"""
+import json
+import os
+import subprocess
+
+DOCKER = "/usr/bin/docker"
+API = "media-manager-api-1"
+NETWORK = "media-manager_backend"
+DIRECTORY = "/var/lib/media-manager/backups"
+KEYS = ("PGHOST", "PGPORT", "PGUSER", "PGPASSWORD", "PGDATABASE", "PGSSLMODE", "BACKUP_ENCRYPTION_KEY")
+
+
+def main():
+    api = json.loads(subprocess.check_output([DOCKER, "inspect", API]))[0]
+    config = api["Config"]
+    values = dict(entry.split("=", 1) for entry in config["Env"])
+    if values.get("BACKGROUND_TASKS", "on").strip().lower() != "off":
+        print("The main Media Manager process already runs backups", flush=True)
+        return
+    if any(not values.get(key) for key in KEYS):
+        raise SystemExit("The running API is missing local backup settings")
+    if NETWORK not in api["NetworkSettings"]["Networks"]:
+        raise SystemExit("The API is not connected to the private database network")
+    mount = next((item for item in api["Mounts"] if item["Destination"] == DIRECTORY), None)
+    if not mount or not mount["RW"] or mount["Type"] != "bind":
+        raise SystemExit("The API is missing its writable backup mount")
+    command = [
+        DOCKER, "run", "--rm", "--pull=never", "--name", "media-manager-backup-worker",
+        "--network", NETWORK, "--user", config["User"], "--no-healthcheck",
+        "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges:true",
+        "--mount", f"type=bind,src={mount['Source']},dst={DIRECTORY}",
+    ]
+    for key in KEYS:
+        command.extend(("--env", key))
+    command.extend((api["Image"], "backup-worker"))
+    env = dict(os.environ)
+    env.update({key: values[key] for key in KEYS})
+    os.execve(DOCKER, command, env)
+
+
+if __name__ == "__main__":
+    main()

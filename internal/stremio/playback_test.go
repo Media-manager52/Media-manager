@@ -194,3 +194,34 @@ func TestSharedLinksToggleBlocksSharedTokensOnly(t *testing.T) {
 		t.Fatalf("personal viewer token answered %d, want 200", rec.Code)
 	}
 }
+
+func TestTwoScreensWatchingDifferentTitlesKeepBothCards(t *testing.T) {
+	now := time.Date(2026, 12, 7, 20, 0, 0, 0, time.UTC)
+	tracker := newPlaybackTracker(filepath.Join(t.TempDir(), "playback.json"))
+	tracker.now = func() time.Time { return now }
+	viewer := requestViewer{Name: "Family", Profile: "main"}
+	film := playbackInfo{Kind: "movie", Title: "Film", IMDb: "tt2000001", Source: "Usenet", SizeBytes: 4_000_000_000}
+	show := playbackInfo{Kind: "series", Title: "Show", IMDb: "tt2000002", Season: 1, Episode: 1, Source: "Usenet", SizeBytes: 2_000_000_000}
+	request := func(path string) *http.Request {
+		r := httptest.NewRequest(http.MethodGet, path, nil)
+		r.RemoteAddr = "198.51.100.20:40000"
+		r.Header.Set("User-Agent", "okhttp/4.12.0")
+		return r
+	}
+	// Screen 1 buffers a burst of the film and closes its connection.
+	tracker.begin("main|Family|film", viewer, film, request("/usenet/film"), 0)(30<<20, true)
+	// 20 s later screen 2 starts the show on the same address.
+	now = now.Add(20 * time.Second)
+	showReport := tracker.begin("main|Family|show", viewer, show, request("/usenet/show"), 0)
+	showReport(10<<20, false)
+	if live, history := tracker.snapshot(); len(live) != 2 || len(history) != 0 {
+		t.Fatalf("film between bursts was retired: live=%+v history=%+v", live, history)
+	}
+	// The film is not read again: after the grace it goes to the history.
+	now = now.Add(45 * time.Second)
+	showReport(20<<20, false)
+	live, history := tracker.snapshot()
+	if len(live) != 1 || live[0].Title != "Show" || len(history) != 1 || history[0].Title != "Film" {
+		t.Fatalf("stopped film was not retired: live=%+v history=%+v", live, history)
+	}
+}

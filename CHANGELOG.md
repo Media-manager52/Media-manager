@@ -4,6 +4,13 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Fixed
+
+- **Backups in playback-only mode follow updates.** The backup worker is now `media-manager backup-worker` in the API image, started by `deploy/systemd/media-manager-backup-worker.service` from the image the API runs. It exits when an update changes the database schema and is started again from the new image. Before, a separate binary stayed at the old schema after the schema 73 update and no backup was made from 2026-12-06 until it was rebuilt.
+- **Nuvio rows keep Nordic, silent and Ghibli films.** The adult catalog's original-language filter also allows Swedish, Norwegian and titles without a language (silent films). Danish libraries and the Studio Ghibli row (`"all_languages": true`) keep every language. `--from-existing` previews rebuild the "Alle A–Å" rows.
+- **An open website tab survives an update.** A page file of the old version that no longer exists reloads the page once instead of showing an error.
+- **Two screens on one profile.** A finished watch of another title is moved to the history only after 50 seconds without reads, so a second screen of the same household that is buffering is not ended. The next episode of the same show still replaces the previous one at once.
+
 ## [0.1.0-beta.49] - 2026-12-07
 
 ### Added
