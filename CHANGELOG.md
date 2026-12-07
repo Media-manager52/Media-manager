@@ -4,6 +4,10 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Added
+
+- **"Nyt på …" rows for the Danish streaming services.** New MDBList lists of the films and series (new series and new seasons) recently added to Netflix, HBO Max, Disney+, Viaplay, TV 2 Play and DRTV in Denmark feed "Nyt på …" rows in Streaming og kanaler and switch on the planned rows in Engelske film, Engelske serier and Danske serier (TV 2 Play, DRTV). Services without new Danish series keep their Danske serier row off.
+
 ## [0.1.0-beta.52] - 2026-12-07
 
 ### Changed
