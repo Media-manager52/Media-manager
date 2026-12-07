@@ -23,3 +23,7 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    ignore:
+      # Node majors are moved by hand to the next LTS (odd majors are never LTS).
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
