@@ -4,6 +4,8 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+## [0.1.0-beta.52] - 2026-12-07
+
 ### Changed
 
 - **Nuvio rows use the owner's MDBList lists where they are better.** Rows that ranked by TMDB rating showed little-known titles with a few votes (a "10.0" documentary at the top of Danske film · Bedst bedømte). They now show curated MDBList lists in list order: Danske film · Bedst bedømte, Danske klassikere · Højest bedømte, Julefilm · Top 100, Danske serier · Mest populære, Engelske film · Populære film lige nu and Nye film, Engelske serier · Populære serier lige nu, Top 250 and Afsluttede serier. The rows the catalog plan kept switched off for lack of such data are on: Kritikerroste, Publikumsfavoritter, Letterboxd top 250, Nyt på streaming, Børnefilm 0–6 år and 7–10 år. New rows: Oscarvindere, Dokumentarfilm, Miniserier, Stand-up, Håndplukkede klassikere, Julefilm · Klassikere and Danske julefilm, Børnefilm · Med dansk tale and Hele familien, Filmserier · Første film i serien.
@@ -943,6 +945,7 @@ The first public beta: `main` at `0041902`, database schema 51. Everything Media
 - A subtitle-failed season output remained unpublished, undeleted, and visible for owner review as required.
 - The supported Docker stack, schema 30, production UI build, Go race suite, browser suite, and GitLab pipeline have passing evidence.
 
+[0.1.0-beta.52]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.52
 [0.1.0-beta.51]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.51
 [0.1.0-beta.50]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.50
 [0.1.0-beta.49]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.49

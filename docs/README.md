@@ -54,6 +54,7 @@ The [changelog](../CHANGELOG.md) summarizes changes; the
 
 | Release record | Changes |
 | --- | --- |
+| [releases/v0.1.0-beta.52.md](releases/v0.1.0-beta.52.md) | Fifty-second public beta (2026-12-07): Nuvio rows from curated MDBList lists, vote floors for top rows, complete kids catalog |
 | [releases/v0.1.0-beta.51.md](releases/v0.1.0-beta.51.md) | Fifty-first public beta (2026-12-07): Nuvio Discover sorted by library with Danish genre filters, collection tiles render with shared links off |
 | [releases/v0.1.0-beta.50.md](releases/v0.1.0-beta.50.md) | Fiftieth public beta (2026-12-07): backups follow updates in playback-only mode, Nordic, silent and Ghibli films back in the Nuvio rows, open tabs survive updates |
 | [releases/v0.1.0-beta.49.md](releases/v0.1.0-beta.49.md) | Forty-ninth public beta (2026-12-07): steadier playback tracking, shared-link controls, and degraded source fallback |
