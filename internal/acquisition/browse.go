@@ -40,6 +40,10 @@ const (
 	// search omitted the fields. Keep that work off the critical path when a
 	// provider is slow.
 	browseEnrichmentTimeout = 5 * time.Second
+	// A background NFO request may wait for the provider's pacing; it never
+	// delays a stream list. At most a few run at once.
+	backgroundNFOTimeout = 30 * time.Second
+	maxBackgroundNFO     = 4
 	// Bounded retention for interactive choices and search results. Evict the
 	// oldest entries instead of failing every new search once a heavy viewer
 	// has opened enough titles.
@@ -168,6 +172,7 @@ type BrowseService struct {
 	oldBoysCache  map[string]oldBoysBrowseCache
 	seasonCache   map[string]seasonBrowseCache
 	detailCache   map[string]detailBrowseCache
+	nfoFlights    map[string]bool
 	answers       map[string]providerAnswer
 	EnrichDetails bool
 	flights       singleflight.Group
@@ -357,6 +362,19 @@ func (s *BrowseService) search(ctx context.Context, in BrowseInput, allowances m
 			// opening a title cannot fan out hundreds of API requests. A short
 			// budget keeps a slow details/NFO endpoint from delaying playback
 			// choices; the unenriched extended-search facts remain usable.
+			if e == nil && client != nil && !s.EnrichDetails && client.FetchesNFOInBackground() {
+				// Without detail enrichment, a provider whose NFO lists the
+				// languages its search answer omits gets that NFO fetched
+				// after this answer, so its releases are never late; later
+				// opens read the cached facts.
+				for n, observation := range observations {
+					if !browseMatches(releases.InferTitleFacts(observation, time.Now().UTC()), media, in) {
+						continue
+					}
+					observations[n] = s.backgroundNFO(client, i.ID.String(), observation)
+					break
+				}
+			}
 			if e == nil && client != nil && s.EnrichDetails {
 				enrichCtx, cancel := context.WithTimeout(ctx, browseEnrichmentTimeout)
 				defer cancel()
@@ -516,59 +534,6 @@ func (s *BrowseService) search(ctx context.Context, in BrowseInput, allowances m
 		s.cache[in] = browseCache{result: result, until: now.Add(ttl)}
 	}
 	return result, nil
-}
-
-// enrichObservation caches optional details/NFO lookups by provider release.
-// The same release is otherwise inspected again for every episode that hits
-// the provider's search result.
-func (s *BrowseService) enrichObservation(ctx context.Context, client *newznab.Client, providerID string, observation releases.Observation) releases.Observation {
-	if hasProviderSubtitles(observation) {
-		return observation
-	}
-	key := providerID + "|" + observation.NativeGUID
-	now := time.Now()
-	s.mu.Lock()
-	cached, ok := s.detailCache[key]
-	s.mu.Unlock()
-	if ok && now.Before(cached.until) {
-		return cached.observation
-	}
-	enriched, err := client.InspectMedia(ctx, observation)
-	if waitBrowsePacing(ctx, err) {
-		enriched, err = client.InspectMedia(ctx, observation)
-	}
-	if err == nil {
-		observation = enriched
-	}
-	if ctx.Err() == nil && !hasProviderSubtitles(observation) && client.AdvertisesNFO(observation) {
-		enriched, err = client.InspectNFO(ctx, observation)
-		if waitBrowsePacing(ctx, err) {
-			enriched, err = client.InspectNFO(ctx, observation)
-		}
-		if err == nil {
-			observation = enriched
-		}
-	}
-	s.mu.Lock()
-	if s.detailCache == nil {
-		s.detailCache = map[string]detailBrowseCache{}
-	}
-	if len(s.detailCache) >= 2000 {
-		for oldKey, entry := range s.detailCache {
-			if now.After(entry.until) {
-				delete(s.detailCache, oldKey)
-			}
-		}
-		if len(s.detailCache) >= 2000 {
-			for oldKey := range s.detailCache {
-				delete(s.detailCache, oldKey)
-				break
-			}
-		}
-	}
-	s.detailCache[key] = detailBrowseCache{observation: observation, until: now.Add(24 * time.Hour)}
-	s.mu.Unlock()
-	return observation
 }
 
 // browseNewznab performs a season-wide Newznab search once and reuses it for
@@ -925,39 +890,6 @@ func browseRank(facts []releases.Fact) int {
 		}
 	}
 	return rank
-}
-
-func hasProviderSubtitles(o releases.Observation) bool {
-	for _, f := range o.Facts {
-		if f.Name == "subtitle_languages" && f.State == releases.FactObserved && len(f.Values) > 0 {
-			return true
-		}
-	}
-	return false
-}
-func waitBrowsePacing(ctx context.Context, err error) bool {
-	if err == nil {
-		return false
-	}
-	var retry interface{ RetryAt() time.Time }
-	if !errors.As(err, &retry) {
-		return false
-	}
-	delay := time.Until(retry.RetryAt()) + 50*time.Millisecond
-	if delay < 0 {
-		delay = 0
-	}
-	if delay > 5*time.Second {
-		return false
-	}
-	timer := time.NewTimer(delay)
-	defer timer.Stop()
-	select {
-	case <-ctx.Done():
-		return false
-	case <-timer.C:
-		return true
-	}
 }
 
 // browseTiming is one provider's share of a stream-list search: from the

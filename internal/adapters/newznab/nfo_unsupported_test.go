@@ -4,9 +4,13 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"os"
 	"reflect"
+	"strings"
 	"testing"
+	"time"
 
+	"github.com/media-manager/media-manager/internal/indexers"
 	"github.com/media-manager/media-manager/internal/releases"
 )
 
@@ -62,6 +66,75 @@ func TestNFOCompatibilityExceptionOnlyForVerifiedEndpoint(t *testing.T) {
 		_, _, ok := AdvertisedNFOFunction(observation, check.base)
 		if ok != check.want {
 			t.Errorf("%s: advertised=%v, want=%v", check.base, ok, check.want)
+		}
+	}
+}
+
+func TestOmgwtfnzbsServesNFOWithoutAdvertisingIt(t *testing.T) {
+	t.Parallel()
+	for _, check := range []struct {
+		base string
+		want bool
+	}{
+		{"https://api.omgwtfnzbs.org/api", true},
+		{"https://API.OMGWTFNZBS.ORG/api/", true},
+		{"https://api.omgwtfnzbs.org:443/api", true},
+		{"http://api.omgwtfnzbs.org/api", false},
+		{"https://omgwtfnzbs.org/api", false},
+		{"https://api.omgwtfnzbs.org.evil.example/api", false},
+		{"https://api.omgwtfnzbs.org/api/v2", false},
+		{"https://abnzb.com/api", false},
+	} {
+		if got := servesUnadvertisedNFO(check.base); got != check.want {
+			t.Errorf("%s: %v, want %v", check.base, got, check.want)
+		}
+	}
+	client, err := New(Config{IndexerID: "omg", BaseURL: "https://api.omgwtfnzbs.org/api", APIKey: "key", Timeout: time.Second}, indexers.NewScheduler(1, nil), http.DefaultTransport)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !client.AdvertisesNFO(releases.Observation{NativeGUID: "KYqXlQ"}) {
+		t.Fatal("an omgwtfnzbs release has an NFO although its search item names none")
+	}
+}
+
+func TestSceneNFOAudioLinesNameAudioLanguages(t *testing.T) {
+	t.Parallel()
+	body, err := os.ReadFile("testdata/omgwtfnzbs_getnfo.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	audio, subtitles := []string{}, map[string]bool{}
+	for _, f := range MediaInfoFields(body) {
+		switch f.Name {
+		case "audiolanguage":
+			audio = append(audio, f.Value)
+		case "subtitles":
+			subtitles[f.Value] = true
+		}
+	}
+	if strings.Join(audio, ",") != "de,en" || len(subtitles) != 2 || !subtitles["de"] || !subtitles["en"] {
+		t.Fatalf("audio=%v subtitles=%v", audio, subtitles)
+	}
+	for line, want := range map[string]string{
+		"AUDIO......: English DD5.1":                            "en",
+		"AUDiO......: DD5.1 English":                            "",
+		"Audio: Dolby Digital 5.1":                              "",
+		"AUDIO.......: Danish AAC 2.0":                          "da",
+		"AUDiO......: HE-AAC 5.1":                               "",
+		"AUDIO......: PL2":                                      "",
+		"AUDIO......: GER/ENG DTS":                              "de,en",
+		"&#9553; AUDiO...: English DD5.1 &#9553;":               "en",
+		"<pre>\n=== AUDIO ===\nAUDIO.....: Swedish AC3\n</pre>": "sv",
+	} {
+		got := ""
+		for _, f := range MediaInfoFields([]byte(line)) {
+			if f.Name == "audiolanguage" {
+				got = strings.TrimPrefix(got+","+f.Value, ",")
+			}
+		}
+		if got != want {
+			t.Errorf("%q: %q, want %q", line, got, want)
 		}
 	}
 }
