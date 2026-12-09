@@ -84,7 +84,7 @@ function PersonWatchCard({ person, selected, onSelect }: { person: PersonWatchSu
         </div>
       </button>
       {titles.length > 0 ? (
-        <ul className="flex-1 divide-y divide-line/70 border-t border-line/70">
+        <ul aria-label={`${person.name} har set`} className="flex-1 divide-y divide-line/70 border-t border-line/70">
           {titles.map((title) => (
             <li key={title.key} className="flex items-center gap-2.5 px-3 py-2">
               <TitlePoster title={title} />
@@ -103,7 +103,7 @@ function PersonWatchCard({ person, selected, onSelect }: { person: PersonWatchSu
           ))}
         </ul>
       ) : null}
-      {hidden > 0 || expanded ? (
+      {person.titles.length > 4 ? (
         <button type="button" onClick={() => setExpanded(!expanded)} className="border-t border-line/70 px-3 py-2 text-left text-xs font-medium text-accent-strong hover:bg-surface-2">
           {expanded ? "Vis færre" : hidden === 1 ? "Vis 1 titel mere" : `Vis ${hidden} titler mere`}
         </button>
@@ -429,7 +429,7 @@ export function PlaybackSection() {
             {history.length > 0 && (person || search) ? "Prøv at nulstille søgningen eller person-filteret." : undefined}
           </Empty>
         ) : (
-          <ul className="divide-y divide-line">
+          <ul aria-label="Seneste afspilninger" className="divide-y divide-line">
             {shown.map((session) => {
               const viewer = viewerLabel(session)
               const sharedRow = isSharedLinkSession(session)

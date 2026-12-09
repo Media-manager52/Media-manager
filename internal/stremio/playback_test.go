@@ -262,6 +262,9 @@ func TestRenamedViewerKeepsOneHistory(t *testing.T) {
 	if changed := tracker.renameViewer("Main 2", "Far"); changed != 2 {
 		t.Fatalf("changed = %d, want 2", changed)
 	}
+	if changed := tracker.renameViewer("FAR", "Far"); changed != 0 {
+		t.Fatalf("same name changed %d rows", changed)
+	}
 	if changed := tracker.renameViewer("Nobody", "Far"); changed != 0 {
 		t.Fatalf("unknown name changed %d rows", changed)
 	}

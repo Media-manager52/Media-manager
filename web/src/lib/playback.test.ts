@@ -83,6 +83,15 @@ describe("playback dashboard", () => {
     expect(owner.titles).toHaveLength(1)
     expect(owner.titles[0].live).toBe(true)
     expect(watchedTitleText(owner.titles[0])).toBe("Nået til 41 %")
+    // A rewatch shows where the live play is, not the earlier finished one.
+    const [again] = watchSummaries([rows[0], { ...rows[1], position_bytes: 980 }])
+    expect(watchedTitleText(again.titles[0])).toBe("Nået til 41 %")
+    // A TMDB film and series with the same number stay apart.
+    const [mixed] = watchSummaries([
+      session({ viewer: "Far", title: "Film", imdb: "tmdb:500", state: "stopped" }),
+      session({ viewer: "Far", title: "Serie", kind: "series", imdb: "tmdb:500", season: 1, episode: 1, state: "stopped" }),
+    ])
+    expect(mixed.titles).toHaveLength(2)
   })
   it("writes episode runs compactly", () => {
     expect(episodeRanges([{ season: 1, episode: 2 }, { season: 1, episode: 24 }, { season: 1, episode: 23 }, { season: 2, episode: 1 }])).toBe("S1 E2, E23–24, S2 E1")

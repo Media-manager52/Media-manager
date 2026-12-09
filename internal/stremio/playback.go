@@ -459,7 +459,7 @@ func (tracker *playbackTracker) expireLocked(now time.Time) {
 // rows changed.
 func (tracker *playbackTracker) renameViewer(oldName, newName string) int {
 	oldName = strings.TrimSpace(oldName)
-	if tracker == nil || oldName == "" || newName == "" || oldName == newName {
+	if tracker == nil || oldName == "" || newName == "" {
 		return 0
 	}
 	now := tracker.now()
@@ -468,7 +468,7 @@ func (tracker *playbackTracker) renameViewer(oldName, newName string) int {
 	tracker.loadLocked()
 	changed := 0
 	for i := range tracker.history {
-		if strings.EqualFold(tracker.history[i].Viewer, oldName) {
+		if strings.EqualFold(tracker.history[i].Viewer, oldName) && tracker.history[i].Viewer != newName {
 			tracker.history[i].Viewer = newName
 			changed++
 		}
