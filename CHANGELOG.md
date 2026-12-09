@@ -4,6 +4,8 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+## [0.1.0-beta.55] - 2026-12-10
+
 ### Added
 
 - **Stream cards say which languages a file really has.** When AltMount prepares an upload for a viewer, Media Manager now reads the prepared file's tracks with ffprobe (only the header, usually under a second, nothing is downloaded) and the NFO that came with the upload, and stores the result for that exact indexer upload, per episode for a series (migration 0074, `stream_media_measurements`). Stream lists then show that upload's real spoken and embedded subtitle languages, resolution and length. A measurement never describes another upload: a copy with the same name on another indexer keeps its own facts, a measured copy leads its card so the card plays the file it describes, and a ready card that plays another copy's prepared file shows no measured languages. Forced-only subtitles and subtitle files beside the video (which the player is not given) do not count as subtitles; commentary and audio-description tracks do not count as spoken language; an untagged track takes its language from the track title or the upload's NFO. Matroska reports a track without a language as English, so a track title naming another language ("Dansk") wins over that default, and a lone "English" track is not trusted when the upload's NFO names only other audio languages. Name tags such as DKDUB or NORDiC no longer overrule what the file holds.
@@ -977,6 +979,7 @@ The first public beta: `main` at `0041902`, database schema 51. Everything Media
 - A subtitle-failed season output remained unpublished, undeleted, and visible for owner review as required.
 - The supported Docker stack, schema 30, production UI build, Go race suite, browser suite, and GitLab pipeline have passing evidence.
 
+[0.1.0-beta.55]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.55
 [0.1.0-beta.54]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.54
 [0.1.0-beta.53]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.53
 [0.1.0-beta.52]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.52
