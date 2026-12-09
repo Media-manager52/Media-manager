@@ -145,3 +145,151 @@ export function playbackPollInterval(liveCount: number, view: "section" | "card"
   if (view === "section") return liveCount > 0 ? 5_000 : 15_000
   return liveCount > 0 ? 10_000 : 30_000
 }
+
+/** A play counts as seen to the end from this share of the file. */
+export const watchedToEndPercent = 90
+
+export type WatchedEpisode = { season: number; episode: number; percent: number; lastAt: string }
+
+export type WatchedTitle = {
+  key: string
+  title: string
+  kind: string
+  year?: number
+  poster?: string
+  plays: number
+  seconds: number
+  lastAt: string
+  /** Furthest any play of a movie got, 0-100; 0 when the size is unknown. */
+  percent: number
+  /** Episodes, oldest season and episode first. Empty for movies. */
+  episodes: WatchedEpisode[]
+  /** Someone is playing or pausing it right now. */
+  live: boolean
+  /** How far the live play is, 0-100, and which episode it is. */
+  livePercent: number
+  liveEpisode?: Pick<WatchedEpisode, "season" | "episode">
+}
+
+export type PersonWatchSummary = {
+  name: string
+  shared: boolean
+  plays: number
+  seconds: number
+  lastAt: string
+  live: boolean
+  /** What the person watched, most recently watched first. */
+  titles: WatchedTitle[]
+}
+
+const later = (a: string, b: string) => (Date.parse(a) >= Date.parse(b) ? a : b)
+
+/**
+ * Who watched what: per person, the titles they watched with the episodes of
+ * each series, newest first. Pass live sessions too, so what someone watches
+ * right now shows as such. Plays with no known title count towards the
+ * person's plays and time, but are not listed.
+ */
+export function watchSummaries(history: APIPlaybackSession[]): PersonWatchSummary[] {
+  const people = new Map<string, PersonWatchSummary & { byTitle: Map<string, WatchedTitle & { byEpisode: Map<string, WatchedEpisode> }> }>()
+  for (const session of history) {
+    const name = viewerLabel(session)
+    let person = people.get(name)
+    if (!person) {
+      person = { name, shared: isSharedLinkSession(session), plays: 0, seconds: 0, lastAt: session.started_at, live: false, titles: [], byTitle: new Map() }
+      people.set(name, person)
+    }
+    const seconds = sessionLength(session)
+    const lastAt = session.ended_at ?? session.last_activity
+    const live = session.state !== "stopped"
+    person.plays++
+    person.live ||= live
+    person.seconds += seconds
+    person.lastAt = later(lastAt, person.lastAt)
+    const title = session.title?.trim()
+    if (!title) continue
+    // TMDB ids ("tmdb:500") are numbered separately for films and series.
+    const key = `${session.kind}|${session.imdb || title.toLowerCase()}`
+    let entry = person.byTitle.get(key)
+    if (!entry) {
+      entry = { key, title, kind: session.kind, year: session.year, poster: session.poster, plays: 0, seconds: 0, lastAt, percent: 0, episodes: [], live: false, livePercent: 0, byEpisode: new Map() }
+      person.byTitle.set(key, entry)
+    }
+    entry.plays++
+    entry.seconds += seconds
+    entry.live ||= live
+    entry.lastAt = later(lastAt, entry.lastAt)
+    entry.poster ||= session.poster
+    entry.year ||= session.year
+    const percent = progressPercent(session)
+    if (live && (!entry.live || Date.parse(lastAt) >= Date.parse(entry.lastAt))) {
+      entry.livePercent = percent
+      entry.liveEpisode = session.season || session.episode ? { season: session.season ?? 0, episode: session.episode ?? 0 } : undefined
+    }
+    if (session.season || session.episode) {
+      const episodeKey = `${session.season ?? 0}|${session.episode ?? 0}`
+      const episode = entry.byEpisode.get(episodeKey)
+      if (episode) {
+        episode.percent = Math.max(episode.percent, percent)
+        episode.lastAt = later(lastAt, episode.lastAt)
+      } else {
+        entry.byEpisode.set(episodeKey, { season: session.season ?? 0, episode: session.episode ?? 0, percent, lastAt })
+      }
+    } else {
+      entry.percent = Math.max(entry.percent, percent)
+    }
+  }
+  return [...people.values()]
+    .map(({ byTitle, ...person }) => ({
+      ...person,
+      titles: [...byTitle.values()]
+        .map(({ byEpisode, ...title }) => ({ ...title, episodes: [...byEpisode.values()].sort((a, b) => a.season - b.season || a.episode - b.episode) }))
+        .sort((a, b) => Date.parse(b.lastAt) - Date.parse(a.lastAt)),
+    }))
+    .sort((a, b) => Date.parse(b.lastAt) - Date.parse(a.lastAt) || a.name.localeCompare(b.name, "da"))
+}
+
+/** "S1 E1–8, S2 E1–2" or "S3 E2, E5": episodes per season, runs joined. */
+export function episodeRanges(episodes: Array<Pick<WatchedEpisode, "season" | "episode">>): string {
+  const seasons = new Map<number, number[]>()
+  for (const { season, episode } of episodes) {
+    const list = seasons.get(season) ?? []
+    if (!list.includes(episode)) list.push(episode)
+    seasons.set(season, list)
+  }
+  return [...seasons.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([season, list]) => {
+      list.sort((a, b) => a - b)
+      const runs: string[] = []
+      for (let i = 0; i < list.length; ) {
+        let j = i
+        while (j + 1 < list.length && list[j + 1] === list[j] + 1) j++
+        runs.push(j > i ? `E${list[i]}–${list[j]}` : `E${list[i]}`)
+        i = j + 1
+      }
+      return `S${season} ${runs.join(", ")}`
+    })
+    .join(", ")
+}
+
+/** One line on how far a person got: "8 afsnit · S1 E1–8", "Set færdig", "Stoppet ved 37 %". */
+export function watchedTitleText(title: WatchedTitle): string {
+  if (title.episodes.length > 0) {
+    const parts = [`${title.episodes.length} afsnit`, episodeRanges(title.episodes)]
+    if (title.live && title.liveEpisode) {
+      const where = `nu i S${title.liveEpisode.season} E${title.liveEpisode.episode}`
+      parts.push(title.livePercent > 0 ? `${where} ved ${Math.round(title.livePercent)} %` : where)
+      return parts.join(" · ")
+    }
+    const latest = title.episodes.reduce((a, b) => (Date.parse(b.lastAt) > Date.parse(a.lastAt) ? b : a))
+    if (latest.percent > 0 && latest.percent < watchedToEndPercent) {
+      parts.push(`stoppet i S${latest.season} E${latest.episode} ved ${Math.round(latest.percent)} %`)
+    }
+    return parts.join(" · ")
+  }
+  if (title.live) return title.livePercent > 0 ? `Nået til ${Math.round(title.livePercent)} %` : "I gang"
+  if (title.percent >= watchedToEndPercent) return "Set færdig"
+  if (title.percent > 0) return title.percent < 2 ? "Kun startet" : `Stoppet ved ${Math.round(title.percent)} %`
+  return `Set i ${formatPlayTime(title.seconds)}`
+}

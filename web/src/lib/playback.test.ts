@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import type { APIPlaybackSession } from "@/api/client"
-import { episodeLabel, formatBitrate, formatPlayTime, namedViewerSummaries, playbackPollInterval, playsPerViewer, progressPercent, progressText, remainingTimeText, sharedLinkSummary, viewerLabel } from "@/lib/playback"
+import { episodeLabel, formatBitrate, formatPlayTime, namedViewerSummaries, playbackPollInterval, playsPerViewer, progressPercent, progressText, remainingTimeText, sharedLinkSummary, viewerLabel, episodeRanges, watchedTitleText, watchSummaries } from "@/lib/playback"
 
 const session = (over: Partial<APIPlaybackSession> = {}): APIPlaybackSession => ({
   id: "x", viewer: "Liv", profile: "kids", kind: "movie", title: "Frost", source: "Usenet", position_bytes: 500, size_bytes: 1000, bytes_sent: 500,
@@ -49,5 +49,52 @@ describe("playback dashboard", () => {
     expect(playbackPollInterval(0, "section")).toBe(15_000)
     expect(playbackPollInterval(2, "card")).toBe(10_000)
     expect(playbackPollInterval(0, "card")).toBe(30_000)
+  })
+  it("sums up who watched what, with episode runs per season", () => {
+    const at = (hour: number) => `2026-12-08T${String(hour).padStart(2, "0")}:00:00Z`
+    const rows = [
+      session({ viewer: "Far", profile: "main", kind: "series", title: "Huset på Christianshavn", imdb: "tt1", season: 1, episode: 1, position_bytes: 1000, started_at: at(10), last_activity: at(10) }),
+      session({ viewer: "Far", profile: "main", kind: "series", title: "Huset på Christianshavn", imdb: "tt1", season: 1, episode: 2, position_bytes: 1000, started_at: at(11), last_activity: at(11) }),
+      session({ viewer: "Far", profile: "main", kind: "series", title: "Huset på Christianshavn", imdb: "tt1", season: 1, episode: 3, position_bytes: 400, started_at: at(12), last_activity: at(12) }),
+      session({ viewer: "Far", profile: "main", title: "Sorte Shara", imdb: "tt2", position_bytes: 950, started_at: at(9), last_activity: at(9) }),
+      session({ viewer: "Far", profile: "main", title: "", started_at: at(13), last_activity: at(13) }),
+      session({ viewer: "B", title: "Frost", position_bytes: 370, started_at: at(8), last_activity: at(8) }),
+      session({ viewer: "", profile: "main", title: "Klovn", position_bytes: 5, started_at: at(7), last_activity: at(7) }),
+    ]
+    const people = watchSummaries(rows.map((row) => ({ ...row, state: "stopped" as const })))
+    expect(people.map((p) => p.name)).toEqual(["Far", "B", "Voksen (fælles link)"])
+    expect(people[0].live).toBe(false)
+    const far = people[0]
+    expect(far.plays).toBe(5)
+    expect(far.titles.map((t) => t.title)).toEqual(["Huset på Christianshavn", "Sorte Shara"])
+    expect(watchedTitleText(far.titles[0])).toBe("3 afsnit · S1 E1–3 · stoppet i S1 E3 ved 40 %")
+    expect(watchedTitleText(far.titles[1])).toBe("Set færdig")
+    expect(watchedTitleText(people[1].titles[0])).toBe("Stoppet ved 37 %")
+    expect(people[2].shared).toBe(true)
+    expect(watchedTitleText(people[2].titles[0])).toBe("Kun startet")
+  })
+  it("shows what someone watches right now", () => {
+    const rows = [
+      session({ viewer: "Ejer", profile: "main", title: "Dobbeltfejl", imdb: "tt3", position_bytes: 410, state: "playing", started_at: "2026-12-09T19:00:00Z", last_activity: "2026-12-09T19:40:00Z" }),
+      session({ viewer: "Ejer", profile: "main", title: "Dobbeltfejl", imdb: "tt3", position_bytes: 60, state: "stopped", started_at: "2026-12-09T18:00:00Z", last_activity: "2026-12-09T18:05:00Z" }),
+    ]
+    const [owner] = watchSummaries(rows)
+    expect(owner.live).toBe(true)
+    expect(owner.titles).toHaveLength(1)
+    expect(owner.titles[0].live).toBe(true)
+    expect(watchedTitleText(owner.titles[0])).toBe("Nået til 41 %")
+    // A rewatch shows where the live play is, not the earlier finished one.
+    const [again] = watchSummaries([rows[0], { ...rows[1], position_bytes: 980 }])
+    expect(watchedTitleText(again.titles[0])).toBe("Nået til 41 %")
+    // A TMDB film and series with the same number stay apart.
+    const [mixed] = watchSummaries([
+      session({ viewer: "Far", title: "Film", imdb: "tmdb:500", state: "stopped" }),
+      session({ viewer: "Far", title: "Serie", kind: "series", imdb: "tmdb:500", season: 1, episode: 1, state: "stopped" }),
+    ])
+    expect(mixed.titles).toHaveLength(2)
+  })
+  it("writes episode runs compactly", () => {
+    expect(episodeRanges([{ season: 1, episode: 2 }, { season: 1, episode: 24 }, { season: 1, episode: 23 }, { season: 2, episode: 1 }])).toBe("S1 E2, E23–24, S2 E1")
+    expect(episodeRanges([{ season: 34, episode: 47 }])).toBe("S34 E47")
   })
 })

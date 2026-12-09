@@ -333,12 +333,14 @@ func (server *Server) AddViewer(name, profile string) (ViewerLink, error) {
 	return ViewerLink{Name: viewer.Name, Profile: viewer.Profile, ManifestURL: base + "/" + viewer.Token + "/manifest.json", CreatedAt: viewer.CreatedAt}, nil
 }
 
-// RenameViewer gives a person a new name; the address stays the same.
+// RenameViewer gives a person a new name; the address stays the same and
+// their earlier playback moves to the new name.
 func (server *Server) RenameViewer(name, newName string) (ViewerLink, error) {
 	viewer, err := server.viewers.rename(name, newName)
 	if err != nil {
 		return ViewerLink{}, err
 	}
+	server.tracker.renameViewer(name, viewer.Name)
 	return ViewerLink{Name: viewer.Name, Profile: viewer.Profile, ManifestURL: server.bases[viewer.Profile] + "/" + viewer.Token + "/manifest.json", CreatedAt: viewer.CreatedAt}, nil
 }
 

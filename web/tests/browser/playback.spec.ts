@@ -19,9 +19,13 @@ test("Afspilning shows who watches what, live and lately", async ({ page }) => {
   await expect(card.getByText("Spiller", { exact: true })).toBeVisible()
   await expect(card.getByText("8,0 Mbit/s")).toBeVisible()
   await expect(card.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "40")
-  const row = page.getByRole("listitem").filter({ hasText: "Marty Supreme" })
+  const row = page.getByRole("list", { name: "Seneste afspilninger" }).getByRole("listitem").filter({ hasText: "Marty Supreme" })
   await expect(row).toBeVisible()
   await expect(row).toContainText("Voksen (fælles link)")
+  const overview = page.getByRole("group", { name: "Hvem har set hvad" })
+  await expect(overview.getByRole("list", { name: "Liv har set" })).toContainText("Phineas and Ferb")
+  await expect(overview.getByRole("list", { name: "Liv har set" })).toContainText("Ser nu")
+  await expect(overview.getByRole("list", { name: "Voksen (fælles link) har set" })).toContainText("Marty Supreme")
 })
 
 test("Afspilning is in the main menu with live count and supports clearing shared-link history", async ({ page }) => {
@@ -50,8 +54,9 @@ test("Afspilning is in the main menu with live count and supports clearing share
   const dialog = page.getByRole("dialog", { name: "Ryd fælles-link historik" })
   await dialog.getByRole("button", { name: "Ryd fælles-link poster" }).click()
   await expect.poll(() => writes.at(-1)).toEqual({ method: "DELETE", path: "/api/v1/system/playback/shared-history", body: null })
-  await expect(page.getByRole("listitem").filter({ hasText: "Marty Supreme" })).toHaveCount(0)
-  await expect(page.getByRole("listitem").filter({ hasText: "Frost" })).toBeVisible()
+  const recent = page.getByRole("list", { name: "Seneste afspilninger" })
+  await expect(recent.getByRole("listitem").filter({ hasText: "Marty Supreme" })).toHaveCount(0)
+  await expect(recent.getByRole("listitem").filter({ hasText: "Frost" })).toBeVisible()
 })
 
 test("the overview shows who watches right now and hides when nobody does", async ({ page }) => {

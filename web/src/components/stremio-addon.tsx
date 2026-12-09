@@ -147,6 +147,7 @@ function ViewersCard({ kids }: { kids: boolean }) {
     onSuccess: () => {
       setRenaming(null)
       void client.invalidateQueries({ queryKey: ["stremio-viewers"] })
+      void client.invalidateQueries({ queryKey: ["playback"] })
     },
     onError: (error) => toast("bad", errorMessage(error)),
   })

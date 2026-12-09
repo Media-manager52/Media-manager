@@ -454,6 +454,37 @@ func (tracker *playbackTracker) expireLocked(now time.Time) {
 	tracker.pruneAndSaveHistoryLocked(now)
 }
 
+// renameViewer moves a person's live and finished playback to their new
+// name, so a renamed person keeps one history. It returns how many history
+// rows changed.
+func (tracker *playbackTracker) renameViewer(oldName, newName string) int {
+	oldName = strings.TrimSpace(oldName)
+	if tracker == nil || oldName == "" || newName == "" {
+		return 0
+	}
+	now := tracker.now()
+	tracker.mu.Lock()
+	defer tracker.mu.Unlock()
+	tracker.loadLocked()
+	changed := 0
+	for i := range tracker.history {
+		if strings.EqualFold(tracker.history[i].Viewer, oldName) && tracker.history[i].Viewer != newName {
+			tracker.history[i].Viewer = newName
+			changed++
+		}
+	}
+	for _, session := range tracker.sessions {
+		if strings.EqualFold(session.Viewer, oldName) {
+			session.Viewer = newName
+		}
+	}
+	if changed > 0 {
+		tracker.dirty = true
+		tracker.pruneAndSaveHistoryLocked(now)
+	}
+	return changed
+}
+
 // clearSharedHistory deletes finished history entries recorded on a shared
 // profile link (Viewer == "") and returns the number of removed entries.
 func (tracker *playbackTracker) clearSharedHistory() int {
