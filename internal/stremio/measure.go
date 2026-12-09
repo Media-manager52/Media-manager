@@ -46,16 +46,26 @@ func mayHaveDanishSpeech(r usenetRelease) bool {
 var measureRefreshes = []time.Duration{15 * time.Second, 95 * time.Second}
 
 var (
-	measureBudget = &prewarmBudget{limit: measurePerDay}
 	// measureSlots bounds the preparations measuring runs at once, across
 	// profiles, so a viewer's own play is never queued behind them.
 	measureSlots = make(chan struct{}, measureParallel)
 )
 
-// measureState is one profile's cooldown per title.
+// measureState is one profile's cooldown per title and daily budget: the
+// kids profile keeps its own measurements however much the adults browse.
 type measureState struct {
 	mu      sync.Mutex
 	targets map[target]time.Time
+	budget  prewarmBudget
+}
+
+func (m *measureState) takeBudget(now time.Time) bool {
+	m.budget.mu.Lock()
+	if m.budget.limit == 0 {
+		m.budget.limit = measurePerDay
+	}
+	m.budget.mu.Unlock()
+	return m.budget.take(now)
 }
 
 // Facts Media Manager adds to a release whose exact upload was measured.
@@ -258,7 +268,7 @@ func (u *usenetService) measureChoices(t target, ids []string) {
 	for _, id := range ids {
 		measureSlots <- struct{}{}
 		// The list prewarm or a viewer may have prepared it meanwhile.
-		if info := u.choice(id); u.isPrepared(info.title) || !measureBudget.take(time.Now()) {
+		if info := u.choice(id); u.isPrepared(info.title) || !u.measures.takeBudget(time.Now()) {
 			<-measureSlots
 			continue
 		}

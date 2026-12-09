@@ -326,3 +326,19 @@ func TestNordicEnglishCardsAreMeasuredFirst(t *testing.T) {
 		t.Fatalf("picked %v", picked)
 	}
 }
+
+func TestEachProfileHasItsOwnMeasuringBudget(t *testing.T) {
+	var kids, adults measureState
+	now := time.Now()
+	for i := 0; i < measurePerDay; i++ {
+		if !adults.takeBudget(now) {
+			t.Fatalf("adult budget ended after %d", i)
+		}
+	}
+	if adults.takeBudget(now) {
+		t.Fatal("adult budget exceeded")
+	}
+	if !kids.takeBudget(now) {
+		t.Fatal("the adults used up the kids' budget")
+	}
+}
