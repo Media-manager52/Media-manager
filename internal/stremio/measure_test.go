@@ -5,7 +5,10 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -189,5 +192,56 @@ func TestMeasuringSkipsTheCardTheListPrewarmPrepares(t *testing.T) {
 	streams := []map[string]any{{"url": "https://addon.invalid/" + testToken + "/usenet/" + id}}
 	if picked := a.usenet.measureCandidates(tgt, streams, id); len(picked) != 0 {
 		t.Fatalf("measuring the prewarmed card again: %v", picked)
+	}
+}
+
+func TestPlayingAMeasuredCardPlaysTheMeasuredUpload(t *testing.T) {
+	var prepares atomic.Int32
+	mm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/streaming/releases/"+choiceID+"/prepare" {
+			http.NotFound(w, r)
+			return
+		}
+		prepares.Add(1)
+		_, _ = w.Write([]byte(`{"data":{"path":"/nuvio/B/movie.mkv"}}`))
+	}))
+	defer mm.Close()
+	root := t.TempDir()
+	for _, dir := range []string{"A", "B"} {
+		if err := os.MkdirAll(filepath.Join(root, "nuvio", dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, "nuvio", dir, "movie.mkv"), []byte(dir+"23456789"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cfg := config{UsenetEnabled: true, UsenetStateDir: t.TempDir(), AltMountRoot: root, MMBaseURL: mm.URL, MMOwnerToken: "owner", AddonToken: strings.Repeat("t", 32)}
+	a := newAddon(cfg, nil, cinemeta{})
+	title := "Klaus.2019.1080p.NF.WEB-DL-GRP"
+	tgt := target{Kind: "movie", IMDb: "tt4729430"}
+	// Another indexer's copy with the same name was prepared after the list
+	// showed the measured copy B.
+	a.usenet.rememberPrepared("/nuvio/A/movie.mkv", title)
+	a.usenet.mu.Lock()
+	a.usenet.choices[choiceID] = choiceInfo{indexer: "Second", title: title, target: tgt, measured: true, measuredPath: "/nuvio/B/movie.mkv"}
+	a.usenet.mu.Unlock()
+	r := httptest.NewRequest("GET", "/"+cfg.AddonToken+"/usenet/"+choiceID, nil)
+	r.Header.Set("Range", "bytes=0-0")
+	w := httptest.NewRecorder()
+	a.routes().ServeHTTP(w, r)
+	if prepares.Load() != 1 || w.Body.String() != "B" {
+		t.Fatalf("played %q after %d preparations, want the measured upload B", w.Body.String(), prepares.Load())
+	}
+}
+
+func TestWithoutMeasurementRemovesEveryMeasuredDetail(t *testing.T) {
+	r := usenetRelease{Facts: append(measuredFacts("da"),
+		releaseFact{Name: "resolution", Values: []string{"1080p"}, State: "observed"},
+		releaseFact{Name: "audio_codec", Values: []string{"ac3"}, State: "observed"},
+		releaseFact{Name: "size", Values: []string{"5"}, State: "observed"},
+		releaseFact{Name: "media_measured_fields", Values: []string{"resolution", "audio_codec"}, State: "observed"})}
+	stripped := withoutMeasurement(r)
+	if len(stripped.Facts) != 1 || stripped.Facts[0].Name != "size" {
+		t.Fatalf("left %+v", stripped.Facts)
 	}
 }

@@ -43,8 +43,9 @@ type measureState struct {
 
 // Facts Media Manager adds to a release whose exact upload was measured.
 const (
-	measuredFactName = "media_measured"
-	measuredPathName = "measured_path"
+	measuredFactName   = "media_measured"
+	measuredPathName   = "measured_path"
+	measuredFieldsName = "media_measured_fields"
 )
 
 // measuredLanguageFacts are the facts a measurement states about one exact
@@ -61,11 +62,20 @@ func measuredPath(r usenetRelease) string {
 	return r.value(measuredPathName)
 }
 
-// withoutMeasurement drops what a measurement said about its file.
+// withoutMeasurement drops what a measurement said about its file: the
+// language facts and every detail Media Manager filled in from the file
+// (listed in media_measured_fields).
 func withoutMeasurement(r usenetRelease) usenetRelease {
+	drop := map[string]bool{measuredFieldsName: true}
+	for name := range measuredLanguageFacts {
+		drop[name] = true
+	}
+	for _, name := range r.values(measuredFieldsName) {
+		drop[name] = true
+	}
 	facts := make([]releaseFact, 0, len(r.Facts))
 	for _, fact := range r.Facts {
-		if !measuredLanguageFacts[fact.Name] {
+		if !drop[fact.Name] {
 			facts = append(facts, fact)
 		}
 	}
@@ -93,12 +103,15 @@ func hasDanish(values []string) bool {
 // card then plays and describes the same upload.
 func (u *usenetService) pickGroupCopy(t target, group []streamEntry, groupReady, groupVerified bool) streamEntry {
 	readyPath := ""
-	if groupReady {
-		readyPath = u.readyPathFor(t, group[0].release)
+	for _, entry := range group {
+		if entry.ready {
+			readyPath = u.readyPathFor(t, entry.release)
+			break
+		}
 	}
 	candidates := make([]streamEntry, 0, len(group))
 	for _, entry := range group {
-		if isMeasured(entry.release) && groupReady && measuredPath(entry.release) != readyPath {
+		if isMeasured(entry.release) && groupReady && (readyPath == "" || measuredPath(entry.release) != readyPath) {
 			entry.release = withoutMeasurement(entry.release)
 		}
 		if groupReady || !groupVerified || entry.verified || isMeasured(entry.release) {
@@ -212,9 +225,7 @@ func (u *usenetService) measureChoices(t target, ids []string) {
 		go func(id string) {
 			defer func() { <-measureSlots; wg.Done() }()
 			if u.measureOne(id) {
-				for _, after := range measureRefreshes {
-					time.AfterFunc(after, func() { u.a.dropStreams(t) })
-				}
+				u.refreshAfterMeasuring(t)
 			}
 		}(id)
 	}
@@ -240,6 +251,17 @@ func (u *usenetService) measureOne(id string) bool {
 	u.markReleaseHealthy(info.healthKey)
 	logf("prepared %s for measuring", info.title)
 	return true
+}
+
+// refreshAfterMeasuring drops t's cached list once Media Manager has had
+// time to store the measurement of a card just prepared.
+func (u *usenetService) refreshAfterMeasuring(t target) {
+	if u.a.cfg.MMBaseURL == "" {
+		return
+	}
+	for _, after := range measureRefreshes {
+		time.AfterFunc(after, func() { u.a.dropStreams(t) })
+	}
 }
 
 // dropStreams forgets one title's cached stream list, so the next request

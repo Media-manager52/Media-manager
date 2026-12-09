@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"io/fs"
 	"os"
 	"path"
 	"regexp"
@@ -16,6 +15,7 @@ import (
 
 	"github.com/media-manager/media-manager/internal/adapters/newznab"
 	"github.com/media-manager/media-manager/internal/languages"
+	"github.com/media-manager/media-manager/internal/library"
 	"github.com/media-manager/media-manager/internal/mediainfo"
 	"github.com/media-manager/media-manager/internal/postgres"
 )
@@ -140,7 +140,7 @@ func (p *StreamPreparer) measureUpload(ctx context.Context, key postgres.StreamM
 	}
 	root := defaultAltMountRoot(integrations)
 	relative := strings.TrimPrefix(preparedPath, "/")
-	if root == "" || relative == "" || path.Clean(relative) != relative {
+	if clean, err := library.ValidateRelative(relative); root == "" || err != nil || clean != relative {
 		return errors.New("prepared file is not on a known mount")
 	}
 	measurement := postgres.StreamMeasurement{IntegrationID: key.IntegrationID, NativeGUID: key.NativeGUID, Part: key.Part, Title: title, NZBSHA256: hash, MeasuredAt: time.Now().UTC()}
@@ -186,21 +186,24 @@ func (p *StreamPreparer) measureUpload(ctx context.Context, key postgres.StreamM
 // inspectPrepared reads the prepared file's tracks. A file AltMount has just
 // registered can take a moment to appear on the FUSE mount.
 func (p *StreamPreparer) inspectPrepared(ctx context.Context, root, relative string) (mediainfo.Evidence, error) {
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		evidence, err := p.MediaProbe.InspectWithin(ctx, root, relative)
-		if err == nil || time.Now().After(deadline) || ctx.Err() != nil {
-			return evidence, err
+	var evidence mediainfo.Evidence
+	var err error
+	for attempt := 0; attempt < 3; attempt++ {
+		if attempt > 0 {
+			select {
+			case <-ctx.Done():
+				return evidence, ctx.Err()
+			case <-time.After(2 * time.Second):
+			}
 		}
-		if _, statErr := os.Stat(path.Join(root, relative)); !errors.Is(statErr, fs.ErrNotExist) {
+		evidence, err = p.MediaProbe.InspectWithin(ctx, root, relative)
+		// A verdict on the file, or a mount that does not answer at all,
+		// is final for this preparation.
+		if err == nil || definitiveMediaError(err) || errors.Is(err, mediainfo.ErrSourceUnresponsive) || ctx.Err() != nil {
 			return evidence, err
-		}
-		select {
-		case <-ctx.Done():
-			return evidence, ctx.Err()
-		case <-time.After(500 * time.Millisecond):
 		}
 	}
+	return evidence, err
 }
 
 // definitiveMediaError is a read that says something about the upload

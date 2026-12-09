@@ -177,6 +177,10 @@ func TestApplyMeasuredFactsReplacesLanguagesButKeepsRicherDetails(t *testing.T) 
 			t.Errorf("%s = %q, want %q", name, got, want)
 		}
 	}
+	// What came from the file is named, so a card can drop it all again.
+	if got := measuredValues(out, MeasuredFieldsFact); !strings.Contains(got, "audio_channels") || !strings.Contains(got, "resolution") || strings.Contains(got, "audio_codec") {
+		t.Errorf("measured fields = %q", got)
+	}
 }
 
 func TestAMeasuredFileWithoutSubtitlesLosesTheNameHint(t *testing.T) {

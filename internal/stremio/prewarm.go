@@ -170,6 +170,8 @@ func (u *usenetService) prewarm(id, why string) {
 		u.rememberPrepared(raw, info.title)
 	}
 	u.markReleaseHealthy(info.healthKey)
+	// Media Manager measures what it prepared: show it on the next open.
+	u.refreshAfterMeasuring(info.target)
 	logf("prepared %s in advance (%s)", info.title, why)
 }
 

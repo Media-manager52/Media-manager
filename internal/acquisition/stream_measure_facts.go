@@ -20,6 +20,9 @@ const MeasuredFact = "media_measured"
 // a stream list can tell whether a card plays that very file.
 const MeasuredPathFact = "measured_path"
 
+// MeasuredFieldsFact lists the facts a measurement put on a release.
+const MeasuredFieldsFact = "media_measured_fields"
+
 // choiceIdentity names the exact indexer upload behind a stream choice, and
 // for a series the episode that was prepared from it.
 func (s *BrowseService) choiceIdentity(ctx context.Context, token string) (postgres.StreamMeasurementKey, string, bool) {
@@ -129,9 +132,9 @@ func applyMeasuredFacts(facts []releases.Fact, media MeasuredMedia, at time.Time
 		replace["language"] = true
 	}
 	have := map[string]bool{}
-	out := make([]releases.Fact, 0, len(facts)+len(measured))
+	out := make([]releases.Fact, 0, len(facts)+len(measured)+1)
 	for _, fact := range facts {
-		if replace[fact.Name] {
+		if replace[fact.Name] || fact.Name == MeasuredFieldsFact {
 			continue
 		}
 		if fact.State == releases.FactObserved || fact.State == releases.FactInferred {
@@ -139,12 +142,16 @@ func applyMeasuredFacts(facts []releases.Fact, media MeasuredMedia, at time.Time
 		}
 		out = append(out, fact)
 	}
+	var filled []string
 	for _, fact := range measured {
 		if replace[fact.Name] || !have[fact.Name] {
 			out = append(out, fact)
+			filled = append(filled, fact.Name)
 		}
 	}
-	return out
+	// Name what came from the file, so a stream list can take it all away
+	// again from a card that plays another upload's file.
+	return append(out, releases.Fact{Name: MeasuredFieldsFact, Values: filled, State: releases.FactObserved, ObservedAt: at.UTC()})
 }
 
 func measuredFacts(media MeasuredMedia, at time.Time) []releases.Fact {
@@ -324,10 +331,11 @@ func measuredResolution(width, height int) string {
 }
 
 // channelLabel uses the indexers' own wording ("6 channels"), which stream
-// cards already turn into "5.1".
+// cards turn into "5.1". Only the layouts cards name are given.
 func channelLabel(channels int) string {
-	if channels < 1 || channels > 16 {
-		return ""
+	switch channels {
+	case 1, 2, 6, 8:
+		return strconv.Itoa(channels) + " channels"
 	}
-	return strconv.Itoa(channels) + " channels"
+	return ""
 }

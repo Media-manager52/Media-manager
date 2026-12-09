@@ -57,6 +57,8 @@ type choiceInfo struct {
 	seasonPack   bool
 	danishAudio  bool
 	measured     bool
+	// measuredPath is the file the measurement was read from.
+	measuredPath string
 	// rank is the 1-based position of the card in the last stream list that
 	// showed this release (0 = not shown). The automatic fallback after a dead
 	// release follows the same order the viewer saw.
@@ -193,14 +195,8 @@ func (u *usenetService) rememberChoice(release usenetRelease, t target, displayT
 	size, _ := strconv.ParseInt(release.value("size"), 10, 64)
 	u.mu.Lock()
 	u.capChoicesLocked()
-	u.choices[release.ID] = choiceInfo{seenAt: time.Now(), media: t.Kind + ":" + t.IMDb, indexer: release.Indexer, title: release.Title, displayTitle: displayTitle, evidence: release.subtitleLabel(), size: size, healthKey: releaseHealthKey(release), year: year, target: t, seasonPack: release.value("release_scope") == "season_pack" || isSeasonPack(release.Title), danishAudio: hasDanishAudio(release), measured: isMeasured(release)}
-	if u.choices[release.ID].seasonPack && isMeasured(release) {
-		// One episode's measured tracks are not the whole pack's: a saved
-		// pack must not show them for its other episodes.
-		info := u.choices[release.ID]
-		info.evidence, info.danishAudio = "", false
-		u.choices[release.ID] = info
-	}
+	u.choices[release.ID] = choiceInfo{seenAt: time.Now(), media: t.Kind + ":" + t.IMDb, indexer: release.Indexer, title: release.Title, displayTitle: displayTitle, evidence: release.subtitleLabel(), size: size, healthKey: releaseHealthKey(release), year: year, target: t, seasonPack: release.value("release_scope") == "season_pack" || isSeasonPack(release.Title), danishAudio: hasDanishAudio(release), measured: isMeasured(release), measuredPath: measuredPath(release)}
+
 	info := u.choices[release.ID]
 	u.mu.Unlock()
 	var raw string
@@ -210,7 +206,9 @@ func (u *usenetService) rememberChoice(release usenetRelease, t target, displayT
 	} else {
 		raw, ready = u.preparedFor(info.title)
 	}
-	if ready && releaseIDPattern.MatchString(release.ID) && u.validPrepared(raw) {
+	// A measured copy is only bound to the prepared file it was measured
+	// from: its card states that file's languages.
+	if ready && releaseIDPattern.MatchString(release.ID) && u.validPrepared(raw) && (!info.measured || info.measuredPath == raw) {
 		if err := u.persistReadyChoice(release.ID, raw, t, info); err != nil {
 			logf("Could not persist reused stream selection")
 		}
@@ -889,6 +887,12 @@ func (a *addon) usenetPlay(w http.ResponseWriter, r *http.Request) {
 		raw, reused = a.usenet.packedEpisode(info)
 	} else {
 		raw, reused = a.usenet.preparedFor(info.title)
+		if reused && info.measured && raw != info.measuredPath {
+			// The card described its own measured upload; another copy
+			// with the same name was prepared meanwhile. Play the one the
+			// card described.
+			raw, reused = "", false
+		}
 		if reused && !a.usenet.validPrepared(raw) {
 			// AltMount cleaned up the previously prepared file; evict the
 			// stale cache entry and re-prepare cleanly instead of returning 503.
