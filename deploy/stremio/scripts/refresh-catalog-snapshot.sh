@@ -12,6 +12,10 @@
 # live one only if it looks sane, so a TMDB or MDBList outage keeps yesterday's
 # catalog instead of emptying the addon.
 #
+# availability.json (shared by both profiles) remembers the night each new
+# film could first be watched at home, for the "available_desc" rows ("Nye
+# danske film"). It is updated only together with an accepted snapshot.
+#
 # Cron: 45 3 * * * /path/to/media-manager/deploy/stremio/scripts/refresh-catalog-snapshot.sh main
 #       15 4 * * * /path/to/media-manager/deploy/stremio/scripts/refresh-catalog-snapshot.sh kids
 set -euo pipefail
@@ -37,13 +41,32 @@ echo "== $(date -Is) refresh $1"
 exec 9>"$dir/.lock"
 flock -n 9 || { echo "another refresh is running"; exit 0; }
 
-tmp="$(mktemp "$dir/.snapshot.XXXXXX")"
-trap 'rm -f "$tmp"' EXIT
+# Both profiles share the availability state; the second run waits.
+exec 8>"$data/.availability.lock"
+flock 8
+state="$data/availability.json"
 
-python3 -I "$here/gen_catalog_snapshot.py" --config "$config" --out "$tmp"
+tmp=""
+state_tmp=""
+trap 'rm -f ${tmp:+"$tmp"} ${state_tmp:+"$state_tmp"}' EXIT
+tmp="$(mktemp "$dir/.snapshot.XXXXXX")"
+state_tmp="$(mktemp "$data/.availability.XXXXXX")"
+
+python3 -I "$here/gen_catalog_snapshot.py" --config "$config" --out "$tmp" \
+  --availability-state "$state" --availability-state-out "$state_tmp"
+
+install_state() {
+  # Empty when the run did not update it (a watch-provider outage).
+  if [ -s "$state_tmp" ]; then
+    chmod 644 "$state_tmp"
+    mv "$state_tmp" "$state"
+  fi
+}
+
 if [ ! -f "$live" ]; then
   chmod 644 "$tmp"
   mv "$tmp" "$live"
+  install_state
   echo "installed the first snapshot"
   exit 0
 fi
@@ -68,13 +91,14 @@ PY
 status=$?
 set -e
 case $status in
-  3) echo "unchanged"; exit 0 ;;
+  3) install_state; echo "unchanged"; exit 0 ;;
   0) ;;
   *) exit 1 ;;
 esac
 
 chmod 644 "$tmp"
 mv "$tmp" "$live"
+install_state
 echo "installed new snapshot"
 
 echo "the addon will reload the snapshot within 30 seconds"

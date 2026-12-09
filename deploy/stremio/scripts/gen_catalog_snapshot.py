@@ -187,6 +187,9 @@ def tmdb_details(kind: str, tmdb_id: int) -> dict:
     # Posters in Danish too: a Danish title shows its Danish poster
     # ("Sygeplejeskolen", not "The New Nurses"); see danish_poster().
     extra = ",translations" if DANISH_TITLES else ""
+    # Where a film can be watched at home (JustWatch data); see availability_facts().
+    if kind == "movie":
+        extra += ",watch/providers"
     details = tmdb_get(f"/{kind}/{tmdb_id}", {"append_to_response": "external_ids,keywords,images," + ratings + extra,
                                                "include_image_language": "da,en,null"})
     with lock:
@@ -386,7 +389,7 @@ def add_filters(params: dict[str, str], node: dict, kind: str) -> None:
 def sort_param(order: str, kind: str) -> str:
     if order == "rating_desc":
         return "vote_average.desc"
-    if order in ("year_desc", "release_desc"):
+    if order in ("year_desc", "release_desc", "available_desc"):
         return "first_air_date.desc" if kind == "tv" else "primary_release_date.desc"
     if order == "year_asc":
         return "first_air_date.asc" if kind == "tv" else "primary_release_date.asc"
@@ -556,6 +559,7 @@ def item_from_details(details: dict, kind: str) -> dict | None:
         "mdb_cert": "",
         "tmdb_id": int(details.get("id") or 0),
         "curated": False,
+        "home": home_facts(details) if kind == "movie" else None,
     }
 
 
@@ -670,6 +674,245 @@ def sort_key(item: dict, order: str):
     if order == "title":
         return (norm(item["name"]),)
     return (-item["popularity"], -item["year"], norm(item["name"]))
+
+
+# --- Home availability ("available_desc" rows) ------------------------------
+#
+# "Nye danske film" should start with the films that just became watchable at
+# home, not with the most popular film of the year or one that still only runs
+# in cinemas. TMDB knows, per country, where a film can be streamed, rented or
+# bought now (JustWatch data, appended to the details call, so no extra
+# requests) and sometimes the digital release date. Neither says since when a
+# film has been on offer, so the nightly refresh keeps a small state file and
+# records the night a film first showed up. Usenet uploads of a Danish film
+# appear the day it reaches the Danish shops, so no indexer is asked.
+
+AVAILABLE_COUNTRIES = ("DK", "US")
+# Only films this young are watched for their first home release; older ones
+# count as available (a film that comes back to a service is not new).
+WATCH_DAYS = 540
+# Days from cinema to home when the date is unknown (first run): Danish films
+# take about ten weeks, American ones about six.
+CINEMA_WINDOW = {"DK": 70}
+CINEMA_WINDOW_DEFAULT = 45
+# "Buy" offers this soon after the cinema premiere are usually pre-orders.
+PREORDER_DAYS = 45
+# Entries not seen for this long are dropped on a full run.
+STATE_KEEP_DAYS = 400
+IMMEDIATE_OFFERS = ("flatrate", "free", "ads", "rent")
+
+
+# Dates further apart than this from the first release are reruns: a 2016
+# film shown on DR in 2026 or back in cinemas for an anniversary.
+RERUN_DAYS = 730
+
+
+def iso_day(value: object) -> str:
+    """A real calendar day "YYYY-MM-DD", else "" (TMDB has "2020" and the odd
+    impossible date)."""
+    if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value[:10]):
+        return ""
+    try:
+        return date.fromisoformat(value[:10]).isoformat()
+    except ValueError:
+        return ""
+
+
+def add_days(day: str, days: int) -> str:
+    ordinal = date.fromisoformat(day).toordinal() + days
+    return date.fromordinal(min(max(ordinal, 1), date.max.toordinal())).isoformat()
+
+
+def days_between(first: str, second: str) -> int:
+    return date.fromisoformat(second).toordinal() - date.fromisoformat(first).toordinal()
+
+
+def home_facts(details: dict) -> dict:
+    """The raw facts for availability(), kept small: per country the release
+    dates by TMDB type (2/3 cinema, 4 digital, 5 physical, 6 TV) and the kinds
+    of offer (flatrate, rent, buy, ...) JustWatch lists today."""
+    dates: dict[str, dict[str, list[str]]] = {}
+    for entry in (details.get("release_dates") or {}).get("results") or []:
+        country = entry.get("iso_3166_1") or ""
+        for release in entry.get("release_dates") or []:
+            day = iso_day(release.get("release_date") or "")
+            if day:
+                dates.setdefault(country, {}).setdefault(str(release.get("type")), []).append(day)
+    offers: dict[str, list[str]] = {}
+    providers = (details.get("watch/providers") or {}).get("results") or {}
+    for country in AVAILABLE_COUNTRIES:
+        kinds = [kind for kind, value in (providers.get(country) or {}).items()
+                 if kind != "link" and value]
+        if kinds:
+            offers[country] = sorted(kinds)
+    return {
+        "dates": {country: {kind: sorted(days) for kind, days in by_type.items()}
+                  for country, by_type in dates.items()
+                  if country in AVAILABLE_COUNTRIES or {"2", "3"} & set(by_type)},
+        "offers": offers,
+        "providers_known": bool(providers),
+        "release_date": iso_day(details.get("release_date") or ""),
+    }
+
+
+def first_day(days: list[str], before: str | None = None, after: str | None = None) -> str:
+    chosen = [day for day in days if (before is None or day <= before) and (after is None or day > after)]
+    return min(chosen) if chosen else ""
+
+
+def not_rerun(facts: dict, days: list[str]) -> list[str]:
+    first = facts["release_date"]
+    return [day for day in days if not first or days_between(first, day) <= RERUN_DAYS]
+
+
+def cinema_date(facts: dict, country: str) -> str:
+    """The country's cinema premiere (also one still ahead), else the
+    earliest one anywhere; re-releases don't count."""
+    own = facts["dates"].get(country) or {}
+    day = first_day(not_rerun(facts, (own.get("2") or []) + (own.get("3") or [])))
+    if day:
+        return day
+    return first_day(not_rerun(facts, [day for by_type in facts["dates"].values()
+                                       for day in (by_type.get("2") or []) + (by_type.get("3") or [])]))
+
+
+def country_now(facts: dict, country: str, today: str) -> dict:
+    """Whether the film can be watched at home in a country today, the exact
+    home release date if TMDB has one that has passed, and a known future
+    digital date."""
+    own = facts["dates"].get(country) or {}
+    exact = first_day(not_rerun(facts, (own.get("4") or []) + (own.get("5") or []) + (own.get("6") or [])),
+                      before=today)
+    upcoming = first_day(own.get("4") or [], after=today)
+    offers = set(facts["offers"].get(country) or [])
+    cinema = cinema_date(facts, country)
+    if offers & set(IMMEDIATE_OFFERS):
+        available = True
+    elif "buy" in offers:
+        # Buy only: a pre-order while a digital date is still ahead, the
+        # cinema premiere is recent or still ahead, or the film is not out.
+        preorder = not exact and bool(
+            upcoming
+            or (cinema and days_between(cinema, today) < PREORDER_DAYS)
+            or (facts["release_date"] and facts["release_date"] > today))
+        available = not preorder
+    else:
+        available = bool(exact)
+    return {"available": available, "exact": exact, "upcoming": upcoming}
+
+
+def is_recent(facts: dict, today: str) -> bool:
+    """Premiered (the later of its first release and the Danish cinema
+    premiere, so a festival screening long before does not count) within
+    WATCH_DAYS."""
+    own = facts["dates"].get("DK") or {}
+    cinema = first_day(not_rerun(facts, (own.get("2") or []) + (own.get("3") or [])))
+    days = [day for day in [facts["release_date"], cinema] if day]
+    return bool(days) and days_between(max(days), today) <= WATCH_DAYS
+
+
+def estimate(facts: dict, country: str, cap: str) -> str:
+    """When a film reached homes, guessed from its cinema premiere; a film
+    without one went straight to streaming on its release date."""
+    cinema = cinema_date(facts, country)
+    if cinema:
+        guess = add_days(cinema, CINEMA_WINDOW.get(country, CINEMA_WINDOW_DEFAULT))
+    else:
+        guess = facts["release_date"]
+    return min(guess, cap) if guess else ""
+
+
+class Availability:
+    """The state file: per IMDb id and country, null while the film could not
+    be watched at home yet, then {"since": day, "seed": bool}. "seed" means it
+    was already available the first night it was checked, so the day is a
+    guess. Availability never goes back: a film that leaves a service is
+    still on Usenet."""
+
+    def __init__(self, path: str, today: str):
+        self.today = today
+        self.state: dict[str, dict] = {}
+        if path and Path(path).exists():
+            try:
+                titles = json.loads(Path(path).read_text()).get("titles")
+            except (ValueError, AttributeError) as err:
+                # A broken file must not stop the nightly catalog; the films
+                # get guessed dates again.
+                print(f"WARNING: {path} unreadable ({err}); starting a new availability state", flush=True)
+                titles = {}
+            self.state = {imdb: entry for imdb, entry in (titles if isinstance(titles, dict) else {}).items()
+                          if isinstance(entry, dict) and isinstance(entry.get("countries"), dict)
+                          and iso_day(entry.get("first"))}
+        self.observed = False
+
+    def observe(self, items: list[dict]) -> None:
+        movies = [item for item in items if item.get("home")]
+        recent = [item for item in movies if is_recent(item["home"], self.today)]
+        known = sum(1 for item in recent if item["home"]["providers_known"])
+        # A TMDB/JustWatch hiccup must not record every film as unavailable.
+        if len(recent) >= 30 and known < 0.3 * len(recent):
+            print(f"WARNING: watch providers missing for {len(recent) - known}/{len(recent)} recent films; "
+                  "availability state not updated", flush=True)
+            return
+        self.observed = True
+        for item in movies:
+            # A film older than WATCH_DAYS is no longer followed; its entry
+            # is pruned STATE_KEEP_DAYS later.
+            if not is_recent(item["home"], self.today):
+                continue
+            entry = self.state.setdefault(item["id"], {"first": self.today, "countries": {}})
+            entry["seen"] = self.today
+            for country in AVAILABLE_COUNTRIES:
+                now = country_now(item["home"], country, self.today)["available"]
+                countries = entry["countries"]
+                if country not in countries:
+                    countries[country] = {"since": self.today, "seed": True} if now else None
+                elif countries[country] is None and now:
+                    countries[country] = {"since": self.today, "seed": False}
+
+    def country(self, item: dict, country: str) -> tuple[bool, str, str]:
+        facts = item["home"]
+        now = country_now(facts, country, self.today)
+        if not is_recent(facts, self.today):
+            # Old films count as available, dated by their premiere: a TV
+            # rerun or a new streaming deal does not make them new.
+            return True, estimate(facts, country, self.today), ""
+        record = ((self.state.get(item["id"]) or {}).get("countries") or {}).get(country)
+        if not (now["available"] or record):
+            return False, "", now["upcoming"]
+        days = [now["exact"]] if now["exact"] else []
+        if record and not record["seed"]:
+            days.append(record["since"])
+        if not days:
+            days.append(estimate(facts, country, record["since"] if record else self.today))
+        return True, min(days), ""
+
+    def key(self, item: dict, countries: list[str]):
+        """Sort key: available films by the week they reached homes, newest
+        week first and the best known film first within a week (a Toy Story
+        before a TV special from the same days); then the films that are not
+        available yet, soonest known digital date first."""
+        if not item.get("home"):
+            return (2, 0, -item["popularity"], norm(item["name"]))
+        results = [self.country(item, country) for country in countries]
+        days = [day for available, day, _ in results if available and day]
+        if days or any(available for available, _, _ in results):
+            # Available without any date (TMDB has only a year): oldest.
+            week = days_between(min(days), self.today) // 7 if days else 1 << 30
+            return (0, week, -(item["imdb_votes"] or item["votes"]), -item["popularity"], norm(item["name"]))
+        upcoming = [day for _, _, day in results if day]
+        return (1, int(min(upcoming).replace("-", "")) if upcoming else 99999999,
+                -item["popularity"], norm(item["name"]))
+
+    def write(self, path: str, prune: bool) -> None:
+        if not path or not self.observed:
+            return
+        if prune:
+            self.state = {imdb: entry for imdb, entry in self.state.items()
+                          if days_between(iso_day(entry.get("seen")) or entry["first"], self.today)
+                          <= STATE_KEEP_DAYS}
+        output = {"updated": self.today, "titles": dict(sorted(self.state.items()))}
+        Path(path).write_text(json.dumps(output, ensure_ascii=False, indent=1) + "\n")
 
 
 def enrich_mdblist(items: list[dict], key: str) -> None:
@@ -794,6 +1037,10 @@ def main() -> int:
     parser.add_argument("--out", default=str(OUT))
     parser.add_argument("--merge", action="store_true",
                         help="keep the other rows of the existing --out snapshot (use with --only)")
+    parser.add_argument("--availability-state", default="",
+                        help="state file for \"available_desc\" rows (read); without it every run guesses")
+    parser.add_argument("--availability-state-out", default="",
+                        help="where to write the updated state (the refresh script installs it)")
     parser.add_argument("--from-existing", help="apply catalog options to a snapshot without requesting provider data")
     args = parser.parse_args()
     config = json.loads(Path(args.config).read_text())
@@ -956,9 +1203,11 @@ def main() -> int:
             unique[(item["type"], item["id"])] = item
     print(f"Enriching {len(unique)} unique titles with MDBList", flush=True)
     enrich_mdblist(list(unique.values()), key)
+    today = date.today().isoformat()
+    available = Availability(args.availability_state, today)
+    available.observe(list(unique.values()))
 
     snapshot: dict[str, list[dict]] = {}
-    today = date.today().isoformat()
     for (library, row, _), items in zip(work, loaded_lists):
         curated = {int(value) for value in library.get("curated") or []}
         filtered = []
@@ -987,7 +1236,13 @@ def main() -> int:
                 continue
             seen.add(enriched["id"])
             filtered.append(enriched)
-        filtered.sort(key=lambda value: sort_key(value, row.get("sort") or ""))
+        if row.get("sort") == "available_desc":
+            # "available_in": the countries whose home release counts; a row
+            # for small children wants the Danish one (Danish voices).
+            countries = row.get("available_in") or ["DK"]
+            filtered.sort(key=lambda value: available.key(value, countries))
+        else:
+            filtered.sort(key=lambda value: sort_key(value, row.get("sort") or ""))
         limit = int(row.get("limit") or 30)
         meta = []
         for item in filtered[:limit]:
@@ -1020,6 +1275,7 @@ def main() -> int:
     }
     Path(args.out).write_text(json.dumps(output, ensure_ascii=False, separators=(",", ":")) + "\n")
     print(f"Wrote {len(snapshot)} catalogs to {args.out}")
+    available.write(args.availability_state_out, prune=not only)
     return 0
 
 

@@ -246,7 +246,22 @@ nightly cron job rebuilds it, so new films and series show up in the rows by
 themselves. It installs the new snapshot only if it kept at least 90% of the
 rows and 80% of the titles; the running addon reloads it within 30 seconds,
 without a restart. Its log is `catalog/refresh.log`.
-The first run installs the first snapshot:
+The first run installs the first snapshot.
+
+Rows with `"sort": "available_desc"` ("Nye danske film", "Nye børnefilm" and
+the kids profile's "Nye" film rows) start with the films that most recently
+became watchable at home: streamed, rented or bought in Denmark (JustWatch
+data from TMDB, no indexer requests), newest week first and the best known
+film first within a week. Films still only in cinemas come last, the
+soonest known digital release first. `"available_in": ["DK", "US"]` also
+counts the American home release (the teen row). TMDB does not say since
+when a film has been on offer, so the refresh keeps `availability.json` in
+the data folder, shared by both profiles: the night a new film first shows
+up is its date. Films already on offer the first night get a guess (cinema
+premiere plus about ten weeks, never later than that first night), and films
+older than 18 months always count as available. The file is updated only
+together with an accepted snapshot, and not at all when TMDB returns no
+watch providers.
 
 ```cron
 45 3 * * * /path/to/media-manager/deploy/stremio/scripts/refresh-catalog-snapshot.sh main

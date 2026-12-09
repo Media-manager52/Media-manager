@@ -53,7 +53,7 @@
           "match": {
             "year_min": 2015
           },
-          "sort": "year_desc",
+          "sort": "available_desc",
           "limit": 100,
           "home": true
         },
@@ -572,9 +572,10 @@
           "prefix": false,
           "enabled": true,
           "match": {
-            "year_min": 2015
+            "year_min": 2015,
+            "runtime_min": 60
           },
-          "sort": "year_desc",
+          "sort": "available_desc",
           "limit": 100,
           "home": true
         },
