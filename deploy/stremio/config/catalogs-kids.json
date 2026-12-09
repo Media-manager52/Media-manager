@@ -71,7 +71,7 @@
         {
           "id": "kids-film-nye",
           "name": "Nye",
-          "sort": "year_desc",
+          "sort": "available_desc",
           "limit": 100,
           "home": true,
           "match": {
@@ -314,7 +314,7 @@
         {
           "id": "kids-dk-film-nye",
           "name": "Nye",
-          "sort": "year_desc",
+          "sort": "available_desc",
           "limit": 40,
           "match": {
             "year_min": 2010
@@ -1639,7 +1639,8 @@
         {
           "id": "unge-film-nye",
           "name": "Nye",
-          "sort": "year_desc",
+          "sort": "available_desc",
+          "available_in": ["DK", "US"],
           "limit": 100,
           "home": true,
           "match": {

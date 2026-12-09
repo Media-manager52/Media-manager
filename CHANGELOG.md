@@ -4,6 +4,10 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Changed
+
+- **"Nye" film rows start with what just became watchable at home.** "Nye danske film", "Nye børnefilm" and the kids profile's "Nye" film rows were sorted by year and popularity, so a film that had just reached the Danish shops (Dobbeltfejl) stayed behind more popular ones and films still only in cinemas sat among them. They now use the new `available_desc` sort: TMDB's watch providers (JustWatch data, already part of the nightly details request, no indexer queries) say whether a film can be streamed, rented or bought in Denmark, and the nightly refresh remembers in `availability.json` the night each new film first appeared. Newest week first, the best known film first within a week, cinema-only films last; pre-orders, TV reruns and re-releases of old films do not count. The teen row also counts the American home release. "Nye børnefilm" leaves out titles under an hour (TV specials such as Family Guy and Simpsons shorts).
+
 ## [0.1.0-beta.53] - 2026-12-07
 
 ### Added
