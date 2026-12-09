@@ -166,6 +166,25 @@ func TestApplyMeasuredFactsReplacesLanguagesButKeepsRicherDetails(t *testing.T) 
 	}
 }
 
+func TestAMeasuredFileWithoutSubtitlesLosesTheNameHint(t *testing.T) {
+	facts := []releases.Fact{
+		{Name: "subtitle_languages", Values: []string{"da"}, State: releases.FactInferred},
+		{Name: "audio_languages", Values: []string{"da"}, State: releases.FactInferred},
+		{Name: "language", Values: []string{"Danish"}, State: releases.FactObserved},
+	}
+	media := MeasuredMedia{Version: MeasuredMediaVersion, Audio: []MeasuredAudio{{Codec: "aac", Channels: 2}}, Subtitles: []MeasuredSubtitle{}}
+	out := applyMeasuredFacts(facts, media, time.Now())
+	if got := measuredValues(out, "subtitle_languages"); got != "" {
+		t.Fatalf("name hint kept as subtitles: %q", got)
+	}
+	if got := measuredValues(out, "audio_languages"); got != "" {
+		t.Fatalf("name hint kept as audio: %q", got)
+	}
+	if got := measuredValues(out, "language"); got != "Danish" {
+		t.Fatalf("the indexer's own attribute was dropped: %q", got)
+	}
+}
+
 func TestMeasuredResolutionUsesWidthToo(t *testing.T) {
 	for _, tc := range []struct {
 		width, height int

@@ -27,6 +27,13 @@ func TestMeasuredTracksDecideDanishSpeech(t *testing.T) {
 	if hasDanishAudio(tagged) {
 		t.Fatal("a name tag overruled the measured English track")
 	}
+	untagged := usenetRelease{Title: "Klaus.2019.GERMAN.1080p.WEB-DL-GRP", Facts: append(measuredFacts(), releaseFact{Name: "language", Values: []string{"Danish"}, State: "observed"})}
+	if !hasDanishAudio(untagged) {
+		t.Fatal("the indexer's language attribute is ignored for an untagged file")
+	}
+	if label := speechLabel(usenetRelease{Title: "Klaus.2019.GERMAN.1080p.WEB-DL-GRP", Facts: measuredFacts()}); label != "" {
+		t.Fatalf("a name tag still names the speech of a measured file: %q", label)
+	}
 	measured := usenetRelease{Title: "Klaus.2019.1080p.NF.WEB-DL-GRP", Facts: measuredFacts("en", "da")}
 	if !hasDanishAudio(measured) || speechLabel(measured) != "Dansk tale" {
 		t.Fatalf("measured Danish track not shown: %q", speechLabel(measured))

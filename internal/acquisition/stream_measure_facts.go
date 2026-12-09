@@ -100,16 +100,17 @@ func (s *BrowseService) withMeasurements(ctx context.Context, result BrowseResul
 // than the header fields read here.
 func applyMeasuredFacts(facts []releases.Fact, media MeasuredMedia, at time.Time) []releases.Fact {
 	measured := measuredFacts(media, at)
-	replace := map[string]bool{"resolution": true}
+	// The file's tracks and subtitle files are all known now: a language the
+	// name or the indexer suggested is dropped even when the file names none
+	// (a file without subtitles must not keep "Sandsynligvis danske
+	// undertekster" from its name). The indexer's own "language" attribute
+	// about this upload stays as a fallback for untagged tracks.
+	replace := map[string]bool{MeasuredFact: true, "audio_languages": true, "audio_language_hints": true, "subtitle_languages": true,
+		"forced_subtitle_languages": true, "extra_audio_languages": true, "resolution": true}
 	for _, fact := range measured {
-		switch fact.Name {
-		case MeasuredFact, "audio_languages", "subtitle_languages", "forced_subtitle_languages", "extra_audio_languages", "duration":
+		if fact.Name == "duration" {
 			replace[fact.Name] = true
 		}
-	}
-	if replace["audio_languages"] {
-		// A name tag like DANiSH is only a hint once the file is known.
-		replace["audio_language_hints"] = true
 	}
 	have := map[string]bool{}
 	out := make([]releases.Fact, 0, len(facts)+len(measured))

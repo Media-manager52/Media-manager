@@ -149,6 +149,10 @@ func speechLabel(r usenetRelease) string {
 		values = r.values("language")
 	}
 	titleValues, multi, dual, original := titleAudioCodes(r.Title)
+	if isMeasured(r) {
+		// The file was read: the name's language tags no longer count.
+		titleValues, multi, dual, original = nil, false, false, false
+	}
 	if len(values) == 0 {
 		values = titleValues
 	}

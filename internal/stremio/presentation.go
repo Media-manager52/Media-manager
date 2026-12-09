@@ -104,9 +104,9 @@ func hasDanishAudio(r usenetRelease) bool {
 		// does. Only when the tracks name no language does the indexer's
 		// reported audio language count.
 		if measured := r.values("audio_languages"); len(measured) > 0 {
-			return hasLanguage(measured, "da")
+			return hasDanish(measured)
 		}
-		return hasLanguage(r.values("language"), "da")
+		return hasDanish(r.values("language"))
 	}
 	values := r.values("audio_languages")
 	if len(values) == 0 {

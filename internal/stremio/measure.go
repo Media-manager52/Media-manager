@@ -41,10 +41,12 @@ func isMeasured(r usenetRelease) bool {
 	return len(r.values("media_measured")) > 0
 }
 
-func hasLanguage(values []string, language string) bool {
+// hasDanish reports whether a language list names Danish, by code or name
+// ("da", "dan", "Danish", "Dansk").
+func hasDanish(values []string) bool {
 	for _, value := range values {
 		for _, code := range strings.FieldsFunc(value, func(c rune) bool { return c == ',' || c == '/' || c == ';' || c == '|' }) {
-			if strings.EqualFold(strings.TrimSpace(code), language) {
+			if isDanishCode(code) {
 				return true
 			}
 		}
