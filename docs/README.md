@@ -54,6 +54,7 @@ The [changelog](../CHANGELOG.md) summarizes changes; the
 
 | Release record | Changes |
 | --- | --- |
+| [releases/v0.1.0-beta.54.md](releases/v0.1.0-beta.54.md) | Fifty-fourth public beta (2026-12-09): Afspilning "Hvem har set hvad" per person, renames keep playback history, "Nye" film rows start with what is watchable at home |
 | [releases/v0.1.0-beta.53.md](releases/v0.1.0-beta.53.md) | Fifty-third public beta (2026-12-07): omgwtfnzbs NFO languages on stream cards, GERMAN.DL speech label, Nyt på streaming rows |
 | [releases/v0.1.0-beta.52.md](releases/v0.1.0-beta.52.md) | Fifty-second public beta (2026-12-07): Nuvio rows from curated MDBList lists, vote floors for top rows, complete kids catalog |
 | [releases/v0.1.0-beta.51.md](releases/v0.1.0-beta.51.md) | Fifty-first public beta (2026-12-07): Nuvio Discover sorted by library with Danish genre filters, collection tiles render with shared links off |
