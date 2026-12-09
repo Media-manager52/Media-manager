@@ -2,6 +2,8 @@ package stremio
 
 import (
 	"context"
+	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -20,7 +22,22 @@ const (
 	measureCooldown = 30 * time.Minute
 	// unknownSpeech is shown on kids cards whose spoken language is unknown.
 	unknownSpeech = "Ukendt sprog"
+	// maybeDanishSpeech is the speech of an unmeasured NORDiC.ENG upload.
+	maybeDanishSpeech = "Engelsk og måske dansk tale"
 )
+
+// nordicEnglishTag is the scene convention for an upload with Nordic voice
+// tracks besides the English one (Klaus.2019.NORDiC.ENG..., Minions and
+// Monsters NORDiC.ENG: English plus Danish, Finnish, Norwegian, Swedish
+// audio). NORDiC on its own mostly marks Nordic subtitles over English audio,
+// so only the pair counts, and only as a hint until the file is measured.
+var nordicEnglishTag = regexp.MustCompile(`(?i)(?:^|[.\s_-])(?:nordic[.\s_-]eng(?:lish)?|eng(?:lish)?[.\s_-]nordic)(?:[.\s_-]|$)`)
+
+// mayHaveDanishSpeech reports an unmeasured upload whose name suggests a Danish
+// voice track.
+func mayHaveDanishSpeech(r usenetRelease) bool {
+	return !isMeasured(r) && !hasDanishAudio(r) && nordicEnglishTag.MatchString(r.Title)
+}
 
 // measureRefreshes are when a title's cached list is dropped after one of
 // its cards was prepared: Media Manager stores the measurement a moment
@@ -29,16 +46,26 @@ const (
 var measureRefreshes = []time.Duration{15 * time.Second, 95 * time.Second}
 
 var (
-	measureBudget = &prewarmBudget{limit: measurePerDay}
 	// measureSlots bounds the preparations measuring runs at once, across
 	// profiles, so a viewer's own play is never queued behind them.
 	measureSlots = make(chan struct{}, measureParallel)
 )
 
-// measureState is one profile's cooldown per title.
+// measureState is one profile's cooldown per title and daily budget: the
+// kids profile keeps its own measurements however much the adults browse.
 type measureState struct {
 	mu      sync.Mutex
 	targets map[target]time.Time
+	budget  prewarmBudget
+}
+
+func (m *measureState) takeBudget(now time.Time) bool {
+	m.budget.mu.Lock()
+	if m.budget.limit == 0 {
+		m.budget.limit = measurePerDay
+	}
+	m.budget.mu.Unlock()
+	return m.budget.take(now)
 }
 
 // Facts Media Manager adds to a release whose exact upload was measured.
@@ -211,9 +238,14 @@ func (u *usenetService) measureCandidates(t target, streams []map[string]any, cl
 			continue
 		}
 		ids = append(ids, id)
-		if len(ids) == measurePerList {
-			break
-		}
+	}
+	// Cards whose name suggests Danish speech are measured first: they are
+	// the ones a child is most likely to want.
+	sort.SliceStable(ids, func(i, j int) bool {
+		return nordicEnglishTag.MatchString(u.choice(ids[i]).title) && !nordicEnglishTag.MatchString(u.choice(ids[j]).title)
+	})
+	if len(ids) > measurePerList {
+		ids = ids[:measurePerList]
 	}
 	return ids
 }
@@ -236,7 +268,7 @@ func (u *usenetService) measureChoices(t target, ids []string) {
 	for _, id := range ids {
 		measureSlots <- struct{}{}
 		// The list prewarm or a viewer may have prepared it meanwhile.
-		if info := u.choice(id); u.isPrepared(info.title) || !measureBudget.take(time.Now()) {
+		if info := u.choice(id); u.isPrepared(info.title) || !u.measures.takeBudget(time.Now()) {
 			<-measureSlots
 			continue
 		}

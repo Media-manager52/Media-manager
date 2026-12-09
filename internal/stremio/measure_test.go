@@ -3,6 +3,7 @@ package stremio
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -278,5 +279,66 @@ func TestAStrippedCardPlaysTheReadyFile(t *testing.T) {
 	a.routes().ServeHTTP(w, r)
 	if w.Body.String() != "A" || prepares.Load() != 0 {
 		t.Fatalf("played %q after %d preparations, want the ready file A at once", w.Body.String(), prepares.Load())
+	}
+}
+
+func TestNordicEnglishSuggestsDanishSpeechUntilMeasured(t *testing.T) {
+	nordicEnglish := usenetRelease{Title: "Klaus.2019.NORDiC.ENG.1080p.WEB-DL.H.264-RAPiDCOWS"}
+	if got := speechLabel(nordicEnglish); got != maybeDanishSpeech {
+		t.Fatalf("NORDiC.ENG speech = %q", got)
+	}
+	if hasDanishAudio(nordicEnglish) {
+		t.Fatal("a name hint counted as certain Danish speech")
+	}
+	if got := speechLabel(usenetRelease{Title: "Batteries.Not.Included.1987.NORDiC.REMUX.1080p.BluRay-CDB"}); got != "" {
+		t.Fatalf("NORDiC alone (Nordic subtitles) suggested speech: %q", got)
+	}
+	nordicEnglish.Facts = measuredFacts("en")
+	if got := speechLabel(nordicEnglish); got != "Engelsk tale" {
+		t.Fatalf("measured English NORDiC.ENG upload = %q", got)
+	}
+	reported := usenetRelease{Title: "Klaus.2019.NORDiC.ENG.1080p-GRP", Facts: []releaseFact{{Name: "audio_languages", Values: []string{"en"}, State: "observed"}}}
+	if got := speechLabel(reported); got != "Engelsk tale" {
+		t.Fatalf("indexer-reported audio overruled by the name: %q", got)
+	}
+}
+
+func TestNordicEnglishCardsAreMeasuredFirst(t *testing.T) {
+	_, a := newTestAddon(t, &fakeMM{}, t.TempDir())
+	a.cfg.MeasureOnOpen, a.cfg.AltMountRoot, a.cfg.MMBaseURL = true, t.TempDir(), "http://mm.invalid"
+	a.cfg.UsenetEnabled, a.cfg.UsenetStateDir = true, t.TempDir()
+	a.usenet = newUsenet(a)
+	tgt := target{Kind: "movie", IMDb: "tt4729430"}
+	var streams []map[string]any
+	a.usenet.mu.Lock()
+	for i := 0; i < 7; i++ {
+		id := fmt.Sprintf("%d1111111-1111-4111-8111-111111111111", i)
+		title := fmt.Sprintf("Klaus.2019.2160p.WEB-DL-G%d", i)
+		if i == 6 {
+			title = "Klaus.2019.NORDiC.ENG.1080p.WEB-DL-RAPiDCOWS"
+		}
+		a.usenet.choices[id] = choiceInfo{indexer: "First", title: title, target: tgt}
+		streams = append(streams, map[string]any{"url": "https://addon.invalid/" + testToken + "/usenet/" + id})
+	}
+	a.usenet.mu.Unlock()
+	picked := a.usenet.measureCandidates(tgt, streams, "")
+	if len(picked) != measurePerList || picked[0] != "61111111-1111-4111-8111-111111111111" {
+		t.Fatalf("picked %v", picked)
+	}
+}
+
+func TestEachProfileHasItsOwnMeasuringBudget(t *testing.T) {
+	var kids, adults measureState
+	now := time.Now()
+	for i := 0; i < measurePerDay; i++ {
+		if !adults.takeBudget(now) {
+			t.Fatalf("adult budget ended after %d", i)
+		}
+	}
+	if adults.takeBudget(now) {
+		t.Fatal("adult budget exceeded")
+	}
+	if !kids.takeBudget(now) {
+		t.Fatal("the adults used up the kids' budget")
 	}
 }

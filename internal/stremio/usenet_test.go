@@ -752,7 +752,7 @@ func TestDanishAudioStandsOut(t *testing.T) {
 		{usenetRelease{ID: "b", Indexer: "X", Title: "Movie.2024.1080p.WEB-DL.DKDUB.DDP5.1-GRP"}, "1080p", "Dansk tale · Dolby Digital+ 5.1 · Streamingtjeneste", true},
 		{usenetRelease{ID: "c", Indexer: "X", Title: "Movie.2024.1080p.MULTi.Dansk.Tale.AC3-GRP"}, "1080p", "Dansk tale · Dolby Digital", true},
 		{usenetRelease{ID: "d", Indexer: "X", Title: "Movie.2024.1080p.BluRay.AC3", Facts: []releaseFact{{Name: "audio_languages", Values: []string{"en", "de", "da", "fr"}, State: "observed"}}}, "1080p", "Dansk tale · Dolby Digital · Blu-ray", true},
-		{usenetRelease{ID: "e", Indexer: "X", Title: "Frozen.2013.NORDiC.ENG.2160p.BluRay.TrueHD.7.1.Atmos.x265-NorTekst"}, "4K", "Engelsk tale · Sandsynligvis danske undertekster · Dolby Atmos 7.1 · Blu-ray", false},
+		{usenetRelease{ID: "e", Indexer: "X", Title: "Frozen.2013.NORDiC.ENG.2160p.BluRay.TrueHD.7.1.Atmos.x265-NorTekst"}, "4K", "Engelsk og måske dansk tale · Sandsynligvis danske undertekster · Dolby Atmos 7.1 · Blu-ray", false},
 		{usenetRelease{ID: "f", Indexer: "X", Title: "The.Danish.Girl.2015.1080p.BluRay.DTS-GRP"}, "1080p", "DTS · Blu-ray", false},
 	}
 	for _, tc := range cases {
