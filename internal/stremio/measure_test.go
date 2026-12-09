@@ -245,3 +245,38 @@ func TestWithoutMeasurementRemovesEveryMeasuredDetail(t *testing.T) {
 		t.Fatalf("left %+v", stripped.Facts)
 	}
 }
+
+func TestAStrippedCardPlaysTheReadyFile(t *testing.T) {
+	var prepares atomic.Int32
+	mm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		prepares.Add(1)
+		http.NotFound(w, r)
+	}))
+	defer mm.Close()
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "nuvio", "A"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "nuvio", "A", "movie.mkv"), []byte("A123456789"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg := config{UsenetEnabled: true, UsenetStateDir: t.TempDir(), AltMountRoot: root, MMBaseURL: mm.URL, MMOwnerToken: "owner", AddonToken: strings.Repeat("t", 32)}
+	a := newAddon(cfg, nil, cinemeta{})
+	title := "Klaus.2019.1080p.NF.WEB-DL-GRP"
+	tgt := target{Kind: "movie", IMDb: "tt4729430"}
+	a.usenet.rememberPrepared("/nuvio/A/movie.mkv", title)
+	measured := usenetRelease{ID: choiceID, Title: title, Indexer: "Second", Facts: append(measuredFacts("da"),
+		releaseFact{Name: "measured_path", Values: []string{"/nuvio/B/movie.mkv"}, State: "observed"})}
+	a.usenet.rememberChoice(measured, tgt, "Klaus", 2019)
+	best := a.usenet.pickGroupCopy(tgt, []streamEntry{{release: measured, ready: true}}, true, false)
+	if isMeasured(best.release) {
+		t.Fatal("measurement of another file kept on a ready card")
+	}
+	r := httptest.NewRequest("GET", "/"+cfg.AddonToken+"/usenet/"+choiceID, nil)
+	r.Header.Set("Range", "bytes=0-0")
+	w := httptest.NewRecorder()
+	a.routes().ServeHTTP(w, r)
+	if w.Body.String() != "A" || prepares.Load() != 0 {
+		t.Fatalf("played %q after %d preparations, want the ready file A at once", w.Body.String(), prepares.Load())
+	}
+}

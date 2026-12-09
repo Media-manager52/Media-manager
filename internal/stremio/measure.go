@@ -113,6 +113,7 @@ func (u *usenetService) pickGroupCopy(t target, group []streamEntry, groupReady,
 	for _, entry := range group {
 		if isMeasured(entry.release) && groupReady && (readyPath == "" || measuredPath(entry.release) != readyPath) {
 			entry.release = withoutMeasurement(entry.release)
+			u.forgetMeasurement(t, entry.release, readyPath)
 		}
 		if groupReady || !groupVerified || entry.verified || isMeasured(entry.release) {
 			candidates = append(candidates, entry)
@@ -144,6 +145,24 @@ func (u *usenetService) pickGroupCopy(t target, group []streamEntry, groupReady,
 		best.release = mergeQualityFacts(best.release, others)
 	}
 	return best
+}
+
+// forgetMeasurement makes a choice whose measurement was dropped behave like
+// any other copy of a ready name: it plays the ready file.
+func (u *usenetService) forgetMeasurement(t target, release usenetRelease, readyPath string) {
+	u.mu.Lock()
+	info, ok := u.choices[release.ID]
+	if ok {
+		info.measured, info.measuredPath = false, ""
+		info.evidence, info.danishAudio = release.subtitleLabel(), hasDanishAudio(release)
+		u.choices[release.ID] = info
+	}
+	u.mu.Unlock()
+	if ok && readyPath != "" && !info.seasonPack && releaseIDPattern.MatchString(release.ID) && u.validPrepared(readyPath) {
+		if err := u.persistReadyChoice(release.ID, readyPath, t, info); err != nil {
+			logf("Could not persist reused stream selection")
+		}
+	}
 }
 
 // readyPathFor is the file a ready card of this release name plays.

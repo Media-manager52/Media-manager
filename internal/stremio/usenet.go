@@ -887,18 +887,17 @@ func (a *addon) usenetPlay(w http.ResponseWriter, r *http.Request) {
 		raw, reused = a.usenet.packedEpisode(info)
 	} else {
 		raw, reused = a.usenet.preparedFor(info.title)
-		if reused && info.measured && raw != info.measuredPath {
-			// The card described its own measured upload; another copy
-			// with the same name was prepared meanwhile. Play the one the
-			// card described.
-			raw, reused = "", false
-		}
 		if reused && !a.usenet.validPrepared(raw) {
 			// AltMount cleaned up the previously prepared file; evict the
 			// stale cache entry and re-prepare cleanly instead of returning 503.
 			a.usenet.evictPrepared(info.title)
 			raw, reused = "", false
 		}
+	}
+	if reused && info.measured && raw != info.measuredPath {
+		// The card described its own measured upload; another copy with
+		// the same name was prepared meanwhile. Play the one described.
+		raw, reused = "", false
 	}
 	startRange := isStartRange(r.Header.Get("Range"))
 	if reused && startRange && a.usenet.sourceUnhealthy(r.Context(), raw) {

@@ -155,6 +155,7 @@ func (u *usenetService) prewarm(id, why string) {
 	raw, err := u.prepare(ctx, id)
 	if err != nil {
 		if _, actual, ok := u.tryFallback(ctx, id, err); ok {
+			u.refreshAfterMeasuring(actual.target)
 			logf("prepared %s in advance (%s), after %s could not be played", actual.title, why, info.title)
 			return
 		}
