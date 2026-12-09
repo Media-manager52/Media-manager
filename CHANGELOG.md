@@ -4,6 +4,8 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+## [0.1.0-beta.54] - 2026-12-09
+
 ### Added
 
 - **Afspilning: "Hvem har set hvad".** The person tiles became one card per person with what they watched in the chosen period, newest first: each title once, series with their episodes ("6 afsnit · S1 E1–6 · stoppet i S1 E6 ved 3 %"), films as "Set færdig" or "Stoppet ved 37 %", and what they watch right now marked "Ser nu". The period (24 t, 7 dage, 30 dage) now sits at the top of the page, applies to the whole page and starts at 7 dage. History rows without a known title say "Ukendt titel".
@@ -965,6 +967,7 @@ The first public beta: `main` at `0041902`, database schema 51. Everything Media
 - A subtitle-failed season output remained unpublished, undeleted, and visible for owner review as required.
 - The supported Docker stack, schema 30, production UI build, Go race suite, browser suite, and GitLab pipeline have passing evidence.
 
+[0.1.0-beta.54]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.54
 [0.1.0-beta.53]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.53
 [0.1.0-beta.52]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.52
 [0.1.0-beta.51]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.51
