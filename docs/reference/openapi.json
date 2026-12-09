@@ -8832,7 +8832,7 @@
         "x-mm-effect": "write"
       },
       "patch": {
-        "description": "Earlier playback keeps the old name. 409 viewer_exists for a name already in use.\n\nChanges Media Manager state or queues local work. Audited.",
+        "description": "Earlier playback moves to the new name. 409 viewer_exists for a name already in use.\n\nChanges Media Manager state or queues local work. Audited.",
         "operationId": "renameStremioViewer",
         "parameters": [
           {

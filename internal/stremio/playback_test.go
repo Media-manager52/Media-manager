@@ -247,3 +247,32 @@ func TestSameShowNeedsTwoEpisodesOfOneSeries(t *testing.T) {
 		}
 	}
 }
+
+func TestRenamedViewerKeepsOneHistory(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "playback-history.json")
+	tracker := newPlaybackTracker(path)
+	now := time.Date(2026, 12, 9, 20, 0, 0, 0, time.UTC)
+	tracker.now = func() time.Time { return now }
+	tracker.loaded = true
+	tracker.history = []PlaybackSession{
+		{ID: "a", Viewer: "Main 2", Profile: "main", Title: "Sæt pris på Danmark", StartedAt: now.Add(-2 * time.Hour)},
+		{ID: "b", Viewer: "main 2", Profile: "main", Title: "Huset på Christianshavn", StartedAt: now.Add(-time.Hour)},
+		{ID: "c", Viewer: "Liv", Profile: "kids", Title: "Frost", StartedAt: now.Add(-time.Hour)},
+	}
+	if changed := tracker.renameViewer("Main 2", "Far"); changed != 2 {
+		t.Fatalf("changed = %d, want 2", changed)
+	}
+	if changed := tracker.renameViewer("Nobody", "Far"); changed != 0 {
+		t.Fatalf("unknown name changed %d rows", changed)
+	}
+	reloaded := newPlaybackTracker(path)
+	reloaded.now = tracker.now
+	_, history := reloaded.snapshot()
+	names := map[string]int{}
+	for _, session := range history {
+		names[session.Viewer]++
+	}
+	if names["Far"] != 2 || names["Liv"] != 1 || len(history) != 3 {
+		t.Fatalf("saved history = %+v", history)
+	}
+}

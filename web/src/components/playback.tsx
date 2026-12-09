@@ -22,6 +22,10 @@ import {
   sessionLength,
   sharedLinkSummary,
   viewerLabel,
+  watchedTitleText,
+  watchSummaries,
+  type PersonWatchSummary,
+  type WatchedTitle,
 } from "@/lib/playback"
 import { useShowMore } from "@/lib/show-more"
 
@@ -37,6 +41,75 @@ function Poster({ session, className }: { session: APIPlaybackSession; className
     )
   }
   return <img src={session.poster} alt="" loading="lazy" onError={() => setFailed(true)} className={cx("rounded-xl object-cover shadow-poster ring-1 ring-black/10", className)} />
+}
+
+/** A small poster for a title in the overview. */
+function TitlePoster({ title }: { title: WatchedTitle }) {
+  const [failed, setFailed] = useState(false)
+  const Icon = title.kind === "series" ? Tv : Film
+  if (!title.poster || failed) {
+    return (
+      <div aria-hidden className="flex h-12 w-8 shrink-0 items-center justify-center rounded-md border border-line/70 bg-surface-3 text-text-3">
+        <Icon className="size-4" />
+      </div>
+    )
+  }
+  return <img src={title.poster} alt="" loading="lazy" onError={() => setFailed(true)} className="h-12 w-8 shrink-0 rounded-md object-cover ring-1 ring-black/10" />
+}
+
+/** One person: what they watched in the period, newest first. */
+function PersonWatchCard({ person, selected, onSelect }: { person: PersonWatchSummary; selected: boolean; onSelect: () => void }) {
+  const [expanded, setExpanded] = useState(false)
+  const titles = expanded ? person.titles : person.titles.slice(0, 4)
+  const hidden = person.titles.length - titles.length
+  return (
+    <div className={cx("flex flex-col rounded-xl border bg-surface transition-colors", selected ? "border-accent bg-accent-soft/40 shadow-sm" : "border-line")}>
+      <button
+        type="button"
+        aria-pressed={selected}
+        onClick={onSelect}
+        title={selected ? "Vis alle personer i listen nedenfor" : `Vis kun ${person.name} i listen nedenfor`}
+        className="flex items-center gap-3 rounded-t-xl p-3 text-left transition-colors hover:bg-surface-2"
+      >
+        <ViewerAvatar name={person.name} shared={person.shared} className="size-9 text-xs" />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center justify-between gap-2">
+            <span className={cx("truncate text-sm", person.shared ? "font-medium text-text-2" : "font-semibold")}>{person.name}</span>
+            <span className="tabular shrink-0 rounded-full bg-surface-2 px-2 py-0.5 text-xs font-medium text-text-2" title="Afspilninger">{person.plays}</span>
+          </div>
+          <div className="mt-0.5 flex items-center gap-1 text-xs text-text-3">
+            <Clock aria-hidden className="size-3 shrink-0" />
+            <span className="truncate" title={formatDateTime(person.lastAt)}>{formatPlayTime(person.seconds)} · {person.live ? "ser lige nu" : `senest ${formatRelative(person.lastAt)}`}</span>
+          </div>
+        </div>
+      </button>
+      {titles.length > 0 ? (
+        <ul className="flex-1 divide-y divide-line/70 border-t border-line/70">
+          {titles.map((title) => (
+            <li key={title.key} className="flex items-center gap-2.5 px-3 py-2">
+              <TitlePoster title={title} />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="truncate text-sm font-medium" title={title.title}>{title.title}</span>
+                  {title.live ? (
+                    <Badge tone="good" className="shrink-0 px-1.5 py-0 text-[10px]">Ser nu</Badge>
+                  ) : (
+                    <span className="shrink-0 text-[11px] text-text-3" title={formatDateTime(title.lastAt)}>{formatRelative(title.lastAt)}</span>
+                  )}
+                </div>
+                <div className="truncate text-xs text-text-2" title={watchedTitleText(title)}>{watchedTitleText(title)}</div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {hidden > 0 || expanded ? (
+        <button type="button" onClick={() => setExpanded(!expanded)} className="border-t border-line/70 px-3 py-2 text-left text-xs font-medium text-accent-strong hover:bg-surface-2">
+          {expanded ? "Vis færre" : hidden === 1 ? "Vis 1 titel mere" : `Vis ${hidden} titler mere`}
+        </button>
+      ) : null}
+    </div>
+  )
 }
 
 /** A round badge with the viewer's initials in their own colour. */
@@ -176,7 +249,7 @@ const windowLabels: Record<DayWindow, string> = {
 export function PlaybackSection() {
   const toast = useToast()
   const queryClient = useQueryClient()
-  const [days, setDays] = useState<DayWindow>("30")
+  const [days, setDays] = useState<DayWindow>("7")
   const [person, setPerson] = useState("")
   const [search, setSearch] = useState("")
   const [confirmClearShared, setConfirmClearShared] = useState(false)
@@ -214,6 +287,7 @@ export function PlaybackSection() {
   if (query.isPending) return <Card><ListSkeleton rows={5} /></Card>
 
   const namedPeople = namedViewerSummaries(history)
+  const people = watchSummaries([...live, ...history])
   const shared = sharedLinkSummary(live, history)
 
   const playingCount = live.filter((session) => session.state === "playing").length
@@ -238,6 +312,19 @@ export function PlaybackSection() {
 
   return (
     <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <span className="text-sm text-text-2">Periode</span>
+        <Segmented
+          label="Periode"
+          value={days}
+          onChange={setDays}
+          options={[
+            { value: "1", label: "24 t" },
+            { value: "7", label: "7 dage" },
+            { value: "30", label: "30 dage" },
+          ]}
+        />
+      </div>
       <div className="grid grid-cols-2 gap-3.5 xl:grid-cols-4">
         <MetricCard label="Ser lige nu" value={String(live.length)} detail={liveDetail} liveDot={playingCount > 0} icon={<Radio className="size-4" />} />
         <MetricCard label="Båndbredde" value={formatBitrate(bandwidth) || "0 Mbit/s"} detail={bandwidthDetail} icon={<Gauge className="size-4" />} />
@@ -271,41 +358,17 @@ export function PlaybackSection() {
         )}
       </section>
 
-      {namedPeople.length > 0 ? (
+      {people.length > 0 ? (
         <Card>
           <CardHeader
-            title="Hvem ser med"
-            description="Tryk på en person for kun at vise vedkommendes afspilninger nedenfor."
+            title="Hvem har set hvad"
+            description={`Hver person med det, de har set de sidste ${windowLabels[days]}, nyeste først. Tryk på en person for kun at vise deres afspilninger nedenfor.`}
             action={person ? <Button variant="ghost" onClick={() => setPerson("")} className="h-8 px-2.5 text-xs">Vis alle</Button> : null}
           />
-          <div className="grid gap-2.5 p-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" role="group" aria-label="Filtrér efter person">
-            {namedPeople.map((entry) => {
-              const selected = person === entry.name
-              return (
-                <button
-                  key={entry.name}
-                  type="button"
-                  aria-pressed={selected}
-                  onClick={() => setPerson(selected ? "" : entry.name)}
-                  className={cx(
-                    "flex items-center gap-3 rounded-xl border p-3 text-left transition-colors",
-                    selected ? "border-accent bg-accent-soft/70 shadow-sm" : "border-line bg-surface hover:bg-surface-2",
-                  )}
-                >
-                  <ViewerAvatar name={entry.name} className="size-9 text-xs" />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="truncate text-sm font-semibold">{entry.name}</span>
-                      <span className="tabular shrink-0 rounded-full bg-surface-2 px-2 py-0.5 text-xs font-medium text-text-2">{entry.plays}</span>
-                    </div>
-                    <div className="mt-0.5 flex items-center gap-1 text-xs text-text-3">
-                      <Clock aria-hidden className="size-3 shrink-0" />
-                      <span className="truncate">{formatPlayTime(entry.seconds)} · {entry.lastTitle}</span>
-                    </div>
-                  </div>
-                </button>
-              )
-            })}
+          <div className="grid items-start gap-3 p-4 md:grid-cols-2 xl:grid-cols-3" role="group" aria-label="Hvem har set hvad">
+            {people.map((entry) => (
+              <PersonWatchCard key={entry.name} person={entry} selected={person === entry.name} onSelect={() => setPerson(person === entry.name ? "" : entry.name)} />
+            ))}
           </div>
         </Card>
       ) : null}
@@ -358,16 +421,6 @@ export function PlaybackSection() {
           action={(
             <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
               <SearchField value={search} onChange={setSearch} placeholder="Søg efter titel eller person…" label="Søg i afspilninger" />
-              <Segmented
-                label="Periode"
-                value={days}
-                onChange={setDays}
-                options={[
-                  { value: "1", label: "24 t" },
-                  { value: "7", label: "7 dage" },
-                  { value: "30", label: "30 dage" },
-                ]}
-              />
             </div>
           )}
         />
@@ -387,7 +440,7 @@ export function PlaybackSection() {
                   <Poster session={session} className="h-14 w-10 shrink-0" />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
-                      <span className="truncate font-medium">{session.title}</span>
+                      <span className={cx("truncate font-medium", !session.title && "text-text-3")}>{session.title || "Ukendt titel"}</span>
                       {ep ? <span className="shrink-0 rounded-md bg-surface-2 px-1.5 py-0.5 text-xs font-medium text-text-2">{ep}</span> : null}
                     </div>
                     <div className="mt-0.5 truncate text-xs text-text-3">

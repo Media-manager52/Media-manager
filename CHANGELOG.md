@@ -4,9 +4,14 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Added
+
+- **Afspilning: "Hvem har set hvad".** The person tiles became one card per person with what they watched in the chosen period, newest first: each title once, series with their episodes ("6 afsnit · S1 E1–6 · stoppet i S1 E6 ved 3 %"), films as "Set færdig" or "Stoppet ved 37 %", and what they watch right now marked "Ser nu". The period (24 t, 7 dage, 30 dage) now sits at the top of the page, applies to the whole page and starts at 7 dage. History rows without a known title say "Ukendt titel".
+
 ### Changed
 
 - **"Nye" film rows start with what just became watchable at home.** "Nye danske film", "Nye børnefilm" and the kids profile's "Nye" film rows were sorted by year and popularity, so a film that had just reached the Danish shops (Dobbeltfejl) stayed behind more popular ones and films still only in cinemas sat among them. They now use the new `available_desc` sort: TMDB's watch providers (JustWatch data, already part of the nightly details request, no indexer queries) say whether a film can be streamed, rented or bought in Denmark, and the nightly refresh remembers in `availability.json` the night each new film first appeared. Newest week first, the best known film first within a week, cinema-only films last; pre-orders, TV reruns and re-releases of old films do not count. The teen row also counts the American home release. "Nye børnefilm" leaves out titles under an hour (TV specials such as Family Guy and Simpsons shorts).
+- **Renaming a person moves their earlier playback to the new name**, so one person keeps one history instead of being split between the old and the new name.
 
 ## [0.1.0-beta.53] - 2026-12-07
 

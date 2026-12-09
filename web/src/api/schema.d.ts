@@ -1849,7 +1849,7 @@ export interface paths {
         head?: never;
         /**
          * Rename a person; their address stays the same
-         * @description Earlier playback keeps the old name. 409 viewer_exists for a name already in use.
+         * @description Earlier playback moves to the new name. 409 viewer_exists for a name already in use.
          *
          *     Changes Media Manager state or queues local work. Audited.
          */
