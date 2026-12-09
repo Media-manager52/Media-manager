@@ -148,6 +148,9 @@ func speechLabel(r usenetRelease) string {
 	if len(values) == 0 {
 		values = r.values("language")
 	}
+	if len(values) == 0 && mayHaveDanishSpeech(r) {
+		return maybeDanishSpeech
+	}
 	titleValues, multi, dual, original := titleAudioCodes(r.Title)
 	if isMeasured(r) {
 		// The file was read: the name's language tags no longer count.

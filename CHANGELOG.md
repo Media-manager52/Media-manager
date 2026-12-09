@@ -4,6 +4,10 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Changed
+
+- **NORDiC.ENG suggests Danish speech.** Scene uploads named `NORDiC.ENG` carry Nordic voice tracks besides the English one (measured: English plus Danish, Finnish, Norwegian and Swedish audio), while `NORDiC` on its own mostly marks Nordic subtitles over English audio. Until such an upload is measured, its card says "Engelsk og måske dansk tale" instead of "Engelsk tale", and the kids profile measures these cards first. It stays a hint: only a measured Danish track gives "Dansk tale" and the kids profile's Danish-first order.
+
 ## [0.1.0-beta.55] - 2026-12-10
 
 ### Added

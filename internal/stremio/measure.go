@@ -2,6 +2,8 @@ package stremio
 
 import (
 	"context"
+	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -20,7 +22,22 @@ const (
 	measureCooldown = 30 * time.Minute
 	// unknownSpeech is shown on kids cards whose spoken language is unknown.
 	unknownSpeech = "Ukendt sprog"
+	// maybeDanishSpeech is the speech of an unmeasured NORDiC.ENG upload.
+	maybeDanishSpeech = "Engelsk og måske dansk tale"
 )
+
+// nordicEnglishTag is the scene convention for an upload with Nordic voice
+// tracks besides the English one (Klaus.2019.NORDiC.ENG..., Minions and
+// Monsters NORDiC.ENG: English plus Danish, Finnish, Norwegian, Swedish
+// audio). NORDiC on its own mostly marks Nordic subtitles over English audio,
+// so only the pair counts, and only as a hint until the file is measured.
+var nordicEnglishTag = regexp.MustCompile(`(?i)(?:^|[.\s_-])(?:nordic[.\s_-]eng(?:lish)?|eng(?:lish)?[.\s_-]nordic)(?:[.\s_-]|$)`)
+
+// mayHaveDanishSpeech reports an unmeasured upload whose name suggests a Danish
+// voice track.
+func mayHaveDanishSpeech(r usenetRelease) bool {
+	return !isMeasured(r) && !hasDanishAudio(r) && nordicEnglishTag.MatchString(r.Title)
+}
 
 // measureRefreshes are when a title's cached list is dropped after one of
 // its cards was prepared: Media Manager stores the measurement a moment
@@ -211,9 +228,14 @@ func (u *usenetService) measureCandidates(t target, streams []map[string]any, cl
 			continue
 		}
 		ids = append(ids, id)
-		if len(ids) == measurePerList {
-			break
-		}
+	}
+	// Cards whose name suggests Danish speech are measured first: they are
+	// the ones a child is most likely to want.
+	sort.SliceStable(ids, func(i, j int) bool {
+		return nordicEnglishTag.MatchString(u.choice(ids[i]).title) && !nordicEnglishTag.MatchString(u.choice(ids[j]).title)
+	})
+	if len(ids) > measurePerList {
+		ids = ids[:measurePerList]
 	}
 	return ids
 }
