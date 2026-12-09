@@ -470,6 +470,19 @@ checks have bounded time and concurrency. A sample is diagnostic, never proof
 that a complete file or every device codec works. Unavailable checks do not hide
 or replace the source. Set the variable to `false` to disable sampling.
 
+After AltMount prepares an upload (for playback, a list prewarm or measuring),
+Media Manager reads the prepared file's tracks with ffprobe (header only) and
+the upload's NFO, and stores the result for that exact indexer upload (per
+episode for a series). Stream lists then show its measured spoken and embedded
+subtitle languages; a copy of the same release on another indexer keeps its own
+facts, and a ready card that plays another copy's file shows no measured
+languages. For the NFO to be read, AltMount's `allowed_file_extensions` must
+include `.nfo`. `STREMIO_KIDS_MEASURE_ON_OPEN` (default `true`) prepares up to
+five unmeasured cards of each opened kids list in the background (two at a
+time, 100 a day, 30 minutes per title, never treasure-maps copies or season
+packs, never a fallback release); `STREMIO_MEASURE_ON_OPEN=true` does the same
+for the main profile.
+
 The private `/{token}/sources` page (linked from configure) displays the last 50
 searches' per-provider status, raw matches and eligible choices before the
 version limit. It distinguishes no matches, quota, deferral and temporary errors.

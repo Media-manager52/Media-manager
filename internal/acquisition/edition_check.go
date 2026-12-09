@@ -27,13 +27,9 @@ func editionResolutionMismatch(job postgres.AltMountJobContext, verification sub
 }
 
 func primaryVideoSize(evidence mediainfo.Evidence) (int, int) {
-	width, height := 0, 0
-	for _, track := range evidence.VideoTracks {
-		if track.Width*track.Height > width*height {
-			width, height = track.Width, track.Height
-		}
-	}
-	return width, height
+	// Cover art (a 4K poster inside a 1080p file) is not the picture.
+	video := mediainfo.PrimaryVideo(evidence.VideoTracks)
+	return video.Width, video.Height
 }
 
 func is4KPicture(width, height int) bool {

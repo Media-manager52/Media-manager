@@ -119,6 +119,7 @@ func TestSettingsDeleteKnowsEveryCascade(t *testing.T) {
 		"integration_instances <- integration_secrets c",           // belongs to the integration
 		"integration_instances <- season_search_responses c",       // short-lived search answers of the indexer
 		"integration_instances <- seerr_library_routes c",          // checked
+		"integration_instances <- stream_media_measurements c",     // what was read from the indexer's uploads; belongs to the indexer
 		"integration_instances <- streaming_choices c",             // checked while unexpired
 		"library_roots <- seerr_library_routes c",                  // checked
 		"quality_profiles <- seerr_library_routes n",               // checked / moved

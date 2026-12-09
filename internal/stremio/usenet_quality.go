@@ -22,6 +22,14 @@ func (r usenetRelease) values(name string) []string {
 }
 func (r usenetRelease) value(name string) string { return strings.Join(r.values(name), " / ") }
 func (r usenetRelease) subtitleLabel() string {
+	if isMeasured(r) {
+		// The file's embedded subtitles were read: a name tag such as
+		// NORDiC no longer counts, and none means none.
+		if hasDanish(r.values("subtitle_languages")) {
+			return "🇩🇰 Danish subtitles · Verified"
+		}
+		return "Danish subtitles · Not listed by indexer"
+	}
 	observedWithoutDanish := false
 	for _, f := range r.Facts {
 		if f.Name != "subtitle_languages" {
@@ -121,7 +129,17 @@ func (u *usenetService) isPrepared(title string) bool {
 	return ok
 }
 func qualityFromFacts(r usenetRelease) string {
-	text := strings.ToLower(r.value("resolution") + " " + r.Title)
+	// A stated resolution (measured from the file, or the indexer's) wins
+	// over the name: a "2160p" upload measured at 1080p is 1080p.
+	if resolution := strings.ToLower(r.value("resolution")); resolution != "" {
+		if quality := qualityFromText(resolution); quality != "" {
+			return quality
+		}
+	}
+	return qualityFromText(strings.ToLower(r.Title))
+}
+
+func qualityFromText(text string) string {
 	switch {
 	case strings.Contains(text, "2160p"), strings.Contains(text, "3840x"):
 		return "2160p"

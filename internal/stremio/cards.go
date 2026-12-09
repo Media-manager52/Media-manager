@@ -85,8 +85,12 @@ func (c streamCard) text() string {
 		lead = slowConnection
 	}
 	speech := speechLabel(r)
-	if c.kids && hasDanishAudio(r) {
+	switch {
+	case c.kids && hasDanishAudio(r):
 		speech = "" // the name says it
+	case c.kids && speech == "":
+		// Children (and parents) should never have to guess.
+		speech = unknownSpeech
 	}
 	pack := c.pack
 	if pack == "" {
@@ -145,6 +149,10 @@ func speechLabel(r usenetRelease) string {
 		values = r.values("language")
 	}
 	titleValues, multi, dual, original := titleAudioCodes(r.Title)
+	if isMeasured(r) {
+		// The file was read: the name's language tags no longer count.
+		titleValues, multi, dual, original = nil, false, false, false
+	}
 	if len(values) == 0 {
 		values = titleValues
 	}
@@ -599,8 +607,10 @@ func mergeSameFiles(entries []streamEntry) []streamEntry {
 			continue
 		}
 		kept := out[dup]
+		measured, keptMeasured := isMeasured(entry.release), isMeasured(kept.release)
 		better := entry.ready && !kept.ready ||
-			entry.ready == kept.ready && danishScore(entry.release) > danishScore(kept.release)
+			entry.ready == kept.ready && (measured && !keptMeasured ||
+				measured == keptMeasured && danishScore(entry.release) > danishScore(kept.release))
 		if better {
 			out[dup] = entry
 		}

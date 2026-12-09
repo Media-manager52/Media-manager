@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/media-manager/media-manager/internal/adapters/altmount"
+	"github.com/media-manager/media-manager/internal/mediainfo"
 	"github.com/media-manager/media-manager/internal/postgres"
 	"golang.org/x/sync/singleflight"
 )
@@ -33,11 +34,15 @@ type StreamPreparer struct {
 	Category  string
 	Timeout   time.Duration
 	Transport http.RoundTripper
-	flights   singleflight.Group
-	probes    streamProbeCache
-	health    streamHealthCache
-	keyMu     sync.Mutex
-	bundled   string
+	// Probe reads a prepared file's tracks after preparation (see
+	// stream_measure.go); nil turns measuring off.
+	MediaProbe *mediainfo.Probe
+	measure    streamMeasureState
+	flights    singleflight.Group
+	probes     streamProbeCache
+	health     streamHealthCache
+	keyMu      sync.Mutex
+	bundled    string
 }
 
 var (
@@ -102,11 +107,17 @@ func (p *StreamPreparer) prepare(ctx context.Context, token string) (PreparedStr
 		}
 		return PreparedStream{}, fmt.Errorf("%w: %w", ErrStreamRetrieval, err)
 	}
+	// The exact upload is named before AltMount's (possibly long)
+	// preparation, while the choice is certainly known.
+	identity, title, known := p.Browse.choiceIdentity(ctx, token)
 	category := p.Category
 	if category == "" {
 		category = DefaultStreamCategory
 	}
 	prepared, err := client.Prepare(ctx, altmount.StreamRequest{Filename: filename, NZB: body, Category: category, Timeout: p.timeout(), Season: int(in.Season), Episode: int(in.Episode)})
+	if err == nil && known {
+		p.measureAfterPrepare(identity, title, body, prepared)
+	}
 	var apiErr altmount.APIError
 	if errors.As(err, &apiErr) && (apiErr.StatusCode == http.StatusUnauthorized || apiErr.StatusCode == http.StatusNotFound) {
 		// The bundled AltMount's key was changed, or its stream endpoint

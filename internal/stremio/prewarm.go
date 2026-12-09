@@ -99,12 +99,13 @@ func (p *prewarmState) claimTarget(t target, now time.Time) bool {
 // prewarmList prepares the top Usenet card of a freshly built stream list
 // when nothing in the list can start at once (no library file, no ready or
 // saved-pack card).
-func (u *usenetService) prewarmList(t target, streams []map[string]any) {
+// It returns the choice it started preparing, or "".
+func (u *usenetService) prewarmList(t target, streams []map[string]any) string {
 	if len(streams) == 0 || u.a.cfg.AltMountRoot == "" || u.a.cfg.MMBaseURL == "" {
-		return
+		return ""
 	}
 	if anyStartsAtOnce(streams) {
-		return
+		return ""
 	}
 	id := ""
 	for _, stream := range streams {
@@ -115,29 +116,30 @@ func (u *usenetService) prewarmList(t target, streams []map[string]any) {
 		}
 	}
 	if id == "" {
-		return
+		return ""
 	}
 	info := u.choice(id)
 	if info.target != t || multiSeasonTag.MatchString(info.title) || fightPart(info.title) > 1 || u.isPrepared(info.title) {
-		return
+		return ""
 	}
 	now := time.Now()
 	if !u.pre.claimTarget(t, now) {
-		return
+		return ""
 	}
 	select {
 	case prewarmSlot <- struct{}{}:
 	default:
-		return
+		return ""
 	}
 	if !listPrewarms.take(now) {
 		<-prewarmSlot
-		return
+		return ""
 	}
 	go func() {
 		defer func() { <-prewarmSlot }()
 		u.prewarm(id, "stream list")
 	}()
+	return id
 }
 
 // prewarm prepares one release choice without recording a playback. A dead
@@ -153,6 +155,7 @@ func (u *usenetService) prewarm(id, why string) {
 	raw, err := u.prepare(ctx, id)
 	if err != nil {
 		if _, actual, ok := u.tryFallback(ctx, id, err); ok {
+			u.refreshAfterMeasuring(actual.target)
 			logf("prepared %s in advance (%s), after %s could not be played", actual.title, why, info.title)
 			return
 		}
@@ -168,6 +171,8 @@ func (u *usenetService) prewarm(id, why string) {
 		u.rememberPrepared(raw, info.title)
 	}
 	u.markReleaseHealthy(info.healthKey)
+	// Media Manager measures what it prepared: show it on the next open.
+	u.refreshAfterMeasuring(info.target)
 	logf("prepared %s in advance (%s)", info.title, why)
 }
 

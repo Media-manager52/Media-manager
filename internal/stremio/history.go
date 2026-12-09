@@ -212,6 +212,11 @@ func (u *usenetService) rememberPack(info choiceInfo, raw string) {
 		DanishAudio:    info.danishAudio,
 		Size:           info.size,
 	}
+	if info.measured {
+		// One episode's measured tracks are not the whole pack's: the saved
+		// pack must not show them for its other episodes.
+		pack.Evidence, pack.DanishAudio = "", false
+	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	for i, existing := range u.history.Packs {

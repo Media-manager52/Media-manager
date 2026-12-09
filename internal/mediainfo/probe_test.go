@@ -256,3 +256,31 @@ func TestCountSubtitleCuesRejectsAPathOutsideTheRoot(t *testing.T) {
 		t.Fatal("expected the path to be refused")
 	}
 }
+
+func TestCoverArtIsNotThePicture(t *testing.T) {
+	withCover := []byte(`{"format":{"format_name":"matroska,webm","duration":"60"},"streams":[
+    {"index":0,"codec_type":"video","codec_name":"h264","width":1920,"height":1080,"tags":{},"disposition":{"default":1}},
+    {"index":1,"codec_type":"video","codec_name":"png","width":3840,"height":2160,"tags":{},"disposition":{"attached_pic":1}},
+    {"index":2,"codec_type":"audio","codec_name":"aac","channels":2,"tags":{"language":"dan"},"disposition":{"comment":0,"visual_impaired":1}}]}`)
+	evidence, err := Parse(withCover)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if video := PrimaryVideo(evidence.VideoTracks); video.Height != 1080 || evidence.Facts["resolution"] != "1080p" {
+		t.Fatalf("primary video %+v facts %+v", video, evidence.Facts)
+	}
+	if !evidence.AudioTracks[0].VisualImpaired {
+		t.Fatal("audio description disposition lost")
+	}
+	coverOnly := []byte(`{"format":{"format_name":"mp3","duration":"60"},"streams":[
+    {"index":0,"codec_type":"audio","codec_name":"mp3","channels":2,"tags":{},"disposition":{}},
+    {"index":1,"codec_type":"video","codec_name":"mjpeg","width":600,"height":600,"tags":{},"disposition":{"attached_pic":1}}]}`)
+	if _, err := Parse(coverOnly); !errors.Is(err, ErrNoVideoTrack) {
+		t.Fatalf("audio file with cover art: err=%v", err)
+	}
+	motionJPEG := []byte(`{"format":{"format_name":"avi","duration":"60"},"streams":[
+    {"index":0,"codec_type":"video","codec_name":"mjpeg","width":640,"height":480,"tags":{},"disposition":{}}]}`)
+	if _, err := Parse(motionJPEG); err != nil {
+		t.Fatalf("Motion JPEG video rejected: %v", err)
+	}
+}

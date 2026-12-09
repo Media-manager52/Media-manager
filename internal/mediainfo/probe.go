@@ -87,6 +87,13 @@ type Track struct {
 	Default           bool   `json:"default,omitempty"`
 	Forced            *bool  `json:"forced,omitempty"`
 	HearingImpaired   *bool  `json:"hearing_impaired,omitempty"`
+	// Comment and VisualImpaired mark commentary and audio-description
+	// tracks, which are not the programme's spoken language.
+	Comment        bool `json:"comment,omitempty"`
+	VisualImpaired bool `json:"visual_impaired,omitempty"`
+	// AttachedPic marks cover art stored as a video stream; it is not the
+	// picture that plays.
+	AttachedPic bool `json:"attached_pic,omitempty"`
 }
 
 type Probe struct {
@@ -208,7 +215,7 @@ func (probe *Probe) inspect(ctx context.Context, path string, extraFiles []*os.F
 	}
 	output, err := probe.run(ctx, timeout, maxOutput, extraFiles,
 		"-v", "error",
-		"-show_entries", "format=format_name,duration:stream=index,codec_type,codec_name,codec_tag_string,width,height,channels,channel_layout,color_transfer,color_primaries,color_space:stream_tags=language,title:stream_disposition=default,forced,hearing_impaired",
+		"-show_entries", "format=format_name,duration:stream=index,codec_type,codec_name,codec_tag_string,width,height,channels,channel_layout,color_transfer,color_primaries,color_space:stream_tags=language,title:stream_disposition=default,forced,hearing_impaired,comment,visual_impaired,attached_pic",
 		"-of", "json", path,
 	)
 	if err != nil {
@@ -335,6 +342,9 @@ type rawStream struct {
 		Default         int `json:"default"`
 		Forced          int `json:"forced"`
 		HearingImpaired int `json:"hearing_impaired"`
+		Comment         int `json:"comment"`
+		VisualImpaired  int `json:"visual_impaired"`
+		AttachedPic     int `json:"attached_pic"`
 	} `json:"disposition"`
 	SideDataList json.RawMessage `json:"side_data_list"`
 }
@@ -392,7 +402,8 @@ func Parse(body []byte) (Evidence, error) {
 			continue
 		}
 	}
-	if len(result.VideoTracks) == 0 {
+	if !hasProgrammeVideo(result.VideoTracks) {
+		// No video, or only cover art (an audio file with a poster).
 		return Evidence{}, ErrNoVideoTrack
 	}
 	result.Facts = deriveFacts(result)
@@ -416,17 +427,14 @@ func normalizeTrack(stream rawStream) (Track, error) {
 		ColorTransfer: normalizedToken(stream.ColorTransfer, 64), ColorPrimaries: normalizedToken(stream.ColorPrimaries, 64),
 		ColorSpace: normalizedToken(stream.ColorSpace, 64), Default: stream.Disposition.Default == 1,
 		Forced: explicitDisposition(stream.Disposition.Forced), HearingImpaired: explicitDisposition(stream.Disposition.HearingImpaired),
+		Comment: stream.Disposition.Comment == 1, VisualImpaired: stream.Disposition.VisualImpaired == 1,
+		AttachedPic: stream.Disposition.AttachedPic == 1 || stream.Type == "video" && coverArtCodecs[codec],
 	}, nil
 }
 
 func deriveFacts(evidence Evidence) map[string]any {
 	facts := map[string]any{"container": evidence.ContainerNames[0]}
-	primary := evidence.VideoTracks[0]
-	for _, track := range evidence.VideoTracks[1:] {
-		if track.Width*track.Height > primary.Width*primary.Height {
-			primary = track
-		}
-	}
+	primary := PrimaryVideo(evidence.VideoTracks)
 	facts["resolution"] = resolutionLabel(primary.Height)
 	facts["video_codec"] = primary.Codec
 	if dynamicRange := dynamicRangeLabel(primary.ColorTransfer); dynamicRange != "" {
@@ -436,6 +444,40 @@ func deriveFacts(evidence Evidence) map[string]any {
 	facts["audio_languages"] = trackValues(evidence.AudioTracks, func(track Track) string { return track.CanonicalLanguage })
 	facts["subtitle_languages"] = trackValues(evidence.SubtitleTracks, func(track Track) string { return track.CanonicalLanguage })
 	return facts
+}
+
+// coverArtCodecs are still-image codecs: a video stream using one is cover
+// art (a 3840x2160 PNG poster in a 1080p file), not the programme.
+// Motion JPEG can be real video, so it counts as cover art only when
+// ffprobe flags the stream as an attached picture.
+var coverArtCodecs = map[string]bool{"png": true, "jpeg": true, "bmp": true, "gif": true, "webp": true}
+
+func hasProgrammeVideo(tracks []Track) bool {
+	for _, track := range tracks {
+		if !track.AttachedPic && !coverArtCodecs[track.Codec] {
+			return true
+		}
+	}
+	return false
+}
+
+// PrimaryVideo is the largest video track that is not cover art, or the
+// first track when every one is.
+func PrimaryVideo(tracks []Track) Track {
+	var primary Track
+	found := false
+	for _, track := range tracks {
+		if track.AttachedPic || coverArtCodecs[track.Codec] {
+			continue
+		}
+		if !found || track.Width*track.Height > primary.Width*primary.Height {
+			primary, found = track, true
+		}
+	}
+	if !found && len(tracks) > 0 {
+		primary = tracks[0]
+	}
+	return primary
 }
 
 func resolutionLabel(height int) string {

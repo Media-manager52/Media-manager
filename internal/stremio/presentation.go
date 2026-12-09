@@ -99,6 +99,15 @@ func isDanishCode(value string) bool {
 // hasDanishAudio is true when the indexer lists a Danish audio track or the
 // release name says it is dubbed in Danish.
 func hasDanishAudio(r usenetRelease) bool {
+	if isMeasured(r) {
+		// The file's own tracks were read: they decide, and a name tag never
+		// does. Only when the tracks name no language does the indexer's
+		// reported audio language count.
+		if measured := r.values("audio_languages"); len(measured) > 0 {
+			return hasDanish(measured)
+		}
+		return hasDanish(r.values("language"))
+	}
 	values := r.values("audio_languages")
 	if len(values) == 0 {
 		values = r.values("language")

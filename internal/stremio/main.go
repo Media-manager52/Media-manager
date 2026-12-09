@@ -22,7 +22,10 @@ import (
 
 type config struct {
 	SourceProbe bool
-	ReadyFirst  bool // rank prepared releases first and use exact library lookups
+	// MeasureOnOpen measures the top cards of each opened stream list (see
+	// measure.go).
+	MeasureOnOpen bool
+	ReadyFirst    bool // rank prepared releases first and use exact library lookups
 	// KidsMode serves the kids addon: its own manifest id, catalogs and
 	// collection, streams only for titles in its catalog snapshot, and no
 	// requests, Plex share or library-wide catalogs.
@@ -54,6 +57,7 @@ type config struct {
 func loadConfig(options Options) (config, error) {
 	cfg := config{
 		SourceProbe:      getenv("PLAYBACK_SOURCE_PROBE") == "true",
+		MeasureOnOpen:    getenv("MEASURE_ON_OPEN") == "true",
 		ReadyFirst:       getenv("PLAYBACK_READY_FIRST") == "true",
 		KidsMode:         getenv("KIDS_MODE") == "true",
 		UsenetEnabled:    getenv("USENET_ENABLED") == "true",
@@ -140,6 +144,8 @@ func loadConfig(options Options) (config, error) {
 		// The kids addon never offers the shared Plex server, even when the
 		// shared .env names one.
 		cfg.PlexShareURL, cfg.PlexShareToken = "", ""
+		// Spoken language matters most for children: measured by default.
+		cfg.MeasureOnOpen = env("KIDS_MEASURE_ON_OPEN", "true") == "true"
 		if cfg.CatalogConfig == "" || cfg.CatalogSnapshot == "" {
 			return cfg, errors.New("KIDS_MODE needs CATALOG_CONFIG and CATALOG_SNAPSHOT")
 		}

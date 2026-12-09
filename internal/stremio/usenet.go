@@ -56,6 +56,9 @@ type choiceInfo struct {
 	target       target
 	seasonPack   bool
 	danishAudio  bool
+	measured     bool
+	// measuredPath is the file the measurement was read from.
+	measuredPath string
 	// rank is the 1-based position of the card in the last stream list that
 	// showed this release (0 = not shown). The automatic fallback after a dead
 	// release follows the same order the viewer saw.
@@ -66,6 +69,7 @@ type choiceInfo struct {
 type usenetService struct {
 	a              *addon
 	pre            prewarmState
+	measures       measureState
 	mu             sync.Mutex
 	streams        map[string]*preparedStream
 	choices        map[string]choiceInfo
@@ -191,7 +195,8 @@ func (u *usenetService) rememberChoice(release usenetRelease, t target, displayT
 	size, _ := strconv.ParseInt(release.value("size"), 10, 64)
 	u.mu.Lock()
 	u.capChoicesLocked()
-	u.choices[release.ID] = choiceInfo{seenAt: time.Now(), media: t.Kind + ":" + t.IMDb, indexer: release.Indexer, title: release.Title, displayTitle: displayTitle, evidence: release.subtitleLabel(), size: size, healthKey: releaseHealthKey(release), year: year, target: t, seasonPack: release.value("release_scope") == "season_pack" || isSeasonPack(release.Title), danishAudio: hasDanishAudio(release)}
+	u.choices[release.ID] = choiceInfo{seenAt: time.Now(), media: t.Kind + ":" + t.IMDb, indexer: release.Indexer, title: release.Title, displayTitle: displayTitle, evidence: release.subtitleLabel(), size: size, healthKey: releaseHealthKey(release), year: year, target: t, seasonPack: release.value("release_scope") == "season_pack" || isSeasonPack(release.Title), danishAudio: hasDanishAudio(release), measured: isMeasured(release), measuredPath: measuredPath(release)}
+
 	info := u.choices[release.ID]
 	u.mu.Unlock()
 	var raw string
@@ -201,7 +206,9 @@ func (u *usenetService) rememberChoice(release usenetRelease, t target, displayT
 	} else {
 		raw, ready = u.preparedFor(info.title)
 	}
-	if ready && releaseIDPattern.MatchString(release.ID) && u.validPrepared(raw) {
+	// A measured copy is only bound to the prepared file it was measured
+	// from: its card states that file's languages.
+	if ready && releaseIDPattern.MatchString(release.ID) && u.validPrepared(raw) && (!info.measured || info.measuredPath == raw) {
 		if err := u.persistReadyChoice(release.ID, raw, t, info); err != nil {
 			logf("Could not persist reused stream selection")
 		}
@@ -670,32 +677,9 @@ func (u *usenetService) search(ctx context.Context, t target) ([]map[string]any,
 			groupReady = groupReady || entry.ready
 			groupVerified = groupVerified || entry.verified
 		}
-		candidates := group
-		if !groupReady && groupVerified {
-			verified := group[:0]
-			for _, entry := range group {
-				if entry.verified {
-					verified = append(verified, entry)
-				}
-			}
-			candidates = verified
-		}
-		best := candidates[0]
-		bestRank := subtitleEvidenceRank(best.release.subtitleLabel())
-		bestMeta := metadataScore(best.release)
-		for _, entry := range candidates[1:] {
-			rank := subtitleEvidenceRank(entry.release.subtitleLabel())
-			meta := metadataScore(entry.release)
-			better := rank > bestRank ||
-				rank == bestRank && meta > bestMeta ||
-				rank == bestRank && meta == bestMeta && entry.size > 0 && (best.size == 0 || entry.size < best.size)
-			if better {
-				best, bestRank, bestMeta = entry, rank, meta
-			}
-		}
+		best := u.pickGroupCopy(t, group, groupReady, groupVerified)
 		best.ready, best.verified = groupReady, groupVerified
 		best.completeSeries = multiSeasonTag.MatchString(best.release.Title)
-		best.release = mergeQualityFacts(best.release, group)
 		best.release.Sources = len(group)
 		entries = append(entries, best)
 	}
@@ -909,6 +893,11 @@ func (a *addon) usenetPlay(w http.ResponseWriter, r *http.Request) {
 			a.usenet.evictPrepared(info.title)
 			raw, reused = "", false
 		}
+	}
+	if reused && info.measured && raw != info.measuredPath {
+		// The card described its own measured upload; another copy with
+		// the same name was prepared meanwhile. Play the one described.
+		raw, reused = "", false
 	}
 	startRange := isStartRange(r.Header.Get("Range"))
 	if reused && startRange && a.usenet.sourceUnhealthy(r.Context(), raw) {

@@ -18,6 +18,7 @@ import (
 	"github.com/media-manager/media-manager/internal/indexers"
 	"github.com/media-manager/media-manager/internal/intake"
 	"github.com/media-manager/media-manager/internal/integrationsecrets"
+	"github.com/media-manager/media-manager/internal/mediainfo"
 	"github.com/media-manager/media-manager/internal/oldboyscredentials"
 	"github.com/media-manager/media-manager/internal/plexaccess"
 	"github.com/media-manager/media-manager/internal/plexlogin"
@@ -181,7 +182,7 @@ func newViewerStreaming(store *postgres.Store, scheduler *indexers.Scheduler, re
 			slog.Warn("streaming NZB cache is unavailable; playback will use guarded direct grabs")
 		}
 	}
-	preparer := &acquisition.StreamPreparer{Browse: browse, APIKey: optionalSecret("ALTMOUNT_API_KEY"), BundledKey: true, Category: acquisition.DefaultStreamCategory, Timeout: 100 * time.Second}
+	preparer := &acquisition.StreamPreparer{Browse: browse, APIKey: optionalSecret("ALTMOUNT_API_KEY"), BundledKey: true, Category: acquisition.DefaultStreamCategory, Timeout: 100 * time.Second, MediaProbe: mediainfo.NewProbe()}
 	return browse, preparer
 }
 
