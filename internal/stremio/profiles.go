@@ -33,6 +33,8 @@ func loadProfileConfigs(options Options) ([]config, error) {
 	kids.CatalogSnapshot = env("KIDS_CATALOG_SNAPSHOT", dataPath("kids-catalog", "catalog-snapshot-kids.json"))
 	kids.UsenetStateDir = env("KIDS_USENET_STATE_DIR", dataPath("state-kids"))
 	kids.UsenetEnabled = env("KIDS_USENET_ENABLED", "true") == "true"
+	// Spoken language matters most for children: measured by default.
+	kids.MeasureOnOpen = env("KIDS_MEASURE_ON_OPEN", "true") == "true"
 	kids.PlexShareURL, kids.PlexShareToken, kids.PlexShareName = "", "", ""
 	profiles = append(profiles, kids)
 	if err := validateProfiles(profiles); err != nil {

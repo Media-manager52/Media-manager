@@ -1,0 +1,174 @@
+package acquisition
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/media-manager/media-manager/internal/mediainfo"
+	"github.com/media-manager/media-manager/internal/releases"
+)
+
+func measuredValues(facts []releases.Fact, name string) string {
+	for _, fact := range facts {
+		if fact.Name == name {
+			return strings.Join(fact.Values, ",")
+		}
+	}
+	return ""
+}
+
+func boolPointer(value bool) *bool { return &value }
+
+func TestMeasuredFactsReadSpokenAndSubtitleLanguages(t *testing.T) {
+	evidence := mediainfo.Evidence{
+		VideoTracks: []mediainfo.Track{
+			{Codec: "h264", Width: 1920, Height: 804},
+			{Codec: "png", Width: 3840, Height: 2160, AttachedPic: true},
+		},
+		AudioTracks: []mediainfo.Track{
+			{Codec: "eac3", Channels: 6, CanonicalLanguage: "en", Language: "eng", Default: true},
+			{Codec: "eac3", Channels: 6, Language: "und", Title: "Dansk"},
+			{Codec: "aac", Channels: 2, Language: "eng", CanonicalLanguage: "en", Title: "Commentary with the director"},
+			{Codec: "aac", Channels: 2, Language: "dan", CanonicalLanguage: "da", Title: "Synstolkning", VisualImpaired: true},
+		},
+		SubtitleTracks: []mediainfo.Track{
+			{Codec: "subrip", Language: "dan", Title: "Danish | Forced", Forced: boolPointer(true)},
+			{Codec: "subrip", Language: "swe"},
+			{Codec: "subrip", Language: "eng", Title: "English (SDH)"},
+		},
+	}
+	duration := 5400.0
+	evidence.DurationSeconds = &duration
+	media := measuredFromEvidence(evidence, "Example.2020.1080p.mkv")
+	facts := measuredFacts(media, time.Now())
+	for name, want := range map[string]string{
+		MeasuredFact:                "ffprobe",
+		"audio_languages":           "en,da",
+		"extra_audio_languages":     "en,da",
+		"subtitle_languages":        "sv,en",
+		"forced_subtitle_languages": "da",
+		"resolution":                "1080p",
+		"audio_codec":               "eac3",
+		"audio_channels":            "5.1",
+		"duration":                  "90",
+	} {
+		if got := measuredValues(facts, name); got != want {
+			t.Errorf("%s = %q, want %q", name, got, want)
+		}
+	}
+}
+
+func TestMeasuredFactsFallBackToTheUploadsNFO(t *testing.T) {
+	media := MeasuredMedia{
+		Version:      MeasuredMediaVersion,
+		Width:        1920,
+		Height:       1080,
+		Audio:        []MeasuredAudio{{Codec: "aac", Channels: 2, Default: true}},
+		Subtitles:    []MeasuredSubtitle{},
+		NFOAudio:     []string{"da"},
+		NFOSubtitles: []string{"da"},
+		HasNFO:       true,
+	}
+	facts := measuredFacts(media, time.Now())
+	if got := measuredValues(facts, "audio_languages"); got != "da" {
+		t.Fatalf("untagged track with a Danish NFO = %q", got)
+	}
+	if got := measuredValues(facts, "subtitle_languages"); got != "da" {
+		t.Fatalf("subtitles from the NFO = %q", got)
+	}
+	if got := measuredValues(facts, MeasuredFact); got != "ffprobe,nfo" {
+		t.Fatalf("sources = %q", got)
+	}
+	// A tagged track is never overruled by the NFO.
+	media.Audio[0].Language = "en"
+	if got := measuredValues(measuredFacts(media, time.Now()), "audio_languages"); got != "en" {
+		t.Fatalf("tagged English track = %q", got)
+	}
+}
+
+func TestOnlyForcedDanishSubtitlesAreNotDanishSubtitles(t *testing.T) {
+	media := MeasuredMedia{Version: MeasuredMediaVersion, Audio: []MeasuredAudio{{Language: "en"}}, Subtitles: []MeasuredSubtitle{
+		externalSubtitle(".Forced.da"), externalSubtitle(".en.sdh"),
+	}}
+	facts := measuredFacts(media, time.Now())
+	if got := measuredValues(facts, "subtitle_languages"); got != "en" {
+		t.Fatalf("full subtitles = %q", got)
+	}
+	if got := measuredValues(facts, "forced_subtitle_languages"); got != "da" {
+		t.Fatalf("forced subtitles = %q", got)
+	}
+}
+
+func TestExternalSubtitleNames(t *testing.T) {
+	for suffix, want := range map[string]MeasuredSubtitle{
+		".da":        {Language: "da", External: true},
+		".Forced.da": {Language: "da", Forced: true, External: true},
+		".en.sdh":    {Language: "en", HearingImpaired: true, External: true},
+		".Danish":    {Language: "da", External: true},
+		".und":       {External: true},
+		"":           {External: true},
+	} {
+		if got := externalSubtitle(suffix); got != want {
+			t.Errorf("%q = %+v, want %+v", suffix, got, want)
+		}
+	}
+}
+
+func TestApplyMeasuredFactsReplacesLanguagesButKeepsRicherDetails(t *testing.T) {
+	now := time.Now()
+	facts := []releases.Fact{
+		{Name: "audio_language_hints", Values: []string{"da"}, State: releases.FactInferred},
+		{Name: "subtitle_languages", Values: []string{"da"}, State: releases.FactInferred},
+		{Name: "audio_codec", Values: []string{"dts_hd_ma"}, State: releases.FactObserved},
+		{Name: "dynamic_range", Values: []string{"dolby_vision"}, State: releases.FactInferred},
+		{Name: "resolution", Values: []string{"2160p"}, State: releases.FactInferred},
+		{Name: "size", Values: []string{"123"}, State: releases.FactObserved},
+	}
+	media := MeasuredMedia{Version: MeasuredMediaVersion, Width: 1920, Height: 1080, DynamicRange: "pq",
+		Audio: []MeasuredAudio{{Language: "en", Codec: "dts", Channels: 6, Default: true}}, Subtitles: []MeasuredSubtitle{{Language: "sv"}}}
+	out := applyMeasuredFacts(facts, media, now)
+	for name, want := range map[string]string{
+		"audio_language_hints": "",
+		"audio_languages":      "en",
+		"subtitle_languages":   "sv",
+		"audio_codec":          "dts_hd_ma",
+		"dynamic_range":        "dolby_vision",
+		"resolution":           "1080p",
+		"size":                 "123",
+		"audio_channels":       "5.1",
+	} {
+		if got := measuredValues(out, name); got != want {
+			t.Errorf("%s = %q, want %q", name, got, want)
+		}
+	}
+}
+
+func TestMeasuredResolutionUsesWidthToo(t *testing.T) {
+	for _, tc := range []struct {
+		width, height int
+		want          string
+	}{{3840, 1600, "2160p"}, {1920, 800, "1080p"}, {1280, 536, "720p"}, {720, 576, "576p"}, {640, 360, "480p"}} {
+		if got := measuredResolution(tc.width, tc.height); got != tc.want {
+			t.Errorf("%dx%d = %s, want %s", tc.width, tc.height, got, tc.want)
+		}
+	}
+}
+
+func TestTrackLanguageIgnoresUndeterminedTags(t *testing.T) {
+	for _, tc := range []struct {
+		track mediainfo.Track
+		want  string
+	}{
+		{mediainfo.Track{Language: "und"}, ""},
+		{mediainfo.Track{Language: "und", Title: "Danish 5.1"}, "da"},
+		{mediainfo.Track{Language: "", Title: "DK"}, "da"},
+		{mediainfo.Track{Language: "dan"}, "da"},
+		{mediainfo.Track{Language: "xyz", Title: "Original"}, ""},
+		{mediainfo.Track{Language: "", Title: "DD5.1"}, ""},
+	} {
+		if got := trackLanguage(tc.track); got != tc.want {
+			t.Errorf("%+v = %q, want %q", tc.track, got, tc.want)
+		}
+	}
+}

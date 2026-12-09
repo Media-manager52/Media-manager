@@ -1,0 +1,121 @@
+package stremio
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+)
+
+func measuredFacts(audio ...string) []releaseFact {
+	facts := []releaseFact{{Name: "media_measured", Values: []string{"ffprobe"}, State: "observed"}}
+	if len(audio) > 0 {
+		facts = append(facts, releaseFact{Name: "audio_languages", Values: audio, State: "observed"})
+	}
+	return facts
+}
+
+func TestMeasuredTracksDecideDanishSpeech(t *testing.T) {
+	tagged := usenetRelease{Title: "Klaus.2019.1080p.WEB-DL.DKDUB-GRP"}
+	if !hasDanishAudio(tagged) {
+		t.Fatal("unmeasured dub tag no longer counts")
+	}
+	tagged.Facts = measuredFacts("en")
+	if hasDanishAudio(tagged) {
+		t.Fatal("a name tag overruled the measured English track")
+	}
+	measured := usenetRelease{Title: "Klaus.2019.1080p.NF.WEB-DL-GRP", Facts: measuredFacts("en", "da")}
+	if !hasDanishAudio(measured) || speechLabel(measured) != "Dansk tale" {
+		t.Fatalf("measured Danish track not shown: %q", speechLabel(measured))
+	}
+}
+
+func TestKidsCardsNeverLeaveTheSpokenLanguageOut(t *testing.T) {
+	unknown := streamCard{release: usenetRelease{Title: "Klaus.2019.1080p.NF.WEB-DL-GRP"}, kids: true}
+	if !strings.Contains(unknown.text(), unknownSpeech) {
+		t.Fatalf("kids card without a language: %q", unknown.text())
+	}
+	english := streamCard{release: usenetRelease{Title: "Klaus.2019.1080p.NF.WEB-DL-GRP", Facts: measuredFacts("en")}, kids: true}
+	if text := english.text(); !strings.Contains(text, "Engelsk tale") || strings.Contains(text, unknownSpeech) {
+		t.Fatalf("measured English card: %q", text)
+	}
+	main := streamCard{release: usenetRelease{Title: "Klaus.2019.1080p.NF.WEB-DL-GRP"}}
+	if strings.Contains(main.text(), unknownSpeech) {
+		t.Fatal("main profile cards changed")
+	}
+}
+
+func TestMeasuredCopyLeadsItsCard(t *testing.T) {
+	_, a := newTestAddon(t, &fakeMM{}, t.TempDir())
+	measuredID := "22222222-2222-4222-8222-222222222222"
+	releases := []usenetRelease{
+		{ID: choiceID, Title: "Klaus.2019.1080p.NF.WEB-DL-GRP", Indexer: "First", Facts: []releaseFact{{Name: "subtitle_languages", Values: []string{"da"}, State: "observed"}}},
+		{ID: measuredID, Title: "Klaus.2019.1080p.NF.WEB-DL-GRP", Indexer: "Second", Facts: append(measuredFacts("da"), releaseFact{Name: "subtitle_languages", Values: []string{"en"}, State: "observed"})},
+	}
+	mm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": usenetResults{Releases: releases}})
+	}))
+	defer mm.Close()
+	a.cfg.UsenetEnabled = true
+	a.cfg.UsenetStateDir = t.TempDir()
+	a.mm = newMediaManager(mm.URL, "owner", mm.Client())
+	a.usenet = newUsenet(a)
+	streams, err := a.usenet.search(context.Background(), target{Kind: "movie", IMDb: "tt0133093"})
+	if err != nil || len(streams) != 1 {
+		t.Fatalf("streams=%d err=%v", len(streams), err)
+	}
+	// The card plays and describes the measured copy, never a mix of both.
+	if !strings.HasSuffix(streams[0]["url"].(string), "/usenet/"+measuredID) || !strings.Contains(streams[0]["title"].(string), "Dansk tale") || strings.Contains(streams[0]["title"].(string), "Danske undertekster") {
+		t.Fatalf("card: %v", streams[0])
+	}
+	if !a.usenet.choice(measuredID).measured || a.usenet.choice(choiceID).measured {
+		t.Fatal("measured flag not kept per upload")
+	}
+}
+
+func TestMeasureListPicksUnmeasuredCardsOnly(t *testing.T) {
+	_, a := newTestAddon(t, &fakeMM{}, t.TempDir())
+	a.cfg.MeasureOnOpen = true
+	a.cfg.AltMountRoot = t.TempDir()
+	a.cfg.MMBaseURL = "http://mm.invalid"
+	a.cfg.UsenetEnabled = true
+	a.cfg.UsenetStateDir = t.TempDir()
+	a.usenet = newUsenet(a)
+	tgt := target{Kind: "movie", IMDb: "tt4729430"}
+	ids := []string{
+		"11111111-1111-4111-8111-111111111111",
+		"22222222-2222-4222-8222-222222222222",
+		"33333333-3333-4333-8333-333333333333",
+		"44444444-4444-4444-8444-444444444444",
+	}
+	a.usenet.mu.Lock()
+	a.usenet.choices[ids[0]] = choiceInfo{indexer: "First", title: "Klaus.2019.1080p-A", target: tgt}
+	a.usenet.choices[ids[1]] = choiceInfo{indexer: "First", title: "Klaus.2019.1080p-B", target: tgt, measured: true}
+	a.usenet.choices[ids[2]] = choiceInfo{indexer: "treasure-maps", title: "Klaus.2019.1080p-C", target: tgt}
+	a.usenet.choices[ids[3]] = choiceInfo{indexer: "First", title: "Other.Title.2019-D", target: target{Kind: "movie", IMDb: "tt0000001"}}
+	a.usenet.mu.Unlock()
+	streams := []map[string]any{}
+	for _, id := range ids {
+		streams = append(streams, map[string]any{"url": "https://addon.invalid/" + testToken + "/usenet/" + id})
+	}
+	picked := a.usenet.measureCandidates(tgt, streams)
+	if len(picked) != 1 || picked[0] != ids[0] {
+		t.Fatalf("picked %v", picked)
+	}
+	a.cfg.MeasureOnOpen = false
+	if picked := a.usenet.measureCandidates(tgt, streams); len(picked) != 0 {
+		t.Fatalf("measuring while off: %v", picked)
+	}
+}
+
+func TestMeasureCooldownPerTitle(t *testing.T) {
+	var state measureState
+	tgt := target{Kind: "movie", IMDb: "tt4729430"}
+	now := time.Now()
+	if !state.claim(tgt, now) || state.claim(tgt, now.Add(time.Minute)) || !state.claim(tgt, now.Add(measureCooldown+time.Second)) {
+		t.Fatal("cooldown not applied per title")
+	}
+}

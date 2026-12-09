@@ -85,8 +85,12 @@ func (c streamCard) text() string {
 		lead = slowConnection
 	}
 	speech := speechLabel(r)
-	if c.kids && hasDanishAudio(r) {
+	switch {
+	case c.kids && hasDanishAudio(r):
 		speech = "" // the name says it
+	case c.kids && speech == "":
+		// Children (and parents) should never have to guess.
+		speech = unknownSpeech
 	}
 	pack := c.pack
 	if pack == "" {

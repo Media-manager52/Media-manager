@@ -56,6 +56,7 @@ type choiceInfo struct {
 	target       target
 	seasonPack   bool
 	danishAudio  bool
+	measured     bool
 	// rank is the 1-based position of the card in the last stream list that
 	// showed this release (0 = not shown). The automatic fallback after a dead
 	// release follows the same order the viewer saw.
@@ -191,7 +192,7 @@ func (u *usenetService) rememberChoice(release usenetRelease, t target, displayT
 	size, _ := strconv.ParseInt(release.value("size"), 10, 64)
 	u.mu.Lock()
 	u.capChoicesLocked()
-	u.choices[release.ID] = choiceInfo{seenAt: time.Now(), media: t.Kind + ":" + t.IMDb, indexer: release.Indexer, title: release.Title, displayTitle: displayTitle, evidence: release.subtitleLabel(), size: size, healthKey: releaseHealthKey(release), year: year, target: t, seasonPack: release.value("release_scope") == "season_pack" || isSeasonPack(release.Title), danishAudio: hasDanishAudio(release)}
+	u.choices[release.ID] = choiceInfo{seenAt: time.Now(), media: t.Kind + ":" + t.IMDb, indexer: release.Indexer, title: release.Title, displayTitle: displayTitle, evidence: release.subtitleLabel(), size: size, healthKey: releaseHealthKey(release), year: year, target: t, seasonPack: release.value("release_scope") == "season_pack" || isSeasonPack(release.Title), danishAudio: hasDanishAudio(release), measured: isMeasured(release)}
 	info := u.choices[release.ID]
 	u.mu.Unlock()
 	var raw string
@@ -686,9 +687,11 @@ func (u *usenetService) search(ctx context.Context, t target) ([]map[string]any,
 		for _, entry := range candidates[1:] {
 			rank := subtitleEvidenceRank(entry.release.subtitleLabel())
 			meta := metadataScore(entry.release)
-			better := rank > bestRank ||
+			// A measured copy leads: its card states what that file holds.
+			measured, bestMeasured := isMeasured(entry.release), isMeasured(best.release)
+			better := measured && !bestMeasured || measured == bestMeasured && (rank > bestRank ||
 				rank == bestRank && meta > bestMeta ||
-				rank == bestRank && meta == bestMeta && entry.size > 0 && (best.size == 0 || entry.size < best.size)
+				rank == bestRank && meta == bestMeta && entry.size > 0 && (best.size == 0 || entry.size < best.size))
 			if better {
 				best, bestRank, bestMeta = entry, rank, meta
 			}

@@ -1,0 +1,269 @@
+package acquisition
+
+import (
+	"context"
+	"encoding/json"
+	"strconv"
+	"time"
+
+	"github.com/media-manager/media-manager/internal/postgres"
+	"github.com/media-manager/media-manager/internal/releases"
+)
+
+// MeasuredFact names the fact a stream list release carries when its exact
+// upload was measured. Its value lists what was read ("ffprobe", "nfo").
+const MeasuredFact = "media_measured"
+
+// choiceIdentity names the exact indexer upload behind a stream choice.
+func (s *BrowseService) choiceIdentity(token string) (postgres.StreamMeasurementKey, string, bool) {
+	s.mu.Lock()
+	choice, ok := s.choices[token]
+	s.mu.Unlock()
+	if !ok || choice.observation.NativeGUID == "" {
+		return postgres.StreamMeasurementKey{}, "", false
+	}
+	return postgres.StreamMeasurementKey{IntegrationID: choice.integration.ID, NativeGUID: choice.observation.NativeGUID}, choice.observation.Title, true
+}
+
+// withMeasurements returns the list with each measured upload's facts
+// replaced by what was read from the file. Only the exact upload a
+// measurement belongs to gets it; a copy of the same release on another
+// indexer keeps its own facts. The cached list itself is never changed.
+func (s *BrowseService) withMeasurements(ctx context.Context, result BrowseResult) BrowseResult {
+	if s.Search == nil || s.Search.Store == nil || len(result.Releases) == 0 {
+		return result
+	}
+	keys := make([]postgres.StreamMeasurementKey, 0, len(result.Releases))
+	byRelease := make([]postgres.StreamMeasurementKey, len(result.Releases))
+	known := make([]bool, len(result.Releases))
+	s.mu.Lock()
+	for index, release := range result.Releases {
+		choice, ok := s.choices[release.ID]
+		if !ok || choice.observation.NativeGUID == "" {
+			continue
+		}
+		key := postgres.StreamMeasurementKey{IntegrationID: choice.integration.ID, NativeGUID: choice.observation.NativeGUID}
+		byRelease[index], known[index] = key, true
+		keys = append(keys, key)
+	}
+	s.mu.Unlock()
+	if len(keys) == 0 {
+		return result
+	}
+	work, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+	defer cancel()
+	measurements, err := s.Search.Store.StreamMeasurements(work, keys)
+	if err != nil || len(measurements) == 0 {
+		return result
+	}
+	out := result
+	out.Releases = make([]BrowseRelease, len(result.Releases))
+	copy(out.Releases, result.Releases)
+	for index := range out.Releases {
+		if !known[index] {
+			continue
+		}
+		measurement, found := measurements[byRelease[index]]
+		if !found || measurement.Outcome != "measured" {
+			continue
+		}
+		var media MeasuredMedia
+		if json.Unmarshal(measurement.Media, &media) != nil || media.Version != MeasuredMediaVersion {
+			continue
+		}
+		out.Releases[index].Facts = applyMeasuredFacts(out.Releases[index].Facts, media, measurement.MeasuredAt)
+	}
+	return out
+}
+
+// applyMeasuredFacts puts measured facts in place of the indexer's and the
+// release name's. Languages read from the file always win. Picture and sound
+// details only fill gaps, except the resolution, which the file states
+// exactly: the indexer often knows more (Dolby Vision, DTS-HD MA, Atmos)
+// than the header fields read here.
+func applyMeasuredFacts(facts []releases.Fact, media MeasuredMedia, at time.Time) []releases.Fact {
+	measured := measuredFacts(media, at)
+	replace := map[string]bool{"resolution": true}
+	for _, fact := range measured {
+		switch fact.Name {
+		case MeasuredFact, "audio_languages", "subtitle_languages", "forced_subtitle_languages", "extra_audio_languages", "duration":
+			replace[fact.Name] = true
+		}
+	}
+	if replace["audio_languages"] {
+		// A name tag like DANiSH is only a hint once the file is known.
+		replace["audio_language_hints"] = true
+	}
+	have := map[string]bool{}
+	out := make([]releases.Fact, 0, len(facts)+len(measured))
+	for _, fact := range facts {
+		if replace[fact.Name] {
+			continue
+		}
+		if fact.State == releases.FactObserved || fact.State == releases.FactInferred {
+			have[fact.Name] = true
+		}
+		out = append(out, fact)
+	}
+	for _, fact := range measured {
+		if replace[fact.Name] || !have[fact.Name] {
+			out = append(out, fact)
+		}
+	}
+	return out
+}
+
+func measuredFacts(media MeasuredMedia, at time.Time) []releases.Fact {
+	at = at.UTC()
+	fact := func(name string, values ...string) releases.Fact {
+		return releases.Fact{Name: name, Values: values, State: releases.FactObserved, ObservedAt: at}
+	}
+	sources := []string{"ffprobe"}
+	if media.HasNFO {
+		sources = append(sources, "nfo")
+	}
+	out := []releases.Fact{fact(MeasuredFact, sources...)}
+	var spoken, extra []string
+	unknownSpoken := false
+	for _, track := range orderedAudio(media.Audio) {
+		switch {
+		case track.Extra:
+			extra = appendUnique(extra, track.Language)
+		case track.Language == "":
+			unknownSpoken = true
+		default:
+			spoken = appendUnique(spoken, track.Language)
+		}
+	}
+	if unknownSpoken {
+		// An untagged track: the NFO that came with the upload names the
+		// audio languages.
+		for _, language := range media.NFOAudio {
+			spoken = appendUnique(spoken, language)
+		}
+	}
+	if len(spoken) > 0 {
+		out = append(out, fact("audio_languages", spoken...))
+	}
+	if len(extra) > 0 {
+		out = append(out, fact("extra_audio_languages", extra...))
+	}
+	var full, forced []string
+	unknownSubtitles := false
+	for _, subtitle := range media.Subtitles {
+		switch {
+		case subtitle.Language == "":
+			unknownSubtitles = unknownSubtitles || !subtitle.Forced
+		case subtitle.Forced:
+			forced = appendUnique(forced, subtitle.Language)
+		default:
+			full = appendUnique(full, subtitle.Language)
+		}
+	}
+	if len(full) == 0 && unknownSubtitles || len(media.Subtitles) == 0 {
+		for _, language := range media.NFOSubtitles {
+			full = appendUnique(full, language)
+		}
+	}
+	// No subtitle at all is a fact too: "subtitle_languages" with none
+	// would read as unknown, so it is only stated when something exists.
+	if len(full) > 0 {
+		out = append(out, fact("subtitle_languages", full...))
+	}
+	if len(forced) > 0 {
+		out = append(out, fact("forced_subtitle_languages", forced...))
+	}
+	if label := measuredResolution(media.Width, media.Height); label != "" {
+		out = append(out, fact("resolution", label))
+	}
+	if media.VideoCodec != "" {
+		out = append(out, fact("video_codec", media.VideoCodec))
+	}
+	if media.DynamicRange == "pq" || media.DynamicRange == "hlg" {
+		out = append(out, fact("dynamic_range", map[string]string{"pq": "hdr", "hlg": "hlg"}[media.DynamicRange]))
+	}
+	if main := mainAudio(media.Audio); main != nil {
+		if main.Codec != "" {
+			out = append(out, fact("audio_codec", main.Codec))
+		}
+		if channels := channelLabel(main.Channels); channels != "" {
+			out = append(out, fact("audio_channels", channels))
+		}
+	}
+	if media.DurationSeconds >= 60 {
+		out = append(out, fact("duration", strconv.Itoa(int(media.DurationSeconds/60+0.5))))
+	}
+	return out
+}
+
+// orderedAudio lists the default track first, as players pick it.
+func orderedAudio(tracks []MeasuredAudio) []MeasuredAudio {
+	out := make([]MeasuredAudio, 0, len(tracks))
+	for _, track := range tracks {
+		if track.Default {
+			out = append(out, track)
+		}
+	}
+	for _, track := range tracks {
+		if !track.Default {
+			out = append(out, track)
+		}
+	}
+	return out
+}
+
+func mainAudio(tracks []MeasuredAudio) *MeasuredAudio {
+	ordered := orderedAudio(tracks)
+	for index := range ordered {
+		if !ordered[index].Extra {
+			return &ordered[index]
+		}
+	}
+	return nil
+}
+
+func appendUnique(values []string, value string) []string {
+	if value == "" {
+		return values
+	}
+	for _, existing := range values {
+		if existing == value {
+			return values
+		}
+	}
+	return append(values, value)
+}
+
+// measuredResolution names the picture by its width as well as its height:
+// a 3840x1600 widescreen film is 2160p, not 1440p.
+func measuredResolution(width, height int) string {
+	switch {
+	case width >= 3200 || height >= 2000:
+		return "2160p"
+	case width >= 2200 || height >= 1300:
+		return "1440p"
+	case width >= 1700 || height >= 1000:
+		return "1080p"
+	case width >= 1100 || height >= 700:
+		return "720p"
+	case width >= 700 || height >= 540:
+		return "576p"
+	case width > 0:
+		return "480p"
+	}
+	return ""
+}
+
+func channelLabel(channels int) string {
+	switch channels {
+	case 1:
+		return "1.0"
+	case 2:
+		return "2.0"
+	case 6:
+		return "5.1"
+	case 8:
+		return "7.1"
+	}
+	return ""
+}

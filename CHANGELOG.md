@@ -4,6 +4,15 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Added
+
+- **Stream cards say which languages a file really has.** When AltMount prepares an upload for a viewer, Media Manager now reads the prepared file's tracks with ffprobe (only the header, about a second, nothing is downloaded), the NFO that came with the upload and the subtitle files next to it, and stores the result for that exact indexer upload (migration 0074, `stream_media_measurements`). Stream lists then show that upload's real spoken and subtitle languages, resolution and length. A measurement is never shared with another upload, not even a copy with the same name on another indexer; the measured copy leads its card, so the card plays the file it describes. Forced-only subtitles do not count as subtitles, commentary and audio-description tracks do not count as spoken language, an untagged track takes its language from the track title or the upload's NFO, and a name tag such as DKDUB no longer overrules the measured tracks.
+- **The kids profile measures the top cards when a list opens.** Up to five cards per title whose upload was not measured are prepared in the background (two at a time, at most 200 a day, 30 minutes per title, never treasure-maps copies, never multi-season packs); the next time the list opens, those cards state their languages and start at once. Other profiles can turn it on with `STREMIO_MEASURE_ON_OPEN=true` (`STREMIO_KIDS_MEASURE_ON_OPEN=false` turns it off for kids). Kids cards whose spoken language is still unknown now say "Sprog ukendt" instead of nothing.
+
+### Fixed
+
+- **Cover art no longer counts as the picture.** A 4K PNG poster stored as a video stream in a 1080p file made media inspection report 4K, so the 4K edition check could keep such a file. Cover art streams (attached pictures and still-image codecs) are now ignored.
+
 ## [0.1.0-beta.54] - 2026-12-09
 
 ### Added

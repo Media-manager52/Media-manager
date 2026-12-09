@@ -544,6 +544,7 @@ func (a *addon) streamsFor(ctx context.Context, t target) ([]map[string]any, err
 	// provider; preparing its top card could be the wrong file.
 	if a.usenet != nil && ctx.Value(noListPrewarm{}) == nil && !a.usenet.wasIncomplete(key) {
 		a.usenet.prewarmList(t, streams)
+		a.usenet.measureList(t, streams)
 	}
 	return streams, nil
 }

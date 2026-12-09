@@ -210,7 +210,7 @@ func (s *BrowseService) Browse(ctx context.Context, in BrowseInput) (BrowseResul
 	cached, ok := s.cache[in]
 	s.mu.Unlock()
 	if ok && time.Now().Before(cached.until) {
-		return filterBrowseGrabBudgets(cached.result, allowances), nil
+		return s.withMeasurements(ctx, filterBrowseGrabBudgets(cached.result, allowances)), nil
 	}
 	key, _ := json.Marshal(in)
 	result := s.flights.DoChan(string(key), func() (any, error) {
@@ -226,7 +226,7 @@ func (s *BrowseService) Browse(ctx context.Context, in BrowseInput) (BrowseResul
 		if r.Err != nil {
 			return BrowseResult{}, r.Err
 		}
-		return filterBrowseGrabBudgets(r.Val.(BrowseResult), allowances), nil
+		return s.withMeasurements(ctx, filterBrowseGrabBudgets(r.Val.(BrowseResult), allowances)), nil
 	}
 }
 func (s *BrowseService) search(ctx context.Context, in BrowseInput, allowances map[string]postgres.IndexerAllowance) (BrowseResult, error) {
