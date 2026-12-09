@@ -1,6 +1,7 @@
 package stremio
 
 import (
+	"context"
 	"strings"
 	"sync"
 	"time"
@@ -13,14 +14,19 @@ import (
 // that exact upload. The next time the list opens, those cards say which
 // languages are really spoken and subtitled, and they start at once.
 const (
-	measurePerList     = 5
-	measurePerDay      = 100
-	measureParallel    = 2
-	measureCooldown    = 30 * time.Minute
-	measureListRefresh = 20 * time.Second
+	measurePerList  = 5
+	measurePerDay   = 100
+	measureParallel = 2
+	measureCooldown = 30 * time.Minute
 	// unknownSpeech is shown on kids cards whose spoken language is unknown.
-	unknownSpeech = "Sprog ukendt"
+	unknownSpeech = "Ukendt sprog"
 )
+
+// measureRefreshes are when a title's cached list is dropped after one of
+// its cards was prepared: Media Manager stores the measurement a moment
+// after the preparation, usually within seconds, at most about a minute
+// and a half for a cold file.
+var measureRefreshes = []time.Duration{15 * time.Second, 95 * time.Second}
 
 var (
 	measureBudget = &prewarmBudget{limit: measurePerDay}
@@ -29,16 +35,42 @@ var (
 	measureSlots = make(chan struct{}, measureParallel)
 )
 
+// measureState is one profile's cooldown per title.
 type measureState struct {
 	mu      sync.Mutex
 	targets map[target]time.Time
 }
 
-var listMeasures measureState
+// Facts Media Manager adds to a release whose exact upload was measured.
+const (
+	measuredFactName = "media_measured"
+	measuredPathName = "measured_path"
+)
+
+// measuredLanguageFacts are the facts a measurement states about one exact
+// file; they must not describe a card that plays another file.
+var measuredLanguageFacts = map[string]bool{measuredFactName: true, measuredPathName: true, "audio_languages": true,
+	"subtitle_languages": true, "forced_subtitle_languages": true, "extra_audio_languages": true}
 
 // isMeasured reports whether Media Manager read this exact upload's file.
 func isMeasured(r usenetRelease) bool {
-	return len(r.values("media_measured")) > 0
+	return len(r.values(measuredFactName)) > 0
+}
+
+func measuredPath(r usenetRelease) string {
+	return r.value(measuredPathName)
+}
+
+// withoutMeasurement drops what a measurement said about its file.
+func withoutMeasurement(r usenetRelease) usenetRelease {
+	facts := make([]releaseFact, 0, len(r.Facts))
+	for _, fact := range r.Facts {
+		if !measuredLanguageFacts[fact.Name] {
+			facts = append(facts, fact)
+		}
+	}
+	r.Facts = facts
+	return r
 }
 
 // hasDanish reports whether a language list names Danish, by code or name
@@ -54,6 +86,63 @@ func hasDanish(values []string) bool {
 	return false
 }
 
+// pickGroupCopy chooses which copy of one release name a card shows and
+// plays. A card plays the prepared file when the name is ready, whichever
+// indexer's copy it came from, so a copy's measured facts only count when
+// they were read from that very file. Otherwise a measured copy leads: the
+// card then plays and describes the same upload.
+func (u *usenetService) pickGroupCopy(t target, group []streamEntry, groupReady, groupVerified bool) streamEntry {
+	readyPath := ""
+	if groupReady {
+		readyPath = u.readyPathFor(t, group[0].release)
+	}
+	candidates := make([]streamEntry, 0, len(group))
+	for _, entry := range group {
+		if isMeasured(entry.release) && groupReady && measuredPath(entry.release) != readyPath {
+			entry.release = withoutMeasurement(entry.release)
+		}
+		if groupReady || !groupVerified || entry.verified || isMeasured(entry.release) {
+			candidates = append(candidates, entry)
+		}
+	}
+	best := candidates[0]
+	bestRank := subtitleEvidenceRank(best.release.subtitleLabel())
+	bestMeta := metadataScore(best.release)
+	for _, entry := range candidates[1:] {
+		rank := subtitleEvidenceRank(entry.release.subtitleLabel())
+		meta := metadataScore(entry.release)
+		measured, bestMeasured := isMeasured(entry.release), isMeasured(best.release)
+		better := measured && !bestMeasured || measured == bestMeasured && (rank > bestRank ||
+			rank == bestRank && meta > bestMeta ||
+			rank == bestRank && meta == bestMeta && entry.size > 0 && (best.size == 0 || entry.size < best.size))
+		if better {
+			best, bestRank, bestMeta = entry, rank, meta
+		}
+	}
+	if !isMeasured(best.release) {
+		// Gaps are filled from the other copies of the name, never from a
+		// measured copy (its facts describe another upload's file).
+		others := make([]streamEntry, 0, len(group))
+		for _, entry := range group {
+			if !isMeasured(entry.release) {
+				others = append(others, entry)
+			}
+		}
+		best.release = mergeQualityFacts(best.release, others)
+	}
+	return best
+}
+
+// readyPathFor is the file a ready card of this release name plays.
+func (u *usenetService) readyPathFor(t target, release usenetRelease) string {
+	if release.value("release_scope") == "season_pack" || isSeasonPack(release.Title) {
+		raw, _ := u.packedEpisode(choiceInfo{title: release.Title, target: t, seasonPack: true})
+		return raw
+	}
+	raw, _ := u.preparedFor(release.Title)
+	return raw
+}
+
 // skipMeasuring lists indexers whose copies are never prepared just to be
 // measured. treasure-maps scores accounts by grab patterns and replaces the
 // API key of accounts it takes for streamers.
@@ -62,16 +151,17 @@ func skipMeasuring(indexer string) bool {
 }
 
 // measureList picks up to measurePerList cards of a fresh stream list whose
-// upload was not measured and measures them in the background.
-func (u *usenetService) measureList(t target, streams []map[string]any) {
-	ids := u.measureCandidates(t, streams)
-	if len(ids) == 0 || !listMeasures.claim(t, time.Now()) {
+// upload was not measured and measures them in the background. claimed is
+// the card the list prewarm is already preparing.
+func (u *usenetService) measureList(t target, streams []map[string]any, claimed string) {
+	ids := u.measureCandidates(t, streams, claimed)
+	if len(ids) == 0 || !u.measures.claim(t, time.Now()) {
 		return
 	}
 	go u.measureChoices(t, ids)
 }
 
-func (u *usenetService) measureCandidates(t target, streams []map[string]any) []string {
+func (u *usenetService) measureCandidates(t target, streams []map[string]any, claimed string) []string {
 	if !u.a.cfg.MeasureOnOpen || len(streams) == 0 || u.a.cfg.AltMountRoot == "" || u.a.cfg.MMBaseURL == "" {
 		return nil
 	}
@@ -79,7 +169,7 @@ func (u *usenetService) measureCandidates(t target, streams []map[string]any) []
 	for _, stream := range streams {
 		address, _ := stream["url"].(string)
 		_, id, found := strings.Cut(address, "/usenet/")
-		if !found || !releaseIDPattern.MatchString(id) {
+		if !found || !releaseIDPattern.MatchString(id) || id == claimed {
 			continue
 		}
 		info := u.choice(id)
@@ -99,11 +189,11 @@ func (u *usenetService) measureCandidates(t target, streams []map[string]any) []
 func (m *measureState) claim(t target, now time.Time) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.targets == nil || len(m.targets) >= maxPrewarmEntries {
-		m.targets = map[target]time.Time{}
-	}
 	if at, ok := m.targets[t]; ok && now.Sub(at) < measureCooldown {
 		return false
+	}
+	if m.targets == nil || len(m.targets) >= maxPrewarmEntries {
+		m.targets = map[target]time.Time{}
 	}
 	m.targets[t] = now
 	return true
@@ -112,24 +202,44 @@ func (m *measureState) claim(t target, now time.Time) bool {
 func (u *usenetService) measureChoices(t target, ids []string) {
 	var wg sync.WaitGroup
 	for _, id := range ids {
-		if !measureBudget.take(time.Now()) {
-			break
-		}
 		measureSlots <- struct{}{}
+		// The list prewarm or a viewer may have prepared it meanwhile.
+		if info := u.choice(id); u.isPrepared(info.title) || !measureBudget.take(time.Now()) {
+			<-measureSlots
+			continue
+		}
 		wg.Add(1)
 		go func(id string) {
 			defer func() { <-measureSlots; wg.Done() }()
-			if info := u.choice(id); u.isPrepared(info.title) {
-				return
+			if u.measureOne(id) {
+				for _, after := range measureRefreshes {
+					time.AfterFunc(after, func() { u.a.dropStreams(t) })
+				}
 			}
-			u.prewarm(id, "measuring")
-			// Media Manager stores the measurement a moment after the
-			// preparation; each finished card refreshes the list on its own,
-			// so a quick first card is not held back by a slow last one.
-			time.AfterFunc(measureListRefresh, func() { u.a.dropStreams(t) })
 		}(id)
 	}
 	wg.Wait()
+}
+
+// measureOne prepares exactly this choice. Unlike a prewarm it never falls
+// back to another release: measuring must not grab a copy it was told to
+// leave alone (treasure-maps, a season pack) or bypass its daily budget.
+func (u *usenetService) measureOne(id string) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), prewarmTimeout)
+	defer cancel()
+	info := u.choice(id)
+	raw, err := u.prepare(ctx, id)
+	if err != nil {
+		if blockablePrepareError(err) {
+			u.blockRelease(info.healthKey, info.indexer, info.title)
+		}
+		logf("could not prepare %s for measuring: %v", info.title, err)
+		return false
+	}
+	u.rememberPrepared(raw, info.title)
+	u.markReleaseHealthy(info.healthKey)
+	logf("prepared %s for measuring", info.title)
+	return true
 }
 
 // dropStreams forgets one title's cached stream list, so the next request

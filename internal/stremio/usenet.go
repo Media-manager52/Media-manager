@@ -67,6 +67,7 @@ type choiceInfo struct {
 type usenetService struct {
 	a              *addon
 	pre            prewarmState
+	measures       measureState
 	mu             sync.Mutex
 	streams        map[string]*preparedStream
 	choices        map[string]choiceInfo
@@ -193,6 +194,13 @@ func (u *usenetService) rememberChoice(release usenetRelease, t target, displayT
 	u.mu.Lock()
 	u.capChoicesLocked()
 	u.choices[release.ID] = choiceInfo{seenAt: time.Now(), media: t.Kind + ":" + t.IMDb, indexer: release.Indexer, title: release.Title, displayTitle: displayTitle, evidence: release.subtitleLabel(), size: size, healthKey: releaseHealthKey(release), year: year, target: t, seasonPack: release.value("release_scope") == "season_pack" || isSeasonPack(release.Title), danishAudio: hasDanishAudio(release), measured: isMeasured(release)}
+	if u.choices[release.ID].seasonPack && isMeasured(release) {
+		// One episode's measured tracks are not the whole pack's: a saved
+		// pack must not show them for its other episodes.
+		info := u.choices[release.ID]
+		info.evidence, info.danishAudio = "", false
+		u.choices[release.ID] = info
+	}
 	info := u.choices[release.ID]
 	u.mu.Unlock()
 	var raw string
@@ -671,34 +679,9 @@ func (u *usenetService) search(ctx context.Context, t target) ([]map[string]any,
 			groupReady = groupReady || entry.ready
 			groupVerified = groupVerified || entry.verified
 		}
-		candidates := group
-		if !groupReady && groupVerified {
-			verified := group[:0]
-			for _, entry := range group {
-				if entry.verified {
-					verified = append(verified, entry)
-				}
-			}
-			candidates = verified
-		}
-		best := candidates[0]
-		bestRank := subtitleEvidenceRank(best.release.subtitleLabel())
-		bestMeta := metadataScore(best.release)
-		for _, entry := range candidates[1:] {
-			rank := subtitleEvidenceRank(entry.release.subtitleLabel())
-			meta := metadataScore(entry.release)
-			// A measured copy leads: its card states what that file holds.
-			measured, bestMeasured := isMeasured(entry.release), isMeasured(best.release)
-			better := measured && !bestMeasured || measured == bestMeasured && (rank > bestRank ||
-				rank == bestRank && meta > bestMeta ||
-				rank == bestRank && meta == bestMeta && entry.size > 0 && (best.size == 0 || entry.size < best.size))
-			if better {
-				best, bestRank, bestMeta = entry, rank, meta
-			}
-		}
+		best := u.pickGroupCopy(t, group, groupReady, groupVerified)
 		best.ready, best.verified = groupReady, groupVerified
 		best.completeSeries = multiSeasonTag.MatchString(best.release.Title)
-		best.release = mergeQualityFacts(best.release, group)
 		best.release.Sources = len(group)
 		entries = append(entries, best)
 	}

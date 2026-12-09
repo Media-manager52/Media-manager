@@ -402,7 +402,8 @@ func Parse(body []byte) (Evidence, error) {
 			continue
 		}
 	}
-	if len(result.VideoTracks) == 0 {
+	if !hasProgrammeVideo(result.VideoTracks) {
+		// No video, or only cover art (an audio file with a poster).
 		return Evidence{}, ErrNoVideoTrack
 	}
 	result.Facts = deriveFacts(result)
@@ -427,7 +428,7 @@ func normalizeTrack(stream rawStream) (Track, error) {
 		ColorSpace: normalizedToken(stream.ColorSpace, 64), Default: stream.Disposition.Default == 1,
 		Forced: explicitDisposition(stream.Disposition.Forced), HearingImpaired: explicitDisposition(stream.Disposition.HearingImpaired),
 		Comment: stream.Disposition.Comment == 1, VisualImpaired: stream.Disposition.VisualImpaired == 1,
-		AttachedPic: stream.Disposition.AttachedPic == 1 || coverArtCodecs[codec],
+		AttachedPic: stream.Disposition.AttachedPic == 1 || stream.Type == "video" && coverArtCodecs[codec],
 	}, nil
 }
 
@@ -447,7 +448,18 @@ func deriveFacts(evidence Evidence) map[string]any {
 
 // coverArtCodecs are still-image codecs: a video stream using one is cover
 // art (a 3840x2160 PNG poster in a 1080p file), not the programme.
-var coverArtCodecs = map[string]bool{"png": true, "mjpeg": true, "jpeg": true, "bmp": true, "gif": true, "webp": true}
+// Motion JPEG can be real video, so it counts as cover art only when
+// ffprobe flags the stream as an attached picture.
+var coverArtCodecs = map[string]bool{"png": true, "jpeg": true, "bmp": true, "gif": true, "webp": true}
+
+func hasProgrammeVideo(tracks []Track) bool {
+	for _, track := range tracks {
+		if !track.AttachedPic && !coverArtCodecs[track.Codec] {
+			return true
+		}
+	}
+	return false
+}
 
 // PrimaryVideo is the largest video track that is not cover art, or the
 // first track when every one is.

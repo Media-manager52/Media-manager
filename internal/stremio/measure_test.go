@@ -110,12 +110,12 @@ func TestMeasureListPicksUnmeasuredCardsOnly(t *testing.T) {
 	for _, id := range ids {
 		streams = append(streams, map[string]any{"url": "https://addon.invalid/" + testToken + "/usenet/" + id})
 	}
-	picked := a.usenet.measureCandidates(tgt, streams)
+	picked := a.usenet.measureCandidates(tgt, streams, "")
 	if len(picked) != 1 || picked[0] != ids[0] {
 		t.Fatalf("picked %v", picked)
 	}
 	a.cfg.MeasureOnOpen = false
-	if picked := a.usenet.measureCandidates(tgt, streams); len(picked) != 0 {
+	if picked := a.usenet.measureCandidates(tgt, streams, ""); len(picked) != 0 {
 		t.Fatalf("measuring while off: %v", picked)
 	}
 }
@@ -126,5 +126,68 @@ func TestMeasureCooldownPerTitle(t *testing.T) {
 	now := time.Now()
 	if !state.claim(tgt, now) || state.claim(tgt, now.Add(time.Minute)) || !state.claim(tgt, now.Add(measureCooldown+time.Second)) {
 		t.Fatal("cooldown not applied per title")
+	}
+}
+
+func TestAReadyCardNeverShowsAnotherUploadsMeasurement(t *testing.T) {
+	_, a := newTestAddon(t, &fakeMM{}, t.TempDir())
+	a.cfg.UsenetEnabled = true
+	a.cfg.UsenetStateDir = t.TempDir()
+	a.usenet = newUsenet(a)
+	tgt := target{Kind: "movie", IMDb: "tt0133093"}
+	title := "Klaus.2019.1080p.NF.WEB-DL-GRP"
+	a.usenet.rememberPrepared("/nuvio/"+title+".mm-aaaa/"+title+".mkv", title)
+	measuredElsewhere := usenetRelease{ID: "b", Title: title, Indexer: "Second", Facts: append(measuredFacts("da"),
+		releaseFact{Name: "measured_path", Values: []string{"/nuvio/" + title + ".mm-bbbb/" + title + ".mkv"}, State: "observed"},
+		releaseFact{Name: "subtitle_languages", Values: []string{"da"}, State: "observed"})}
+	other := usenetRelease{ID: "a", Title: title, Indexer: "First"}
+	group := []streamEntry{{release: other, ready: true}, {release: measuredElsewhere, ready: true}}
+	best := a.usenet.pickGroupCopy(tgt, group, true, false)
+	if isMeasured(best.release) || hasDanishAudio(best.release) || best.release.value("subtitle_languages") != "" {
+		t.Fatalf("the ready card shows another upload's measured facts: %+v", best.release)
+	}
+	// The measurement of the very file the card plays is shown.
+	measuredHere := measuredElsewhere
+	measuredHere.Facts = append(measuredFacts("da"), releaseFact{Name: "measured_path", Values: []string{"/nuvio/" + title + ".mm-aaaa/" + title + ".mkv"}, State: "observed"})
+	best = a.usenet.pickGroupCopy(tgt, []streamEntry{{release: other, ready: true}, {release: measuredHere, ready: true}}, true, false)
+	if !isMeasured(best.release) || !hasDanishAudio(best.release) {
+		t.Fatalf("the played file's own measurement is hidden: %+v", best.release)
+	}
+}
+
+func TestMeasuredSubtitlesOverruleNameTags(t *testing.T) {
+	nordic := usenetRelease{Title: "Klaus.2019.NORDiC.1080p.WEB-DL-GRP", Facts: measuredFacts("en")}
+	if label := nordic.subtitleLabel(); subtitleEvidenceRank(label) >= 0 || friendlySubtitles(nordic) != "" {
+		t.Fatalf("NORDiC tag still claims Danish subtitles for a measured file: %q", label)
+	}
+	nordic.Facts = append(nordic.Facts, releaseFact{Name: "subtitle_languages", Values: []string{"da", "sv"}, State: "observed"})
+	if friendlySubtitles(nordic) != "Danske undertekster" {
+		t.Fatalf("measured Danish subtitles: %q", friendlySubtitles(nordic))
+	}
+}
+
+func TestStatedResolutionWinsOverTheName(t *testing.T) {
+	r := usenetRelease{Title: "Movie.2020.2160p.WEB-DL-GRP", Facts: []releaseFact{{Name: "resolution", Values: []string{"1080p"}, State: "observed"}}}
+	if got := qualityFromFacts(r); got != "1080p" {
+		t.Fatalf("quality = %s", got)
+	}
+	if got := qualityFromFacts(usenetRelease{Title: "Movie.2020.2160p.WEB-DL-GRP"}); got != "2160p" {
+		t.Fatalf("name-only quality = %s", got)
+	}
+}
+
+func TestMeasuringSkipsTheCardTheListPrewarmPrepares(t *testing.T) {
+	_, a := newTestAddon(t, &fakeMM{}, t.TempDir())
+	a.cfg.MeasureOnOpen, a.cfg.AltMountRoot, a.cfg.MMBaseURL = true, t.TempDir(), "http://mm.invalid"
+	a.cfg.UsenetEnabled, a.cfg.UsenetStateDir = true, t.TempDir()
+	a.usenet = newUsenet(a)
+	tgt := target{Kind: "movie", IMDb: "tt4729430"}
+	id := "11111111-1111-4111-8111-111111111111"
+	a.usenet.mu.Lock()
+	a.usenet.choices[id] = choiceInfo{indexer: "First", title: "Klaus.2019.1080p-A", target: tgt}
+	a.usenet.mu.Unlock()
+	streams := []map[string]any{{"url": "https://addon.invalid/" + testToken + "/usenet/" + id}}
+	if picked := a.usenet.measureCandidates(tgt, streams, id); len(picked) != 0 {
+		t.Fatalf("measuring the prewarmed card again: %v", picked)
 	}
 }

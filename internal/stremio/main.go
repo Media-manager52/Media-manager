@@ -144,6 +144,8 @@ func loadConfig(options Options) (config, error) {
 		// The kids addon never offers the shared Plex server, even when the
 		// shared .env names one.
 		cfg.PlexShareURL, cfg.PlexShareToken = "", ""
+		// Spoken language matters most for children: measured by default.
+		cfg.MeasureOnOpen = env("KIDS_MEASURE_ON_OPEN", "true") == "true"
 		if cfg.CatalogConfig == "" || cfg.CatalogSnapshot == "" {
 			return cfg, errors.New("KIDS_MODE needs CATALOG_CONFIG and CATALOG_SNAPSHOT")
 		}

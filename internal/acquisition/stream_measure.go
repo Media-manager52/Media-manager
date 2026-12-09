@@ -6,10 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path"
 	"regexp"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -93,12 +93,8 @@ type streamMeasureState struct {
 
 // measureAfterPrepare starts a background measurement of a prepared upload.
 // It never delays or fails the preparation itself.
-func (p *StreamPreparer) measureAfterPrepare(token string, nzb []byte, prepared PreparedStream) {
+func (p *StreamPreparer) measureAfterPrepare(key postgres.StreamMeasurementKey, title string, nzb []byte, prepared PreparedStream) {
 	if p.MediaProbe == nil || p.Browse == nil || p.Browse.Search == nil || p.Browse.Search.Store == nil {
-		return
-	}
-	key, title, ok := p.Browse.choiceIdentity(token)
-	if !ok {
 		return
 	}
 	p.measure.mu.Lock()
@@ -148,17 +144,23 @@ func (p *StreamPreparer) measureUpload(ctx context.Context, key postgres.StreamM
 		return errors.New("prepared file is not on a known mount")
 	}
 	measurement := postgres.StreamMeasurement{IntegrationID: key.IntegrationID, NativeGUID: key.NativeGUID, Part: key.Part, Title: title, NZBSHA256: hash, MeasuredAt: time.Now().UTC()}
-	evidence, err := p.MediaProbe.InspectWithin(ctx, root, relative)
-	if errors.Is(err, mediainfo.ErrSourceUnresponsive) || ctx.Err() != nil {
-		// A slow mount says nothing about the upload; try again next time.
+	evidence, err := p.inspectPrepared(ctx, root, relative)
+	if err != nil && !definitiveMediaError(err) {
+		// A slow or briefly missing mount file says nothing about the
+		// upload; it is read again the next time it is prepared.
 		return err
 	}
-	media := MeasuredMedia{Version: MeasuredMediaVersion, File: path.Base(relative), Audio: []MeasuredAudio{}, Subtitles: []MeasuredSubtitle{}}
+	media := MeasuredMedia{Version: MeasuredMediaVersion, File: "/" + relative, Audio: []MeasuredAudio{}, Subtitles: []MeasuredSubtitle{}}
 	if err != nil {
+		if previous, found := existing[key]; found && previous.Outcome == "measured" && previous.NZBSHA256 == hash {
+			// One failed read never replaces a good measurement of the
+			// same NZB.
+			return err
+		}
 		measurement.Outcome = "unreadable"
 	} else {
 		measurement.Outcome = "measured"
-		media = measuredFromEvidence(evidence, path.Base(relative))
+		media = measuredFromEvidence(evidence, "/"+relative)
 		siblings := readSiblings(ctx, root, relative)
 		media.Subtitles = append(media.Subtitles, siblings.subtitles...)
 		if siblings.nfo != nil {
@@ -179,6 +181,34 @@ func (p *StreamPreparer) measureUpload(ctx context.Context, key postgres.StreamM
 	}
 	measurement.Media = raw
 	return store.SaveStreamMeasurement(ctx, measurement)
+}
+
+// inspectPrepared reads the prepared file's tracks. A file AltMount has just
+// registered can take a moment to appear on the FUSE mount.
+func (p *StreamPreparer) inspectPrepared(ctx context.Context, root, relative string) (mediainfo.Evidence, error) {
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		evidence, err := p.MediaProbe.InspectWithin(ctx, root, relative)
+		if err == nil || time.Now().After(deadline) || ctx.Err() != nil {
+			return evidence, err
+		}
+		if _, statErr := os.Stat(path.Join(root, relative)); !errors.Is(statErr, fs.ErrNotExist) {
+			return evidence, err
+		}
+		select {
+		case <-ctx.Done():
+			return evidence, ctx.Err()
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
+}
+
+// definitiveMediaError is a read that says something about the upload
+// itself: no playable video, missing opening articles, an encrypted or
+// broken container. Anything else (a timeout, a missing mount) is retried.
+func definitiveMediaError(err error) bool {
+	return errors.Is(err, mediainfo.ErrNoVideoTrack) || errors.Is(err, mediainfo.ErrEncryptedVideo) ||
+		errors.Is(err, mediainfo.ErrInvalidContainer) || errors.Is(err, mediainfo.ErrZeroFilledOutput)
 }
 
 // measuredFromEvidence turns ffprobe's tracks into the stored description.
@@ -214,7 +244,9 @@ func measuredFromEvidence(evidence mediainfo.Evidence, file string) MeasuredMedi
 var (
 	// Commentary and audio description are extra tracks, never the
 	// programme's spoken language.
-	extraAudioTitle = regexp.MustCompile(`(?i)comment|kommentar|director|regiss|instrukt|descri|beskriv|synstolk|syntolk|tolkning|narrat|isolated|score|music only|m&e|(?:^|[^a-z])(?:ad|dvs)(?:[^a-z]|$)`)
+	// "Director's Cut" names an edition, so directors only count together
+	// with "comment"/"kommentar".
+	extraAudioTitle = regexp.MustCompile(`(?i)comment|kommentar|descri|beskriv|synstolk|syntolk|tolkning|narrat|isolated|music only|score only|m&e|(?:^|[^a-z])(?:ad|dvs)(?:[^a-z]|$)`)
 	forcedTitle     = regexp.MustCompile(`(?i)forced|tvungen|tvunget|tvungne|forcé|erzwungen|fremmedsprog|partial|(?:^|[^a-z])(?:foreign|signs|songs)(?:[^a-z]|$)`)
 	hearingTitle    = regexp.MustCompile(`(?i)sdh|hearing|hørehæm|(?:^|[^a-z])(?:cc|hi)(?:[^a-z]|$)`)
 	titleWord       = regexp.MustCompile(`[\p{L}]+`)
@@ -244,11 +276,22 @@ func trackLanguage(track mediainfo.Track) string {
 // codes, the common three-letter codes and English or native names.
 func twoLetter(value string) string {
 	code, ok := languages.Canonical(value)
-	if !ok || len(code) != 2 {
+	if !ok || !knownLanguages[code] {
 		return ""
 	}
 	return code
 }
+
+// knownLanguages are the ISO 639-1 codes media tracks and subtitle files
+// use. Other two-letter tokens in file names (hd, sd, us, cc) are not
+// languages.
+var knownLanguages = func() map[string]bool {
+	known := map[string]bool{}
+	for _, code := range strings.Fields(`af ar az be bg bn bs ca cs cy da de el en es et eu fa fi fil fo fr ga gl gu he hi hr hu hy id is it ja ka kk km kn ko ku lo lt lv mk ml mn mr ms my nb ne nl nn no pa pl ps pt ro ru si sk sl so sq sr sv sw ta te th tl tr uk ur uz vi zh zu`) {
+		known[code] = true
+	}
+	return known
+}()
 
 func twoLetterCodes(values []string) []string {
 	out := []string{}
@@ -299,22 +342,34 @@ func readSiblings(ctx context.Context, rootPath, relative string) siblingFiles {
 		}
 		stem := strings.ToLower(strings.TrimSuffix(path.Base(relative), path.Ext(relative)))
 		var nfos []string
+		ownNFO := ""
 		for _, entry := range entries {
 			if !entry.Type().IsRegular() {
 				continue
 			}
 			name := entry.Name()
-			extension := strings.ToLower(path.Ext(name))
+			lower := strings.ToLower(name)
+			extension := path.Ext(lower)
+			base := strings.TrimSuffix(lower, extension)
 			switch {
 			case extension == ".nfo":
 				nfos = append(nfos, name)
-			case subtitleExtensions[extension] && strings.HasPrefix(strings.ToLower(name), stem):
-				found.subtitles = append(found.subtitles, externalSubtitle(strings.TrimSuffix(name[len(stem):], path.Ext(name))))
+				if base == stem {
+					ownNFO = name
+				}
+			case subtitleExtensions[extension] && strings.HasPrefix(base, stem) && len(base) > len(stem) && strings.ContainsRune("._- ", rune(base[len(stem)])):
+				// Video.da.srt, not Video2.da.srt or Show.S01E010.da.srt.
+				found.subtitles = append(found.subtitles, externalSubtitle(base[len(stem):]))
 			}
 		}
-		sort.Strings(nfos)
-		if len(nfos) > 0 {
-			found.nfo = readBounded(root, path.Join(dir, nfos[0]), maxNFOBytes)
+		// The NFO beside this video: its own (Video.nfo), else the only one
+		// in a release folder. A season pack with one NFO per episode, or a
+		// file straight in the category folder, gives none.
+		if ownNFO == "" && len(nfos) == 1 && strings.Contains(dir, "/") {
+			ownNFO = nfos[0]
+		}
+		if ownNFO != "" {
+			found.nfo = readBounded(root, path.Join(dir, ownNFO), maxNFOBytes)
 		}
 	}()
 	select {
@@ -347,9 +402,16 @@ func externalSubtitle(suffix string) MeasuredSubtitle {
 		case "forced", "tvungen", "tvungne", "foreign", "signs":
 			subtitle.Forced = true
 			continue
-		case "sdh", "cc", "hi":
+		case "sdh", "cc":
 			subtitle.HearingImpaired = true
 			continue
+		case "hi":
+			// "hi" after a language is hearing-impaired; on its own it
+			// is Hindi.
+			if subtitle.Language != "" {
+				subtitle.HearingImpaired = true
+				continue
+			}
 		}
 		if subtitle.Language == "" {
 			subtitle.Language = twoLetter(word)

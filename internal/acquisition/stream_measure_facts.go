@@ -16,12 +16,22 @@ import (
 // upload was measured. Its value lists what was read ("ffprobe", "nfo").
 const MeasuredFact = "media_measured"
 
+// MeasuredPathFact holds the measured file's path on the AltMount mount, so
+// a stream list can tell whether a card plays that very file.
+const MeasuredPathFact = "measured_path"
+
 // choiceIdentity names the exact indexer upload behind a stream choice, and
 // for a series the episode that was prepared from it.
-func (s *BrowseService) choiceIdentity(token string) (postgres.StreamMeasurementKey, string, bool) {
+func (s *BrowseService) choiceIdentity(ctx context.Context, token string) (postgres.StreamMeasurementKey, string, bool) {
 	s.mu.Lock()
 	choice, ok := s.choices[token]
 	s.mu.Unlock()
+	if !ok {
+		var err error
+		if choice, ok, err = s.storedChoice(ctx, token); err != nil {
+			ok = false
+		}
+	}
 	if !ok || choice.observation.NativeGUID == "" {
 		return postgres.StreamMeasurementKey{}, "", false
 	}
@@ -105,12 +115,18 @@ func applyMeasuredFacts(facts []releases.Fact, media MeasuredMedia, at time.Time
 	// (a file without subtitles must not keep "Sandsynligvis danske
 	// undertekster" from its name). The indexer's own "language" attribute
 	// about this upload stays as a fallback for untagged tracks.
-	replace := map[string]bool{MeasuredFact: true, "audio_languages": true, "audio_language_hints": true, "subtitle_languages": true,
+	replace := map[string]bool{MeasuredFact: true, MeasuredPathFact: true, "audio_languages": true, "audio_language_hints": true, "subtitle_languages": true,
 		"forced_subtitle_languages": true, "extra_audio_languages": true, "resolution": true}
 	for _, fact := range measured {
 		if fact.Name == "duration" {
 			replace[fact.Name] = true
 		}
+	}
+	if _, _, keepIndexer := spokenLanguages(media); !keepIndexer {
+		// The indexer's "language" attribute is often just Matroska's
+		// default English or the name's language; it only stands in for
+		// a track the file and its NFO leave unnamed.
+		replace["language"] = true
 	}
 	have := map[string]bool{}
 	out := make([]releases.Fact, 0, len(facts)+len(measured))
@@ -141,31 +157,10 @@ func measuredFacts(media MeasuredMedia, at time.Time) []releases.Fact {
 		sources = append(sources, "nfo")
 	}
 	out := []releases.Fact{fact(MeasuredFact, sources...)}
-	var spoken, extra []string
-	unknownSpoken := false
-	for _, track := range orderedAudio(media.Audio) {
-		switch {
-		case track.Extra:
-			extra = appendUnique(extra, track.Language)
-		case track.Language == "":
-			unknownSpoken = true
-		default:
-			spoken = appendUnique(spoken, track.Language)
-		}
+	if media.File != "" {
+		out = append(out, fact(MeasuredPathFact, media.File))
 	}
-	switch {
-	case unknownSpoken:
-		// An untagged track: the NFO that came with the upload names the
-		// audio languages.
-		for _, language := range media.NFOAudio {
-			spoken = appendUnique(spoken, language)
-		}
-	case len(spoken) == 1 && spoken[0] == "en" && len(media.NFOAudio) > 0 && !containsString(media.NFOAudio, "en"):
-		// Matroska calls a track without a language element English, so a
-		// lone "English" track is doubtful when the upload's own NFO names
-		// only other audio languages. Neither source is then trusted.
-		spoken = nil
-	}
+	spoken, extra, _ := spokenLanguages(media)
 	if len(spoken) > 0 {
 		out = append(out, fact("audio_languages", spoken...))
 	}
@@ -176,6 +171,10 @@ func measuredFacts(media MeasuredMedia, at time.Time) []releases.Fact {
 	unknownSubtitles := false
 	for _, subtitle := range media.Subtitles {
 		switch {
+		case subtitle.External:
+			// The player is given the video file only; a subtitle file
+			// beside it is not something the viewer can pick.
+			continue
 		case subtitle.Language == "":
 			unknownSubtitles = unknownSubtitles || !subtitle.Forced
 		case subtitle.Forced:
@@ -184,7 +183,10 @@ func measuredFacts(media MeasuredMedia, at time.Time) []releases.Fact {
 			full = appendUnique(full, subtitle.Language)
 		}
 	}
-	if len(full) == 0 && unknownSubtitles || len(media.Subtitles) == 0 {
+	if unknownSubtitles {
+		// An untagged embedded track: the upload's NFO names the subtitle
+		// languages. Without such a track the NFO cannot add subtitles the
+		// file does not hold.
 		for _, language := range media.NFOSubtitles {
 			full = appendUnique(full, language)
 		}
@@ -218,6 +220,40 @@ func measuredFacts(media MeasuredMedia, at time.Time) []releases.Fact {
 		out = append(out, fact("duration", strconv.Itoa(int(media.DurationSeconds/60+0.5))))
 	}
 	return out
+}
+
+// spokenLanguages are the languages of the programme's own audio tracks,
+// the default track first, and of its extra tracks (commentary, audio
+// description). keepIndexer reports whether the indexer's own language
+// attribute may still stand in: only when a track is unnamed and the
+// upload's NFO names nothing either.
+func spokenLanguages(media MeasuredMedia) (spoken, extra []string, keepIndexer bool) {
+	unknownSpoken := false
+	for _, track := range orderedAudio(media.Audio) {
+		switch {
+		case track.Extra:
+			extra = appendUnique(extra, track.Language)
+		case track.Language == "":
+			unknownSpoken = true
+		default:
+			spoken = appendUnique(spoken, track.Language)
+		}
+	}
+	switch {
+	case unknownSpoken:
+		// An untagged track: the NFO that came with the upload names the
+		// audio languages.
+		for _, language := range media.NFOAudio {
+			spoken = appendUnique(spoken, language)
+		}
+		return spoken, extra, len(media.NFOAudio) == 0
+	case len(spoken) == 1 && spoken[0] == "en" && len(media.NFOAudio) > 0 && !containsString(media.NFOAudio, "en"):
+		// Matroska calls a track without a language element English, so a
+		// lone "English" track is doubtful when the upload's own NFO names
+		// only other audio languages. Neither source is then trusted.
+		return nil, extra, false
+	}
+	return spoken, extra, false
 }
 
 // orderedAudio lists the default track first, as players pick it.
@@ -287,16 +323,11 @@ func measuredResolution(width, height int) string {
 	return ""
 }
 
+// channelLabel uses the indexers' own wording ("6 channels"), which stream
+// cards already turn into "5.1".
 func channelLabel(channels int) string {
-	switch channels {
-	case 1:
-		return "1.0"
-	case 2:
-		return "2.0"
-	case 6:
-		return "5.1"
-	case 8:
-		return "7.1"
+	if channels < 1 || channels > 16 {
+		return ""
 	}
-	return ""
+	return strconv.Itoa(channels) + " channels"
 }

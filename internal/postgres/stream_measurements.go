@@ -44,7 +44,7 @@ const streamMeasurementRetention = 180 * 24 * time.Hour
 // SaveStreamMeasurement stores (or replaces) the measurement of one upload
 // and prunes measurements past their retention.
 func (store *Store) SaveStreamMeasurement(ctx context.Context, measurement StreamMeasurement) error {
-	if measurement.NativeGUID == "" || (measurement.Outcome != "measured" && measurement.Outcome != "unreadable") {
+	if measurement.NativeGUID == "" || measurement.MeasuredAt.IsZero() || (measurement.Outcome != "measured" && measurement.Outcome != "unreadable") {
 		return errors.New("invalid stream measurement")
 	}
 	if len(measurement.Media) == 0 || !json.Valid(measurement.Media) {
@@ -56,7 +56,7 @@ func (store *Store) SaveStreamMeasurement(ctx context.Context, measurement Strea
 	}
 	defer transaction.Rollback(ctx)
 	now := measurement.MeasuredAt.UTC()
-	if _, err := transaction.Exec(ctx, `DELETE FROM stream_media_measurements WHERE measured_at < $1`, now.Add(-streamMeasurementRetention)); err != nil {
+	if _, err := transaction.Exec(ctx, `DELETE FROM stream_media_measurements WHERE measured_at < $1`, time.Now().UTC().Add(-streamMeasurementRetention)); err != nil {
 		return err
 	}
 	if _, err := transaction.Exec(ctx, `INSERT INTO stream_media_measurements(integration_id,native_guid,part,title,nzb_sha256,file_size,outcome,media,measured_at)
@@ -77,13 +77,18 @@ func (store *Store) StreamMeasurements(ctx context.Context, keys []StreamMeasure
 	if len(keys) == 0 {
 		return result, nil
 	}
-	integrations := make([]string, len(keys))
-	guids := make([]string, len(keys))
-	parts := make([]string, len(keys))
-	for index, key := range keys {
-		integrations[index] = key.IntegrationID.String()
-		guids[index] = key.NativeGUID
-		parts[index] = key.Part
+	integrations := make([]string, 0, len(keys))
+	guids := make([]string, 0, len(keys))
+	parts := make([]string, 0, len(keys))
+	seen := map[StreamMeasurementKey]bool{}
+	for _, key := range keys {
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		integrations = append(integrations, key.IntegrationID.String())
+		guids = append(guids, key.NativeGUID)
+		parts = append(parts, key.Part)
 	}
 	rows, err := store.Pool.Query(ctx, `SELECT m.integration_id::text,m.native_guid,m.part,m.title,m.nzb_sha256,m.file_size,m.outcome,m.media,m.measured_at
 		FROM stream_media_measurements m

@@ -607,8 +607,10 @@ func mergeSameFiles(entries []streamEntry) []streamEntry {
 			continue
 		}
 		kept := out[dup]
+		measured, keptMeasured := isMeasured(entry.release), isMeasured(kept.release)
 		better := entry.ready && !kept.ready ||
-			entry.ready == kept.ready && danishScore(entry.release) > danishScore(kept.release)
+			entry.ready == kept.ready && (measured && !keptMeasured ||
+				measured == keptMeasured && danishScore(entry.release) > danishScore(kept.release))
 		if better {
 			out[dup] = entry
 		}

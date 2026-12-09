@@ -107,13 +107,16 @@ func (p *StreamPreparer) prepare(ctx context.Context, token string) (PreparedStr
 		}
 		return PreparedStream{}, fmt.Errorf("%w: %w", ErrStreamRetrieval, err)
 	}
+	// The exact upload is named before AltMount's (possibly long)
+	// preparation, while the choice is certainly known.
+	identity, title, known := p.Browse.choiceIdentity(ctx, token)
 	category := p.Category
 	if category == "" {
 		category = DefaultStreamCategory
 	}
 	prepared, err := client.Prepare(ctx, altmount.StreamRequest{Filename: filename, NZB: body, Category: category, Timeout: p.timeout(), Season: int(in.Season), Episode: int(in.Episode)})
-	if err == nil {
-		p.measureAfterPrepare(token, body, prepared)
+	if err == nil && known {
+		p.measureAfterPrepare(identity, title, body, prepared)
 	}
 	var apiErr altmount.APIError
 	if errors.As(err, &apiErr) && (apiErr.StatusCode == http.StatusUnauthorized || apiErr.StatusCode == http.StatusNotFound) {
