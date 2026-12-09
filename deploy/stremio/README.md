@@ -478,7 +478,7 @@ subtitle languages; a copy of the same release on another indexer keeps its own
 facts. For the NFO to be read, AltMount's `allowed_file_extensions` must include
 `.nfo`. `STREMIO_KIDS_MEASURE_ON_OPEN` (default `true`) prepares up to five
 unmeasured cards of each opened kids list in the background (two at a time,
-200 a day, 30 minutes per title, never treasure-maps copies);
+100 a day, 30 minutes per title, never treasure-maps copies or season packs);
 `STREMIO_MEASURE_ON_OPEN=true` does the same for the main profile.
 
 The private `/{token}/sources` page (linked from configure) displays the last 50

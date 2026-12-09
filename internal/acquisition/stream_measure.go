@@ -147,7 +147,7 @@ func (p *StreamPreparer) measureUpload(ctx context.Context, key postgres.StreamM
 	if root == "" || relative == "" || path.Clean(relative) != relative {
 		return errors.New("prepared file is not on a known mount")
 	}
-	measurement := postgres.StreamMeasurement{IntegrationID: key.IntegrationID, NativeGUID: key.NativeGUID, Title: title, NZBSHA256: hash, MeasuredAt: time.Now().UTC()}
+	measurement := postgres.StreamMeasurement{IntegrationID: key.IntegrationID, NativeGUID: key.NativeGUID, Part: key.Part, Title: title, NZBSHA256: hash, MeasuredAt: time.Now().UTC()}
 	evidence, err := p.MediaProbe.InspectWithin(ctx, root, relative)
 	if errors.Is(err, mediainfo.ErrSourceUnresponsive) || ctx.Err() != nil {
 		// A slow mount says nothing about the upload; try again next time.
@@ -214,8 +214,8 @@ func measuredFromEvidence(evidence mediainfo.Evidence, file string) MeasuredMedi
 var (
 	// Commentary and audio description are extra tracks, never the
 	// programme's spoken language.
-	extraAudioTitle = regexp.MustCompile(`(?i)comment|kommentar|director|regiss|instrukt|descri|beskriv|synstolk|tolkning|narrat|(?:^|[^a-z])ad(?:[^a-z]|$)`)
-	forcedTitle     = regexp.MustCompile(`(?i)forced|tvungen|tvunget|forcé|erzwungen|(?:^|[^a-z])foreign(?:[^a-z]|$)`)
+	extraAudioTitle = regexp.MustCompile(`(?i)comment|kommentar|director|regiss|instrukt|descri|beskriv|synstolk|syntolk|tolkning|narrat|isolated|score|music only|m&e|(?:^|[^a-z])(?:ad|dvs)(?:[^a-z]|$)`)
+	forcedTitle     = regexp.MustCompile(`(?i)forced|tvungen|tvunget|tvungne|forcé|erzwungen|fremmedsprog|partial|(?:^|[^a-z])(?:foreign|signs|songs)(?:[^a-z]|$)`)
 	hearingTitle    = regexp.MustCompile(`(?i)sdh|hearing|hørehæm|(?:^|[^a-z])(?:cc|hi)(?:[^a-z]|$)`)
 	titleWord       = regexp.MustCompile(`[\p{L}]+`)
 )
@@ -223,16 +223,21 @@ var (
 // trackLanguage is the track's language tag when it names a real language,
 // else the first language named in its title ("Dansk", "English (SDH)").
 // "und" (undetermined) and unknown codes give "".
+//
+// A title naming another language wins over "eng": Matroska reports a track
+// without a language element as English, so a Danish dub muxed without one
+// says "eng" while its title says "Dansk".
 func trackLanguage(track mediainfo.Track) string {
-	if code := twoLetter(track.Language); code != "" {
-		return code
+	tagged := twoLetter(track.Language)
+	if tagged != "" && tagged != "en" {
+		return tagged
 	}
 	for _, word := range titleWord.FindAllString(track.Title, 4) {
 		if code := twoLetter(word); code != "" && (len(word) > 3 || strings.EqualFold(word, "dk")) {
 			return code
 		}
 	}
-	return ""
+	return tagged
 }
 
 // twoLetter accepts only languages the language table knows: ISO 639-1
@@ -339,7 +344,7 @@ func externalSubtitle(suffix string) MeasuredSubtitle {
 	subtitle := MeasuredSubtitle{External: true}
 	for _, word := range strings.FieldsFunc(strings.ToLower(suffix), func(r rune) bool { return r == '.' || r == '_' || r == ' ' || r == '-' || r == '[' || r == ']' }) {
 		switch word {
-		case "forced", "tvungen", "foreign":
+		case "forced", "tvungen", "tvungne", "foreign", "signs":
 			subtitle.Forced = true
 			continue
 		case "sdh", "cc", "hi":

@@ -14,7 +14,7 @@ import (
 // languages are really spoken and subtitled, and they start at once.
 const (
 	measurePerList     = 5
-	measurePerDay      = 200
+	measurePerDay      = 100
 	measureParallel    = 2
 	measureCooldown    = 30 * time.Minute
 	measureListRefresh = 20 * time.Second
@@ -81,7 +81,9 @@ func (u *usenetService) measureCandidates(t target, streams []map[string]any) []
 			continue
 		}
 		info := u.choice(id)
-		if info.target != t || info.measured || skipMeasuring(info.indexer) || multiSeasonTag.MatchString(info.title) || fightPart(info.title) > 1 || u.isPrepared(info.title) {
+		// Season packs are left out: AltMount would register every episode
+		// of the pack for one measurement.
+		if info.target != t || info.measured || info.seasonPack || skipMeasuring(info.indexer) || multiSeasonTag.MatchString(info.title) || fightPart(info.title) > 1 || u.isPrepared(info.title) {
 			continue
 		}
 		ids = append(ids, id)
@@ -107,8 +109,6 @@ func (m *measureState) claim(t target, now time.Time) bool {
 
 func (u *usenetService) measureChoices(t target, ids []string) {
 	var wg sync.WaitGroup
-	measured := 0
-	var mu sync.Mutex
 	for _, id := range ids {
 		if !measureBudget.take(time.Now()) {
 			break
@@ -121,18 +121,13 @@ func (u *usenetService) measureChoices(t target, ids []string) {
 				return
 			}
 			u.prewarm(id, "measuring")
-			mu.Lock()
-			measured++
-			mu.Unlock()
+			// Media Manager stores the measurement a moment after the
+			// preparation; each finished card refreshes the list on its own,
+			// so a quick first card is not held back by a slow last one.
+			time.AfterFunc(measureListRefresh, func() { u.a.dropStreams(t) })
 		}(id)
 	}
 	wg.Wait()
-	if measured == 0 {
-		return
-	}
-	// Media Manager stores a measurement a moment after the preparation.
-	time.Sleep(measureListRefresh)
-	u.a.dropStreams(t)
 }
 
 // dropStreams forgets one title's cached stream list, so the next request

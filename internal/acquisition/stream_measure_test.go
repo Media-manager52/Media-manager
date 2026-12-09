@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/media-manager/media-manager/internal/catalog"
 	"github.com/media-manager/media-manager/internal/mediainfo"
 	"github.com/media-manager/media-manager/internal/releases"
 )
@@ -80,10 +81,31 @@ func TestMeasuredFactsFallBackToTheUploadsNFO(t *testing.T) {
 	if got := measuredValues(facts, MeasuredFact); got != "ffprobe,nfo" {
 		t.Fatalf("sources = %q", got)
 	}
-	// A tagged track is never overruled by the NFO.
-	media.Audio[0].Language = "en"
+	// A track tagged with a language other than Matroska's default English
+	// is never overruled by the NFO.
+	media.Audio[0].Language = "sv"
+	if got := measuredValues(measuredFacts(media, time.Now()), "audio_languages"); got != "sv" {
+		t.Fatalf("tagged Swedish track = %q", got)
+	}
+}
+
+func TestALoneDefaultEnglishTrackYieldsToTheUploadsNFO(t *testing.T) {
+	media := MeasuredMedia{Version: MeasuredMediaVersion, Audio: []MeasuredAudio{{Language: "en", Default: true}}, NFOAudio: []string{"da"}, HasNFO: true}
+	if got := measuredValues(measuredFacts(media, time.Now()), "audio_languages"); got != "" {
+		t.Fatalf("doubtful English track still stated as %q", got)
+	}
+	media.NFOAudio = []string{"en", "da"}
 	if got := measuredValues(measuredFacts(media, time.Now()), "audio_languages"); got != "en" {
-		t.Fatalf("tagged English track = %q", got)
+		t.Fatalf("English confirmed by the NFO = %q", got)
+	}
+}
+
+func TestSeasonPackEpisodesAreMeasuredApart(t *testing.T) {
+	if got := measurementPart(BrowseInput{Kind: catalog.KindSeries, Season: 1, Episode: 2}); got != "S01E02" {
+		t.Fatalf("episode part = %q", got)
+	}
+	if got := measurementPart(BrowseInput{Kind: catalog.KindMovie}); got != "" {
+		t.Fatalf("film part = %q", got)
 	}
 }
 
@@ -166,6 +188,9 @@ func TestTrackLanguageIgnoresUndeterminedTags(t *testing.T) {
 		{mediainfo.Track{Language: "dan"}, "da"},
 		{mediainfo.Track{Language: "xyz", Title: "Original"}, ""},
 		{mediainfo.Track{Language: "", Title: "DD5.1"}, ""},
+		{mediainfo.Track{Language: "eng", Title: "Dansk"}, "da"},
+		{mediainfo.Track{Language: "eng", Title: "English 5.1"}, "en"},
+		{mediainfo.Track{Language: "eng"}, "en"},
 	} {
 		if got := trackLanguage(tc.track); got != tc.want {
 			t.Errorf("%+v = %q, want %q", tc.track, got, tc.want)

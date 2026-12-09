@@ -57,6 +57,28 @@ func TestStreamMeasurementsBelongToOneExactUpload(t *testing.T) {
 	if found[exact].Outcome != "unreadable" {
 		t.Fatalf("a new measurement did not replace the old one: %+v", found[exact])
 	}
+	// Each episode of a season pack is its own file.
+	episode := StreamMeasurement{IntegrationID: first.ID, NativeGUID: "pack", Part: "S01E01", Title: "Show.S01.1080p-GRP", Outcome: "measured", Media: json.RawMessage(`{"version":1}`), MeasuredAt: now}
+	if err := store.SaveStreamMeasurement(ctx, episode); err != nil {
+		t.Fatal(err)
+	}
+	episode.Part, episode.FileSize = "S01E02", 7
+	if err := store.SaveStreamMeasurement(ctx, episode); err != nil {
+		t.Fatal(err)
+	}
+	firstEpisode := StreamMeasurementKey{IntegrationID: first.ID, NativeGUID: "pack", Part: "S01E01"}
+	thirdEpisode := StreamMeasurementKey{IntegrationID: first.ID, NativeGUID: "pack", Part: "S01E03"}
+	found, err = store.StreamMeasurements(ctx, []StreamMeasurementKey{firstEpisode, thirdEpisode})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(found) != 1 || found[firstEpisode].FileSize != 0 {
+		t.Fatalf("season pack episodes mixed up: %+v", found)
+	}
+	episode.Part = "S1E1"
+	if err := store.SaveStreamMeasurement(ctx, episode); err == nil {
+		t.Fatal("a malformed episode part was stored")
+	}
 	if err := store.SaveStreamMeasurement(ctx, StreamMeasurement{IntegrationID: first.ID, NativeGUID: "", Outcome: "measured", Media: json.RawMessage(`{}`), MeasuredAt: now}); err == nil {
 		t.Fatal("a measurement without an upload id was stored")
 	}

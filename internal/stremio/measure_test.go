@@ -96,6 +96,8 @@ func TestMeasureListPicksUnmeasuredCardsOnly(t *testing.T) {
 	a.usenet.choices[ids[1]] = choiceInfo{indexer: "First", title: "Klaus.2019.1080p-B", target: tgt, measured: true}
 	a.usenet.choices[ids[2]] = choiceInfo{indexer: "treasure-maps", title: "Klaus.2019.1080p-C", target: tgt}
 	a.usenet.choices[ids[3]] = choiceInfo{indexer: "First", title: "Other.Title.2019-D", target: target{Kind: "movie", IMDb: "tt0000001"}}
+	ids = append(ids, "55555555-5555-4555-8555-555555555555")
+	a.usenet.choices[ids[4]] = choiceInfo{indexer: "First", title: "Klaus.S01.1080p-E", target: tgt, seasonPack: true}
 	a.usenet.mu.Unlock()
 	streams := []map[string]any{}
 	for _, id := range ids {

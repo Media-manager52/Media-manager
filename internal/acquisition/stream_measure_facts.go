@@ -3,9 +3,11 @@ package acquisition
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strconv"
 	"time"
 
+	"github.com/media-manager/media-manager/internal/catalog"
 	"github.com/media-manager/media-manager/internal/postgres"
 	"github.com/media-manager/media-manager/internal/releases"
 )
@@ -14,7 +16,8 @@ import (
 // upload was measured. Its value lists what was read ("ffprobe", "nfo").
 const MeasuredFact = "media_measured"
 
-// choiceIdentity names the exact indexer upload behind a stream choice.
+// choiceIdentity names the exact indexer upload behind a stream choice, and
+// for a series the episode that was prepared from it.
 func (s *BrowseService) choiceIdentity(token string) (postgres.StreamMeasurementKey, string, bool) {
 	s.mu.Lock()
 	choice, ok := s.choices[token]
@@ -22,7 +25,21 @@ func (s *BrowseService) choiceIdentity(token string) (postgres.StreamMeasurement
 	if !ok || choice.observation.NativeGUID == "" {
 		return postgres.StreamMeasurementKey{}, "", false
 	}
-	return postgres.StreamMeasurementKey{IntegrationID: choice.integration.ID, NativeGUID: choice.observation.NativeGUID}, choice.observation.Title, true
+	return measurementKey(choice), choice.observation.Title, true
+}
+
+func measurementKey(choice browseChoice) postgres.StreamMeasurementKey {
+	return postgres.StreamMeasurementKey{IntegrationID: choice.integration.ID, NativeGUID: choice.observation.NativeGUID, Part: measurementPart(choice.input)}
+}
+
+// measurementPart is the episode a series measurement describes: a season
+// pack is one upload holding many files, and each episode file is read on
+// its own. Films have no part.
+func measurementPart(in BrowseInput) string {
+	if in.Kind != catalog.KindSeries || in.Season <= 0 || in.Episode <= 0 {
+		return ""
+	}
+	return fmt.Sprintf("S%02dE%02d", in.Season, in.Episode)
 }
 
 // withMeasurements returns the list with each measured upload's facts
@@ -42,7 +59,7 @@ func (s *BrowseService) withMeasurements(ctx context.Context, result BrowseResul
 		if !ok || choice.observation.NativeGUID == "" {
 			continue
 		}
-		key := postgres.StreamMeasurementKey{IntegrationID: choice.integration.ID, NativeGUID: choice.observation.NativeGUID}
+		key := measurementKey(choice)
 		byRelease[index], known[index] = key, true
 		keys = append(keys, key)
 	}
@@ -135,12 +152,18 @@ func measuredFacts(media MeasuredMedia, at time.Time) []releases.Fact {
 			spoken = appendUnique(spoken, track.Language)
 		}
 	}
-	if unknownSpoken {
+	switch {
+	case unknownSpoken:
 		// An untagged track: the NFO that came with the upload names the
 		// audio languages.
 		for _, language := range media.NFOAudio {
 			spoken = appendUnique(spoken, language)
 		}
+	case len(spoken) == 1 && spoken[0] == "en" && len(media.NFOAudio) > 0 && !containsString(media.NFOAudio, "en"):
+		// Matroska calls a track without a language element English, so a
+		// lone "English" track is doubtful when the upload's own NFO names
+		// only other audio languages. Neither source is then trusted.
+		spoken = nil
 	}
 	if len(spoken) > 0 {
 		out = append(out, fact("audio_languages", spoken...))
@@ -220,6 +243,15 @@ func mainAudio(tracks []MeasuredAudio) *MeasuredAudio {
 		}
 	}
 	return nil
+}
+
+func containsString(values []string, value string) bool {
+	for _, existing := range values {
+		if existing == value {
+			return true
+		}
+	}
+	return false
 }
 
 func appendUnique(values []string, value string) []string {
