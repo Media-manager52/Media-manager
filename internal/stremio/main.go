@@ -301,6 +301,9 @@ type ViewerLink struct {
 	Profile     string    `json:"profile"`
 	ManifestURL string    `json:"manifest_url"`
 	CreatedAt   time.Time `json:"created_at"`
+	// DolbyVision is "yes", "no" or "" (not known): whether the person's
+	// TV shows Dolby Vision.
+	DolbyVision string `json:"dolby_vision"`
 }
 
 // Playback returns the live sessions (newest first) and the finished ones.
@@ -320,7 +323,7 @@ func (server *Server) Viewers() []ViewerLink {
 	var links []ViewerLink
 	for _, viewer := range server.viewers.list() {
 		if base, ok := server.bases[viewer.Profile]; ok {
-			links = append(links, ViewerLink{Name: viewer.Name, Profile: viewer.Profile, ManifestURL: base + "/" + viewer.Token + "/manifest.json", CreatedAt: viewer.CreatedAt})
+			links = append(links, viewerLink(base, viewer))
 		}
 	}
 	return links
@@ -336,7 +339,7 @@ func (server *Server) AddViewer(name, profile string) (ViewerLink, error) {
 	if err != nil {
 		return ViewerLink{}, err
 	}
-	return ViewerLink{Name: viewer.Name, Profile: viewer.Profile, ManifestURL: base + "/" + viewer.Token + "/manifest.json", CreatedAt: viewer.CreatedAt}, nil
+	return viewerLink(base, viewer), nil
 }
 
 // RenameViewer gives a person a new name; the address stays the same and
@@ -347,7 +350,7 @@ func (server *Server) RenameViewer(name, newName string) (ViewerLink, error) {
 		return ViewerLink{}, err
 	}
 	server.tracker.renameViewer(name, viewer.Name)
-	return ViewerLink{Name: viewer.Name, Profile: viewer.Profile, ManifestURL: server.bases[viewer.Profile] + "/" + viewer.Token + "/manifest.json", CreatedAt: viewer.CreatedAt}, nil
+	return viewerLink(server.bases[viewer.Profile], viewer), nil
 }
 
 // RemoveViewer stops a person's address from working.

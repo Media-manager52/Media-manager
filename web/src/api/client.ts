@@ -232,10 +232,11 @@ export type APIPlaybackSession = {
 export type APIPlayback = { live: APIPlaybackSession[]; history: APIPlaybackSession[] }
 export const loadPlayback = (days = 30, signal?: AbortSignal) => requestJSON<APIPlayback>(`/api/v1/system/playback?days=${days}`, { signal })
 export const clearSharedPlaybackHistory = () => requestJSON<{ removed: number }>("/api/v1/system/playback/shared-history", { method: "DELETE" })
-export type APIStremioViewer = { name: string; profile: "main" | "kids"; manifest_url: string; created_at: string }
+export type APIStremioViewer = { name: string; profile: "main" | "kids"; manifest_url: string; created_at: string; dolby_vision?: "yes" | "no" | "" }
 export const loadStremioViewers = (signal?: AbortSignal) => requestJSON<APIStremioViewer[]>("/api/v1/settings/stremio/viewers", { signal })
 export const createStremioViewer = (name: string, profile: string) => requestJSON<APIStremioViewer>("/api/v1/settings/stremio/viewers", { method: "POST", body: JSON.stringify({ name, profile }) })
 export const renameStremioViewer = (name: string, newName: string) => requestJSON<APIStremioViewer>(`/api/v1/settings/stremio/viewers/${encodeURIComponent(name)}`, { method: "PATCH", body: JSON.stringify({ name: newName }) })
+export const setStremioViewerDolbyVision = (name: string, dolbyVision: "yes" | "no" | "") => requestJSON<APIStremioViewer>(`/api/v1/settings/stremio/viewers/${encodeURIComponent(name)}`, { method: "PATCH", body: JSON.stringify({ dolby_vision: dolbyVision }) })
 export const deleteStremioViewer = (name: string) => requestJSON<void>(`/api/v1/settings/stremio/viewers/${encodeURIComponent(name)}`, { method: "DELETE" })
 export const loadMediaStatus = async (signal?: AbortSignal) => await requestJSON<APIMediaStatus[] | null>("/api/v1/media/status", { signal }) ?? []
 export const loadMediaItem = (id: string, signal?: AbortSignal) => requestJSON<APIMedia>(`/api/v1/media/${encodeURIComponent(id)}`, { signal })

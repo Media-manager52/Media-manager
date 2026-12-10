@@ -4,6 +4,10 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Added
+
+- **Each person chooses whether their TV shows Dolby Vision.** Indstillinger → Stremio/Nuvio → Personer has "Tv kan Dolby Vision" (Ved ikke, Ja, Nej) per person, also `PATCH /api/v1/settings/stremio/viewers/{name}` with `dolby_vision` (`name` is now optional). With Ja, cards of measured Dolby Vision profile 5 files are neither marked nor moved; with Nej they are left out whenever the list has other cards; Ved ikke (and the profile's shared link) keeps the "Kræver Dolby Vision-tv" warning and order. Lists for the three choices are cached apart.
+
 ## [0.1.0-beta.57] - 2026-12-10
 
 ### Added

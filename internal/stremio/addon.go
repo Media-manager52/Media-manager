@@ -500,20 +500,22 @@ func (a *addon) listIncomplete(t target) bool {
 
 func (a *addon) streamsFor(ctx context.Context, t target) ([]map[string]any, error) {
 	key := t.Kind + ":" + t.stremioID()
+	// Lists differ by the viewer's Dolby Vision choice (viewer_dolby_vision.go).
+	cacheKey := key + dolbyVisionCacheSuffix(ctx)
 	a.streamsMu.Lock()
-	cached, ok := a.streamsCache[key]
+	cached, ok := a.streamsCache[cacheKey]
 	a.streamsMu.Unlock()
 	if ok && time.Now().Before(cached.until) {
 		return cached.streams, nil
 	}
-	lock, _ := a.streamLocks.LoadOrStore(key, &sync.Mutex{})
+	lock, _ := a.streamLocks.LoadOrStore(cacheKey, &sync.Mutex{})
 	mu := lock.(*sync.Mutex)
 	mu.Lock()
 	defer mu.Unlock()
 	// A concurrent request for the same title may have filled the cache while
 	// this one waited for the lock.
 	a.streamsMu.Lock()
-	cached, ok = a.streamsCache[key]
+	cached, ok = a.streamsCache[cacheKey]
 	a.streamsMu.Unlock()
 	if ok && time.Now().Before(cached.until) {
 		return cached.streams, nil
@@ -538,7 +540,7 @@ func (a *addon) streamsFor(ctx context.Context, t target) ([]map[string]any, err
 	if len(a.streamsCache) >= 512 {
 		a.streamsCache = map[string]streamCacheEntry{}
 	}
-	a.streamsCache[key] = streamCacheEntry{streams: streams, until: time.Now().Add(ttl)}
+	a.streamsCache[cacheKey] = streamCacheEntry{streams: streams, until: time.Now().Add(ttl)}
 	a.streamsMu.Unlock()
 	// An incomplete list may still be missing the Danish releases of a slow
 	// provider; preparing its top card could be the wrong file.

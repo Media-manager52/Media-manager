@@ -329,7 +329,10 @@ func (u *usenetService) refreshAfterMeasuring(t target) {
 // dropStreams forgets one title's cached stream list, so the next request
 // builds it again with what was measured.
 func (a *addon) dropStreams(t target) {
+	key := t.Kind + ":" + t.stremioID()
 	a.streamsMu.Lock()
-	delete(a.streamsCache, t.Kind+":"+t.stremioID())
+	for _, suffix := range dolbyVisionCacheSuffixes {
+		delete(a.streamsCache, key+suffix)
+	}
 	a.streamsMu.Unlock()
 }

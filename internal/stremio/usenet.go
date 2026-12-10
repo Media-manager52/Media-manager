@@ -683,7 +683,7 @@ func (u *usenetService) search(ctx context.Context, t target) ([]map[string]any,
 		best.release.Sources = len(group)
 		entries = append(entries, best)
 	}
-	entries = mergeSameFiles(entries)
+	entries = applyDolbyVisionChoice(ctx, mergeSameFiles(entries))
 	// Kids prefer Danish speech before quality and before applying the limit.
 	// Main keeps its resolution order, preferring Danish evidence within each
 	// resolution tier.

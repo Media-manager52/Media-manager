@@ -14,6 +14,7 @@ import (
 type fakeStremioControl struct {
 	sharedEnabled bool
 	sharedCleared int
+	dolbyVision   string
 }
 
 func (f *fakeStremioControl) Playback() ([]stremio.PlaybackSession, []stremio.PlaybackSession) {
@@ -29,6 +30,38 @@ func (f *fakeStremioControl) AddViewer(string, string) (stremio.ViewerLink, erro
 }
 func (f *fakeStremioControl) RenameViewer(string, string) (stremio.ViewerLink, error) {
 	return stremio.ViewerLink{}, nil
+}
+func (f *fakeStremioControl) SetViewerDolbyVision(name, choice string) (stremio.ViewerLink, error) {
+	f.dolbyVision = name + "=" + choice
+	return stremio.ViewerLink{Name: name, DolbyVision: choice}, nil
+}
+
+func TestStremioViewerDolbyVisionChoice(t *testing.T) {
+	owner := strings.Repeat("o", 32)
+	addonInfo := &StremioAddon{Enabled: true, Version: "test", ManifestURL: "https://stremio.example.test/t/manifest.json"}
+	server, err := New(Config{OwnerToken: owner, Version: "test", StremioAddon: addonInfo}, &postgres.Store{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctrl := &fakeStremioControl{sharedEnabled: true}
+	server.SetStremio(ctrl)
+	call := func(body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest("PATCH", "/api/v1/settings/stremio/viewers/Far", strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+owner)
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		server.Handler().ServeHTTP(w, req)
+		return w
+	}
+	if w := call(`{"dolby_vision":"yes"}`); w.Code != 200 || ctrl.dolbyVision != "Far=yes" {
+		t.Fatalf("set yes: %d %s (%q)", w.Code, w.Body, ctrl.dolbyVision)
+	}
+	if w := call(`{"dolby_vision":"maybe"}`); w.Code != 400 {
+		t.Fatalf("invalid choice accepted: %d", w.Code)
+	}
+	if w := call(`{}`); w.Code != 400 {
+		t.Fatalf("empty patch accepted: %d", w.Code)
+	}
 }
 
 func TestStremioSharedSettingsAndHistoryCleanupRoutes(t *testing.T) {

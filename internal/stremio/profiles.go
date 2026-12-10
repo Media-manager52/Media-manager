@@ -128,7 +128,7 @@ func newProfileHandler(viewers *viewerStore, tracker *playbackTracker, profiles 
 				}
 				if selected >= 0 {
 					identity.Name = viewer.Name
-					inner := r.Clone(withViewer(r.Context(), requestViewer{Name: viewer.Name, Profile: viewer.Profile}))
+					inner := r.Clone(withViewer(r.Context(), requestViewer{Name: viewer.Name, Profile: viewer.Profile, DolbyVision: viewer.DolbyVision}))
 					inner.URL.Path = "/" + tokens[selected] + strings.TrimPrefix(r.URL.Path, "/"+token)
 					inner.URL.RawPath = ""
 					rest := strings.TrimPrefix(inner.URL.Path, "/"+tokens[selected]+"/")
