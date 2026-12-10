@@ -284,3 +284,16 @@ func TestCoverArtIsNotThePicture(t *testing.T) {
 		t.Fatalf("Motion JPEG video rejected: %v", err)
 	}
 }
+
+func TestDolbyVisionProfileIsRead(t *testing.T) {
+	body := []byte(`{"format":{"format_name":"matroska,webm","duration":"60"},"streams":[
+    {"index":0,"codec_type":"video","codec_name":"hevc","width":3840,"height":2160,"tags":{},"disposition":{"default":1},"side_data_list":[{"dv_profile":5,"el_present_flag":0,"dv_bl_signal_compatibility_id":0}]}]}`)
+	evidence, err := Parse(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	video := evidence.VideoTracks[0]
+	if video.DVProfile != 5 || video.DVCompatibility == nil || *video.DVCompatibility != 0 {
+		t.Fatalf("video = %+v", video)
+	}
+}

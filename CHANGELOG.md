@@ -4,6 +4,10 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Added
+
+- **Dolby Vision without an HDR10 fallback is marked.** Media inspection now reads a video track's Dolby Vision configuration record (profile and base-layer compatibility). A measured stream file with profile 5 (no HDR10 base layer, common on streaming-service WEB-DLs) is shown in purple and green by players and TVs without Dolby Vision, so its card says "Kræver Dolby Vision-tv", it comes after a copy every TV shows right at the same resolution, and it is never the "▶ Afspil" pick or the "Mindre fil" copy when such a copy exists. Profiles 7 and 8 keep their HDR10 fallback and are not marked.
+
 ## [0.1.0-beta.56] - 2026-12-10
 
 ### Changed

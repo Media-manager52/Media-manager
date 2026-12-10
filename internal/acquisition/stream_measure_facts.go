@@ -20,6 +20,13 @@ const MeasuredFact = "media_measured"
 // a stream list can tell whether a card plays that very file.
 const MeasuredPathFact = "measured_path"
 
+// DVProfileFact and DVCompatibilityFact are a measured Dolby Vision track's
+// profile and base-layer compatibility id (0: no HDR10 fallback).
+const (
+	DVProfileFact       = "dv_profile"
+	DVCompatibilityFact = "dv_compatibility"
+)
+
 // MeasuredFieldsFact lists the facts a measurement put on a release.
 const MeasuredFieldsFact = "media_measured_fields"
 
@@ -118,12 +125,17 @@ func applyMeasuredFacts(facts []releases.Fact, media MeasuredMedia, at time.Time
 	// (a file without subtitles must not keep "Sandsynligvis danske
 	// undertekster" from its name). The indexer's own "language" attribute
 	// about this upload stays as a fallback for untagged tracks.
-	replace := map[string]bool{MeasuredFact: true, MeasuredPathFact: true, "audio_languages": true, "audio_language_hints": true, "subtitle_languages": true,
+	replace := map[string]bool{MeasuredFact: true, MeasuredPathFact: true, DVProfileFact: true, DVCompatibilityFact: true, "audio_languages": true, "audio_language_hints": true, "subtitle_languages": true,
 		"forced_subtitle_languages": true, "extra_audio_languages": true, "resolution": true}
 	for _, fact := range measured {
 		if fact.Name == "duration" {
 			replace[fact.Name] = true
 		}
+	}
+	if media.DVProfile > 0 {
+		// The file's Dolby Vision record is certain; an "HDR" from the
+		// name or the indexer would contradict it on the card.
+		replace["dynamic_range"] = true
 	}
 	if _, _, keepIndexer := spokenLanguages(media); !keepIndexer {
 		// The indexer's "language" attribute is often just Matroska's
@@ -212,7 +224,12 @@ func measuredFacts(media MeasuredMedia, at time.Time) []releases.Fact {
 	if media.VideoCodec != "" {
 		out = append(out, fact("video_codec", media.VideoCodec))
 	}
-	if media.DynamicRange == "pq" || media.DynamicRange == "hlg" {
+	if media.DVProfile > 0 {
+		out = append(out, fact("dynamic_range", "dolby_vision"), fact(DVProfileFact, strconv.Itoa(media.DVProfile)))
+		if media.DVCompatibility != nil {
+			out = append(out, fact(DVCompatibilityFact, strconv.Itoa(*media.DVCompatibility)))
+		}
+	} else if media.DynamicRange == "pq" || media.DynamicRange == "hlg" {
 		out = append(out, fact("dynamic_range", map[string]string{"pq": "hdr", "hlg": "hlg"}[media.DynamicRange]))
 	}
 	if main := mainAudio(media.Audio); main != nil {

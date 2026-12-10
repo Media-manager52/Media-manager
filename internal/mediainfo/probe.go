@@ -94,6 +94,12 @@ type Track struct {
 	// AttachedPic marks cover art stored as a video stream; it is not the
 	// picture that plays.
 	AttachedPic bool `json:"attached_pic,omitempty"`
+	// DVProfile is the Dolby Vision profile of a video track (0 = none).
+	// DVCompatibility is its base-layer signal compatibility id: 0 means
+	// no HDR10/SDR/HLG fallback (profile 5), so only Dolby Vision players
+	// show the right colours.
+	DVProfile       int  `json:"dv_profile,omitempty"`
+	DVCompatibility *int `json:"dv_compatibility,omitempty"`
 }
 
 type Probe struct {
@@ -215,7 +221,7 @@ func (probe *Probe) inspect(ctx context.Context, path string, extraFiles []*os.F
 	}
 	output, err := probe.run(ctx, timeout, maxOutput, extraFiles,
 		"-v", "error",
-		"-show_entries", "format=format_name,duration:stream=index,codec_type,codec_name,codec_tag_string,width,height,channels,channel_layout,color_transfer,color_primaries,color_space:stream_tags=language,title:stream_disposition=default,forced,hearing_impaired,comment,visual_impaired,attached_pic",
+		"-show_entries", "format=format_name,duration:stream=index,codec_type,codec_name,codec_tag_string,width,height,channels,channel_layout,color_transfer,color_primaries,color_space:stream_tags=language,title:stream_disposition=default,forced,hearing_impaired,comment,visual_impaired,attached_pic:stream_side_data=dv_profile,dv_bl_signal_compatibility_id",
 		"-of", "json", path,
 	)
 	if err != nil {
@@ -418,6 +424,7 @@ func normalizeTrack(stream rawStream) (Track, error) {
 	if codec == "" {
 		return Track{}, errors.New("media-info track codec is unavailable")
 	}
+	profile, compatibility := dolbyVision(stream)
 	rawLanguage := normalizedText(stream.Tags.Language, 32)
 	canonicalLanguage, _ := languages.Canonical(rawLanguage)
 	return Track{
@@ -429,7 +436,32 @@ func normalizeTrack(stream rawStream) (Track, error) {
 		Forced: explicitDisposition(stream.Disposition.Forced), HearingImpaired: explicitDisposition(stream.Disposition.HearingImpaired),
 		Comment: stream.Disposition.Comment == 1, VisualImpaired: stream.Disposition.VisualImpaired == 1,
 		AttachedPic: stream.Disposition.AttachedPic == 1 || stream.Type == "video" && coverArtCodecs[codec],
+		DVProfile:   profile, DVCompatibility: compatibility,
 	}, nil
+}
+
+// dolbyVision reads a video track's Dolby Vision configuration record.
+// Anything unreadable counts as no record: the side data is diagnostic.
+func dolbyVision(stream rawStream) (int, *int) {
+	if stream.Type != "video" || len(stream.SideDataList) == 0 {
+		return 0, nil
+	}
+	var records []struct {
+		Profile       *int `json:"dv_profile"`
+		Compatibility *int `json:"dv_bl_signal_compatibility_id"`
+	}
+	if json.Unmarshal(stream.SideDataList, &records) != nil {
+		return 0, nil
+	}
+	for _, record := range records {
+		if record.Profile != nil && *record.Profile > 0 && *record.Profile < 32 {
+			if record.Compatibility != nil && (*record.Compatibility < 0 || *record.Compatibility > 15) {
+				return *record.Profile, nil
+			}
+			return *record.Profile, record.Compatibility
+		}
+	}
+	return 0, nil
 }
 
 func deriveFacts(evidence Evidence) map[string]any {
