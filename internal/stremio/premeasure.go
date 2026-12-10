@@ -486,7 +486,7 @@ func (u *usenetService) measurableCopy(t target, r usenetRelease, reserve bool) 
 	best, bestSeen := "", time.Time{}
 	for id, info := range u.choices {
 		if info.target == t && normalizeReleaseTitle(info.title) == name && !excluded(info.indexer) &&
-			!info.seasonPack && releaseIDPattern.MatchString(id) && !u.blockedLocked(info.healthKey) &&
+			!multiSeasonTag.MatchString(info.title) && releaseIDPattern.MatchString(id) && !u.blockedLocked(info.healthKey) &&
 			time.Since(info.seenAt) < choiceFreshFor && info.seenAt.After(bestSeen) {
 			best, bestSeen = id, info.seenAt
 		}

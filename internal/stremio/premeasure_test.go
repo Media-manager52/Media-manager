@@ -705,10 +705,14 @@ func TestPremeasureCoversASeriesWithASeasonPackMeasuredOnce(t *testing.T) {
 }
 
 func TestMeasuredUploadIsTheWholePreparedFolder(t *testing.T) {
-	if !measuredUpload("/nuvio/Show.S01.mm-1/Show.S01E01.mkv", "/nuvio/Show.S01.mm-1/Season 1/Show.S01E05.mkv") {
+	if !measuredUpload("/nuvio/Show.S01.mm-1/Show.S01E01.mkv", "/nuvio/Show.S01.mm-1/Season 1/Show.S01E05.mkv", true) {
 		t.Fatal("another episode of the same pack is not the measured upload")
 	}
-	if measuredUpload("/nuvio/Show.S01.mm-1/Show.S01E01.mkv", "/nuvio/Show.S01.mm-2/Show.S01E01.mkv") {
+	if measuredUpload("/nuvio/Show.S01.mm-1/Show.S01E01.mkv", "/nuvio/Show.S01.mm-2/Show.S01E01.mkv", true) {
 		t.Fatal("another copy of the same name counts as the measured upload")
+	}
+	// A film is only its measured file.
+	if measuredUpload("/nuvio/Film.mm-1/Film.mkv", "/nuvio/Film.mm-1/Film.mp4", false) || !measuredUpload("/nuvio/Film.mm-1/Film.mkv", "/nuvio/Film.mm-1/Film.mkv", false) {
+		t.Fatal("a film matched another file of its folder")
 	}
 }

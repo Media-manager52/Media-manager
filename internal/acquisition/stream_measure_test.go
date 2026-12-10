@@ -316,11 +316,19 @@ func TestASeasonPackEpisodeTakesOnlyTheLanguagesOfTheMeasuredOne(t *testing.T) {
 	if pack.DurationSeconds != 0 || pack.Width != 0 || pack.VideoCodec != "" || pack.File != first.File {
 		t.Fatalf("pack languages kept another file's details: %+v", pack)
 	}
+	// Another episode keeps its own resolution and sound; only the
+	// languages come from the measured episode.
+	own := []releases.Fact{
+		{Name: "resolution", Values: []string{"720p"}, State: releases.FactObserved},
+		{Name: "audio_codec", Values: []string{"ac3"}, State: releases.FactObserved},
+		{Name: "audio_languages", Values: []string{"en"}, State: releases.FactInferred},
+	}
 	facts := map[string][]string{}
-	for _, fact := range measuredFacts(pack, time.Now()) {
+	for _, fact := range applyPackLanguages(own, pack, time.Now()) {
 		facts[fact.Name] = fact.Values
 	}
-	if strings.Join(facts["audio_languages"], ",") != "da" || strings.Join(facts["subtitle_languages"], ",") != "da" || len(facts["resolution"]) != 0 {
+	if strings.Join(facts["audio_languages"], ",") != "da" || strings.Join(facts["subtitle_languages"], ",") != "da" ||
+		strings.Join(facts["resolution"], ",") != "720p" || strings.Join(facts["audio_codec"], ",") != "ac3" || len(facts[MeasuredFact]) == 0 {
 		t.Fatalf("facts = %v", facts)
 	}
 }

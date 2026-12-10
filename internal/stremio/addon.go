@@ -596,15 +596,16 @@ func (a *addon) loadStreams(ctx context.Context, t target) ([]map[string]any, er
 		shared <- a.shareStreamsFor(ctx, t)
 	}()
 	streams := []map[string]any{}
-	var savedPacks []map[string]any
+	status, err := a.status(ctx, t)
+	// Saved packs after the search, which may just have measured one.
+	found, savedPacks := <-usenet, []map[string]any(nil)
 	if a.usenet != nil {
 		if saved, ok := a.usenet.savedPackStreams(t); ok {
 			savedPacks = saved
 			streams = append(streams, saved...)
 		}
 	}
-	status, err := a.status(ctx, t)
-	extra := append(<-shared, dedupeSavedStreams(savedPacks, <-usenet)...)
+	extra := append(<-shared, dedupeSavedStreams(savedPacks, found)...)
 	if err != nil {
 		streams = append(streams, extra...)
 		if len(streams) > 0 {

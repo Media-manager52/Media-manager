@@ -145,7 +145,7 @@ func (p *StreamPreparer) measureUpload(ctx context.Context, key postgres.StreamM
 		if err != nil {
 			return err
 		}
-		if other, found := uploads[postgres.StreamMeasurementKey{IntegrationID: key.IntegrationID, NativeGUID: key.NativeGUID}]; found && other.NZBSHA256 == hash && time.Since(other.MeasuredAt) < remeasureAfter {
+		if other, found := uploads[key]; found && other.Part != key.Part && other.NZBSHA256 == hash && time.Since(other.MeasuredAt) < remeasureAfter {
 			return nil
 		}
 	}

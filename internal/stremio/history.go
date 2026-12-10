@@ -56,8 +56,11 @@ type savedPack struct {
 	Size           int64     `json:"size,omitempty"`
 	// Measured: one episode file of this upload was read; by the upload
 	// rules its spoken and subtitle languages are every episode's.
-	Measured          bool     `json:"measured,omitempty"`
-	MeasuredPath      string   `json:"measured_path,omitempty"`
+	Measured     bool   `json:"measured,omitempty"`
+	MeasuredPath string `json:"measured_path,omitempty"`
+	// MeasuredSeason: a whole-series pack's measurement holds only for the
+	// season it was read from.
+	MeasuredSeason    int      `json:"measured_season,omitempty"`
 	AudioLanguages    []string `json:"audio_languages,omitempty"`
 	SubtitleLanguages []string `json:"subtitle_languages,omitempty"`
 }
@@ -219,28 +222,32 @@ func (u *usenetService) rememberPack(info choiceInfo, raw string) {
 		DanishAudio:    info.danishAudio,
 		Size:           info.size,
 	}
-	if info.measured && measuredUpload(info.measuredPath, packPath) {
+	if info.measured && measuredUpload(info.measuredPath, packPath, true) {
 		// One measured episode gives every episode's languages (upload
 		// rules).
-		pack.Measured, pack.MeasuredPath = true, info.measuredPath
+		pack.Measured, pack.MeasuredPath, pack.MeasuredSeason = true, info.measuredPath, season
 		pack.AudioLanguages, pack.SubtitleLanguages = info.audio, info.subtitles
 	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	for i, existing := range u.history.Packs {
 		if existing.Kind == pack.Kind && existing.IMDb == pack.IMDb && existing.Season == pack.Season && existing.CompleteSeries == pack.CompleteSeries && normalizeReleaseTitle(existing.Release) == normalizeReleaseTitle(pack.Release) {
-			if pack.Evidence == "" {
-				pack.Evidence = existing.Evidence
-			}
-			if !pack.DanishAudio {
-				pack.DanishAudio = existing.DanishAudio
-			}
-			if pack.Size == 0 {
-				pack.Size = existing.Size
-			}
-			if !pack.Measured && existing.Measured && measuredUpload(existing.MeasuredPath, pack.Path) {
-				pack.Measured, pack.MeasuredPath = true, existing.MeasuredPath
-				pack.AudioLanguages, pack.SubtitleLanguages = existing.AudioLanguages, existing.SubtitleLanguages
+			// Only the same prepared upload keeps what was known about the
+			// saved one: a same-named copy from another NZB may differ.
+			if measuredUpload(existing.Path, pack.Path, true) {
+				if pack.Evidence == "" {
+					pack.Evidence = existing.Evidence
+				}
+				if !pack.DanishAudio {
+					pack.DanishAudio = existing.DanishAudio
+				}
+				if pack.Size == 0 {
+					pack.Size = existing.Size
+				}
+				if !pack.Measured && existing.Measured {
+					pack.Measured, pack.MeasuredPath, pack.MeasuredSeason = true, existing.MeasuredPath, existing.MeasuredSeason
+					pack.AudioLanguages, pack.SubtitleLanguages = existing.AudioLanguages, existing.SubtitleLanguages
+				}
 			}
 			pack.PreparedAt = time.Now().UTC()
 			u.history.Packs[i] = pack
@@ -266,13 +273,13 @@ func (u *usenetService) rememberPackMeasurement(info choiceInfo) {
 	changed := false
 	for i, pack := range u.history.Packs {
 		if pack.Kind != info.target.Kind || pack.IMDb != info.target.IMDb || (!pack.CompleteSeries && pack.Season != info.target.Season) ||
-			normalizeReleaseTitle(pack.Release) != normalizeReleaseTitle(info.title) || !measuredUpload(info.measuredPath, pack.Path) {
+			normalizeReleaseTitle(pack.Release) != normalizeReleaseTitle(info.title) || !measuredUpload(info.measuredPath, pack.Path, true) {
 			continue
 		}
-		if pack.Measured && slices.Equal(pack.AudioLanguages, info.audio) && slices.Equal(pack.SubtitleLanguages, info.subtitles) {
+		if pack.Measured && pack.MeasuredSeason == info.target.Season && slices.Equal(pack.AudioLanguages, info.audio) && slices.Equal(pack.SubtitleLanguages, info.subtitles) {
 			continue
 		}
-		pack.Measured, pack.MeasuredPath = true, info.measuredPath
+		pack.Measured, pack.MeasuredPath, pack.MeasuredSeason = true, info.measuredPath, info.target.Season
 		pack.AudioLanguages, pack.SubtitleLanguages = info.audio, info.subtitles
 		u.history.Packs[i] = pack
 		changed = true
@@ -380,9 +387,9 @@ func episodeRangeContains(first int, tail string, want int) bool {
 	return false
 }
 
-func savedPackRelease(pack savedPack) usenetRelease {
+func savedPackRelease(pack savedPack, season int) usenetRelease {
 	release := usenetRelease{Title: pack.Release}
-	if pack.Measured {
+	if pack.Measured && (!pack.CompleteSeries || pack.MeasuredSeason == season) {
 		// What the measured episode's file holds, not the name.
 		release.Facts = append(release.Facts, releaseFact{Name: measuredFactName, Values: []string{"ffprobe"}, State: "observed"},
 			releaseFact{Name: measuredPathName, Values: []string{pack.MeasuredPath}, State: "observed"})
@@ -457,9 +464,9 @@ func (u *usenetService) savedPackStreams(t target) ([]map[string]any, bool) {
 			continue
 		}
 		id := readyChoiceID(t, prepared)
-		release := savedPackRelease(pack)
+		release := savedPackRelease(pack, t.Season)
 		info := choiceInfo{media: t.Kind + ":" + t.IMDb, indexer: pack.Indexer, title: pack.Release, displayTitle: pack.Title, evidence: release.subtitleLabel(), size: pack.Size, year: pack.Year, target: t, seasonPack: true,
-			danishAudio: hasDanishAudio(release), measured: pack.Measured, measuredPath: pack.MeasuredPath, audio: pack.AudioLanguages, subtitles: pack.SubtitleLanguages}
+			danishAudio: hasDanishAudio(release), measured: isMeasured(release), measuredPath: measuredPath(release), audio: release.values("audio_languages"), subtitles: release.values("subtitle_languages")}
 		// Save before exposing the URL: the player can make its first request
 		// after this process restarts, without preparing the pack again.
 		if err := u.persistReadyChoice(id, prepared, t, info); err != nil {

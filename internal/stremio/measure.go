@@ -90,18 +90,19 @@ func measuredPath(r usenetRelease) string {
 }
 
 // measuredUpload reports whether a prepared file belongs to the measured
-// upload: the measured file itself or another file in the same prepared
-// upload. AltMount keeps every prepared NZB in its own folder, and a season
-// pack has the same spoken and subtitle languages in every episode (upload
-// rules), so one measured episode describes the pack's other episodes.
-func measuredUpload(measured, raw string) bool {
+// upload: the measured file itself, or for a season pack another episode in
+// the same prepared upload. AltMount keeps every prepared NZB in its own
+// folder, and a season pack has the same spoken and subtitle languages in
+// every episode (upload rules), so one measured episode describes the pack's
+// other episodes. A film is only ever its measured file.
+func measuredUpload(measured, raw string, pack bool) bool {
 	a, okA := preparedPath(measured)
 	b, okB := preparedPath(raw)
 	if !okA || !okB {
 		return measured == raw
 	}
-	if a == b {
-		return true
+	if a == b || !pack {
+		return a == b
 	}
 	rootA, okA := packRootOf(a)
 	rootB, okB := packRootOf(b)
@@ -168,7 +169,7 @@ func (u *usenetService) pickGroupCopy(t target, group []streamEntry, groupReady,
 	}
 	candidates := make([]streamEntry, 0, len(group))
 	for _, entry := range group {
-		if isMeasured(entry.release) && groupReady && (readyPath == "" || !measuredUpload(measuredPath(entry.release), readyPath)) {
+		if isMeasured(entry.release) && groupReady && (readyPath == "" || !measuredUpload(measuredPath(entry.release), readyPath, isSeasonPackEntry(entry))) {
 			entry.release = withoutMeasurement(entry.release)
 			u.forgetMeasurement(t, entry.release, readyPath)
 		}

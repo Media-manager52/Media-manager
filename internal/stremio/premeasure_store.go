@@ -472,7 +472,7 @@ func (u *usenetService) listHasReadyDanish(streams []map[string]any) bool {
 		} else {
 			raw, ok = u.preparedFor(info.title)
 		}
-		if ok && (info.measuredPath == "" || measuredUpload(info.measuredPath, raw)) && u.validPrepared(raw) {
+		if ok && (info.measuredPath == "" || measuredUpload(info.measuredPath, raw, info.seasonPack)) && u.validPrepared(raw) {
 			return true
 		}
 	}

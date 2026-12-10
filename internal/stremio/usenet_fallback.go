@@ -18,13 +18,18 @@ type storedChoiceInfo struct {
 	Year        int    `json:"year"`
 	SeasonPack  bool   `json:"season_pack,omitempty"`
 	DanishAudio bool   `json:"danish_audio,omitempty"`
+	// The measured upload a card described: after a restart the card still
+	// plays that upload, not another copy with the same name.
+	Measured     bool   `json:"measured,omitempty"`
+	MeasuredPath string `json:"measured_path,omitempty"`
 }
 
 func storeChoice(info choiceInfo) *storedChoiceInfo {
-	return &storedChoiceInfo{info.indexer, info.title, info.displayTitle, info.evidence, info.size, info.healthKey, info.year, info.seasonPack, info.danishAudio}
+	return &storedChoiceInfo{info.indexer, info.title, info.displayTitle, info.evidence, info.size, info.healthKey, info.year, info.seasonPack, info.danishAudio, info.measured, info.measuredPath}
 }
 func (saved storedChoiceInfo) choice(t target) choiceInfo {
-	return choiceInfo{media: t.Kind + ":" + t.IMDb, indexer: saved.Indexer, title: saved.Release, displayTitle: saved.Title, evidence: saved.Evidence, size: saved.Size, healthKey: saved.HealthKey, year: saved.Year, target: t, seasonPack: saved.SeasonPack, danishAudio: saved.DanishAudio}
+	return choiceInfo{media: t.Kind + ":" + t.IMDb, indexer: saved.Indexer, title: saved.Release, displayTitle: saved.Title, evidence: saved.Evidence, size: saved.Size, healthKey: saved.HealthKey, year: saved.Year, target: t, seasonPack: saved.SeasonPack, danishAudio: saved.DanishAudio,
+		measured: saved.Measured, measuredPath: saved.MeasuredPath}
 }
 
 type prepareFailure struct {

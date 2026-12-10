@@ -229,7 +229,7 @@ func (u *usenetService) rememberChoice(release usenetRelease, t target, displayT
 	}
 	// A measured copy is only bound to the prepared file it was measured
 	// from: its card states that file's languages.
-	if ready && releaseIDPattern.MatchString(release.ID) && u.validPrepared(raw) && (!info.measured || measuredUpload(info.measuredPath, raw)) {
+	if ready && releaseIDPattern.MatchString(release.ID) && u.validPrepared(raw) && (!info.measured || measuredUpload(info.measuredPath, raw, info.seasonPack)) {
 		if err := u.persistReadyChoice(release.ID, raw, t, info); err != nil {
 			logf("Could not persist reused stream selection")
 		}
@@ -900,7 +900,7 @@ func (a *addon) usenetPlay(w http.ResponseWriter, r *http.Request) {
 			raw, reused = "", false
 		}
 	}
-	if reused && info.measured && !measuredUpload(info.measuredPath, raw) {
+	if reused && info.measured && !measuredUpload(info.measuredPath, raw, info.seasonPack) {
 		// The card described its own measured upload; another copy with
 		// the same name was prepared meanwhile. Play the one described.
 		raw, reused = "", false
