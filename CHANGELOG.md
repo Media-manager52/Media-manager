@@ -4,6 +4,8 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+## [0.1.0-beta.57] - 2026-12-10
+
 ### Added
 
 - **Dolby Vision without an HDR10 fallback is marked.** Media inspection now reads a video track's Dolby Vision configuration record (profile and base-layer compatibility). A measured stream file with profile 5 (no HDR10 base layer, common on streaming-service WEB-DLs) is shown in purple and green by players and TVs without Dolby Vision, so its card says "Kræver Dolby Vision-tv", it comes after a copy every TV shows right at the same resolution, and it is never the "▶ Afspil" pick or the "Mindre fil" copy when such a copy exists. Profiles 7 and 8 keep their HDR10 fallback and are not marked.
@@ -990,6 +992,7 @@ The first public beta: `main` at `0041902`, database schema 51. Everything Media
 - A subtitle-failed season output remained unpublished, undeleted, and visible for owner review as required.
 - The supported Docker stack, schema 30, production UI build, Go race suite, browser suite, and GitLab pipeline have passing evidence.
 
+[0.1.0-beta.57]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.57
 [0.1.0-beta.56]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.56
 [0.1.0-beta.55]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.55
 [0.1.0-beta.54]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.54
