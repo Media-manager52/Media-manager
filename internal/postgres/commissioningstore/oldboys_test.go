@@ -63,7 +63,7 @@ func TestOldBoysOwnerBudgetIsAuditedSurvivesRecommissionAndKeepsPaging(t *testin
 		Verified       bool   `json:"mode_verified"`
 		CommissionedAt string `json:"commissioned_at"`
 	}
-	if err := json.Unmarshal(updated.Config, &config); err != nil || config.QueryLimit != 5000 || config.GrabLimit != 100 || config.Source != "owner_stated" || config.Interval != 5000 || !config.Verified || !updated.Enabled {
+	if err := json.Unmarshal(updated.Config, &config); err != nil || config.QueryLimit != 5000 || config.GrabLimit != 100 || config.Source != "owner_stated" || config.Interval != 2000 || !config.Verified || !updated.Enabled {
 		t.Fatalf("budget not applied exactly: %+v %v", config, err)
 	}
 	if err := store.ValidateOldBoysSnapshot(ctx, updated, false); err != nil {

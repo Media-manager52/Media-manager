@@ -1307,7 +1307,7 @@ export interface paths {
         head?: never;
         /**
          * Change an indexer's name, daily limits, minimum interval, page size, or disable it
-         * @description Indexers only (newznab, oldboys). Limits become budget_source owner_stated; minimum_interval_ms is at least 3000 (OldBoys 5000). page_limit (1-500, Newznab only) is the number of results one search request asks for. enabled=true needs a commissioned Newznab indexer; OldBoys is re-enabled only by its validation. Audited as integration.settings_changed.
+         * @description Indexers only (newznab, oldboys). Limits become budget_source owner_stated; minimum_interval_ms is at least 3000 (OldBoys 2000). page_limit (1-500, Newznab only) is the number of results one search request asks for. enabled=true needs a commissioned Newznab indexer; OldBoys is re-enabled only by its validation. Audited as integration.settings_changed.
          *
          *     Changes Media Manager state or queues local work. Audited.
          */

@@ -264,7 +264,7 @@ func (service *SearchService) handle(ctx context.Context, event postgres.OutboxE
 			outcomes = append(outcomes, outcome)
 			continue
 		}
-		budget := indexers.NewznabBudget(config.MinimumIntervalMS, config.QueryLimit, config.GrabLimit, config.BudgetWindow)
+		budget := indexers.IndexerBudget(integration.Kind, config.MinimumIntervalMS, config.QueryLimit, config.GrabLimit, config.BudgetWindow)
 		if err := service.Scheduler.Configure(integration.ID.String(), budget); err != nil {
 			return err
 		}

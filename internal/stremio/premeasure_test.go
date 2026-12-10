@@ -716,3 +716,69 @@ func TestMeasuredUploadIsTheWholePreparedFolder(t *testing.T) {
 		t.Fatal("a film matched another file of its folder")
 	}
 }
+
+// TestPremeasureSparesTheIndexerWithFewGrabs pins that the same release is
+// prepared from the indexer with the most grabs left, even above every
+// reserve, so a small daily allowance is kept for viewers.
+func TestPremeasureSparesTheIndexerWithFewGrabs(t *testing.T) {
+	plenty := budgetCount{Limit: 1000, Remaining: 900}
+	m := &premeasureMM{
+		releases: []usenetRelease{
+			{ID: idEnglish, Title: "Film.2019.NORDiC.ENG.1080p.WEB-DL-B", Indexer: "Small"},
+			{ID: idDanish, Title: "Film.2019.NORDiC.ENG.1080p.WEB-DL-B", Indexer: "Large"},
+		},
+		audio: map[string][]string{idEnglish: {"da"}, idDanish: {"da"}},
+		// Small has 18 of 20 grabs left: far above its reserve, but fewer
+		// than Large.
+		budgets: []indexerBudget{{Indexer: "Small", Enabled: true, Grabs: budgetCount{Limit: 20, Remaining: 18}, Queries: plenty},
+			{Indexer: "Large", Enabled: true, Grabs: budgetCount{Limit: 100, Remaining: 60}, Queries: plenty}},
+	}
+	a := newPremeasureAddon(t, m, "en")
+	result := a.premeasureOne(context.Background(), a.premeasureFilms()[0])
+	if result.Outcome != premeasureCovered || strings.Join(m.prepares, ",") != idDanish {
+		t.Fatalf("result %+v, prepared %v: want the copy of the indexer with more grabs", result, m.prepares)
+	}
+}
+
+func TestMeasurableCopyKeepsTheCardsOwnCopyOnATie(t *testing.T) {
+	a := newAddon(config{KidsMode: true, UsenetEnabled: true, UsenetStateDir: t.TempDir(), AltMountRoot: t.TempDir(), AddonToken: testToken}, nil, cinemeta{})
+	u, film := a.usenet, target{Kind: "movie", IMDb: "tt0000001"}
+	title := "Film.2019.NORDiC.ENG.1080p.WEB-DL-B"
+	u.mu.Lock()
+	u.choices[idEnglish] = choiceInfo{title: title, indexer: "One", target: film, seenAt: time.Now()}
+	u.choices[idDanish] = choiceInfo{title: title, indexer: "Two", target: film, seenAt: time.Now()}
+	u.mu.Unlock()
+	card := usenetRelease{ID: idEnglish, Title: title, Indexer: "One"}
+	// Without budgets (unknown) both tie: the card's own copy.
+	if id, ok := u.measurableCopy(film, card, true); !ok || id != idEnglish {
+		t.Fatalf("picked %s ok=%v, want the card's own copy", id, ok)
+	}
+	u.reserve.budgets = map[string]indexerBudget{"One": {Indexer: "One", Enabled: true, Grabs: budgetCount{Limit: 50, Remaining: 40}}, "Two": {Indexer: "Two", Enabled: true, Grabs: budgetCount{}}}
+	// Two has no daily limit: it has the most grabs to spare.
+	if id, ok := u.measurableCopy(film, card, true); !ok || id != idDanish {
+		t.Fatalf("picked %s ok=%v, want the unlimited indexer's copy", id, ok)
+	}
+	// Not a copy from an indexer that was switched off since,
+	u.reserve.budgets["Two"] = indexerBudget{Indexer: "Two", Grabs: budgetCount{}}
+	if id, ok := u.measurableCopy(film, card, true); !ok || id != idEnglish {
+		t.Fatalf("picked %s ok=%v, want the card's own copy, not a switched-off indexer's", id, ok)
+	}
+	// nor one listed by an earlier search than the card's.
+	u.reserve.budgets["Two"] = indexerBudget{Indexer: "Two", Enabled: true, Grabs: budgetCount{}}
+	u.mu.Lock()
+	info := u.choices[idDanish]
+	info.seenAt = time.Now().Add(-time.Hour)
+	u.choices[idDanish] = info
+	u.mu.Unlock()
+	if id, ok := u.measurableCopy(film, card, true); !ok || id != idEnglish {
+		t.Fatalf("picked %s ok=%v, want the card's own copy, not an older search's", id, ok)
+	}
+	u.mu.Lock()
+	info.seenAt = time.Now()
+	u.choices[idDanish] = info
+	u.mu.Unlock()
+	u.reserve.budgets["Two"] = indexerBudget{Indexer: "Two", Enabled: true, Grabs: budgetCount{Limit: 50, Remaining: 40}}
+	if id, ok := u.measurableCopy(film, card, true); !ok || id != idEnglish {
+		t.Fatalf("picked %s ok=%v, want the card's own copy on a tie", id, ok)
+	}
+}

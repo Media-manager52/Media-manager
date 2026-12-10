@@ -155,3 +155,30 @@ func TestBoundedParsingAndNegativeControls(t *testing.T) {
 		value = url.QueryEscape(value)
 	}
 }
+
+func TestDanishTitleAcceptsDKButNotMultiSubs(t *testing.T) {
+	for _, title := range []string{
+		"Frozen.2013.NORDiC.ENG.1080p.WEB-DL.H.264-GRP",
+		"Frozen.2013.ENG.DK.Bluray.1080p.DTS-HD.MA.7.1-GRP",
+		"Frozen.2013.DK.ENG.1080p.BluRay.x264.HYBRiD",
+		"Example.2020.DANiSH.1080p.WEB.H264-GRP",
+		"Example.2020.DKsubs.720p.BluRay.x264-GRP",
+		"Example 2020 DK 1080p",
+	} {
+		if !DanishTitle(title) {
+			t.Errorf("%s was not recognised as Danish", title)
+		}
+	}
+	for _, title := range []string{
+		"Frozen.2013.MultiSubs.2160p.MA.WEB-DL.TrueHD.Atmos.7.1.H.265-GRP",
+		"Frozen.2013.Multi.2160p.DSNP.WEB-DL.DDP.5.1.HDR10.H.265-GRP",
+		"DKNY.Story.2020.1080p.WEB.H264-GRP",
+		"Example.2020.1080p.WEB.H264-DKZ",
+		"Example.2020.1080p.WEB.H264-DK",
+		"Æ.DKØ.2020.1080p",
+	} {
+		if DanishTitle(title) {
+			t.Errorf("%s was recognised as Danish", title)
+		}
+	}
+}

@@ -219,7 +219,7 @@ func (watcher *FeedWatcher) waitingTitles(ctx context.Context, now time.Time) (*
 // to save together with the uploads that match a waiting title.
 func (watcher *FeedWatcher) read(ctx context.Context, integration postgres.Integration, config indexerConfig, stream feedStream, streams int, state postgres.IndexerFeedState, titles *feedTitles) (postgres.IndexerFeedState, []postgres.FeedMatch) {
 	service := watcher.Search
-	budget := indexers.NewznabBudget(config.MinimumIntervalMS, config.QueryLimit, config.GrabLimit, config.BudgetWindow)
+	budget := indexers.IndexerBudget(integration.Kind, config.MinimumIntervalMS, config.QueryLimit, config.GrabLimit, config.BudgetWindow)
 	interval := feedStreamInterval(time.Duration(state.IntervalSeconds)*time.Second, budget, streams)
 	failed := func(outcome string) (postgres.IndexerFeedState, []postgres.FeedMatch) {
 		now := watcher.now()

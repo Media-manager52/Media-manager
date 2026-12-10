@@ -34,10 +34,18 @@ const searchLimit = 4 << 20
 const nzbLimit = 128 << 20
 
 var numericID = regexp.MustCompile(`^[1-9][0-9]{0,18}$`)
-var danishToken = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])(?:danish|nordic|nortekst|norvid|dansub|dansk|dksubs|dan-sub)(?:$|[^a-z0-9])`)
 
-func DanishTitle(title string) bool { return danishToken.MatchString(title) }
-func ValidID(id string) bool        { return numericID.MatchString(id) }
+// danishToken marks an upload as Danish by a whole name token: NORDiC,
+// DANiSH, DANSK, NorTekst and the like. dkToken adds DK as a language tag
+// between name parts (ENG.DK, DK.ENG), not a release group (-DK) or letters
+// of a longer word. MultiSubs alone stays out; it does not promise Danish.
+var danishToken = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])(?:danish|nordic|nortekst|norvid|dansub|dansk|dksubs|dan-sub)(?:$|[^a-z0-9])`)
+var dkToken = regexp.MustCompile(`(?i)(?:^|[._ ])dk(?:[._ -]|$)`)
+
+func DanishTitle(title string) bool {
+	return danishToken.MatchString(title) || dkToken.MatchString(title)
+}
+func ValidID(id string) bool { return numericID.MatchString(id) }
 
 type Error struct{ Code string }
 

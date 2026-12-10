@@ -133,7 +133,7 @@ func (service *RetrievalService) Handle(ctx context.Context, event postgres.Outb
 		detail := "the selected release's indexer is switched off or not commissioned; another release is tried"
 		return service.Store.RecordReleaseRetrievalFailure(ctx, retrieval, "indexer_not_commissioned", detail, time.Now().UTC())
 	}
-	budget := indexers.NewznabBudget(indexerConfiguration.MinimumIntervalMS, indexerConfiguration.QueryLimit, indexerConfiguration.GrabLimit, indexerConfiguration.BudgetWindow)
+	budget := indexers.IndexerBudget(retrieval.Indexer.Kind, indexerConfiguration.MinimumIntervalMS, indexerConfiguration.QueryLimit, indexerConfiguration.GrabLimit, indexerConfiguration.BudgetWindow)
 	if err := service.Scheduler.Configure(retrieval.Indexer.ID.String(), budget); err != nil {
 		return err
 	}

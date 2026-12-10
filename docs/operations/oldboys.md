@@ -19,8 +19,10 @@ Token as a bearer credential, category 1 for films and 2 for TV. The verified
 (RID) is stored with the account set but is not needed by this download contract;
 using RID there returned 404 in the bounded live check. Provider links and every
 redirect are rejected. Network sends use direct IPv4, `MediaManager/1`, the
-shared durable request scheduler, a five-second minimum interval, one request
-in flight, and conservative rolling limits of 1,000 searches/100 grabs per 24h.
+shared durable request scheduler, a two-second minimum interval (OldBoys
+reports 30 requests per minute in its rate-limit headers; older installations
+keep their stored interval until it is changed with
+`PATCH /api/v1/settings/integrations/{id}`), one request in flight, and conservative rolling limits of 1,000 searches/100 grabs per 24h.
 These fallback limits are not a claim about the owner's subscription allowance.
 The owner can record the account's real daily limits with
 `PUT /api/v1/settings/oldboys/budget` and a JSON body such as
@@ -33,7 +35,9 @@ recommissioning keeps an owner-stated budget. Native page rotation is anchored
 on `commissioned_at`, so a budget edit does not send workflows back to page one.
 
 Only catalogue movies/series with original language `da` use this provider;
-release titles must also contain a standalone `DANiSH` token. Each scheduled
+release titles must also contain a standalone `DANiSH` token. OldBoys serves films and TV series only; stream lists of sports events never
+ask it. Stream lists search a film by title and year and accept NORDiC, DANiSH, DANSK, NorTekst-style and DK tags; MultiSubs
+alone is not Danish. Each scheduled
 scan makes one request, rotating at most four 25-row pages across complete scans.
 Native search progress starts at page one independently of older Newznab searches.
 TV scans include a title-only shape so multi-season collection titles are found;

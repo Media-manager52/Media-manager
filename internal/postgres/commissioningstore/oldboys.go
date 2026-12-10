@@ -40,7 +40,17 @@ func (store *Commissioning) PrepareOldBoysCommission(ctx context.Context, creden
 	} else if err != nil {
 		return dbcore.Integration{}, err
 	}
-	values := map[string]any{"base_url": indexers.OldBoysOrigin, "mode": "oldboys_filter", "mode_verified": false, "scope": "danish_original_movies_series", "movie_category_ids": []int{1}, "series_category_ids": []int{2}, "minimum_interval_ms": 5000, "query_limit": 1000, "grab_limit": 100, "budget_window_seconds": 86400, "budget_source": "conservative_fallback", "credentials_updated_at": saved.UTC().Format(time.RFC3339Nano), "commission_attempt": uuid.NewV7().String(), "download_key": "PID", "maximum_pages": indexers.OldBoysMaxPage}
+	values := map[string]any{"base_url": indexers.OldBoysOrigin, "mode": "oldboys_filter", "mode_verified": false, "scope": "danish_original_movies_series", "movie_category_ids": []int{1}, "series_category_ids": []int{2}, "minimum_interval_ms": 2000, "query_limit": 1000, "grab_limit": 100, "budget_window_seconds": 86400, "budget_source": "conservative_fallback", "credentials_updated_at": saved.UTC().Format(time.RFC3339Nano), "commission_attempt": uuid.NewV7().String(), "download_key": "PID", "maximum_pages": indexers.OldBoysMaxPage}
+	// A pacing set earlier (by the owner, or an older default) survives
+	// recommissioning when it is within the allowed range.
+	var interval int64
+	if err := tx.QueryRow(ctx, `SELECT COALESCE((config->>'minimum_interval_ms')::bigint,0) FROM integration_instances WHERE id=$1 AND kind='oldboys' AND jsonb_typeof(config->'minimum_interval_ms')='number'`, text).Scan(&interval); err == nil {
+		if interval >= minOldBoysIntervalMS && interval <= maxIndexerIntervalMS {
+			values["minimum_interval_ms"] = interval
+		}
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return dbcore.Integration{}, err
+	}
 	// An owner-stated plan budget survives recommissioning (for example after a
 	// credential replacement); only the conservative fallback is reset.
 	var previous []byte

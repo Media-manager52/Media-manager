@@ -163,10 +163,31 @@ func (err RequestBudgetError) Error() string {
 func (err RequestBudgetError) SafeCode() string   { return "indexer_budget_deferred" }
 func (err RequestBudgetError) RetryAt() time.Time { return err.Until.UTC() }
 
+// Pacing floors: no indexer is asked more often than this, whatever its
+// stored minimum interval says. OldBoys states 30 requests per minute in its
+// rate-limit headers, so two seconds stays within it.
+const (
+	MinimumPacing        = 3 * time.Second
+	OldBoysMinimumPacing = 2 * time.Second
+)
+
 func NewznabBudget(minimumIntervalMS int64, queryLimit, grabLimit int, windowSeconds int64) Budget {
+	return budgetWithFloor(MinimumPacing, minimumIntervalMS, queryLimit, grabLimit, windowSeconds)
+}
+
+// IndexerBudget is NewznabBudget with the pacing floor of the indexer kind.
+func IndexerBudget(kind string, minimumIntervalMS int64, queryLimit, grabLimit int, windowSeconds int64) Budget {
+	floor := MinimumPacing
+	if kind == "oldboys" {
+		floor = OldBoysMinimumPacing
+	}
+	return budgetWithFloor(floor, minimumIntervalMS, queryLimit, grabLimit, windowSeconds)
+}
+
+func budgetWithFloor(floor time.Duration, minimumIntervalMS int64, queryLimit, grabLimit int, windowSeconds int64) Budget {
 	minimum := time.Duration(minimumIntervalMS) * time.Millisecond
-	if minimum < 3*time.Second {
-		minimum = 3 * time.Second
+	if minimum < floor {
+		minimum = floor
 	}
 	if queryLimit <= 0 {
 		queryLimit = ConservativeQueryLimit

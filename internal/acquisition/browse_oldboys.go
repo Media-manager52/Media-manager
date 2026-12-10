@@ -19,6 +19,14 @@ func oldBoysBrowseInput(in BrowseInput, media catalog.MediaItem) BrowseInput {
 	if media.Metadata != nil && strings.TrimSpace(media.Metadata.OriginalTitle) != "" {
 		in.Title = media.Metadata.OriginalTitle
 	}
+	// The year check of browseMatches uses the saved year; search by it too.
+	// A saved film without a year has no year check, so none is searched.
+	if media.Kind == catalog.KindMovie {
+		in.Year = 0
+		if media.Year != nil {
+			in.Year = *media.Year
+		}
+	}
 	return in
 }
 
@@ -41,15 +49,16 @@ const (
 	// serves every stream list for that title (all episodes share it).
 	oldBoysBrowseCacheTTL = 30 * time.Minute
 	// oldBoysBrowseRestTimeout bounds the background fetch of pages two to
-	// four: three pacing intervals of five seconds plus the requests.
+	// four: three pacing intervals plus the requests, with room for a slower
+	// owner-set pacing.
 	oldBoysBrowseRestTimeout = 90 * time.Second
 	maxOldBoysBrowseCache    = 200
 )
 
 // oldBoysBrowseObservations queries the native Danish provider for a stream
-// list. OldBoys is searched by title only, returns at most 25 rows per page
-// and allows one request every five seconds, so waiting for all four pages
-// held the whole list for up to twenty seconds while every Newznab indexer
+// list. OldBoys is searched by name (a film by title and year), returns at
+// most 25 rows per page and is paced between requests, so waiting for all
+// four pages held the whole list for many seconds while every Newznab indexer
 // had answered within a second.
 //
 // The list therefore gets page one at once. When page one is full, pages two

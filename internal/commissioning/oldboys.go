@@ -35,7 +35,7 @@ func (service *OldBoysService) Commission(ctx context.Context) (postgres.Integra
 	if err != nil {
 		return postgres.Integration{}, err
 	}
-	if err := service.Scheduler.Configure(integration.ID.String(), indexers.NewznabBudget(5000, 1000, 100, 86400)); err != nil {
+	if err := service.Scheduler.Configure(integration.ID.String(), indexers.IndexerBudget("oldboys", 2000, 1000, 100, 86400)); err != nil {
 		return postgres.Integration{}, err
 	}
 	guard := func(ctx context.Context) error { return service.Store.ValidateOldBoysSnapshot(ctx, integration, true) }

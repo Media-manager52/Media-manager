@@ -28,7 +28,7 @@ type IndexerSettingsPatch struct {
 
 const (
 	minIndexerIntervalMS = 3000
-	minOldBoysIntervalMS = 5000
+	minOldBoysIntervalMS = 2000
 	maxIndexerIntervalMS = 600000
 )
 
@@ -94,7 +94,7 @@ func (store *Commissioning) UpdateIndexerSettings(ctx context.Context, id uuid.U
 			floor = minOldBoysIntervalMS
 		}
 		if *patch.MinimumIntervalMS < floor || *patch.MinimumIntervalMS > maxIndexerIntervalMS {
-			return dbcore.Integration{}, dbcore.Refuse("invalid_minimum_interval", "minimum_interval_ms is outside the allowed range", "Use at least the provider floor (3000 ms; OldBoys 5000 ms) and at most 600000 ms.")
+			return dbcore.Integration{}, dbcore.Refuse("invalid_minimum_interval", "minimum_interval_ms is outside the allowed range", "Use at least the provider floor (3000 ms; OldBoys 2000 ms) and at most 600000 ms.")
 		}
 		config["minimum_interval_ms"], after["minimum_interval_ms"] = *patch.MinimumIntervalMS, *patch.MinimumIntervalMS
 	}

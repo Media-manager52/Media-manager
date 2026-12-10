@@ -427,11 +427,16 @@ func (u *usenetService) pickPremeasureCandidateReserve(t target, entries []strea
 		}
 		return u.measurableCopy(t, r, reserve)
 	}
+	// own is the card's own copy when it may be prepared.
+	own := func(entry streamEntry) bool {
+		r := entry.release
+		return !tried[normalizeReleaseTitle(r.Title)] && !isPackEntry(entry) && fightPart(r.Title) <= 1 && u.ownCopyUsable(r, reserve)
+	}
 	for _, entry := range entries {
 		// Only the measured copy itself: another indexer's copy of the
 		// name is another upload and is measured on its own.
-		if id, ok := usable(entry); ok && id == entry.release.ID && playableDanish(entry.release) && !u.onMount(t, entry, true) {
-			return premeasureCandidate{entry: entry, id: id, again: true}, true
+		if own(entry) && playableDanish(entry.release) && !u.onMount(t, entry, true) {
+			return premeasureCandidate{entry: entry, id: entry.release.ID, again: true}, true
 		}
 	}
 	var best premeasureCandidate
@@ -468,36 +473,64 @@ func (u *usenetService) pickPremeasureCandidateReserve(t target, entries []strea
 		if isMeasured(entry.release) || premeasureTier(entry.release, danishOriginal) == 0 || !u.onMount(t, entry, false) {
 			continue
 		}
-		if id, ok := usable(entry); ok && id == entry.release.ID {
-			return premeasureCandidate{entry: entry, id: id, remeasure: true}, true
+		if own(entry) {
+			return premeasureCandidate{entry: entry, id: entry.release.ID, remeasure: true}, true
 		}
 	}
 	return best, false
 }
 
-// measurableCopy is the choice to prepare for a card: the card's own copy,
-// or, when that is a treasure-maps copy or (with reserve) its indexer's
-// grabs are kept for viewers, another indexer's copy of the same release.
+// measurableCopy is the choice to prepare for a card: the copy of the same
+// release whose indexer has the most grabs left, so an indexer with a small
+// daily allowance is spared while another has plenty. A tie keeps the card's
+// own copy. Another copy counts only when it was listed by the same search
+// as the card (an older one may have expired) and its indexer is not
+// switched off. Treasure-maps copies and (with reserve) copies of an indexer
+// down to the viewers' reserve are never chosen. Without budgets it is the
+// card's own copy, else the newest copy from tonight's search.
 func (u *usenetService) measurableCopy(t target, r usenetRelease, reserve bool) (string, bool) {
-	excluded := func(indexer string) bool {
-		return skipMeasuring(indexer) || reserve && u.grabsReserved(indexer)
+	type copyOf struct {
+		id, indexer string
+		seen        time.Time
 	}
-	if releaseIDPattern.MatchString(r.ID) && !excluded(r.Indexer) {
-		return r.ID, true
-	}
-	// The copy from tonight's search: an older choice may have expired.
 	name := normalizeReleaseTitle(r.Title)
+	var copies []copyOf
 	u.mu.Lock()
-	defer u.mu.Unlock()
-	best, bestSeen := "", time.Time{}
+	since := time.Now().Add(-choiceFreshFor)
+	if own, ok := u.choices[r.ID]; ok && own.seenAt.Add(-sameSearchWindow).After(since) {
+		since = own.seenAt.Add(-sameSearchWindow)
+	}
 	for id, info := range u.choices {
-		if info.target == t && normalizeReleaseTitle(info.title) == name && !excluded(info.indexer) &&
+		if id != r.ID && info.target == t && normalizeReleaseTitle(info.title) == name && !skipMeasuring(info.indexer) &&
 			!multiSeasonTag.MatchString(info.title) && releaseIDPattern.MatchString(id) && !u.blockedLocked(info.healthKey) &&
-			time.Since(info.seenAt) < choiceFreshFor && info.seenAt.After(bestSeen) {
-			best, bestSeen = id, info.seenAt
+			info.seenAt.After(since) {
+			copies = append(copies, copyOf{id: id, indexer: info.indexer, seen: info.seenAt})
+		}
+	}
+	u.mu.Unlock()
+	best, bestSpare, bestSeen, bestOwn := "", 0, time.Time{}, false
+	if u.ownCopyUsable(r, reserve) {
+		best, bestSpare, bestOwn = r.ID, u.grabsSpare(r.Indexer), true
+	}
+	for _, c := range copies {
+		if reserve && u.grabsReserved(c.indexer) || u.indexerOff(c.indexer) {
+			continue
+		}
+		spare := u.grabsSpare(c.indexer)
+		if best == "" || spare > bestSpare || spare == bestSpare && !bestOwn && c.seen.After(bestSeen) {
+			best, bestSpare, bestSeen, bestOwn = c.id, spare, c.seen, false
 		}
 	}
 	return best, best != ""
+}
+
+// sameSearchWindow is how much earlier than the card another copy may have
+// been listed and still count as the same search.
+const sameSearchWindow = 10 * time.Second
+
+// ownCopyUsable reports that the card's own copy may be prepared.
+func (u *usenetService) ownCopyUsable(r usenetRelease, reserve bool) bool {
+	return releaseIDPattern.MatchString(r.ID) && !skipMeasuring(r.Indexer) && !(reserve && u.grabsReserved(r.Indexer))
 }
 
 // readyUnmeasured counts promising uploads that are ready but were never
