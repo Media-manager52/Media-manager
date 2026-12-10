@@ -4,6 +4,8 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+## [0.1.0-beta.61] - 2026-12-10
+
 ### Changed
 
 - **A season pack is measured once.** A season pack is one upload with the same spoken and subtitle languages in every episode (upload rules). Media Manager now gives the languages of one measured episode to every episode of the same pack upload (not its length or picture), and does not read the pack's other episodes. A saved season pack's cards show those measured languages for every episode; measuring when a kids list opens now includes season packs (not whole-series packs).
@@ -1016,6 +1018,7 @@ The first public beta: `main` at `0041902`, database schema 51. Everything Media
 - A subtitle-failed season output remained unpublished, undeleted, and visible for owner review as required.
 - The supported Docker stack, schema 30, production UI build, Go race suite, browser suite, and GitLab pipeline have passing evidence.
 
+[0.1.0-beta.61]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.61
 [0.1.0-beta.60]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.60
 [0.1.0-beta.59]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.59
 [0.1.0-beta.58]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.58
