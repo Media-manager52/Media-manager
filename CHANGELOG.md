@@ -6,6 +6,8 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+## [0.1.0-beta.59] - 2026-12-10
+
 ### Added
 
 - **The kids profile measures its films ahead of time.** A child's first stream list could not show measured Danish speech: measuring when a list opens takes seconds to a minute, and Nuvio does not fetch an open list again. With `STREMIO_KIDS_PREMEASURE_AT=HH:MM` (off by default) the kids profile makes sure each film has one upload that is ready in AltMount and whose own file was measured with Danish speech (or a library file with Danish speech): once when it starts and then every day at that time, the first screen of the home rows first (`STREMIO_KIDS_PREMEASURE_ROWS`, `STREMIO_KIDS_PREMEASURE_DEPTH`, default 8), then the rest of those rows and, with `STREMIO_KIDS_PREMEASURE_SCOPE=catalog`, every other film of the kids catalog. It prepares the most promising unmeasured upload (Danish original, Danish voice track named, `NORDiC.ENG`, then a Danish name tag; 1080p first) and the next one when the file has no Danish speech, through Media Manager as for a viewer, so indexer limits and pauses and grab allowances apply; never treasure-maps copies or season packs. Two films at a time at night, one during the day. A covered film's card stays ready after a restart while its file is on the mount. `premeasure/report.json` in the kids state folder gives every film's outcome and why a film is still missing, the preparations per indexer, and the first run's first screen as a measure set (covered before the first run and now); every kids movie list a viewer is shown is recorded with whether it had a ready Danish upload.
@@ -1004,6 +1006,7 @@ The first public beta: `main` at `0041902`, database schema 51. Everything Media
 - A subtitle-failed season output remained unpublished, undeleted, and visible for owner review as required.
 - The supported Docker stack, schema 30, production UI build, Go race suite, browser suite, and GitLab pipeline have passing evidence.
 
+[0.1.0-beta.59]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.59
 [0.1.0-beta.58]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.58
 [0.1.0-beta.57]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.57
 [0.1.0-beta.56]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.56
