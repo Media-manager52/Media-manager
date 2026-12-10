@@ -161,10 +161,20 @@ def mdblist_key() -> str:
     return env_value("MDBLIST_API_KEY")
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Refuse redirects: urllib would resend the Authorization header to any host."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise urllib.error.HTTPError(req.full_url, code, f"redirect to {newurl} refused", headers, fp)
+
+
+_opener = urllib.request.build_opener(_NoRedirect)
+
+
 def http_json(url: str, headers: dict[str, str], data: bytes | None = None, timeout: int = 40) -> dict | list:
     req = urllib.request.Request(url, data=data, headers=headers)
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as response:
+        with _opener.open(req, timeout=timeout) as response:
             return json.load(response)
     except urllib.error.HTTPError as err:
         body = err.read(300).decode("utf-8", "replace")

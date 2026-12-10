@@ -84,15 +84,14 @@ Compose install.
    (for example a missing public address), that page says why; Media Manager itself keeps
    running.
 
-6. **Curated catalogs (optional).** Build the snapshots once and then nightly:
-
-   ```sh
-   deploy/stremio/scripts/refresh-catalog-snapshot.sh main
-   deploy/stremio/scripts/refresh-catalog-snapshot.sh kids
-   # cron: 45 3 * * * <checkout>/deploy/stremio/scripts/refresh-catalog-snapshot.sh main
-   ```
-
-   The addon reloads a new snapshot within 30 seconds.
+6. **Curated catalogs.** Nothing to set up: Media Manager installs the default catalog settings
+   in the addon's data folder (`config/catalogs.json`, `config/catalogs-kids.json`) when it has
+   none, builds each profile's snapshot about a minute after the first start, and rebuilds it
+   every night (main 03:45, kids 04:15, Danish time). It needs a TMDB access token
+   (`TMDB_ACCESS_TOKEN` or the TMDB connection on the website); with `STREMIO_MDBLIST_API_KEY`
+   the MDBList rows and IMDb ratings come too. The addon reloads a new snapshot within 30
+   seconds; the log is `refresh.log` beside the snapshot. `STREMIO_CATALOG_REFRESH=off` leaves
+   the snapshots to an outside job such as `deploy/stremio/scripts/refresh-catalog-snapshot.sh`.
 
 ## Who watches what
 
@@ -265,11 +264,9 @@ older than 18 months always count as available. The file is updated only
 together with an accepted snapshot, and not at all when TMDB returns no
 watch providers.
 
-```cron
-45 3 * * * /path/to/media-manager/deploy/stremio/scripts/refresh-catalog-snapshot.sh main
-```
-
-To rebuild by hand, run `scripts/refresh-catalog-snapshot.sh main`. To update
+Media Manager rebuilds the main snapshot every night at 03:45 (see Setup, step 6). To rebuild
+by hand, run `scripts/refresh-catalog-snapshot.sh main`; it takes the same lock, so it never
+runs at the same time as Media Manager's own refresh. To update
 the committed seed instead:
 
 ```sh
@@ -375,19 +372,14 @@ The top-level `match` in `catalogs-kids.json` applies to every library
 Titles without an IMDb id are left out, since Stremio and Nuvio need one.
 
 The live kids snapshot is `kids-catalog/catalog-snapshot-kids.json`,
-outside git, and a nightly cron job refreshes it at 04:15. It rebuilds the
+outside git, and Media Manager refreshes it every night at 04:15. It rebuilds the
 snapshot, which picks up new titles on the MDBList lists. It installs the new
 snapshot only if it kept at least 90% of the rows and 80% of the titles, then
 the running addon reloads it within 30 seconds. It keeps the last valid snapshot
 if a replacement is unreadable, and playback continues during reload. Its log is
 `kids-catalog/refresh.log`:
 
-```cron
-15 4 * * * /path/to/media-manager/deploy/stremio/scripts/refresh-catalog-snapshot.sh kids
-```
-
-To rebuild by hand, run `scripts/refresh-catalog-snapshot.sh kids`
-(`scripts/refresh-catalog-snapshot.sh kids` does the same). To update the
+To rebuild by hand, run `scripts/refresh-catalog-snapshot.sh kids`. To update the
 committed seed instead, rebuild it after changing the config or when the MDBList lists
 have grown. It needs `STREMIO_MDBLIST_API_KEY` for the lists and the Common Sense
 ages; without it, the lists are skipped and only TMDB ratings count:

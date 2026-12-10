@@ -260,7 +260,7 @@ func (a *addon) manifest(w http.ResponseWriter, r *http.Request) {
 				catalogs = append(catalogs, entry)
 			}
 		}
-	} else {
+	} else if !a.cfg.KidsMode { // kids without a snapshot (yet) list no library rows
 		if a.catalogs != nil {
 			counts, genres := map[string]int{}, map[string][]string{}
 			loaded := false

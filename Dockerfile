@@ -28,13 +28,19 @@ LABEL org.opencontainers.image.title="Media Manager API" \
       org.opencontainers.image.revision="${COMMIT}" \
       org.opencontainers.image.licenses="AGPL-3.0-only" \
       org.opencontainers.image.source="https://github.com/Media-manager52/Media-manager"
-RUN apk add --no-cache ca-certificates ffmpeg postgresql18-client tzdata
+RUN apk add --no-cache ca-certificates ffmpeg postgresql18-client python3 tzdata
 COPY --from=api-build /out/media-manager /usr/local/bin/media-manager
 COPY LICENSE THIRD_PARTY_NOTICES.md /usr/share/doc/media-manager/
 COPY third_party /usr/share/doc/media-manager/third_party
 # The website, served by this process only when WEB_ROOT points here (the
 # one-service Cosmos install); otherwise the UI image serves it.
 COPY --from=ui-build /web/dist /usr/share/media-manager/web
+# The addon's curated catalogs: the default catalog settings (copied into the
+# addon's data folder when it has none) and the generator Media Manager runs
+# nightly to build the catalog snapshots.
+COPY deploy/stremio/scripts/gen_catalog_snapshot.py /usr/share/media-manager/stremio/
+COPY deploy/stremio/config/catalogs.json deploy/stremio/config/catalogs-kids.json /usr/share/media-manager/stremio/config/
+RUN chmod -R u=rwX,go=rX /usr/share/media-manager/stremio
 # A fresh named volume mounted here copies this folder's mode, so the API can
 # create its generated key file whatever user an installer runs it as (the key
 # file itself is 0600). The sticky bit stops other users removing it.

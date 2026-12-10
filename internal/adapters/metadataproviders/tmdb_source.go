@@ -93,6 +93,18 @@ func (source *TMDBSource) Client(ctx context.Context) (*TMDBClient, error) {
 	return client, nil
 }
 
+// AccessToken returns the current TMDB read access token, or "" when none is
+// set, for a tool that calls TMDB itself (the addon's catalog generator).
+func (source *TMDBSource) AccessToken(ctx context.Context) (string, error) {
+	if source == nil {
+		return "", nil
+	}
+	if source.EnvironmentToken != "" || source.Resolve == nil {
+		return source.EnvironmentToken, nil
+	}
+	return source.Resolve(ctx)
+}
+
 // MetadataSourceLabel labels identities proven by TMDB queried directly.
 func (source *TMDBSource) MetadataSourceLabel() string { return "tmdb_metadata" }
 

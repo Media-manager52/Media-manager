@@ -247,6 +247,10 @@ type Options struct {
 	// Token authorises those requests: Media Manager's player token, or its
 	// owner token when no player token is set.
 	Token string
+	// TMDBToken returns Media Manager's current TMDB access token (from the
+	// environment or the website's TMDB connection) for the catalog
+	// generator; without it the addon's own TMDB token is used.
+	TMDBToken func(context.Context) (string, error)
 }
 
 // Enabled reports whether the addon should run: STREMIO_ADDON_TOKEN is set,
@@ -402,6 +406,7 @@ func NewServer(ctx context.Context, options Options) (*Server, error) {
 	}()
 	profiles := make([]*addon, 0, len(configs))
 	for _, cfg := range configs {
+		installDefaultCatalogConfig(cfg)
 		profiles = append(profiles, newAddon(cfg, mm, cinemeta{base: cfg.CinemetaURL, client: apiClient}))
 	}
 	viewers := newViewerStore(dataPath("viewers.json"))
@@ -414,6 +419,7 @@ func NewServer(ctx context.Context, options Options) (*Server, error) {
 		go profile.watchCatalog(ctx)
 		go profile.runEpisodeSchedule(ctx)
 		go profile.runPremeasure(ctx)
+		go profile.runCatalogRefresh(ctx, options.TMDBToken)
 	}
 	links := Links{Version: addonVersion}
 	bases := map[string]string{}
