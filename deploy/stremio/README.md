@@ -473,26 +473,34 @@ or replace the source. Set the variable to `false` to disable sampling.
 After AltMount prepares an upload (for playback, a list prewarm or measuring),
 Media Manager reads the prepared file's tracks with ffprobe (header only) and
 the upload's NFO, and stores the result for that exact indexer upload (per
-episode for a series). Stream lists then show its measured spoken and embedded
+episode for a series). A season pack is one upload with the same spoken and
+subtitle languages in every episode (upload rules): one measured episode gives
+those languages to every episode of the pack, and its other episodes are not
+read. Stream lists then show its measured spoken and embedded
 subtitle languages; a copy of the same release on another indexer keeps its own
 facts, and a ready card that plays another copy's file shows no measured
 languages. For the NFO to be read, AltMount's `allowed_file_extensions` must
 include `.nfo`. `STREMIO_KIDS_MEASURE_ON_OPEN` (default `true`) prepares up to
 five unmeasured cards of each opened kids list in the background (two at a
-time, 100 a day, 30 minutes per title, never treasure-maps copies or season
-packs, never a fallback release); `STREMIO_MEASURE_ON_OPEN=true` does the same
+time, 100 a day, 30 minutes per title, never treasure-maps copies or
+whole-series packs, never a fallback release; a season pack is measured from
+one episode); `STREMIO_MEASURE_ON_OPEN=true` does the same
 for the main profile.
 
 Measuring on open comes too late for the list a child sees first, and Nuvio
 does not fetch an open list again. `STREMIO_KIDS_PREMEASURE_AT=HH:MM`
 (Europe/Copenhagen, off when empty) makes the kids profile measure its films
-ahead of time: once when the addon starts and then every day at that time. A run
+and series ahead of time: once when the addon starts and then every day at that
+time. A series is measured at its first episode (season 1, episode 1), the one
+a child opens first; a season pack covers the whole season with one grab and is
+measured from that one episode. A run
 goes first through the first screen of the home rows (the first
 `STREMIO_KIDS_PREMEASURE_DEPTH`, default 8, films of each row in
 `STREMIO_KIDS_PREMEASURE_ROWS`, comma-separated catalog ids; default the
-catalog's home movie rows outside teen libraries), then the rest of those rows,
+catalog's home movie and series rows outside teen libraries), then the rest of
+those rows,
 and with `STREMIO_KIDS_PREMEASURE_SCOPE=catalog` every other film of the kids
-catalog (teen rows last), each film once. Series are not included. The first
+catalog (teen rows last), each title once. The first
 screen is checked in full every run; another film is skipped while its upload is
 still ready, and after a check is looked at again after a week (a day when an
 indexer had reached its limit or did not answer). It works on two films at a time
@@ -507,8 +515,8 @@ name tag (`DANiSH`, `DAN.ENG`); 1080p before 720p and 2160p, a Dolby Vision name
 last. When its file has no Danish speech, the next promising upload is tried
 until the film is covered or none is left. Searches, grabs and preparations go
 through Media Manager as for a viewer, so each indexer's limits and pauses and
-Media Manager's grab allowances apply; treasure-maps copies and season packs
-are never prepared (another indexer's copy of the same release is). It leaves a
+Media Manager's grab allowances apply; treasure-maps copies and whole-series
+packs are never prepared (another indexer's copy of the same release is). It leaves a
 reserve for viewers: no copy is prepared from an indexer with a quarter or less
 of its daily grabs left (another indexer's copy is used, else the film is tried
 again the next day), and it pauses while an indexer has a quarter or less of its

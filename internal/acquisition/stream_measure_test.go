@@ -307,3 +307,28 @@ func TestMeasuredDolbyVisionProfile(t *testing.T) {
 		t.Fatalf("a name's HDR kept beside a measured Dolby Vision track: %q", got)
 	}
 }
+
+func TestASeasonPackEpisodeTakesOnlyTheLanguagesOfTheMeasuredOne(t *testing.T) {
+	first := MeasuredMedia{Version: MeasuredMediaVersion, File: "/nuvio/Show.S01/Show.S01E01.mkv", DurationSeconds: 1300, Width: 1920, Height: 1080, VideoCodec: "h264",
+		Audio:     []MeasuredAudio{{Language: "da", Codec: "aac", Channels: 2}},
+		Subtitles: []MeasuredSubtitle{{Language: "da"}}}
+	pack := packLanguages(first)
+	if pack.DurationSeconds != 0 || pack.Width != 0 || pack.VideoCodec != "" || pack.File != first.File {
+		t.Fatalf("pack languages kept another file's details: %+v", pack)
+	}
+	// Another episode keeps its own resolution and sound; only the
+	// languages come from the measured episode.
+	own := []releases.Fact{
+		{Name: "resolution", Values: []string{"720p"}, State: releases.FactObserved},
+		{Name: "audio_codec", Values: []string{"ac3"}, State: releases.FactObserved},
+		{Name: "audio_languages", Values: []string{"en"}, State: releases.FactInferred},
+	}
+	facts := map[string][]string{}
+	for _, fact := range applyPackLanguages(own, pack, time.Now()) {
+		facts[fact.Name] = fact.Values
+	}
+	if strings.Join(facts["audio_languages"], ",") != "da" || strings.Join(facts["subtitle_languages"], ",") != "da" ||
+		strings.Join(facts["resolution"], ",") != "720p" || strings.Join(facts["audio_codec"], ",") != "ac3" || len(facts[MeasuredFact]) == 0 {
+		t.Fatalf("facts = %v", facts)
+	}
+}

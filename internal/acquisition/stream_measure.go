@@ -138,6 +138,17 @@ func (p *StreamPreparer) measureUpload(ctx context.Context, key postgres.StreamM
 			return nil
 		}
 	}
+	if key.Part != "" {
+		// Owner rule (upload rules): one measured episode of a season pack
+		// gives the languages of every episode in it; the rest are not read.
+		uploads, err := store.StreamUploadMeasurements(ctx, []postgres.StreamMeasurementKey{key})
+		if err != nil {
+			return err
+		}
+		if other, found := uploads[key]; found && other.Part != key.Part && other.NZBSHA256 == hash && time.Since(other.MeasuredAt) < remeasureAfter {
+			return nil
+		}
+	}
 	integrations, err := store.ListIntegrations(ctx)
 	if err != nil {
 		return err

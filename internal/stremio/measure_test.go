@@ -109,13 +109,17 @@ func TestMeasureListPicksUnmeasuredCardsOnly(t *testing.T) {
 	a.usenet.choices[ids[3]] = choiceInfo{indexer: "First", title: "Other.Title.2019-D", target: target{Kind: "movie", IMDb: "tt0000001"}}
 	ids = append(ids, "55555555-5555-4555-8555-555555555555")
 	a.usenet.choices[ids[4]] = choiceInfo{indexer: "First", title: "Klaus.S01.1080p-E", target: tgt, seasonPack: true}
+	// A whole-series pack is not prepared to measure it.
+	ids = append(ids, "66666666-6666-4666-8666-666666666666")
+	a.usenet.choices[ids[5]] = choiceInfo{indexer: "First", title: "Klaus.S01-S03.1080p-F", target: tgt, seasonPack: true}
 	a.usenet.mu.Unlock()
 	streams := []map[string]any{}
 	for _, id := range ids {
 		streams = append(streams, map[string]any{"url": "https://addon.invalid/" + testToken + "/usenet/" + id})
 	}
+	// A season pack is measured from one episode.
 	picked := a.usenet.measureCandidates(tgt, streams, "")
-	if len(picked) != 1 || picked[0] != ids[0] {
+	if len(picked) != 2 || picked[0] != ids[0] || picked[1] != ids[4] {
 		t.Fatalf("picked %v", picked)
 	}
 	a.cfg.MeasureOnOpen = false

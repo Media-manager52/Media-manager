@@ -21,7 +21,10 @@ func (u *usenetService) persistReadyChoice(id, raw string, t target, info ...cho
 		default:
 			return errors.New("stream preparation is still running")
 		}
-		if old.Error == "" && old.URL == prepared && old.Target != nil && *old.Target == t && time.Since(old.At) < time.Hour && (len(info) == 0 || old.Choice != nil) {
+		// A choice that gained (or changed) its measurement is saved again:
+		// after a restart it must still play the measured upload.
+		sameChoice := len(info) == 0 || old.Choice != nil && old.Choice.Measured == info[0].measured && old.Choice.MeasuredPath == info[0].measuredPath
+		if old.Error == "" && old.URL == prepared && old.Target != nil && *old.Target == t && time.Since(old.At) < time.Hour && sameChoice {
 			return nil
 		}
 	}

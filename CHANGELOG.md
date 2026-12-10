@@ -4,6 +4,11 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Changed
+
+- **A season pack is measured once.** A season pack is one upload with the same spoken and subtitle languages in every episode (upload rules). Media Manager now gives the languages of one measured episode to every episode of the same pack upload (not its length or picture), and does not read the pack's other episodes. A saved season pack's cards show those measured languages for every episode; measuring when a kids list opens now includes season packs (not whole-series packs).
+- **Kids pre-measuring covers series.** Series in the kids rows are measured at their first episode, preferring a promising season pack, which covers the whole season with one grab. Default rows now include the home series rows.
+
 ## [0.1.0-beta.60] - 2026-12-10
 
 ### Fixed

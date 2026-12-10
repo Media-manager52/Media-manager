@@ -68,6 +68,8 @@ type choiceInfo struct {
 	seenAt time.Time
 	// background: only a background search (pre-measuring) listed it.
 	background bool
+	// audio and subtitles are the measured languages, when measured.
+	audio, subtitles []string
 }
 
 type usenetService struct {
@@ -211,6 +213,10 @@ func (u *usenetService) rememberChoice(release usenetRelease, t target, displayT
 	}
 	background = background && (!known || previous.background)
 	u.choices[release.ID] = choiceInfo{background: background, seenAt: time.Now(), media: t.Kind + ":" + t.IMDb, indexer: release.Indexer, title: release.Title, displayTitle: displayTitle, evidence: release.subtitleLabel(), size: size, healthKey: releaseHealthKey(release), year: year, target: t, seasonPack: release.value("release_scope") == "season_pack" || isSeasonPack(release.Title), danishAudio: hasDanishAudio(release), measured: isMeasured(release), measuredPath: measuredPath(release), needsDolbyVision: needsDolbyVision(release)}
+	if info := u.choices[release.ID]; info.measured {
+		info.audio, info.subtitles = release.values("audio_languages"), release.values("subtitle_languages")
+		u.choices[release.ID] = info
+	}
 
 	info := u.choices[release.ID]
 	u.mu.Unlock()
@@ -223,7 +229,7 @@ func (u *usenetService) rememberChoice(release usenetRelease, t target, displayT
 	}
 	// A measured copy is only bound to the prepared file it was measured
 	// from: its card states that file's languages.
-	if ready && releaseIDPattern.MatchString(release.ID) && u.validPrepared(raw) && (!info.measured || info.measuredPath == raw) {
+	if ready && releaseIDPattern.MatchString(release.ID) && u.validPrepared(raw) && (!info.measured || measuredUpload(info.measuredPath, raw, info.seasonPack)) {
 		if err := u.persistReadyChoice(release.ID, raw, t, info); err != nil {
 			logf("Could not persist reused stream selection")
 		}
@@ -646,6 +652,7 @@ func (u *usenetService) searchEntries(ctx context.Context, t target) ([]streamEn
 			continue
 		}
 		u.rememberChoice(release, t, title, year, ctx.Value(backgroundSearch{}) != nil)
+		u.rememberPackMeasurement(u.choice(release.ID))
 		usable = append(usable, release)
 	}
 	u.rememberSourceReport(t, title, result, usable)
@@ -893,7 +900,7 @@ func (a *addon) usenetPlay(w http.ResponseWriter, r *http.Request) {
 			raw, reused = "", false
 		}
 	}
-	if reused && info.measured && raw != info.measuredPath {
+	if reused && info.measured && !measuredUpload(info.measuredPath, raw, info.seasonPack) {
 		// The card described its own measured upload; another copy with
 		// the same name was prepared meanwhile. Play the one described.
 		raw, reused = "", false

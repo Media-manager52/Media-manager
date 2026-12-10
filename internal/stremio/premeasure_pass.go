@@ -43,9 +43,11 @@ const (
 	phaseCatalog     = 2
 )
 
-// premeasureFilm is one kids film in the order of a run.
+// premeasureFilm is one kids film or series in the order of a run. A series
+// is measured at its first episode, the one a child opens first.
 type premeasureFilm struct {
 	ID       string
+	Kind     string // "movie" (default) or "series"
 	Name     string
 	Language string
 	Places   []string // "row #position"
@@ -107,7 +109,7 @@ func (a *addon) premeasureRows() []string {
 	teen := a.teenLibraries()
 	var rows []string
 	for _, def := range a.catalogs.defs {
-		if def.Home && def.Type == "movie" && !def.Search && def.Episodes == "" && !teen[def.Library] {
+		if def.Home && (def.Type == "movie" || def.Type == "series") && !def.Search && def.Episodes == "" && !teen[def.Library] {
 			rows = append(rows, def.ID)
 		}
 	}
@@ -167,7 +169,11 @@ func (a *addon) premeasureFilms() []premeasureFilm {
 	index := map[string]int{}
 	var films []premeasureFilm
 	add := func(row string, position int, item catalogSnapshotItem, phase int) {
-		if item.Type != "" && item.Type != "movie" || !imdbIDPattern.MatchString(item.ID) {
+		kind := item.Type
+		if kind == "" {
+			kind = "movie"
+		}
+		if kind != "movie" && kind != "series" || !imdbIDPattern.MatchString(item.ID) {
 			return
 		}
 		place := fmt.Sprintf("%s #%d", row, position+1)
@@ -177,11 +183,11 @@ func (a *addon) premeasureFilms() []premeasureFilm {
 			}
 			return
 		}
-		if !a.kidsAllowed(target{Kind: "movie", IMDb: item.ID}) {
+		if !a.kidsAllowed(target{Kind: kind, IMDb: item.ID}) {
 			return
 		}
 		index[item.ID] = len(films)
-		films = append(films, premeasureFilm{ID: item.ID, Name: item.Name, Language: item.Language, Places: []string{place}, Phase: phase})
+		films = append(films, premeasureFilm{ID: item.ID, Kind: kind, Name: item.Name, Language: item.Language, Places: []string{place}, Phase: phase})
 	}
 	rows := a.premeasureRows()
 	for _, row := range rows {
@@ -444,4 +450,12 @@ func (u *usenetService) summarizePremeasure(report *premeasureReport, films []pr
 	}
 	report.MeasureSet = u.measureSetNow(outcomes)
 	report.FirstLists = u.firstListsSince(time.Now().Add(-24 * time.Hour))
+}
+
+// target is what a run measures: the film, or a series' first episode.
+func (film premeasureFilm) target() target {
+	if film.Kind == "series" {
+		return target{Kind: "series", IMDb: film.ID, Season: 1, Episode: 1}
+	}
+	return target{Kind: "movie", IMDb: film.ID}
 }

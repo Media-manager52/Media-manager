@@ -90,7 +90,25 @@ func (s *BrowseService) withMeasurements(ctx context.Context, result BrowseResul
 	work, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
 	defer cancel()
 	measurements, err := s.Search.Store.StreamMeasurements(work, keys)
-	if err != nil || len(measurements) == 0 {
+	if err != nil {
+		return result
+	}
+	// An episode of a season pack whose own file was not read takes the
+	// languages of the pack's measured episode: one upload has the same
+	// spoken and subtitle languages in every episode.
+	var episodes []postgres.StreamMeasurementKey
+	for index, key := range byRelease {
+		if found, ok := measurements[key]; known[index] && key.Part != "" && (!ok || found.Outcome != "measured") {
+			episodes = append(episodes, key)
+		}
+	}
+	uploads := map[postgres.StreamMeasurementKey]postgres.StreamMeasurement{}
+	if len(episodes) > 0 {
+		if uploads, err = s.Search.Store.StreamUploadMeasurements(work, episodes); err != nil {
+			uploads = nil
+		}
+	}
+	if len(measurements) == 0 && len(uploads) == 0 {
 		return result
 	}
 	out := result
@@ -101,11 +119,26 @@ func (s *BrowseService) withMeasurements(ctx context.Context, result BrowseResul
 			continue
 		}
 		measurement, found := measurements[byRelease[index]]
+		inherited := false
+		if !found || measurement.Outcome != "measured" {
+			// An episode this NZB could not be read from takes its
+			// season's languages only from the same NZB.
+			own := measurement
+			measurement, found = uploads[byRelease[index]]
+			if own.Outcome != "" && own.NZBSHA256 != measurement.NZBSHA256 {
+				found = false
+			}
+			inherited = true
+		}
 		if !found || measurement.Outcome != "measured" {
 			continue
 		}
 		var media MeasuredMedia
 		if json.Unmarshal(measurement.Media, &media) != nil || media.Version != MeasuredMediaVersion {
+			continue
+		}
+		if inherited {
+			out.Releases[index].Facts = applyPackLanguages(out.Releases[index].Facts, packLanguages(media), measurement.MeasuredAt)
 			continue
 		}
 		out.Releases[index].Facts = applyMeasuredFacts(out.Releases[index].Facts, media, measurement.MeasuredAt)
@@ -355,4 +388,44 @@ func channelLabel(channels int) string {
 		return strconv.Itoa(channels) + " channels"
 	}
 	return ""
+}
+
+// packLanguages keeps what one measured episode says about every episode of
+// its season pack: the spoken and subtitle languages (and the file it was
+// read from, so the addon knows the upload). Length, picture and the rest
+// belong to that one file.
+func packLanguages(media MeasuredMedia) MeasuredMedia {
+	return MeasuredMedia{Version: media.Version, File: media.File, Audio: media.Audio, Subtitles: media.Subtitles,
+		NFOAudio: media.NFOAudio, NFOSubtitles: media.NFOSubtitles, HasNFO: media.HasNFO}
+}
+
+// packLanguageFacts are what one measured episode states for the other
+// episodes of its season pack.
+var packLanguageFacts = map[string]bool{MeasuredFact: true, MeasuredPathFact: true, "audio_languages": true,
+	"subtitle_languages": true, "forced_subtitle_languages": true, "extra_audio_languages": true}
+
+// applyPackLanguages puts the measured episode's languages on another episode
+// of the same season pack. Only languages: the episode's own resolution,
+// sound and length stay as the indexer or the name state them.
+func applyPackLanguages(facts []releases.Fact, media MeasuredMedia, at time.Time) []releases.Fact {
+	replace := map[string]bool{"audio_language_hints": true}
+	var measured []releases.Fact
+	for name := range packLanguageFacts {
+		replace[name] = true
+	}
+	for _, fact := range measuredFacts(media, at) {
+		if packLanguageFacts[fact.Name] {
+			measured = append(measured, fact)
+		}
+	}
+	if _, _, keepIndexer := spokenLanguages(media); !keepIndexer {
+		replace["language"] = true
+	}
+	out := make([]releases.Fact, 0, len(facts)+len(measured))
+	for _, fact := range facts {
+		if !replace[fact.Name] {
+			out = append(out, fact)
+		}
+	}
+	return append(out, measured...)
 }
