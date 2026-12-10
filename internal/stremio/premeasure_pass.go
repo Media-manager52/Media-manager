@@ -18,17 +18,21 @@ import (
 //  2. with STREMIO_KIDS_PREMEASURE_SCOPE=catalog, every other film of the
 //     catalog, row by row (teen rows last).
 //
-// The first screen is checked in full every run. The rest is skipped while it
-// is covered (its file is on the mount) or was checked within a week (a day
-// when an indexer was at its limit). A run starts when the addon starts and
-// then every day at STREMIO_KIDS_PREMEASURE_AT; it works on two films at a
-// time at night (22-07) and one during the day, so a viewer's own preparation
-// is never queued behind many of them.
+// The first screen is checked in full every run (unless it was checked and
+// covered in the last 12 hours, so a restart does not search it all again).
+// The rest is skipped while it is covered (its file is on the mount) or was
+// checked within a week (a day when an indexer was at its limit, slow, or a
+// preparation failed). A run starts when the addon starts and then every day
+// at STREMIO_KIDS_PREMEASURE_AT; a run still going at that time stops taking
+// new films, so the next run checks the first screen again and then goes on
+// where the catalog was left. It works on two films at a time at night
+// (22-07) and one during the day, so a viewer's own preparation is never
+// queued behind many of them.
 //
 // The films of the first run's first screen are the measure set: every report
-// says how many of them had a ready Danish upload before the first run and how
-// many have one now, and the first-list records say whether a child's first
-// list of such a film had one.
+// says how many of them had a ready Danish upload before pre-measuring touched
+// them and how many have one now, and the first-list records say whether a
+// child's first list of such a film had one.
 
 const premeasureSlotPoll = 2 * time.Second
 
@@ -80,8 +84,9 @@ func (a *addon) runPremeasure(ctx context.Context) {
 		return
 	}
 	for {
-		a.premeasurePass(ctx)
-		timer := time.NewTimer(time.Until(nextPremeasure(time.Now(), a.cfg.PremeasureAt)))
+		next := nextPremeasure(time.Now(), a.cfg.PremeasureAt)
+		a.premeasurePass(ctx, next)
+		timer := time.NewTimer(time.Until(next))
 		select {
 		case <-ctx.Done():
 			timer.Stop()
@@ -277,7 +282,9 @@ func coveredOutcome(outcome string) bool {
 	return outcome == premeasureLibrary || outcome == premeasureReady || outcome == premeasureCovered
 }
 
-func (a *addon) premeasurePass(ctx context.Context) {
+// premeasurePass is one run. It checks the whole first screen, then takes
+// further films until the next run is due.
+func (a *addon) premeasurePass(ctx context.Context, until time.Time) {
 	u := a.usenet
 	films := a.premeasureFilms()
 	report := premeasureReport{Started: time.Now().UTC(), Running: true, Catalog: a.cfg.PremeasureCatalog, Rows: a.premeasureRows(),
@@ -291,9 +298,13 @@ func (a *addon) premeasurePass(ctx context.Context) {
 		}
 	}
 	logf("premeasure: run started: %d films, %d on the first screen", len(films), len(first))
+	// The first run's first screen becomes the measure set.
+	u.startMeasureSet(films, first)
 	results := make([]premeasureResult, len(films))
-	var mu sync.Mutex
+	var mu, saving sync.Mutex
 	save := func(final bool) {
+		saving.Lock()
+		defer saving.Unlock()
 		mu.Lock()
 		snapshot := report
 		snapshot.Films = nil
@@ -328,6 +339,9 @@ func (a *addon) premeasurePass(ctx context.Context) {
 		finished++
 		count := finished
 		mu.Unlock()
+		if result.Phase == phaseFirstScreen && result.Checked.IsZero() {
+			u.rememberMeasureBefore(result)
+		}
 		if len(result.Attempts) > 0 || result.Phase == phaseFirstScreen {
 			logf("premeasure: %s (%s): %s, %s", result.Name, result.IMDb, result.Outcome, result.Reason)
 		}
@@ -335,36 +349,49 @@ func (a *addon) premeasurePass(ctx context.Context) {
 			save(false)
 		}
 	}
-	a.premeasureRun(ctx, films, first, done)
+	a.premeasureRun(ctx, films, first, time.Time{}, done)
 	if ctx.Err() == nil {
-		// The first run's first screen becomes the measure set.
-		u.rememberMeasureSet(films, results, first)
 		save(false)
-		a.premeasureRun(ctx, films, rest, done)
+		a.premeasureRun(ctx, films, rest, until, done)
 	}
 	save(true)
 }
 
-// premeasureRun works on the films at the given indexes, a few at a time.
-func (a *addon) premeasureRun(ctx context.Context, films []premeasureFilm, indexes []int, done func(int, premeasureResult)) {
+// premeasureRun works on the films at the given indexes, a few at a time,
+// and takes no new film after until (zero: no end). A film whose earlier
+// outcome still holds is answered at once.
+func (a *addon) premeasureRun(ctx context.Context, films []premeasureFilm, indexes []int, until time.Time, done func(int, premeasureResult)) {
 	var wg sync.WaitGroup
 	var active atomic.Int32
+	freed := make(chan struct{}, 1)
 	for _, i := range indexes {
+		if ctx.Err() != nil || !until.IsZero() && time.Now().After(until) {
+			break
+		}
+		if earlier, ok := a.usenet.premeasureShortcut(films[i], time.Now()); ok {
+			done(i, earlier)
+			continue
+		}
 		for int(active.Load()) >= premeasureParallelNow(time.Now()) {
 			select {
 			case <-ctx.Done():
 				wg.Wait()
 				return
+			case <-freed:
 			case <-time.After(premeasureSlotPoll):
 			}
-		}
-		if ctx.Err() != nil {
-			break
 		}
 		active.Add(1)
 		wg.Add(1)
 		go func(i int) {
-			defer func() { active.Add(-1); wg.Done() }()
+			defer func() {
+				active.Add(-1)
+				wg.Done()
+				select {
+				case freed <- struct{}{}:
+				default:
+				}
+			}()
 			result := a.premeasureOne(ctx, films[i])
 			if ctx.Err() == nil {
 				done(i, result)

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -222,24 +223,31 @@ type premeasureCheck struct {
 	Limited bool      `json:"limited,omitempty"`
 }
 
-// premeasureShortcut is an earlier outcome for a film outside the first
-// screen: still covered (its file is on the mount), a library file checked
-// within a week, or missing and checked within a week (a day when an indexer
-// was at its limit).
+// premeasureShortcut is an earlier outcome that still holds: outside the
+// first screen a film still covered (its file is on the mount), a library
+// file checked within a week, or a film missing and checked within a week (a
+// day when an indexer was at its limit or something failed). On the first
+// screen only a covered film checked in the last 12 hours, so a restart does
+// not search the whole first screen again.
 func (u *usenetService) premeasureShortcut(film premeasureFilm, now time.Time) (premeasureResult, bool) {
 	result := premeasureResult{IMDb: film.ID, Name: film.Name, Places: film.Places, Phase: film.Phase}
 	u.premeasured.mu.Lock()
 	covered, isCovered := u.premeasured.films[film.ID]
 	check, isChecked := u.premeasured.checked[film.ID]
 	u.premeasured.mu.Unlock()
-	if isCovered && u.isPrepared(covered.Release) && u.validPrepared(covered.Path) {
-		result.Outcome, result.Reason, result.Release, result.Checked = premeasureReady, "Klar dansk udgave fra en tidligere kørsel", covered.Release, covered.CoveredAt
-		return result, true
+	age := now.Sub(check.At)
+	if film.Phase == phaseFirstScreen && (!isChecked || age >= premeasureFirstScreenRecheck || !coveredOutcome(check.Outcome)) {
+		return result, false
+	}
+	if isCovered {
+		if raw, ok := u.preparedFor(covered.Release); ok && raw == covered.Path && u.validPrepared(raw) {
+			result.Outcome, result.Reason, result.Release, result.Checked = premeasureReady, "Klar dansk udgave fra en tidligere kørsel", covered.Release, covered.CoveredAt
+			return result, true
+		}
 	}
 	if !isChecked {
 		return result, false
 	}
-	age := now.Sub(check.At)
 	switch {
 	case check.Outcome == premeasureLibrary && age < premeasureRecheck:
 	case check.Outcome == premeasureMissing && (age < premeasureRecheckLimited || !check.Limited && age < premeasureRecheck):
@@ -276,33 +284,60 @@ func (u *usenetService) saveChecked() {
 }
 
 // premeasureMeasureSet is the first run's first screen: the films the
-// improvement is measured on.
+// improvement is measured on. Before says, per film, whether it had a ready
+// Danish choice the first time pre-measuring looked at it, before it did
+// anything for it.
 type premeasureMeasureSet struct {
-	Since         time.Time `json:"since"`
-	Films         []string  `json:"films"`
-	CoveredBefore int       `json:"covered_before"`
+	Since  time.Time       `json:"since"`
+	Films  []string        `json:"films"`
+	Before map[string]bool `json:"before"`
 }
 
-// rememberMeasureSet saves the measure set after the first run's first
-// screen: how many of its films were covered before the run did anything.
-func (u *usenetService) rememberMeasureSet(films []premeasureFilm, results []premeasureResult, first []int) {
+// startMeasureSet makes the first run's first screen the measure set.
+func (u *usenetService) startMeasureSet(films []premeasureFilm, first []int) {
 	u.premeasured.mu.Lock()
 	if u.premeasured.measure != nil || len(first) == 0 {
 		u.premeasured.mu.Unlock()
 		return
 	}
-	set := &premeasureMeasureSet{Since: time.Now().UTC()}
+	set := &premeasureMeasureSet{Since: time.Now().UTC(), Before: map[string]bool{}}
 	for _, i := range first {
 		set.Films = append(set.Films, films[i].ID)
-		if outcome := results[i].Outcome; outcome == premeasureLibrary || outcome == premeasureReady {
-			set.CoveredBefore++
-		}
 	}
 	u.premeasured.measure = set
-	body, err := json.MarshalIndent(set, "", "  ")
+	u.premeasured.mu.Unlock()
+	u.saveMeasureSet()
+}
+
+// rememberMeasureBefore notes a measure-set film's state the first time
+// pre-measuring checked it; a run cut short keeps the films it reached.
+func (u *usenetService) rememberMeasureBefore(result premeasureResult) {
+	u.premeasured.mu.Lock()
+	set := u.premeasured.measure
+	if set == nil || !slices.Contains(set.Films, result.IMDb) {
+		u.premeasured.mu.Unlock()
+		return
+	}
+	if _, known := set.Before[result.IMDb]; known {
+		u.premeasured.mu.Unlock()
+		return
+	}
+	if set.Before == nil {
+		set.Before = map[string]bool{}
+	}
+	set.Before[result.IMDb] = result.Outcome == premeasureLibrary || result.Outcome == premeasureReady
+	u.premeasured.mu.Unlock()
+	u.saveMeasureSet()
+}
+
+func (u *usenetService) saveMeasureSet() {
+	u.premeasured.writeMu.Lock()
+	defer u.premeasured.writeMu.Unlock()
+	u.premeasured.mu.Lock()
+	body, err := json.MarshalIndent(u.premeasured.measure, "", "  ")
 	u.premeasured.mu.Unlock()
 	if err == nil {
-		err = u.writePremeasureFile("measure-set.json", body)
+		err = u.writePremeasureFileLocked("measure-set.json", body)
 	}
 	if err != nil {
 		logf("premeasure: could not save the measure set: %v", err)
@@ -310,21 +345,40 @@ func (u *usenetService) rememberMeasureSet(films []premeasureFilm, results []pre
 }
 
 // measureSetNow counts the measure set's films with a ready Danish choice:
-// this run's outcome when it has one, else the last checked outcome.
+// this run's outcome when it has one, else a library file or a covered upload
+// still on the mount.
 func (u *usenetService) measureSetNow(outcomes map[string]string) premeasureMeasure {
 	u.premeasured.mu.Lock()
-	defer u.premeasured.mu.Unlock()
 	set := u.premeasured.measure
 	if set == nil {
+		u.premeasured.mu.Unlock()
 		return premeasureMeasure{}
 	}
-	result := premeasureMeasure{Since: set.Since, Films: len(set.Films), CoveredBefore: set.CoveredBefore}
-	for _, id := range set.Films {
-		outcome, ok := outcomes[id]
-		if !ok {
-			outcome = u.premeasured.checked[id].Outcome
+	result := premeasureMeasure{Since: set.Since, Films: len(set.Films)}
+	for _, before := range set.Before {
+		if before {
+			result.CoveredBefore++
 		}
-		if coveredOutcome(outcome) {
+	}
+	type earlier struct {
+		outcome string
+		film    premeasuredFilm
+		covered bool
+	}
+	rest := map[string]earlier{}
+	for _, id := range set.Films {
+		if outcome, ok := outcomes[id]; ok {
+			if coveredOutcome(outcome) {
+				result.CoveredNow++
+			}
+			continue
+		}
+		film, covered := u.premeasured.films[id]
+		rest[id] = earlier{outcome: u.premeasured.checked[id].Outcome, film: film, covered: covered}
+	}
+	u.premeasured.mu.Unlock()
+	for _, film := range rest {
+		if film.outcome == premeasureLibrary || film.covered && u.validPrepared(film.film.Path) {
 			result.CoveredNow++
 		}
 	}

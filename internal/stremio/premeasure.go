@@ -52,6 +52,9 @@ const (
 	// had reached its limit or did not answer (its uploads were missing).
 	premeasureRecheck        = 7 * 24 * time.Hour
 	premeasureRecheckLimited = 20 * time.Hour
+	// premeasureFirstScreenRecheck: a covered first-screen film checked
+	// this recently is not searched again when the addon restarts.
+	premeasureFirstScreenRecheck = 12 * time.Hour
 )
 
 var (
@@ -133,15 +136,21 @@ func (a *addon) premeasureOne(ctx context.Context, film premeasureFilm) (result 
 	u := a.usenet
 	t := target{Kind: "movie", IMDb: film.ID}
 	result = premeasureResult{IMDb: film.ID, Name: film.Name, Places: film.Places, Phase: film.Phase}
-	if film.Phase > 0 {
-		if earlier, ok := u.premeasureShortcut(film, time.Now()); ok {
-			return earlier
-		}
+	if earlier, ok := u.premeasureShortcut(film, time.Now()); ok {
+		return earlier
 	}
 	defer func() {
-		if ctx.Err() == nil {
-			u.rememberChecked(result)
+		if ctx.Err() != nil {
+			return
 		}
+		// A slow or refused preparation or measurement says nothing about
+		// the film: it is checked again tomorrow, not in a week.
+		for _, attempt := range result.Attempts {
+			if attempt.Result == attemptNotMeasured || attempt.Result == attemptNotReady || strings.HasPrefix(attempt.Result, attemptFailedPrefix) {
+				result.Limited = true
+			}
+		}
+		u.rememberChecked(result)
 	}()
 	// The next list for the film is built from what tonight found.
 	defer a.dropStreams(t)
@@ -161,7 +170,8 @@ func (a *addon) premeasureOne(ctx context.Context, film premeasureFilm) (result 
 			result.Outcome, result.Reason, result.Limited = premeasureMissing, "Søgningen hos indexerne fejlede", true
 			return result
 		}
-		result.Limited = u.wasLimited(t.Kind + ":" + t.stremioID())
+		key := t.Kind + ":" + t.stremioID()
+		result.Limited = u.wasLimited(key) || u.wasIncomplete(key)
 		if entry, ok := u.readyDanishEntry(entries); ok {
 			result.Outcome, result.Reason = premeasureReady, "Der var allerede en klar udgave med målt dansk tale"
 			if len(result.Attempts) > 0 {
@@ -175,7 +185,7 @@ func (a *addon) premeasureOne(ctx context.Context, film premeasureFilm) (result 
 		if !ok {
 			result.Outcome, result.Reason = premeasureMissing, premeasureMissingReason(entries, result.Attempts, u.readyUnmeasured(entries, danishOriginal))
 			if result.Limited {
-				result.Reason += " (en eller flere indexere svarede ikke eller havde nået deres grænse; prøves igen i morgen)"
+				result.Reason += " (en indexer svarede ikke, var langsom eller havde nået sin grænse, eller en klargøring fejlede; prøves igen i morgen)"
 			}
 			return result
 		}

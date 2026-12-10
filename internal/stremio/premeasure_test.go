@@ -196,6 +196,10 @@ func TestPremeasureSaysWhyAFilmIsStillMissing(t *testing.T) {
 	if !strings.Contains(result.Reason, "1 uden dansk tale") || !strings.Contains(result.Reason, "1 kunne ikke klargøres") {
 		t.Fatalf("reason = %q", result.Reason)
 	}
+	// A failed preparation says nothing about the film: tomorrow again.
+	if !result.Limited {
+		t.Fatal("a film with a failed preparation waits a week")
+	}
 	none := premeasureMissingReason([]streamEntry{{}, {}}, nil, 0)
 	if !strings.Contains(none, "Ingen af de 2 udgaver") {
 		t.Fatalf("reason without promising uploads = %q", none)
@@ -376,14 +380,14 @@ func TestPremeasureRunReportsTheMeasureSet(t *testing.T) {
 		}
 		return report
 	}
-	a.premeasurePass(context.Background())
+	a.premeasurePass(context.Background(), time.Time{})
 	report := read()
 	if report.Running || report.Total != 1 || report.Covered != 1 || report.CoveredThisRun != 1 || report.FirstScreen != (premeasureCount{Films: 1, Covered: 1}) ||
 		report.MeasureSet.Films != 1 || report.MeasureSet.CoveredBefore != 0 || report.MeasureSet.CoveredNow != 1 || report.Preparations != 1 {
 		t.Fatalf("report = %+v", report)
 	}
 	// A later run keeps the first run's "before".
-	a.premeasurePass(context.Background())
+	a.premeasurePass(context.Background(), time.Time{})
 	if report := read(); report.MeasureSet.CoveredBefore != 0 || report.MeasureSet.CoveredNow != 1 || report.CoveredThisRun != 0 || report.Preparations != 0 {
 		t.Fatalf("second report = %+v", report)
 	}
@@ -458,5 +462,76 @@ func TestFirstListsRecordWhetherAReadyDanishUploadWasThere(t *testing.T) {
 	want := firstListsSummary{Opened: 3, WithReadyDanish: 2}
 	if got != want {
 		t.Fatalf("summary = %+v, want %+v", got, want)
+	}
+}
+
+func TestFinishedPreparationsNeverBlockANewOne(t *testing.T) {
+	a := newAddon(config{UsenetEnabled: true, UsenetStateDir: t.TempDir(), AltMountRoot: t.TempDir(), AddonToken: testToken}, nil, cinemeta{})
+	u := a.usenet
+	finished := make(chan struct{})
+	close(finished)
+	u.mu.Lock()
+	for i := 0; i < 1024; i++ {
+		u.streams[fmt.Sprintf("done-%d", i)] = &preparedStream{At: time.Now().Add(time.Duration(i) * time.Second), done: finished}
+	}
+	u.streams["running"] = &preparedStream{At: time.Now().Add(-time.Hour), done: make(chan struct{})}
+	u.trimFinishedLocked(1024)
+	_, oldest := u.streams["done-0"]
+	_, running := u.streams["running"]
+	size := len(u.streams)
+	u.mu.Unlock()
+	if size >= 1024 || oldest || !running {
+		t.Fatalf("size=%d oldest kept=%v running kept=%v", size, oldest, running)
+	}
+}
+
+func TestPremeasureRunTakesNoNewFilmAfterItsTime(t *testing.T) {
+	m := &premeasureMM{releases: []usenetRelease{{ID: idDanish, Title: "Film.2019.NORDiC.ENG.1080p.WEB-DL-A", Indexer: "One"}}, audio: map[string][]string{idDanish: {"da"}}}
+	a := newPremeasureAddon(t, m, "en")
+	films := []premeasureFilm{{ID: "tt0000001", Name: "Film", Phase: phaseCatalog}}
+	called := 0
+	a.premeasureRun(context.Background(), films, []int{0}, time.Now().Add(-time.Minute), func(int, premeasureResult) { called++ })
+	if called != 0 || len(m.prepares) != 0 {
+		t.Fatalf("a film was taken after the run's time: %d results, %v prepared", called, m.prepares)
+	}
+}
+
+func TestMeasureSetKeepsTheFirstLookAtEachFilm(t *testing.T) {
+	a := newAddon(config{KidsMode: true, UsenetEnabled: true, UsenetStateDir: t.TempDir(), AltMountRoot: t.TempDir(), AddonToken: testToken}, nil, cinemeta{})
+	u := a.usenet
+	films := []premeasureFilm{{ID: "tt0000001"}, {ID: "tt0000002"}}
+	u.startMeasureSet(films, []int{0, 1})
+	u.startMeasureSet([]premeasureFilm{{ID: "tt0000003"}}, []int{0}) // a later run keeps the first set
+	u.rememberMeasureBefore(premeasureResult{IMDb: "tt0000001", Outcome: premeasureLibrary})
+	// A run cut short covered the second film; a later run must not
+	// count it as covered before.
+	u.rememberMeasureBefore(premeasureResult{IMDb: "tt0000002", Outcome: premeasureCovered})
+	u.rememberMeasureBefore(premeasureResult{IMDb: "tt0000002", Outcome: premeasureReady})
+	u.rememberMeasureBefore(premeasureResult{IMDb: "tt0000003", Outcome: premeasureReady})
+	got := u.measureSetNow(map[string]string{"tt0000001": premeasureLibrary, "tt0000002": premeasureReady})
+	if got.Films != 2 || got.CoveredBefore != 1 || got.CoveredNow != 2 {
+		t.Fatalf("measure set = %+v", got)
+	}
+	restarted := newAddon(a.cfg, nil, cinemeta{})
+	restarted.usenet.loadPremeasured()
+	if got := restarted.usenet.measureSetNow(nil); got.Films != 2 || got.CoveredBefore != 1 {
+		t.Fatalf("after a restart = %+v", got)
+	}
+}
+
+func TestFirstScreenIsSearchedAgainUnlessCoveredRecently(t *testing.T) {
+	a := newAddon(config{KidsMode: true, UsenetEnabled: true, UsenetStateDir: t.TempDir(), AltMountRoot: t.TempDir(), AddonToken: testToken}, nil, cinemeta{})
+	u, now := a.usenet, time.Now()
+	film := premeasureFilm{ID: "tt0000001", Phase: phaseFirstScreen}
+	u.rememberChecked(premeasureResult{IMDb: "tt0000001", Outcome: premeasureMissing})
+	if _, ok := u.premeasureShortcut(film, now); ok {
+		t.Fatal("a missing first-screen film was not searched again")
+	}
+	u.rememberChecked(premeasureResult{IMDb: "tt0000001", Outcome: premeasureLibrary})
+	if _, ok := u.premeasureShortcut(film, now.Add(time.Hour)); !ok {
+		t.Fatal("a first-screen film covered an hour ago was searched again")
+	}
+	if _, ok := u.premeasureShortcut(film, now.Add(13*time.Hour)); ok {
+		t.Fatal("a first-screen film was not checked again the next run")
 	}
 }

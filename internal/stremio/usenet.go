@@ -745,7 +745,7 @@ func (u *usenetService) prepare(ctx context.Context, id string) (string, error) 
 				u.mu.Unlock()
 				return "", errors.New("could not read preparation state")
 			}
-			if len(u.streams) >= 1024 {
+			if u.trimFinishedLocked(1024); len(u.streams) >= 1024 {
 				u.mu.Unlock()
 				return "", errors.New("For mange klargøringer på én gang. Prøv igen om lidt.")
 			}
