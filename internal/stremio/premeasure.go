@@ -401,10 +401,11 @@ func filesHaveDanishSpeech(files []managedFile) bool {
 	return false
 }
 
-// noteKidsList records a kids movie list a viewer opened: how often a child's
-// first list has a ready Danish upload.
-func (a *addon) noteKidsList(ctx context.Context, t target, streams []map[string]any) {
-	if !a.cfg.KidsMode || a.usenet == nil || t.Kind != "movie" || ctx.Value(noListPrewarm{}) != nil {
+// noteKidsList records a kids movie list a viewer was shown: how often a
+// child's first list has a ready Danish upload. A list that failed or whose
+// viewer left before it came is not a list the viewer saw.
+func (a *addon) noteKidsList(ctx context.Context, t target, streams []map[string]any, err error) {
+	if err != nil || ctx.Err() != nil || !a.cfg.KidsMode || a.usenet == nil || t.Kind != "movie" {
 		return
 	}
 	library, _ := a.libraryDanish.Load(t.Kind + ":" + t.stremioID())
@@ -438,16 +439,17 @@ func playableDanish(r usenetRelease) bool {
 // with Danish speech and is still on the mount.
 func (u *usenetService) readyDanishEntry(entries []streamEntry) (streamEntry, bool) {
 	for _, entry := range entries {
-		if playableDanish(entry.release) && !isPackEntry(entry) && u.onMount(entry) {
+		if playableDanish(entry.release) && !isPackEntry(entry) && u.onMount(entry, false) {
 			return entry, true
 		}
 	}
 	return streamEntry{}, false
 }
 
-// onMount reports a ready entry whose prepared file is on the mount. A ready
-// mark whose file is gone is dropped, so the upload is prepared again.
-func (u *usenetService) onMount(entry streamEntry) bool {
+// onMount reports a ready entry whose prepared file is on the mount. With
+// evict, a ready mark whose file is gone is dropped, so the upload is
+// prepared again (the covered film stays listed until it is covered again).
+func (u *usenetService) onMount(entry streamEntry, evict bool) bool {
 	if !entry.ready || isPackEntry(entry) {
 		return false
 	}
@@ -455,8 +457,12 @@ func (u *usenetService) onMount(entry streamEntry) bool {
 	if ok && u.validPrepared(raw) {
 		return true
 	}
-	if ok {
-		u.evictPrepared(entry.release.Title)
+	if ok && evict {
+		u.mu.Lock()
+		if u.preparedTitles[normalizeReleaseTitle(entry.release.Title)] == raw {
+			delete(u.preparedTitles, normalizeReleaseTitle(entry.release.Title))
+		}
+		u.mu.Unlock()
 	}
 	return false
 }
@@ -520,7 +526,9 @@ func (u *usenetService) pickPremeasureCandidate(t target, entries []streamEntry,
 		return u.measurableCopy(t, r)
 	}
 	for _, entry := range entries {
-		if id, ok := usable(entry); ok && playableDanish(entry.release) && !u.onMount(entry) {
+		// Only the measured copy itself: another indexer's copy of the
+		// name is another upload and is measured on its own.
+		if id, ok := usable(entry); ok && id == entry.release.ID && playableDanish(entry.release) && !u.onMount(entry, true) {
 			return premeasureCandidate{entry: entry, id: id, again: true}, true
 		}
 	}
@@ -528,7 +536,7 @@ func (u *usenetService) pickPremeasureCandidate(t target, entries []streamEntry,
 	var bestKey [3]int
 	found := false
 	for position, entry := range entries {
-		if isMeasured(entry.release) || u.onMount(entry) {
+		if isMeasured(entry.release) || u.onMount(entry, true) {
 			continue
 		}
 		tier := premeasureTier(entry.release, danishOriginal)
@@ -554,14 +562,16 @@ func (u *usenetService) measurableCopy(t target, r usenetRelease) (string, bool)
 	if releaseIDPattern.MatchString(r.ID) && !skipMeasuring(r.Indexer) {
 		return r.ID, true
 	}
+	// The copy from tonight's search: an older choice may have expired.
 	name := normalizeReleaseTitle(r.Title)
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	best := ""
+	best, bestSeen := "", time.Time{}
 	for id, info := range u.choices {
 		if info.target == t && normalizeReleaseTitle(info.title) == name && !skipMeasuring(info.indexer) &&
-			!info.seasonPack && releaseIDPattern.MatchString(id) && !u.blockedLocked(info.healthKey) && (best == "" || id < best) {
-			best = id
+			!info.seasonPack && releaseIDPattern.MatchString(id) && !u.blockedLocked(info.healthKey) &&
+			time.Since(info.seenAt) < choiceFreshFor && info.seenAt.After(bestSeen) {
+			best, bestSeen = id, info.seenAt
 		}
 	}
 	return best, best != ""
@@ -572,7 +582,7 @@ func (u *usenetService) measurableCopy(t target, r usenetRelease) (string, bool)
 func (u *usenetService) readyUnmeasured(entries []streamEntry, danishOriginal bool) int {
 	count := 0
 	for _, entry := range entries {
-		if !isMeasured(entry.release) && premeasureTier(entry.release, danishOriginal) > 0 && u.onMount(entry) {
+		if !isMeasured(entry.release) && premeasureTier(entry.release, danishOriginal) > 0 && u.onMount(entry, false) {
 			count++
 		}
 	}

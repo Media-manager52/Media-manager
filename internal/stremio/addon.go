@@ -474,7 +474,7 @@ func (a *addon) stream(w http.ResponseWriter, r *http.Request) {
 		logf("stream %s: %v", t.stremioID(), err)
 		streams = []map[string]any{}
 	}
-	a.noteKidsList(r.Context(), t, streams)
+	a.noteKidsList(r.Context(), t, streams, err)
 	// The publisher's source is independent of library and indexer availability.
 	// Clip the slice before appending so concurrent callers sharing the cached
 	// backing array never race.
@@ -564,7 +564,6 @@ func (a *addon) invalidateStreams() {
 func (a *addon) loadStreams(ctx context.Context, t target) ([]map[string]any, error) {
 	// Search alongside local lookups even when a file is already ready. Ready
 	// files lead the combined list without hiding alternative releases.
-	a.libraryDanish.Delete(t.Kind + ":" + t.stremioID())
 	usenet := make(chan []map[string]any, 1)
 	go func() {
 		if a.usenet == nil {

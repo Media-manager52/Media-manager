@@ -257,8 +257,10 @@ func TestPremeasurePreparesAnotherIndexersCopyInsteadOfTreasureMaps(t *testing.T
 	u, film := a.usenet, target{Kind: "movie", IMDb: "tt0000001"}
 	title := "Film.2019.NORDiC.ENG.1080p.WEB-DL-B"
 	u.mu.Lock()
-	u.choices[idTreas] = choiceInfo{title: title, indexer: "treasure-maps {DK}", target: film}
-	u.choices[idEnglish] = choiceInfo{title: title, indexer: "One", target: film}
+	u.choices[idTreas] = choiceInfo{title: title, indexer: "treasure-maps {DK}", target: film, seenAt: time.Now()}
+	u.choices[idEnglish] = choiceInfo{title: title, indexer: "One", target: film, seenAt: time.Now()}
+	// An older search's copy may have expired at Media Manager.
+	u.choices["11111111-1111-4111-8111-000000000000"] = choiceInfo{title: title, indexer: "Two", target: film, seenAt: time.Now().Add(-choiceFreshFor)}
 	u.mu.Unlock()
 	entries := []streamEntry{{release: usenetRelease{ID: idTreas, Title: title, Indexer: "treasure-maps {DK}"}}}
 	next, ok := u.pickPremeasureCandidate(film, entries, map[string]bool{}, false)
