@@ -453,11 +453,11 @@ func TestFirstListsRecordWhetherAReadyDanishUploadWasThere(t *testing.T) {
 	ctx := withViewer(context.Background(), requestViewer{Name: "Liv", Profile: "kids"})
 	english := []map[string]any{{"url": "https://x/" + testToken + "/usenet/" + idEnglish}}
 	danish := []map[string]any{{"url": "https://x/" + testToken + "/usenet/" + idDanish}}
-	u.noteList(ctx, film, english, false) // first list: no ready Danish upload
+	u.noteList(ctx, film, english, false)() // first list: no ready Danish upload
 	u.rememberPrepared("/nuvio/a/movie.mkv", "Film.2019.1080p-A")
-	u.noteList(ctx, film, danish, false) // same day again: not a first list
-	u.noteList(withViewer(context.Background(), requestViewer{Name: "William", Profile: "kids"}), film, danish, false)
-	u.noteList(ctx, target{Kind: "movie", IMDb: "tt0000002"}, english, true) // a library file with Danish speech
+	u.noteList(ctx, film, danish, false)() // same day again: not a first list
+	u.noteList(withViewer(context.Background(), requestViewer{Name: "William", Profile: "kids"}), film, danish, false)()
+	u.noteList(ctx, target{Kind: "movie", IMDb: "tt0000002"}, english, true)() // a library file with Danish speech
 	got := u.firstListsSince(time.Now().Add(-time.Hour))
 	want := firstListsSummary{Opened: 3, WithReadyDanish: 2}
 	if got != want {
@@ -533,5 +533,78 @@ func TestFirstScreenIsSearchedAgainUnlessCoveredRecently(t *testing.T) {
 	}
 	if _, ok := u.premeasureShortcut(film, now.Add(13*time.Hour)); ok {
 		t.Fatal("a first-screen film was not checked again the next run")
+	}
+}
+
+func TestBackgroundChoicesAreForgottenBeforeAViewersList(t *testing.T) {
+	a := newAddon(config{KidsMode: true, UsenetEnabled: true, UsenetStateDir: t.TempDir(), AltMountRoot: t.TempDir(), AddonToken: testToken}, nil, cinemeta{})
+	u, film := a.usenet, target{Kind: "movie", IMDb: "tt0000001"}
+	// The oldest choice is the one a child's open list shows.
+	u.rememberChoice(usenetRelease{ID: idEnglish, Title: "Film.2019.1080p-A"}, film, "Film", 2019, false)
+	for i := 0; i < maxChoices; i++ {
+		u.rememberChoice(usenetRelease{ID: fmt.Sprintf("bg-%d", i), Title: "Other.2019.1080p-B"}, film, "Other", 2019, true)
+	}
+	if u.choice(idEnglish).target != film {
+		t.Fatal("pre-measuring pushed a viewer's choice out")
+	}
+	// A memory full of fresh viewer choices: a background choice never
+	// pushes one out; old background choices go.
+	u.mu.Lock()
+	u.choices = map[string]choiceInfo{}
+	for i := 0; i < maxChoices-1; i++ {
+		u.choices[fmt.Sprintf("viewer-%d", i)] = choiceInfo{seenAt: time.Now().Add(-time.Hour)}
+	}
+	u.choices["bg-old"] = choiceInfo{seenAt: time.Now().Add(-time.Hour), background: true}
+	u.capChoicesLocked(true)
+	_, bg := u.choices["bg-old"]
+	viewers := len(u.choices)
+	u.choices[idEnglish] = choiceInfo{target: film, seenAt: time.Now()}
+	u.mu.Unlock()
+	if bg || viewers != maxChoices-1 {
+		t.Fatalf("old background kept=%v, viewer choices left %d", bg, viewers)
+	}
+	// At twice the size only background choices go.
+	u.mu.Lock()
+	u.choices = map[string]choiceInfo{}
+	for i := 0; i < 2*maxChoices-1; i++ {
+		u.choices[fmt.Sprintf("viewer-%d", i)] = choiceInfo{seenAt: time.Now().Add(-time.Hour)}
+	}
+	u.choices["bg-new"] = choiceInfo{seenAt: time.Now(), background: true}
+	u.capChoicesLocked(true)
+	_, bg = u.choices["bg-new"]
+	viewers = len(u.choices)
+	u.choices[idEnglish] = choiceInfo{target: film, seenAt: time.Now()}
+	u.mu.Unlock()
+	if bg || viewers != 2*maxChoices-1 {
+		t.Fatalf("at twice the size: background kept=%v, viewer choices left %d", bg, viewers)
+	}
+	// A background search does not turn a viewer's choice into a background one.
+	u.rememberChoice(usenetRelease{ID: idEnglish, Title: "Film.2019.1080p-A"}, film, "Film", 2019, true)
+	u.mu.Lock()
+	background := u.choices[idEnglish].background
+	u.mu.Unlock()
+	if background {
+		t.Fatal("a viewer's choice became a background choice")
+	}
+}
+
+func TestReadyUnmeasuredUploadIsMeasuredAgainLast(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "nuvio", "a"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "nuvio", "a", "movie.mkv"), []byte("0123456789"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a := newAddon(config{KidsMode: true, UsenetEnabled: true, UsenetStateDir: t.TempDir(), AltMountRoot: root, AddonToken: testToken}, nil, cinemeta{})
+	u, film := a.usenet, target{Kind: "movie", IMDb: "tt0000001"}
+	u.rememberPrepared("/nuvio/a/movie.mkv", "Film.2019.NORDiC.ENG.1080p-A")
+	ready := streamEntry{release: usenetRelease{ID: idDanish, Title: "Film.2019.NORDiC.ENG.1080p-A", Indexer: "One"}, ready: true}
+	other := streamEntry{release: usenetRelease{ID: idEnglish, Title: "Film.2019.DKDUB.720p-B", Indexer: "One"}}
+	if next, ok := u.pickPremeasureCandidate(film, []streamEntry{ready, other}, map[string]bool{}, false); !ok || next.id != idEnglish || next.remeasure {
+		t.Fatalf("picked %+v, want the unprepared upload first", next)
+	}
+	if next, ok := u.pickPremeasureCandidate(film, []streamEntry{ready}, map[string]bool{}, false); !ok || next.id != idDanish || !next.remeasure {
+		t.Fatalf("picked %+v ok=%v, want the ready upload measured again", next, ok)
 	}
 }

@@ -268,7 +268,7 @@ func TestAStrippedCardPlaysTheReadyFile(t *testing.T) {
 	a.usenet.rememberPrepared("/nuvio/A/movie.mkv", title)
 	measured := usenetRelease{ID: choiceID, Title: title, Indexer: "Second", Facts: append(measuredFacts("da"),
 		releaseFact{Name: "measured_path", Values: []string{"/nuvio/B/movie.mkv"}, State: "observed"})}
-	a.usenet.rememberChoice(measured, tgt, "Klaus", 2019)
+	a.usenet.rememberChoice(measured, tgt, "Klaus", 2019, false)
 	best := a.usenet.pickGroupCopy(tgt, []streamEntry{{release: measured, ready: true}}, true, false)
 	if isMeasured(best.release) {
 		t.Fatal("measurement of another file kept on a ready card")

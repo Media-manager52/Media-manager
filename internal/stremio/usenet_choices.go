@@ -3,6 +3,7 @@ package stremio
 import (
 	"encoding/json"
 	"os"
+	"slices"
 	"sort"
 	"time"
 )
@@ -12,7 +13,18 @@ import (
 // list right now never loses their choice.
 const maxChoices = 5000
 
-func (u *usenetService) capChoicesLocked() {
+// backgroundChoiceKeep is how long a choice only pre-measuring listed is
+// kept for its own work when the memory is full.
+const backgroundChoiceKeep = 10 * time.Minute
+
+// capChoicesLocked makes room before a new choice is stored. A viewer's
+// fresh choice is never dropped for pre-measuring: while background choices
+// exist or a background choice is stored, only background choices older than
+// backgroundChoiceKeep and expired choices go, and the memory may grow to
+// twice its size meanwhile; at twice its size every background choice goes.
+// With viewers' choices only, the oldest quarter goes, as before
+// pre-measuring.
+func (u *usenetService) capChoicesLocked(background bool) {
 	if u.choices == nil {
 		u.choices = map[string]choiceInfo{}
 		return
@@ -21,14 +33,42 @@ func (u *usenetService) capChoicesLocked() {
 		return
 	}
 	type aged struct {
-		id string
-		at time.Time
+		id         string
+		at         time.Time
+		background bool
 	}
 	all := make([]aged, 0, len(u.choices))
+	anyBackground := false
 	for id, info := range u.choices {
-		all = append(all, aged{id, info.seenAt})
+		all = append(all, aged{id, info.seenAt, info.background})
+		anyBackground = anyBackground || info.background
 	}
 	sort.Slice(all, func(i, j int) bool { return all[i].at.Before(all[j].at) })
+	if (background || anyBackground) && len(all) < 2*maxChoices {
+		for _, entry := range all {
+			if entry.background && time.Since(entry.at) >= backgroundChoiceKeep || time.Since(entry.at) >= choiceFreshFor {
+				delete(u.choices, entry.id)
+			}
+		}
+		return
+	}
+	if anyBackground {
+		// At twice the size every background choice goes first.
+		for _, entry := range all {
+			if entry.background {
+				delete(u.choices, entry.id)
+			}
+		}
+		if len(u.choices) < 2*maxChoices {
+			return
+		}
+		all = slices.DeleteFunc(all, func(entry aged) bool { return entry.background })
+	}
+	if background && len(all) < 2*maxChoices {
+		// Viewers' choices only, and a background one to store: it never
+		// costs a viewer a choice (the next viewer's choice trims).
+		return
+	}
 	for _, entry := range all[:len(all)/4] {
 		delete(u.choices, entry.id)
 	}

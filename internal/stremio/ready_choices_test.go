@@ -94,7 +94,7 @@ func TestReusedReleaseChoiceSurvivesRestartWithoutPreparingAgain(t *testing.T) {
 	cfg := config{UsenetEnabled: true, UsenetStateDir: t.TempDir(), AltMountRoot: root}
 	a := newAddon(cfg, nil, cinemeta{})
 	a.usenet.rememberPrepared(prepared, "Movie.2020")
-	a.usenet.rememberChoice(usenetRelease{ID: choiceID, Title: "Movie.2020"}, target{Kind: "movie", IMDb: "tt1234567"}, "Movie", 2020)
+	a.usenet.rememberChoice(usenetRelease{ID: choiceID, Title: "Movie.2020"}, target{Kind: "movie", IMDb: "tt1234567"}, "Movie", 2020, false)
 	a = newAddon(cfg, nil, cinemeta{})
 	if got, err := a.usenet.prepare(context.Background(), choiceID); err != nil || got != prepared {
 		t.Fatalf("reused choice lost its durable path: %q %v", got, err)

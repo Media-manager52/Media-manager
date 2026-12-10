@@ -107,7 +107,7 @@ func TestSeasonPackScopeAndNeverStoredInPreparedTitles(t *testing.T) {
 		Indexer: "NZBFinder",
 		Facts:   []releaseFact{{Name: "release_scope", Values: []string{"season_pack"}, State: "observed"}},
 	}
-	a.usenet.rememberChoice(scoped, target{Kind: "series", IMDb: "tt1234567", Season: 1, Episode: 1}, "MiniSeries", 2024)
+	a.usenet.rememberChoice(scoped, target{Kind: "series", IMDb: "tt1234567", Season: 1, Episode: 1}, "MiniSeries", 2024, false)
 	if info := a.usenet.choice(choiceID); !info.seasonPack {
 		t.Fatalf("release_scope=season_pack was not marked as seasonPack: %+v", info)
 	}
