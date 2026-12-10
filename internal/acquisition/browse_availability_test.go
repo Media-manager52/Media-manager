@@ -28,9 +28,14 @@ func TestCachedBrowseKeepsAvailableCrossPostWhenOtherIndexerExhausts(t *testing.
 	}
 	// A release whose NZB is cached needs no grab: an exhausted indexer does
 	// not hide it (an upload already prepared or measured stays listed).
-	kept := filterBrowseGrabBudgets(cached, map[string]postgres.IndexerAllowance{"Exhausted": {Blocked: true}}, func(id string) bool { return id == "blocked" })
-	if len(kept.Releases) != 2 {
-		t.Fatalf("a cached release of an exhausted indexer was hidden: %+v", kept.Releases)
+	cachedNZB := func(id string) bool { return id == "blocked" }
+	kept := filterBrowseGrabBudgets(cached, map[string]postgres.IndexerAllowance{"Exhausted": {Limit: 300, Used: 300, Blocked: true}}, cachedNZB)
+	if len(kept.Releases) != 2 || kept.Providers[0].State != "budget_exhausted" {
+		t.Fatalf("a cached release of an exhausted indexer was hidden: %+v", kept)
+	}
+	// A disabled indexer (blocked without a limit) is never kept.
+	if disabled := filterBrowseGrabBudgets(cached, map[string]postgres.IndexerAllowance{"Exhausted": {Blocked: true}}, cachedNZB); len(disabled.Releases) != 1 {
+		t.Fatalf("a disabled indexer's release was kept: %+v", disabled.Releases)
 	}
 }
 

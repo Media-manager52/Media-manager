@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/media-manager/media-manager/internal/adapters/newznab"
 	"github.com/media-manager/media-manager/internal/indexers"
@@ -19,7 +20,8 @@ func filterBrowseGrabBudgets(result BrowseResult, allowances map[string]postgres
 	filtered := result
 	filtered.Releases = make([]BrowseRelease, 0, len(result.Releases))
 	for _, release := range result.Releases {
-		if allowance, ok := allowances[release.Indexer]; ok && allowance.Blocked && (grabFree == nil || !grabFree(release.ID)) {
+		// Limit 0 with Blocked is a disabled or unverified indexer: never kept.
+		if allowance, ok := allowances[release.Indexer]; ok && allowance.Blocked && (grabFree == nil || allowance.Limit == 0 || !grabFree(release.ID)) {
 			continue
 		}
 		filtered.Releases = append(filtered.Releases, release)
@@ -61,4 +63,18 @@ func (s *BrowseService) grabFree(id string) bool {
 	choice, ok := s.choices[id]
 	s.mu.Unlock()
 	return ok && s.NZBCache.Has(downloadCacheKey(choice))
+}
+
+// ErrGrabsUsedUp is a download that would need a grab from an indexer whose
+// grabs are used up.
+var ErrGrabsUsedUp = errors.New("indexer grab budget is used up")
+
+// grabsUsedUp reports whether an indexer's grab allowance is used up now.
+func (s *BrowseService) grabsUsedUp(ctx context.Context, indexer string) (bool, error) {
+	allowances, err := s.Search.Store.StreamingGrabAllowances(ctx, time.Now().UTC())
+	if err != nil {
+		return false, err
+	}
+	allowance, ok := allowances[indexer]
+	return ok && allowance.Blocked && allowance.Limit > 0, nil
 }
