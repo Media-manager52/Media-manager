@@ -72,6 +72,8 @@ type usenetService struct {
 	a              *addon
 	pre            prewarmState
 	measures       measureState
+	premeasured    premeasureStore
+	limited        map[string]bool
 	mu             sync.Mutex
 	streams        map[string]*preparedStream
 	choices        map[string]choiceInfo
@@ -421,6 +423,7 @@ func (u *usenetService) evictPrepared(title string) {
 	u.mu.Lock()
 	delete(u.preparedTitles, normalizeReleaseTitle(title))
 	u.mu.Unlock()
+	u.forgetPremeasured(title, "")
 }
 func (u *usenetService) choice(id string) choiceInfo {
 	u.mu.Lock()
@@ -512,36 +515,28 @@ func newUsenet(a *addon) *usenetService {
 	u.loadWatchHistory()
 	return u
 }
-func (u *usenetService) noteCompleteness(t target, providers []sourceProvider) {
-	incomplete := false
-	for _, provider := range providers {
-		incomplete = incomplete || provider.State == "deferred"
-	}
-	key := t.Kind + ":" + t.stremioID()
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	if u.incomplete == nil || len(u.incomplete) >= 4096 {
-		u.incomplete = map[string]bool{}
-	}
-	if incomplete {
-		u.incomplete[key] = true
-	} else {
-		delete(u.incomplete, key)
-	}
-}
-
-// wasIncomplete reports whether the last search for key left a provider
-// loading in the background.
-func (u *usenetService) wasIncomplete(key string) bool {
-	if u == nil {
-		return false
-	}
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	return u.incomplete[key]
-}
-
 func (u *usenetService) search(ctx context.Context, t target) ([]map[string]any, error) {
+	entries, err := u.searchEntries(ctx, t)
+	if err != nil {
+		return nil, err
+	}
+	// One card per file. The same file from other indexers stays registered
+	// (rememberChoice in searchEntries) as the playback fallback, see
+	// alternateChoice.
+	entries, roles := highlight(entries, u.a.cfg.KidsMode, u.a.cfg.ReadyFirst, t.Kind)
+	u.rememberRanks(entries)
+	streams := make([]map[string]any, 0, len(entries))
+	for i, entry := range entries {
+		streams = append(streams, u.releaseStream(entry.release, roles[i]))
+	}
+	streams = trimCards(streams, entries, roles, maxUsenetStreams)
+	return streams, nil
+}
+
+// searchEntries asks Media Manager for t's releases and returns every usable
+// one, one entry per file, in the order the profile shows them, before the
+// list is cut to its cards.
+func (u *usenetService) searchEntries(ctx context.Context, t target) ([]streamEntry, error) {
 	tmdbID, tmdbOnly := t.tmdbID()
 	var title string
 	var year int
@@ -692,16 +687,7 @@ func (u *usenetService) search(ctx context.Context, t target) ([]map[string]any,
 	sort.SliceStable(entries, func(i, j int) bool {
 		return entryLess(entries[i], entries[j], u.a.cfg.KidsMode, u.a.cfg.ReadyFirst)
 	})
-	// One card per file. The same file from other indexers stays registered
-	// (rememberChoice above) as the playback fallback, see alternateChoice.
-	entries, roles := highlight(entries, u.a.cfg.KidsMode, u.a.cfg.ReadyFirst, t.Kind)
-	u.rememberRanks(entries)
-	streams := make([]map[string]any, 0, len(entries))
-	for i, entry := range entries {
-		streams = append(streams, u.releaseStream(entry.release, roles[i]))
-	}
-	streams = trimCards(streams, entries, roles, maxUsenetStreams)
-	return streams, nil
+	return entries, nil
 }
 
 func (u *usenetService) recordPath(id string) string {
@@ -759,7 +745,7 @@ func (u *usenetService) prepare(ctx context.Context, id string) (string, error) 
 				u.mu.Unlock()
 				return "", errors.New("could not read preparation state")
 			}
-			if len(u.streams) >= 1024 {
+			if u.trimFinishedLocked(1024); len(u.streams) >= 1024 {
 				u.mu.Unlock()
 				return "", errors.New("For mange klargøringer på én gang. Prøv igen om lidt.")
 			}

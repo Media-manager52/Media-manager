@@ -1,0 +1,559 @@
+package stremio
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Pre-measuring (kids profile only). Measuring when a list opens (measure.go)
+// comes too late for the list a child sees first: preparing and reading a file
+// takes seconds to a minute, and Nuvio does not fetch an open list again. So
+// the kids profile goes through its films ahead of time and makes sure each
+// has one upload that is prepared in AltMount and whose Danish speech was
+// measured from the file itself (premeasure_pass.go orders the films: the
+// first screen of the home rows first, then the rest of the rows and, with
+// STREMIO_KIDS_PREMEASURE_SCOPE=catalog, every other film of the catalog):
+//
+//   - A film whose library file has a measured Danish track is covered.
+//   - A list that already has a ready, measured Danish card (not Dolby Vision
+//     without an HDR10 fallback) is covered.
+//   - A measured Danish upload that is no longer ready is prepared again.
+//   - Otherwise the most promising unmeasured upload is prepared, which makes
+//     Media Manager measure it exactly as for a viewer. Promising: a Danish
+//     original, a Danish voice track named by the name or the indexer, or a
+//     NORDiC.ENG upload; after those, a Danish name tag (DANiSH, DAN.ENG).
+//     1080p comes before 720p and 2160p, and a Dolby Vision name last. If its
+//     file has no Danish speech, the next promising upload is tried, until
+//     the film is covered or no promising upload is left.
+//
+// Searches, grabs and preparations go through Media Manager exactly as for a
+// viewer, so every indexer's own limits, pauses and Media Manager's grab
+// allowances apply. treasure-maps copies and season packs are never prepared
+// (skipMeasuring). Each run writes a report with every film's outcome, the
+// reason a film is still missing, and the preparations per indexer.
+//
+// A covered film is remembered with its prepared file: after a restart its
+// card is still "ready" as long as the file is on the AltMount mount, not only
+// for the 24 hours a viewer's preparation is kept.
+const (
+	premeasureDefaultDepth = 8
+	premeasureDir          = "premeasure"
+	firstListsMaxBytes     = 2 << 20
+	// premeasureForget drops a covered film whose file has been gone from
+	// the mount this long.
+	premeasureForget = 90 * 24 * time.Hour
+	// A film checked outside the first screen is checked again after
+	// premeasureRecheck, or after premeasureRecheckLimited when an indexer
+	// had reached its limit or did not answer (its uploads were missing).
+	premeasureRecheck        = 7 * 24 * time.Hour
+	premeasureRecheckLimited = 20 * time.Hour
+	// premeasureFirstScreenRecheck: a covered first-screen film checked
+	// this recently is not searched again when the addon restarts.
+	premeasureFirstScreenRecheck = 12 * time.Hour
+)
+
+var (
+	// premeasureMeasureWait bounds the wait for Media Manager's measurement
+	// of a prepared upload (it gives up reading after 90 seconds).
+	premeasureMeasureWait = 100 * time.Second
+	premeasurePoll        = 4 * time.Second
+	// premeasureIncompleteWait is how long a search that left a slow
+	// provider (OldBoys) loading is given before it is asked again; Media
+	// Manager keeps such a list for 30 seconds.
+	premeasureIncompleteWait = 35 * time.Second
+	// premeasureVisibleWait is how long a just-prepared file may take to
+	// appear on the AltMount mount.
+	premeasureVisibleWait = 10 * time.Second
+)
+
+// Outcomes of one film in a night's report.
+const (
+	premeasureLibrary = "library" // a library file has Danish speech
+	premeasureReady   = "ready"   // a ready, measured Danish upload was there already
+	premeasureCovered = "covered" // covered tonight
+	premeasureMissing = "missing" // still no ready Danish upload; see the reason
+)
+
+// Results of one tried upload.
+const (
+	attemptDanish        = "Dansk tale"
+	attemptDanishDV      = "Dansk tale, men kræver Dolby Vision-tv"
+	attemptNoDanish      = "Ingen dansk tale"
+	attemptNotMeasured   = "Klargjort, men ikke målt"
+	attemptPreparedAgain = "Målt dansk udgave klargjort igen"
+	attemptNotReady      = "Målt dansk udgave klargjort igen, men den blev ikke klar"
+	attemptFailedPrefix  = "Klargøring fejlede: "
+)
+
+var (
+	premeasureClock = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
+	// danishNameTag is a Danish tag in an upload's name that does not by
+	// itself say the voice is Danish (DANiSH also marks Danish subtitles).
+	danishNameTag = regexp.MustCompile(`(?i)(?:^|[.\s_-])(?:danish|dansk|dkdub|dan[.\s_-]eng|eng[.\s_-]dan)(?:[.\s_-]|$)`)
+)
+
+// loadPremeasureSettings reads STREMIO_KIDS_PREMEASURE_AT, _SCOPE, _ROWS and
+// _DEPTH.
+func loadPremeasureSettings(cfg *config) error {
+	at := strings.TrimSpace(getenv("KIDS_PREMEASURE_AT"))
+	if at != "" && !premeasureClock.MatchString(at) {
+		return errors.New("STREMIO_KIDS_PREMEASURE_AT must be a time of day such as 05:30")
+	}
+	cfg.PremeasureAt = at
+	switch scope := strings.TrimSpace(getenv("KIDS_PREMEASURE_SCOPE")); scope {
+	case "", "home":
+		cfg.PremeasureCatalog = false
+	case "catalog":
+		cfg.PremeasureCatalog = true
+	default:
+		return errors.New("STREMIO_KIDS_PREMEASURE_SCOPE must be home or catalog")
+	}
+	cfg.PremeasureRows = nil
+	for _, row := range strings.Split(getenv("KIDS_PREMEASURE_ROWS"), ",") {
+		if row = strings.TrimSpace(row); row != "" {
+			cfg.PremeasureRows = append(cfg.PremeasureRows, row)
+		}
+	}
+	cfg.PremeasureDepth = premeasureDefaultDepth
+	if raw := strings.TrimSpace(getenv("KIDS_PREMEASURE_DEPTH")); raw != "" {
+		depth, err := strconv.Atoi(raw)
+		if err != nil || depth < 1 || depth > catalogPageSize {
+			return fmt.Errorf("STREMIO_KIDS_PREMEASURE_DEPTH must be a number from 1 to %d", catalogPageSize)
+		}
+		cfg.PremeasureDepth = depth
+	}
+	return nil
+}
+
+// premeasureOne covers one film, or says why it could not. Outside the first
+// screen a film covered or checked recently is not searched again.
+func (a *addon) premeasureOne(ctx context.Context, film premeasureFilm) (result premeasureResult) {
+	u := a.usenet
+	t := target{Kind: "movie", IMDb: film.ID}
+	result = premeasureResult{IMDb: film.ID, Name: film.Name, Places: film.Places, Phase: film.Phase}
+	if earlier, ok := u.premeasureShortcut(film, time.Now()); ok {
+		return earlier
+	}
+	defer func() {
+		if ctx.Err() != nil {
+			return
+		}
+		// A slow or refused preparation or measurement says nothing about
+		// the film: it is checked again tomorrow, not in a week.
+		for _, attempt := range result.Attempts {
+			if attempt.Result == attemptNotMeasured || attempt.Result == attemptNotReady || strings.HasPrefix(attempt.Result, attemptFailedPrefix) {
+				result.Limited = true
+			}
+		}
+		u.rememberChecked(result)
+	}()
+	// The next list for the film is built from what tonight found.
+	defer a.dropStreams(t)
+	if a.libraryHasDanishSpeech(ctx, t) {
+		result.Outcome, result.Reason = premeasureLibrary, "Biblioteksfil med dansk tale"
+		return result
+	}
+	danishOriginal := strings.EqualFold(film.Language, "da")
+	tried := map[string]bool{}
+	for {
+		if ctx.Err() != nil {
+			result.Outcome, result.Reason = premeasureMissing, "Natjobbet blev afbrudt"
+			return result
+		}
+		entries, err := u.premeasureSearch(ctx, t)
+		if err != nil {
+			result.Outcome, result.Reason, result.Limited = premeasureMissing, "Søgningen hos indexerne fejlede", true
+			return result
+		}
+		key := t.Kind + ":" + t.stremioID()
+		result.Limited = u.wasLimited(key) || u.wasIncomplete(key)
+		if entry, ok := u.readyDanishEntry(entries); ok {
+			result.Outcome, result.Reason = premeasureReady, "Der var allerede en klar udgave med målt dansk tale"
+			if len(result.Attempts) > 0 {
+				result.Outcome, result.Reason = premeasureCovered, "Udgave med dansk tale målt og klargjort i nat"
+			}
+			result.Release = entry.release.Title
+			u.rememberPremeasured(film.ID, entry.release.Title)
+			return result
+		}
+		next, ok := u.pickPremeasureCandidate(t, entries, tried, danishOriginal)
+		if !ok {
+			result.Outcome, result.Reason = premeasureMissing, premeasureMissingReason(entries, result.Attempts, u.readyUnmeasured(entries, danishOriginal))
+			if result.Limited {
+				result.Reason += " (en indexer svarede ikke, var langsom eller havde nået sin grænse, eller en klargøring fejlede; prøves igen i morgen)"
+			}
+			return result
+		}
+		tried[normalizeReleaseTitle(next.entry.release.Title)] = true
+		info := u.choice(next.id)
+		attempt := premeasureAttempt{Release: next.entry.release.Title, Indexer: info.indexer}
+		raw, err := u.premeasurePrepare(ctx, next.id)
+		if err != nil {
+			attempt.Result = attemptFailedPrefix + err.Error()
+			result.Attempts = append(result.Attempts, attempt)
+			continue
+		}
+		u.waitOnMount(ctx, raw)
+		if next.again {
+			// A new copy of the NZB is measured again before its card
+			// says Danish speech for the new file.
+			attempt.Result = attemptPreparedAgain
+			if !u.waitReadyDanish(ctx, t) {
+				attempt.Result = attemptNotReady
+			}
+			result.Attempts = append(result.Attempts, attempt)
+			continue
+		}
+		measured, ok := u.waitMeasured(ctx, t, next.entry.release.Title)
+		switch {
+		case !ok:
+			attempt.Result = attemptNotMeasured
+		case hasDanishAudio(measured) && needsDolbyVision(measured):
+			attempt.Result = attemptDanishDV
+		case hasDanishAudio(measured):
+			attempt.Result = attemptDanish
+		default:
+			attempt.Result = attemptNoDanish
+		}
+		if ok {
+			attempt.Audio = measured.values("audio_languages")
+		}
+		result.Attempts = append(result.Attempts, attempt)
+	}
+}
+
+// libraryHasDanishSpeech reports a current library file of t whose measured
+// tracks include Danish speech.
+func (a *addon) libraryHasDanishSpeech(ctx context.Context, t target) bool {
+	status, err := a.status(ctx, t)
+	return err == nil && filesHaveDanishSpeech(status.Files)
+}
+
+func filesHaveDanishSpeech(files []managedFile) bool {
+	for _, file := range files {
+		if file.QualityEvidence != nil && hasDanish(file.QualityEvidence.Facts.AudioLanguages) {
+			return true
+		}
+	}
+	return false
+}
+
+// noteKidsList records a kids movie list a viewer was shown: how often a
+// child's first list has a ready Danish upload. A list that failed or whose
+// viewer left before it came is not a list the viewer saw.
+func (a *addon) noteKidsList(ctx context.Context, t target, streams []map[string]any, err error) {
+	if err != nil || ctx.Err() != nil || !a.cfg.KidsMode || a.usenet == nil || t.Kind != "movie" {
+		return
+	}
+	library, _ := a.libraryDanish.Load(t.Kind + ":" + t.stremioID())
+	danish, _ := library.(bool)
+	a.usenet.noteList(ctx, t, streams, danish)
+}
+
+// premeasureSearch is the film's search, asked again when a slow provider
+// was still loading, so its Danish uploads are not missed.
+func (u *usenetService) premeasureSearch(ctx context.Context, t target) ([]streamEntry, error) {
+	entries, err := u.searchEntries(ctx, t)
+	key := t.Kind + ":" + t.stremioID()
+	for again := 0; err == nil && again < 2 && u.wasIncomplete(key); again++ {
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(premeasureIncompleteWait):
+		}
+		entries, err = u.searchEntries(ctx, t)
+	}
+	return entries, err
+}
+
+// playableDanish is a measured upload with Danish speech that every TV shows
+// right (not Dolby Vision without an HDR10 fallback).
+func playableDanish(r usenetRelease) bool {
+	return isMeasured(r) && hasDanishAudio(r) && !needsDolbyVision(r)
+}
+
+// readyDanishEntry is a ready card of the list whose own file was measured
+// with Danish speech and is still on the mount.
+func (u *usenetService) readyDanishEntry(entries []streamEntry) (streamEntry, bool) {
+	for _, entry := range entries {
+		if playableDanish(entry.release) && !isPackEntry(entry) && u.onMount(entry, false) {
+			return entry, true
+		}
+	}
+	return streamEntry{}, false
+}
+
+// onMount reports a ready entry whose prepared file is on the mount. With
+// evict, a ready mark whose file is gone is dropped, so the upload is
+// prepared again (the covered film stays listed until it is covered again).
+func (u *usenetService) onMount(entry streamEntry, evict bool) bool {
+	if !entry.ready || isPackEntry(entry) {
+		return false
+	}
+	raw, ok := u.preparedFor(entry.release.Title)
+	if ok && u.validPrepared(raw) {
+		return true
+	}
+	if ok && evict {
+		u.mu.Lock()
+		if u.preparedTitles[normalizeReleaseTitle(entry.release.Title)] == raw {
+			delete(u.preparedTitles, normalizeReleaseTitle(entry.release.Title))
+		}
+		u.mu.Unlock()
+	}
+	return false
+}
+
+// waitOnMount gives a just-prepared file a moment to appear on the mount.
+func (u *usenetService) waitOnMount(ctx context.Context, raw string) {
+	deadline := time.Now().Add(premeasureVisibleWait)
+	for !u.validPrepared(raw) && time.Now().Before(deadline) {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(premeasurePoll):
+		}
+	}
+}
+
+// waitReadyDanish waits until the list has a ready card with measured
+// Danish speech.
+func (u *usenetService) waitReadyDanish(ctx context.Context, t target) bool {
+	deadline := time.Now().Add(premeasureMeasureWait)
+	for {
+		if entries, err := u.searchEntries(ctx, t); err == nil {
+			if _, ok := u.readyDanishEntry(entries); ok {
+				return true
+			}
+		}
+		if !time.Now().Before(deadline) {
+			return false
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(premeasurePoll):
+		}
+	}
+}
+
+func isPackEntry(entry streamEntry) bool {
+	return entry.release.value("release_scope") == "season_pack" || isSeasonPack(entry.release.Title) || multiSeasonTag.MatchString(entry.release.Title)
+}
+
+// premeasureCandidate is an upload to prepare: id is the copy prepared
+// (never a treasure-maps copy), again marks a measured Danish upload that is
+// no longer ready.
+type premeasureCandidate struct {
+	entry streamEntry
+	id    string
+	again bool
+}
+
+// pickPremeasureCandidate is the next upload to prepare: a measured Danish
+// upload that is no longer ready, else the most promising unmeasured upload
+// that is not ready (preparing a ready upload again would not measure it).
+// tried holds the normalized names already tried.
+func (u *usenetService) pickPremeasureCandidate(t target, entries []streamEntry, tried map[string]bool, danishOriginal bool) (premeasureCandidate, bool) {
+	usable := func(entry streamEntry) (string, bool) {
+		r := entry.release
+		if tried[normalizeReleaseTitle(r.Title)] || isPackEntry(entry) || fightPart(r.Title) > 1 {
+			return "", false
+		}
+		return u.measurableCopy(t, r)
+	}
+	for _, entry := range entries {
+		// Only the measured copy itself: another indexer's copy of the
+		// name is another upload and is measured on its own.
+		if id, ok := usable(entry); ok && id == entry.release.ID && playableDanish(entry.release) && !u.onMount(entry, true) {
+			return premeasureCandidate{entry: entry, id: id, again: true}, true
+		}
+	}
+	var best premeasureCandidate
+	var bestKey [3]int
+	found := false
+	for position, entry := range entries {
+		if isMeasured(entry.release) || u.onMount(entry, true) {
+			continue
+		}
+		tier := premeasureTier(entry.release, danishOriginal)
+		if tier == 0 {
+			continue
+		}
+		id, ok := usable(entry)
+		if !ok {
+			continue
+		}
+		key := [3]int{-tier, premeasureResolutionRank(entry.release), position}
+		if !found || less3(key, bestKey) {
+			best, bestKey, found = premeasureCandidate{entry: entry, id: id}, key, true
+		}
+	}
+	return best, found
+}
+
+// measurableCopy is the choice to prepare for a card: the card's own copy,
+// or, when that is a treasure-maps copy, another indexer's copy of the same
+// release name.
+func (u *usenetService) measurableCopy(t target, r usenetRelease) (string, bool) {
+	if releaseIDPattern.MatchString(r.ID) && !skipMeasuring(r.Indexer) {
+		return r.ID, true
+	}
+	// The copy from tonight's search: an older choice may have expired.
+	name := normalizeReleaseTitle(r.Title)
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	best, bestSeen := "", time.Time{}
+	for id, info := range u.choices {
+		if info.target == t && normalizeReleaseTitle(info.title) == name && !skipMeasuring(info.indexer) &&
+			!info.seasonPack && releaseIDPattern.MatchString(id) && !u.blockedLocked(info.healthKey) &&
+			time.Since(info.seenAt) < choiceFreshFor && info.seenAt.After(bestSeen) {
+			best, bestSeen = id, info.seenAt
+		}
+	}
+	return best, best != ""
+}
+
+// readyUnmeasured counts promising uploads that are ready but were never
+// measured (Media Manager could not read them).
+func (u *usenetService) readyUnmeasured(entries []streamEntry, danishOriginal bool) int {
+	count := 0
+	for _, entry := range entries {
+		if !isMeasured(entry.release) && premeasureTier(entry.release, danishOriginal) > 0 && u.onMount(entry, false) {
+			count++
+		}
+	}
+	return count
+}
+
+// premeasureTier: 2 for an upload whose Danish speech is likely, 1 for a
+// Danish name tag only, 0 for one that gives no reason to expect it.
+func premeasureTier(r usenetRelease, danishOriginal bool) int {
+	switch {
+	case danishOriginal || hasDanishAudio(r) || nordicEnglishTag.MatchString(r.Title):
+		return 2
+	case danishNameTag.MatchString(r.Title):
+		return 1
+	}
+	return 0
+}
+
+// premeasureResolutionRank prefers 1080p, then 720p, then 2160p; a Dolby
+// Vision name comes after the rest of its resolution.
+func premeasureResolutionRank(r usenetRelease) int {
+	rank := 6
+	switch qualityFromFacts(r) {
+	case "1080p":
+		rank = 0
+	case "720p":
+		rank = 2
+	case "2160p":
+		rank = 4
+	}
+	if hasDolbyVision(r) {
+		rank++
+	}
+	return rank
+}
+
+func less3(a, b [3]int) bool {
+	for i := range a {
+		if a[i] != b[i] {
+			return a[i] < b[i]
+		}
+	}
+	return false
+}
+
+// premeasureMissingReason says, in Danish for the owner, why a film still has
+// no ready upload with Danish speech.
+func premeasureMissingReason(entries []streamEntry, attempts []premeasureAttempt, readyUnmeasured int) string {
+	if len(entries) == 0 {
+		return "Ingen udgaver fundet hos indexerne"
+	}
+	noDanish, dolbyVision, failed, notMeasured, other := 0, 0, 0, 0, 0
+	for _, attempt := range attempts {
+		switch {
+		case attempt.Result == attemptNoDanish:
+			noDanish++
+		case attempt.Result == attemptDanishDV:
+			dolbyVision++
+		case attempt.Result == attemptNotMeasured:
+			notMeasured++
+		case strings.HasPrefix(attempt.Result, attemptFailedPrefix):
+			failed++
+		default:
+			other++
+		}
+	}
+	if len(attempts) == 0 && readyUnmeasured > 0 {
+		return fmt.Sprintf("%d lovende udgave(r) er klar, men kunne ikke måles", readyUnmeasured)
+	}
+	if len(attempts) == 0 {
+		return fmt.Sprintf("Ingen af de %d udgaver tyder på dansk tale (hverken navn eller indexer)", len(entries))
+	}
+	var parts []string
+	if noDanish > 0 {
+		parts = append(parts, fmt.Sprintf("%d uden dansk tale", noDanish))
+	}
+	if dolbyVision > 0 {
+		parts = append(parts, fmt.Sprintf("%d med dansk tale, men kun i Dolby Vision uden HDR10-reserve", dolbyVision))
+	}
+	if failed > 0 {
+		parts = append(parts, fmt.Sprintf("%d kunne ikke klargøres", failed))
+	}
+	if notMeasured > 0 {
+		parts = append(parts, fmt.Sprintf("%d kunne ikke måles", notMeasured))
+	}
+	if other > 0 {
+		parts = append(parts, fmt.Sprintf("%d med dansk tale blev ikke klar", other))
+	}
+	return fmt.Sprintf("Alle %d lovende udgaver prøvet: %s", len(attempts), strings.Join(parts, ", "))
+}
+
+// premeasurePrepare prepares exactly this choice, like measuring a list does
+// (measureOne): never another release instead.
+func (u *usenetService) premeasurePrepare(ctx context.Context, id string) (string, error) {
+	work, cancel := context.WithTimeout(ctx, prewarmTimeout)
+	defer cancel()
+	info := u.choice(id)
+	raw, err := u.prepare(work, id)
+	if err != nil {
+		if blockablePrepareError(err) {
+			u.blockRelease(info.healthKey, info.indexer, info.title)
+		}
+		return "", err
+	}
+	u.rememberPrepared(raw, info.title)
+	u.markReleaseHealthy(info.healthKey)
+	return raw, nil
+}
+
+// waitMeasured waits until Media Manager has stored the measurement of the
+// upload just prepared and returns it as the list now shows it.
+func (u *usenetService) waitMeasured(ctx context.Context, t target, title string) (usenetRelease, bool) {
+	deadline := time.Now().Add(premeasureMeasureWait)
+	name := normalizeReleaseTitle(title)
+	for time.Now().Before(deadline) {
+		select {
+		case <-ctx.Done():
+			return usenetRelease{}, false
+		case <-time.After(premeasurePoll):
+		}
+		entries, err := u.searchEntries(ctx, t)
+		if err != nil {
+			continue
+		}
+		for _, entry := range entries {
+			if normalizeReleaseTitle(entry.release.Title) == name && isMeasured(entry.release) {
+				return entry.release, true
+			}
+		}
+	}
+	return usenetRelease{}, false
+}

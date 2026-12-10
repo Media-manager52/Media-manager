@@ -51,6 +51,8 @@ type addon struct {
 	streamsMu    sync.Mutex
 	streamsCache map[string]streamCacheEntry
 	streamLocks  sync.Map
+	// libraryDanish: per title, a library file has Danish speech (premeasure.go).
+	libraryDanish sync.Map
 
 	requestLocks sync.Map // request key -> *sync.Mutex
 
@@ -472,6 +474,7 @@ func (a *addon) stream(w http.ResponseWriter, r *http.Request) {
 		logf("stream %s: %v", t.stremioID(), err)
 		streams = []map[string]any{}
 	}
+	a.noteKidsList(r.Context(), t, streams, err)
 	// The publisher's source is independent of library and indexer availability.
 	// Clip the slice before appending so concurrent callers sharing the cached
 	// backing array never race.
@@ -613,6 +616,7 @@ func (a *addon) loadStreams(ctx context.Context, t target) ([]map[string]any, er
 	for _, file := range status.Files {
 		streams = append(streams, a.fileStream(file))
 	}
+	a.libraryDanish.Store(t.Kind+":"+t.stremioID(), filesHaveDanishSpeech(status.Files))
 	if len(streams) > 0 {
 		return append(streams, extra...), nil
 	}

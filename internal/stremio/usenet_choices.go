@@ -112,3 +112,27 @@ func (u *usenetService) dropStalePrepared(id string) {
 	}
 	logf("prepared file for %s is gone from the mount; preparing it again", id)
 }
+
+// trimFinishedLocked keeps fewer than limit preparations in memory by
+// forgetting the oldest finished ones: their record stays on disk and is read
+// again when the choice is played. Only preparations still running count
+// against the limit, so a long pre-measuring run never turns a viewer's play
+// into "too many preparations".
+func (u *usenetService) trimFinishedLocked(limit int) {
+	for len(u.streams) >= limit {
+		oldest, at := "", time.Time{}
+		for id, p := range u.streams {
+			select {
+			case <-p.done:
+				if oldest == "" || p.At.Before(at) {
+					oldest, at = id, p.At
+				}
+			default:
+			}
+		}
+		if oldest == "" {
+			return
+		}
+		delete(u.streams, oldest)
+	}
+}

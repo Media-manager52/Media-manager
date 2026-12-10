@@ -483,6 +483,45 @@ time, 100 a day, 30 minutes per title, never treasure-maps copies or season
 packs, never a fallback release); `STREMIO_MEASURE_ON_OPEN=true` does the same
 for the main profile.
 
+Measuring on open comes too late for the list a child sees first, and Nuvio
+does not fetch an open list again. `STREMIO_KIDS_PREMEASURE_AT=HH:MM`
+(Europe/Copenhagen, off when empty) makes the kids profile measure its films
+ahead of time: once when the addon starts and then every day at that time. A run
+goes first through the first screen of the home rows (the first
+`STREMIO_KIDS_PREMEASURE_DEPTH`, default 8, films of each row in
+`STREMIO_KIDS_PREMEASURE_ROWS`, comma-separated catalog ids; default the
+catalog's home movie rows outside teen libraries), then the rest of those rows,
+and with `STREMIO_KIDS_PREMEASURE_SCOPE=catalog` every other film of the kids
+catalog (teen rows last), each film once. Series are not included. The first
+screen is checked in full every run; another film is skipped while its upload is
+still ready, and after a check is looked at again after a week (a day when an
+indexer had reached its limit or did not answer). It works on two films at a time
+from 22:00 to 07:00 and on one during the day.
+
+A film is covered when a library file has measured Danish speech, or when one
+upload is prepared in AltMount and its own file was measured with Danish speech
+(not Dolby Vision without an HDR10 fallback). Otherwise the most promising
+unmeasured upload is prepared and measured: a Danish original, a Danish voice
+track named by the name or the indexer, or `NORDiC.ENG`; after those a Danish
+name tag (`DANiSH`, `DAN.ENG`); 1080p before 720p and 2160p, a Dolby Vision name
+last. When its file has no Danish speech, the next promising upload is tried
+until the film is covered or none is left. Searches, grabs and preparations go
+through Media Manager as for a viewer, so each indexer's limits and pauses and
+Media Manager's grab allowances apply; treasure-maps copies and season packs
+are never prepared (another indexer's copy of the same release is). A covered
+film's card stays ready after a restart while its file is on the mount; a
+measured Danish upload whose file left the mount is prepared again.
+
+The kids state folder's `premeasure/` keeps `report.json` (the current or last
+run: every film's outcome, the reason a film is still missing, preparations per
+indexer, the first screen's coverage and the measure set), a line per finished
+run in `history.jsonl`, `covered.json` and `checked.json`, and
+`measure-set.json`: the first run's first screen, with how many of its films had
+a ready Danish upload before the first run; each report compares that with now.
+Every kids movie list a viewer is shown adds a line to `first-lists.jsonl` saying
+whether it had a ready upload with Danish speech (and whether the film is in the
+measure set); the report counts the day's first lists of the last 24 hours.
+
 The private `/{token}/sources` page (linked from configure) displays the last 50
 searches' per-provider status, raw matches and eligible choices before the
 version limit. It distinguishes no matches, quota, deferral and temporary errors.
