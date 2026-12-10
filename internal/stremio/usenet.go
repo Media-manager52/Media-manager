@@ -70,6 +70,9 @@ type choiceInfo struct {
 	background bool
 	// audio and subtitles are the measured languages, when measured.
 	audio, subtitles []string
+	// preferredPack: a season pack that goes before single episodes
+	// (preferredPack, from all the release's facts).
+	preferredPack bool
 }
 
 type usenetService struct {
@@ -213,8 +216,11 @@ func (u *usenetService) rememberChoice(release usenetRelease, t target, displayT
 	}
 	background = background && (!known || previous.background)
 	u.choices[release.ID] = choiceInfo{background: background, seenAt: time.Now(), media: t.Kind + ":" + t.IMDb, indexer: release.Indexer, title: release.Title, displayTitle: displayTitle, evidence: release.subtitleLabel(), size: size, healthKey: releaseHealthKey(release), year: year, target: t, seasonPack: release.value("release_scope") == "season_pack" || isSeasonPack(release.Title), danishAudio: hasDanishAudio(release), measured: isMeasured(release), measuredPath: measuredPath(release), needsDolbyVision: needsDolbyVision(release)}
-	if info := u.choices[release.ID]; info.measured {
-		info.audio, info.subtitles = release.values("audio_languages"), release.values("subtitle_languages")
+	if info := u.choices[release.ID]; info.measured || info.seasonPack {
+		if info.measured {
+			info.audio, info.subtitles = release.values("audio_languages"), release.values("subtitle_languages")
+		}
+		info.preferredPack = info.seasonPack && preferredPack(streamEntry{release: release, completeSeries: multiSeasonTag.MatchString(release.Title)})
 		u.choices[release.ID] = info
 	}
 
@@ -703,7 +709,7 @@ func (u *usenetService) searchEntries(ctx context.Context, t target) ([]streamEn
 	// Main keeps its resolution order, preferring Danish evidence within each
 	// resolution tier.
 	sort.SliceStable(entries, func(i, j int) bool {
-		return entryLess(entries[i], entries[j], u.a.cfg.KidsMode, u.a.cfg.ReadyFirst)
+		return entryLessKind(entries[i], entries[j], u.a.cfg.KidsMode, u.a.cfg.ReadyFirst, t.Kind == "series")
 	})
 	return entries, nil
 }

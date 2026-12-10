@@ -435,7 +435,7 @@ func (u *usenetService) pickPremeasureCandidateReserve(t target, entries []strea
 		}
 	}
 	var best premeasureCandidate
-	var bestKey [3]int
+	var bestKey [4]int
 	found := false
 	for position, entry := range entries {
 		if isMeasured(entry.release) || u.onMount(t, entry, true) {
@@ -449,8 +449,14 @@ func (u *usenetService) pickPremeasureCandidateReserve(t target, entries []strea
 		if !ok {
 			continue
 		}
-		key := [3]int{-tier, premeasureResolutionRank(entry.release), position}
-		if !found || less3(key, bestKey) {
+		// A season pack before single episodes (one grab covers the
+		// season), then resolution.
+		packRank := 1
+		if preferredPack(entry) {
+			packRank = 0
+		}
+		key := [4]int{-tier, packRank, premeasureResolutionRank(entry.release), position}
+		if !found || lessKey(key[:], bestKey[:]) {
 			best, bestKey, found = premeasureCandidate{entry: entry, id: id}, key, true
 		}
 	}
@@ -506,11 +512,14 @@ func (u *usenetService) readyUnmeasured(t target, entries []streamEntry, danishO
 	return count
 }
 
-// premeasureTier: 2 for an upload whose Danish speech is likely, 1 for a
-// Danish name tag only, 0 for one that gives no reason to expect it.
+// premeasureTier: 3 for an upload with reported Danish speech (or a Danish
+// original), 2 for a NORDiC.ENG hint, 1 for a Danish name tag only, 0 for one
+// that gives no reason to expect it. A season pack goes first within a tier.
 func premeasureTier(r usenetRelease, danishOriginal bool) int {
 	switch {
-	case danishOriginal || hasDanishAudio(r) || nordicEnglishTag.MatchString(r.Title):
+	case danishOriginal || hasDanishAudio(r):
+		return 3
+	case nordicEnglishTag.MatchString(r.Title):
 		return 2
 	case danishNameTag.MatchString(r.Title):
 		return 1
@@ -536,7 +545,7 @@ func premeasureResolutionRank(r usenetRelease) int {
 	return rank
 }
 
-func less3(a, b [3]int) bool {
+func lessKey(a, b []int) bool {
 	for i := range a {
 		if a[i] != b[i] {
 			return a[i] < b[i]

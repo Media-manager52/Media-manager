@@ -271,9 +271,15 @@ func (u *usenetService) measureCandidates(t target, streams []map[string]any, cl
 		ids = append(ids, id)
 	}
 	// Cards whose name suggests Danish speech are measured first: they are
-	// the ones a child is most likely to want.
+	// the ones a child is most likely to want; among them a season pack
+	// first, which covers the season.
 	sort.SliceStable(ids, func(i, j int) bool {
-		return nordicEnglishTag.MatchString(u.choice(ids[i]).title) && !nordicEnglishTag.MatchString(u.choice(ids[j]).title)
+		a, b := u.choice(ids[i]), u.choice(ids[j])
+		na, nb := nordicEnglishTag.MatchString(a.title), nordicEnglishTag.MatchString(b.title)
+		if na != nb {
+			return na
+		}
+		return a.preferredPack && !b.preferredPack
 	})
 	if len(ids) > measurePerList {
 		ids = ids[:measurePerList]

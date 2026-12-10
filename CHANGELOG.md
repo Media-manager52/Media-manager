@@ -4,6 +4,10 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Changed
+
+- **Season packs come first.** One grab of a season pack covers the whole season, and every next episode is then already prepared. A season pack of at least 720p (not a whole-series pack) now comes before single episodes with the same Danish evidence: in stream lists (before a higher resolution), in the "▶ Afspil" pick (Danish subtitles still come first for adults, Danish speech for kids), in the next-episode preparation (a pack in the autoplay group, else the group's episode, else a pack), in measuring when a kids list opens and in kids pre-measuring. A pack is never offered as the smaller copy.
+
 ## [0.1.0-beta.61] - 2026-12-10
 
 ### Changed
