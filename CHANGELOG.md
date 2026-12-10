@@ -4,6 +4,10 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Fixed
+
+- **An indexer at its grab limit no longer hides uploads that need no grab.** Stream lists left out every release of an indexer whose daily grabs were used up, also uploads whose NZB Media Manager already holds (NZB cache, 7 days): uploads already prepared and measured, which play without a new grab. Those now stay on the list; releases that would need a grab are still left out.
+
 ## [0.1.0-beta.63] - 2026-12-10
 
 ### Changed

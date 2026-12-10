@@ -210,7 +210,7 @@ func (s *BrowseService) Browse(ctx context.Context, in BrowseInput) (BrowseResul
 	cached, ok := s.cache[in]
 	s.mu.Unlock()
 	if ok && time.Now().Before(cached.until) {
-		return s.withMeasurements(ctx, filterBrowseGrabBudgets(cached.result, allowances)), nil
+		return s.withMeasurements(ctx, filterBrowseGrabBudgets(cached.result, allowances, s.grabFree)), nil
 	}
 	key, _ := json.Marshal(in)
 	result := s.flights.DoChan(string(key), func() (any, error) {
@@ -226,7 +226,7 @@ func (s *BrowseService) Browse(ctx context.Context, in BrowseInput) (BrowseResul
 		if r.Err != nil {
 			return BrowseResult{}, r.Err
 		}
-		return s.withMeasurements(ctx, filterBrowseGrabBudgets(r.Val.(BrowseResult), allowances)), nil
+		return s.withMeasurements(ctx, filterBrowseGrabBudgets(r.Val.(BrowseResult), allowances, s.grabFree)), nil
 	}
 }
 func (s *BrowseService) search(ctx context.Context, in BrowseInput, allowances map[string]postgres.IndexerAllowance) (BrowseResult, error) {
@@ -284,7 +284,7 @@ func (s *BrowseService) search(ctx context.Context, in BrowseInput, allowances m
 		defer mu.Unlock()
 		result.Providers = append(result.Providers, provider)
 		timings = append(timings, browseTiming{name: i.Name, state: provider.State, elapsed: elapsed})
-		candidates = append(candidates, local...)
+		candidates = append(candidates, s.withoutGrabs(local, allowances)...)
 	}
 	for _, integration := range all {
 		var cfg indexerConfig
@@ -297,12 +297,9 @@ func (s *BrowseService) search(ctx context.Context, in BrowseInput, allowances m
 		if integration.Kind == "newznab" && !cfg.ModeVerified {
 			continue
 		}
-		if allowance, ok := allowances[integration.Name]; ok && allowance.Blocked {
-			mu.Lock()
-			result.Providers = append(result.Providers, BrowseProvider{Name: integration.Name, State: "budget_exhausted"})
-			mu.Unlock()
-			continue
-		}
+		// An indexer whose grabs are used up is still asked (its queries
+		// are a separate budget): uploads whose NZB is cached play without
+		// a grab and stay listed; filterBrowseGrabBudgets leaves out the rest.
 		if answer, ok := s.providerAnswer(integration, in, result.ExpiresAt); ok {
 			finish(integration, answer.provider, answer.candidates, 0, false)
 			continue
@@ -702,8 +699,15 @@ func (s *BrowseService) Download(ctx context.Context, token string) ([]byte, str
 	if e := json.Unmarshal(choice.integration.Config, &cfg); e != nil {
 		return nil, "", BrowseInput{}, e
 	}
-	key := fmt.Sprintf("%s|%v|%s|%s", choice.integration.ID, postgres.IntegrationFingerprint(choice.integration), choice.observation.NativeGUID, choice.locator)
-	nzb, e := s.NZBCache.Get(ctx, key, func(work context.Context) (newznab.NZBPackage, error) {
+	nzb, e := s.NZBCache.Get(ctx, downloadCacheKey(choice), func(work context.Context) (newznab.NZBPackage, error) {
+		// Not cached: a real grab. An indexer whose grabs are used up is
+		// not asked (a listed cached upload may have left the cache since).
+		if blocked, err := s.grabsUsedUp(work, choice.integration.Name); err != nil || blocked {
+			if err == nil {
+				err = ErrGrabsUsedUp
+			}
+			return newznab.NZBPackage{}, err
+		}
 		return s.downloadChoice(work, choice, cfg, guard)
 	})
 	if e != nil {
