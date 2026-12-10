@@ -73,6 +73,7 @@ type usenetService struct {
 	pre            prewarmState
 	measures       measureState
 	premeasured    premeasureStore
+	limited        map[string]bool
 	mu             sync.Mutex
 	streams        map[string]*preparedStream
 	choices        map[string]choiceInfo
@@ -514,35 +515,6 @@ func newUsenet(a *addon) *usenetService {
 	u.loadWatchHistory()
 	return u
 }
-func (u *usenetService) noteCompleteness(t target, providers []sourceProvider) {
-	incomplete := false
-	for _, provider := range providers {
-		incomplete = incomplete || provider.State == "deferred"
-	}
-	key := t.Kind + ":" + t.stremioID()
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	if u.incomplete == nil || len(u.incomplete) >= 4096 {
-		u.incomplete = map[string]bool{}
-	}
-	if incomplete {
-		u.incomplete[key] = true
-	} else {
-		delete(u.incomplete, key)
-	}
-}
-
-// wasIncomplete reports whether the last search for key left a provider
-// loading in the background.
-func (u *usenetService) wasIncomplete(key string) bool {
-	if u == nil {
-		return false
-	}
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	return u.incomplete[key]
-}
-
 func (u *usenetService) search(ctx context.Context, t target) ([]map[string]any, error) {
 	entries, err := u.searchEntries(ctx, t)
 	if err != nil {

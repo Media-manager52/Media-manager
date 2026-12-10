@@ -29,11 +29,13 @@ type config struct {
 	// profile measures the films on the first screen of its home rows each
 	// night (premeasure.go); "" turns it off. PremeasureRows names those
 	// rows (empty: the catalog's home movie rows) and PremeasureDepth how
-	// many films of each row count as the first screen.
-	PremeasureAt    string
-	PremeasureRows  []string
-	PremeasureDepth int
-	ReadyFirst      bool // rank prepared releases first and use exact library lookups
+	// many films of each row count as the first screen. PremeasureCatalog
+	// goes on with every other film of the catalog.
+	PremeasureCatalog bool
+	PremeasureAt      string
+	PremeasureRows    []string
+	PremeasureDepth   int
+	ReadyFirst        bool // rank prepared releases first and use exact library lookups
 	// KidsMode serves the kids addon: its own manifest id, catalogs and
 	// collection, streams only for titles in its catalog snapshot, and no
 	// requests, Plex share or library-wide catalogs.

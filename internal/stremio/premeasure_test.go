@@ -3,6 +3,7 @@ package stremio
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -295,27 +296,99 @@ func TestPremeasureKeepsCoveredFilmsWhileTheMountIsDown(t *testing.T) {
 	}
 }
 
-func TestPremeasureFilmsAreTheFirstScreenOnce(t *testing.T) {
+func TestPremeasureGoesFromTheFirstScreenToTheWholeCatalog(t *testing.T) {
 	snapshot := filepath.Join(t.TempDir(), "snapshot.json")
 	item := func(id string) map[string]any {
 		return map[string]any{"id": id, "type": "movie", "name": id, "releaseInfo": "2019"}
 	}
 	body, _ := json.Marshal(map[string]any{"catalogs": map[string]any{
-		"jul":   []map[string]any{item("tt0000001"), item("tt0000002"), item("tt0000003")},
-		"dansk": []map[string]any{item("tt0000002"), item("tt0000004"), item("tt0000005")},
+		"jul":    []map[string]any{item("tt0000001"), item("tt0000002"), item("tt0000003")},
+		"dansk":  []map[string]any{item("tt0000002"), item("tt0000004"), item("tt0000005")},
+		"andet":  []map[string]any{item("tt0000006"), item("tt0000001")},
+		"serier": []map[string]any{{"id": "tt0000009", "type": "series", "name": "serie"}},
 	}})
 	if err := os.WriteFile(snapshot, body, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	a := newAddon(config{KidsMode: true, CatalogSnapshot: snapshot, PremeasureRows: []string{"jul", "dansk"}, PremeasureDepth: 2}, nil, cinemeta{})
-	films := a.premeasureFilms()
-	var got []string
-	for _, film := range films {
-		got = append(got, film.ID+"="+strings.Join(film.Places, "+"))
+	cfg := config{KidsMode: true, CatalogSnapshot: snapshot, PremeasureRows: []string{"jul", "dansk"}, PremeasureDepth: 2}
+	order := func(cfg config) string {
+		var got []string
+		for _, film := range newAddon(cfg, nil, cinemeta{}).premeasureFilms() {
+			got = append(got, fmt.Sprintf("%s/%d=%s", film.ID, film.Phase, strings.Join(film.Places, "+")))
+		}
+		return strings.Join(got, ",")
 	}
-	want := "tt0000001=jul #1,tt0000002=jul #2+dansk #1,tt0000004=dansk #2"
-	if strings.Join(got, ",") != want {
-		t.Fatalf("films = %s, want %s", strings.Join(got, ","), want)
+	home := "tt0000001/0=jul #1,tt0000002/0=jul #2+dansk #1,tt0000004/0=dansk #2,tt0000003/1=jul #3,tt0000005/1=dansk #3"
+	if got := order(cfg); got != home {
+		t.Fatalf("home scope = %s, want %s", got, home)
+	}
+	cfg.PremeasureCatalog = true
+	// The rest of the catalog after the home rows; series are not films.
+	if got, want := order(cfg), home+",tt0000006/2=andet #1"; got != want {
+		t.Fatalf("catalog scope = %s, want %s", got, want)
+	}
+}
+
+func TestPremeasureSkipsFilmsCheckedRecentlyOutsideTheFirstScreen(t *testing.T) {
+	a := newAddon(config{KidsMode: true, UsenetEnabled: true, UsenetStateDir: t.TempDir(), AltMountRoot: t.TempDir(), AddonToken: testToken}, nil, cinemeta{})
+	u, now := a.usenet, time.Now()
+	film := premeasureFilm{ID: "tt0000001", Name: "Film", Phase: phaseCatalog}
+	if _, ok := u.premeasureShortcut(film, now); ok {
+		t.Fatal("an unchecked film was skipped")
+	}
+	u.rememberChecked(premeasureResult{IMDb: "tt0000001", Outcome: premeasureMissing, Reason: "Ingen udgaver fundet hos indexerne"})
+	if earlier, ok := u.premeasureShortcut(film, now.Add(6*24*time.Hour)); !ok || earlier.Outcome != premeasureMissing {
+		t.Fatalf("a film checked six days ago was searched again: %+v", earlier)
+	}
+	if _, ok := u.premeasureShortcut(film, now.Add(8*24*time.Hour)); ok {
+		t.Fatal("a film checked eight days ago was skipped")
+	}
+	u.rememberChecked(premeasureResult{IMDb: "tt0000001", Outcome: premeasureMissing, Limited: true})
+	if _, ok := u.premeasureShortcut(film, now.Add(21*time.Hour)); ok {
+		t.Fatal("a film missed because an indexer was at its limit waited a week")
+	}
+	// Kept across a restart.
+	restarted := newAddon(a.cfg, nil, cinemeta{})
+	restarted.usenet.loadPremeasured()
+	if _, ok := restarted.usenet.premeasureShortcut(film, now.Add(time.Hour)); !ok {
+		t.Fatal("the checked films were lost in a restart")
+	}
+}
+
+func TestPremeasureParallelAtNightOnly(t *testing.T) {
+	if premeasureParallelNow(time.Date(2026, 12, 10, 3, 0, 0, 0, copenhagen)) != 2 ||
+		premeasureParallelNow(time.Date(2026, 12, 10, 15, 0, 0, 0, copenhagen)) != 1 {
+		t.Fatal("two films at a time only at night")
+	}
+}
+
+func TestPremeasureRunReportsTheMeasureSet(t *testing.T) {
+	m := &premeasureMM{
+		releases: []usenetRelease{{ID: idDanish, Title: "Film.2019.NORDiC.ENG.1080p.WEB-DL-A", Indexer: "One"}},
+		audio:    map[string][]string{idDanish: {"en", "da"}},
+	}
+	a := newPremeasureAddon(t, m, "en")
+	read := func() premeasureReport {
+		var report premeasureReport
+		raw, err := os.ReadFile(a.usenet.premeasurePath("report.json"))
+		if err != nil || json.Unmarshal(raw, &report) != nil {
+			t.Fatalf("report: %v", err)
+		}
+		return report
+	}
+	a.premeasurePass(context.Background())
+	report := read()
+	if report.Running || report.Total != 1 || report.Covered != 1 || report.CoveredThisRun != 1 || report.FirstScreen != (premeasureCount{Films: 1, Covered: 1}) ||
+		report.MeasureSet.Films != 1 || report.MeasureSet.CoveredBefore != 0 || report.MeasureSet.CoveredNow != 1 || report.Preparations != 1 {
+		t.Fatalf("report = %+v", report)
+	}
+	// A later run keeps the first run's "before".
+	a.premeasurePass(context.Background())
+	if report := read(); report.MeasureSet.CoveredBefore != 0 || report.MeasureSet.CoveredNow != 1 || report.CoveredThisRun != 0 || report.Preparations != 0 {
+		t.Fatalf("second report = %+v", report)
+	}
+	if !a.usenet.inMeasureSet("tt0000001") {
+		t.Fatal("the measure set was not kept")
 	}
 }
 
@@ -323,9 +396,10 @@ func TestPremeasureSettings(t *testing.T) {
 	t.Setenv("STREMIO_KIDS_PREMEASURE_AT", "05:30")
 	t.Setenv("STREMIO_KIDS_PREMEASURE_ROWS", " kids-jul-populaere, ,kids-film-nye ")
 	t.Setenv("STREMIO_KIDS_PREMEASURE_DEPTH", "")
+	t.Setenv("STREMIO_KIDS_PREMEASURE_SCOPE", "catalog")
 	var cfg config
 	if err := loadPremeasureSettings(&cfg); err != nil || cfg.PremeasureAt != "05:30" || cfg.PremeasureDepth != 8 ||
-		strings.Join(cfg.PremeasureRows, ",") != "kids-jul-populaere,kids-film-nye" {
+		strings.Join(cfg.PremeasureRows, ",") != "kids-jul-populaere,kids-film-nye" || !cfg.PremeasureCatalog {
 		t.Fatalf("cfg = %+v err=%v", cfg, err)
 	}
 	for _, bad := range []string{"5:30", "24:00", "now"} {
@@ -335,6 +409,11 @@ func TestPremeasureSettings(t *testing.T) {
 		}
 	}
 	t.Setenv("STREMIO_KIDS_PREMEASURE_AT", "")
+	t.Setenv("STREMIO_KIDS_PREMEASURE_SCOPE", "everything")
+	if loadPremeasureSettings(&cfg) == nil {
+		t.Fatal("accepted an unknown scope")
+	}
+	t.Setenv("STREMIO_KIDS_PREMEASURE_SCOPE", "")
 	t.Setenv("STREMIO_KIDS_PREMEASURE_DEPTH", "0")
 	if loadPremeasureSettings(&cfg) == nil {
 		t.Fatal("accepted depth 0")

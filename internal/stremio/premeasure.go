@@ -7,16 +7,17 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 )
 
 // Pre-measuring (kids profile only). Measuring when a list opens (measure.go)
 // comes too late for the list a child sees first: preparing and reading a file
 // takes seconds to a minute, and Nuvio does not fetch an open list again. So
-// each night the kids profile goes through the films on the first screen of
-// its home rows and makes sure each has one upload that is prepared in
-// AltMount and whose Danish speech was measured from the file itself:
+// the kids profile goes through its films ahead of time and makes sure each
+// has one upload that is prepared in AltMount and whose Danish speech was
+// measured from the file itself (premeasure_pass.go orders the films: the
+// first screen of the home rows first, then the rest of the rows and, with
+// STREMIO_KIDS_PREMEASURE_SCOPE=catalog, every other film of the catalog):
 //
 //   - A film whose library file has a measured Danish track is covered.
 //   - A list that already has a ready, measured Danish card (not Dolby Vision
@@ -33,7 +34,7 @@ import (
 // Searches, grabs and preparations go through Media Manager exactly as for a
 // viewer, so every indexer's own limits, pauses and Media Manager's grab
 // allowances apply. treasure-maps copies and season packs are never prepared
-// (skipMeasuring). Each night writes a report with every film's outcome, the
+// (skipMeasuring). Each run writes a report with every film's outcome, the
 // reason a film is still missing, and the preparations per indexer.
 //
 // A covered film is remembered with its prepared file: after a restart its
@@ -41,15 +42,16 @@ import (
 // for the 24 hours a viewer's preparation is kept.
 const (
 	premeasureDefaultDepth = 8
-	premeasureParallel     = 2
 	premeasureDir          = "premeasure"
 	firstListsMaxBytes     = 2 << 20
-	// premeasureNightLimit ends a night that runs long (a slow mount or
-	// indexer), so it never runs into the day's viewing.
-	premeasureNightLimit = 4 * time.Hour
 	// premeasureForget drops a covered film whose file has been gone from
 	// the mount this long.
 	premeasureForget = 90 * 24 * time.Hour
+	// A film checked outside the first screen is checked again after
+	// premeasureRecheck, or after premeasureRecheckLimited when an indexer
+	// had reached its limit or did not answer (its uploads were missing).
+	premeasureRecheck        = 7 * 24 * time.Hour
+	premeasureRecheckLimited = 20 * time.Hour
 )
 
 var (
@@ -92,13 +94,22 @@ var (
 	danishNameTag = regexp.MustCompile(`(?i)(?:^|[.\s_-])(?:danish|dansk|dkdub|dan[.\s_-]eng|eng[.\s_-]dan)(?:[.\s_-]|$)`)
 )
 
-// loadPremeasureSettings reads STREMIO_KIDS_PREMEASURE_AT, _ROWS and _DEPTH.
+// loadPremeasureSettings reads STREMIO_KIDS_PREMEASURE_AT, _SCOPE, _ROWS and
+// _DEPTH.
 func loadPremeasureSettings(cfg *config) error {
 	at := strings.TrimSpace(getenv("KIDS_PREMEASURE_AT"))
 	if at != "" && !premeasureClock.MatchString(at) {
 		return errors.New("STREMIO_KIDS_PREMEASURE_AT must be a time of day such as 05:30")
 	}
 	cfg.PremeasureAt = at
+	switch scope := strings.TrimSpace(getenv("KIDS_PREMEASURE_SCOPE")); scope {
+	case "", "home":
+		cfg.PremeasureCatalog = false
+	case "catalog":
+		cfg.PremeasureCatalog = true
+	default:
+		return errors.New("STREMIO_KIDS_PREMEASURE_SCOPE must be home or catalog")
+	}
 	cfg.PremeasureRows = nil
 	for _, row := range strings.Split(getenv("KIDS_PREMEASURE_ROWS"), ",") {
 		if row = strings.TrimSpace(row); row != "" {
@@ -116,205 +127,22 @@ func loadPremeasureSettings(cfg *config) error {
 	return nil
 }
 
-// nextPremeasure is the next time of day at (HH:MM, Copenhagen) after now.
-func nextPremeasure(now time.Time, at string) time.Time {
-	loc := copenhagen
-	local := now.In(loc)
-	hour, _ := strconv.Atoi(at[:2])
-	minute, _ := strconv.Atoi(at[3:])
-	next := time.Date(local.Year(), local.Month(), local.Day(), hour, minute, 0, 0, loc)
-	if !next.After(local) {
-		next = time.Date(local.Year(), local.Month(), local.Day()+1, hour, minute, 0, 0, loc)
-	}
-	return next
-}
-
-// runPremeasure keeps the covered films ready and runs the nightly
-// pre-measuring at the configured time.
-func (a *addon) runPremeasure(ctx context.Context) {
-	if !a.cfg.KidsMode || a.usenet == nil || a.cfg.AltMountRoot == "" || a.cfg.MMBaseURL == "" {
-		return
-	}
-	a.usenet.loadPremeasured()
-	if a.cfg.PremeasureAt == "" {
-		return
-	}
-	for {
-		next := nextPremeasure(time.Now(), a.cfg.PremeasureAt)
-		timer := time.NewTimer(time.Until(next))
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return
-		case <-timer.C:
-		}
-		a.premeasureNight(ctx)
-	}
-}
-
-// premeasureFilm is one film on the first screen of the home rows.
-type premeasureFilm struct {
-	ID       string
-	Name     string
-	Language string
-	Places   []string // "row #position"
-}
-
-// premeasureRows are the rows whose first screen is pre-measured.
-func (a *addon) premeasureRows() []string {
-	if len(a.cfg.PremeasureRows) > 0 {
-		return a.cfg.PremeasureRows
-	}
-	if a.catalogs == nil {
-		return nil
-	}
-	teen := map[string]bool{}
-	for _, library := range a.catalogs.Libraries() {
-		if library.Teen {
-			teen[library.ID] = true
-		}
-	}
-	var rows []string
-	for _, def := range a.catalogs.defs {
-		if def.Home && def.Type == "movie" && !def.Search && def.Episodes == "" && !teen[def.Library] {
-			rows = append(rows, def.ID)
-		}
-	}
-	return rows
-}
-
-// premeasureFilms lists the films on the first screen of the rows, each once,
-// in row order.
-func (a *addon) premeasureFilms() []premeasureFilm {
-	snapshot := a.currentSnapshot()
-	if snapshot == nil {
-		return nil
-	}
-	depth := a.cfg.PremeasureDepth
-	if depth < 1 {
-		depth = premeasureDefaultDepth
-	}
-	index := map[string]int{}
-	var films []premeasureFilm
-	for _, row := range a.premeasureRows() {
-		for position, item := range snapshot.Catalogs[row] {
-			if position >= depth {
-				break
-			}
-			if item.Type != "" && item.Type != "movie" || !imdbIDPattern.MatchString(item.ID) {
-				continue
-			}
-			place := fmt.Sprintf("%s #%d", row, position+1)
-			if i, ok := index[item.ID]; ok {
-				films[i].Places = append(films[i].Places, place)
-				continue
-			}
-			if !a.kidsAllowed(target{Kind: "movie", IMDb: item.ID}) {
-				continue
-			}
-			index[item.ID] = len(films)
-			films = append(films, premeasureFilm{ID: item.ID, Name: item.Name, Language: item.Language, Places: []string{place}})
-		}
-	}
-	return films
-}
-
-// premeasureReport is one night's result, saved as premeasure/report.json in
-// the profile's state folder (and one line in history.jsonl).
-type premeasureReport struct {
-	Started  time.Time          `json:"started"`
-	Finished time.Time          `json:"finished"`
-	Rows     []string           `json:"rows"`
-	Depth    int                `json:"depth"`
-	Films    []premeasureResult `json:"films"`
-	// Covered counts films with a ready Danish choice after the night
-	// (library, ready before, covered tonight).
-	Covered        int `json:"covered"`
-	CoveredTonight int `json:"covered_tonight"`
-	Missing        int `json:"missing"`
-	// Preparations are the uploads tried tonight, also those that failed:
-	// each is at most one grab (none when Media Manager's NZB cache already
-	// holds it, or when the indexer refused it).
-	Preparations          int               `json:"preparations"`
-	PreparationsByIndexer map[string]int    `json:"preparations_by_indexer"`
-	FirstLists            firstListsSummary `json:"first_lists_last_24h"`
-}
-
-type premeasureResult struct {
-	IMDb     string              `json:"imdb"`
-	Name     string              `json:"name"`
-	Places   []string            `json:"places"`
-	Outcome  string              `json:"outcome"`
-	Reason   string              `json:"reason"`
-	Release  string              `json:"release,omitempty"`
-	Attempts []premeasureAttempt `json:"attempts,omitempty"`
-}
-
-type premeasureAttempt struct {
-	Release string   `json:"release"`
-	Indexer string   `json:"indexer"`
-	Result  string   `json:"result"`
-	Audio   []string `json:"audio,omitempty"`
-}
-
-func (a *addon) premeasureNight(ctx context.Context) {
-	ctx, cancel := context.WithTimeout(ctx, premeasureNightLimit)
-	defer cancel()
-	u := a.usenet
-	films := a.premeasureFilms()
-	report := premeasureReport{Started: time.Now().UTC(), Rows: a.premeasureRows(), Depth: a.cfg.PremeasureDepth, PreparationsByIndexer: map[string]int{}}
-	logf("premeasure: %d films on the first screen of %d rows", len(films), len(report.Rows))
-	results := make([]premeasureResult, len(films))
-	slots := make(chan struct{}, premeasureParallel)
-	var wg sync.WaitGroup
-	for i, film := range films {
-		select {
-		case <-ctx.Done():
-		case slots <- struct{}{}:
-			wg.Add(1)
-			go func(i int, film premeasureFilm) {
-				defer func() { <-slots; wg.Done() }()
-				results[i] = a.premeasureOne(ctx, film)
-				logf("premeasure: %s (%s): %s, %s", film.Name, film.ID, results[i].Outcome, results[i].Reason)
-			}(i, film)
-			continue
-		}
-		break
-	}
-	wg.Wait()
-	for i, result := range results {
-		if result.Outcome == "" {
-			result = premeasureResult{IMDb: films[i].ID, Name: films[i].Name, Places: films[i].Places, Outcome: premeasureMissing, Reason: "Natjobbet blev afbrudt, før filmen kom til"}
-		}
-		report.Films = append(report.Films, result)
-		switch result.Outcome {
-		case premeasureMissing:
-			report.Missing++
-		case premeasureCovered:
-			report.CoveredTonight++
-			report.Covered++
-		default:
-			report.Covered++
-		}
-		for _, attempt := range result.Attempts {
-			report.Preparations++
-			report.PreparationsByIndexer[attempt.Indexer]++
-		}
-	}
-	report.Finished = time.Now().UTC()
-	report.FirstLists = u.firstListsSince(report.Started.Add(-24 * time.Hour))
-	if err := u.savePremeasureReport(report); err != nil {
-		logf("premeasure: could not save the report: %v", err)
-	}
-	logf("premeasure: %d of %d films have a ready upload with Danish speech (%d covered tonight), %d missing, %d preparations",
-		report.Covered, len(report.Films), report.CoveredTonight, report.Missing, report.Preparations)
-}
-
-// premeasureOne covers one film, or says why it could not.
-func (a *addon) premeasureOne(ctx context.Context, film premeasureFilm) premeasureResult {
+// premeasureOne covers one film, or says why it could not. Outside the first
+// screen a film covered or checked recently is not searched again.
+func (a *addon) premeasureOne(ctx context.Context, film premeasureFilm) (result premeasureResult) {
 	u := a.usenet
 	t := target{Kind: "movie", IMDb: film.ID}
-	result := premeasureResult{IMDb: film.ID, Name: film.Name, Places: film.Places}
+	result = premeasureResult{IMDb: film.ID, Name: film.Name, Places: film.Places, Phase: film.Phase}
+	if film.Phase > 0 {
+		if earlier, ok := u.premeasureShortcut(film, time.Now()); ok {
+			return earlier
+		}
+	}
+	defer func() {
+		if ctx.Err() == nil {
+			u.rememberChecked(result)
+		}
+	}()
 	// The next list for the film is built from what tonight found.
 	defer a.dropStreams(t)
 	if a.libraryHasDanishSpeech(ctx, t) {
@@ -330,9 +158,10 @@ func (a *addon) premeasureOne(ctx context.Context, film premeasureFilm) premeasu
 		}
 		entries, err := u.premeasureSearch(ctx, t)
 		if err != nil {
-			result.Outcome, result.Reason = premeasureMissing, "Søgningen hos indexerne fejlede"
+			result.Outcome, result.Reason, result.Limited = premeasureMissing, "Søgningen hos indexerne fejlede", true
 			return result
 		}
+		result.Limited = u.wasLimited(t.Kind + ":" + t.stremioID())
 		if entry, ok := u.readyDanishEntry(entries); ok {
 			result.Outcome, result.Reason = premeasureReady, "Der var allerede en klar udgave med målt dansk tale"
 			if len(result.Attempts) > 0 {
@@ -345,6 +174,9 @@ func (a *addon) premeasureOne(ctx context.Context, film premeasureFilm) premeasu
 		next, ok := u.pickPremeasureCandidate(t, entries, tried, danishOriginal)
 		if !ok {
 			result.Outcome, result.Reason = premeasureMissing, premeasureMissingReason(entries, result.Attempts, u.readyUnmeasured(entries, danishOriginal))
+			if result.Limited {
+				result.Reason += " (en eller flere indexere svarede ikke eller havde nået deres grænse; prøves igen i morgen)"
+			}
 			return result
 		}
 		tried[normalizeReleaseTitle(next.entry.release.Title)] = true

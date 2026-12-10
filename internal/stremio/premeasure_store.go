@@ -26,6 +26,8 @@ type premeasuredFilm struct {
 type premeasureStore struct {
 	mu        sync.Mutex
 	films     map[string]premeasuredFilm
+	checked   map[string]premeasureCheck
+	measure   *premeasureMeasureSet
 	firstSeen map[string]bool
 	writeMu   sync.Mutex
 }
@@ -62,11 +64,29 @@ func (u *usenetService) loadPremeasured() {
 			restored++
 		}
 	}
+	checked := map[string]premeasureCheck{}
+	if raw, err := os.ReadFile(u.premeasurePath("checked.json")); err == nil && json.Unmarshal(raw, &checked) != nil {
+		logf("premeasure: could not read the checked films")
+	}
+	var measure *premeasureMeasureSet
+	if raw, err := os.ReadFile(u.premeasurePath("measure-set.json")); err == nil {
+		measure = &premeasureMeasureSet{}
+		if json.Unmarshal(raw, measure) != nil {
+			measure = nil
+		}
+	}
 	u.premeasured.mu.Lock()
 	for imdb, film := range u.premeasured.films {
 		films[imdb] = film
 	}
 	u.premeasured.films = films
+	for imdb, check := range u.premeasured.checked {
+		checked[imdb] = check
+	}
+	u.premeasured.checked = checked
+	if u.premeasured.measure == nil {
+		u.premeasured.measure = measure
+	}
 	u.premeasured.mu.Unlock()
 	if restored > 0 {
 		// Lists built before the files were restored showed them not ready.
@@ -178,17 +198,151 @@ func (u *usenetService) appendPremeasureLine(name string, value any, maxBytes in
 	return err
 }
 
-func (u *usenetService) savePremeasureReport(report premeasureReport) error {
+// savePremeasureReport writes the run's report; a finished run also adds a
+// summary line to history.jsonl.
+func (u *usenetService) savePremeasureReport(report premeasureReport, final bool) error {
 	body, err := json.MarshalIndent(report, "", "  ")
 	if err != nil {
 		return err
 	}
-	if err := u.writePremeasureFile("report.json", body); err != nil {
+	if err := u.writePremeasureFile("report.json", body); err != nil || !final {
 		return err
 	}
 	summary := report
 	summary.Films = nil
 	return u.appendPremeasureLine("history.jsonl", summary, firstListsMaxBytes)
+}
+
+// premeasureCheck is a film's last checked outcome.
+type premeasureCheck struct {
+	At      time.Time `json:"at"`
+	Outcome string    `json:"outcome"`
+	Reason  string    `json:"reason"`
+	Release string    `json:"release,omitempty"`
+	Limited bool      `json:"limited,omitempty"`
+}
+
+// premeasureShortcut is an earlier outcome for a film outside the first
+// screen: still covered (its file is on the mount), a library file checked
+// within a week, or missing and checked within a week (a day when an indexer
+// was at its limit).
+func (u *usenetService) premeasureShortcut(film premeasureFilm, now time.Time) (premeasureResult, bool) {
+	result := premeasureResult{IMDb: film.ID, Name: film.Name, Places: film.Places, Phase: film.Phase}
+	u.premeasured.mu.Lock()
+	covered, isCovered := u.premeasured.films[film.ID]
+	check, isChecked := u.premeasured.checked[film.ID]
+	u.premeasured.mu.Unlock()
+	if isCovered && u.isPrepared(covered.Release) && u.validPrepared(covered.Path) {
+		result.Outcome, result.Reason, result.Release, result.Checked = premeasureReady, "Klar dansk udgave fra en tidligere kørsel", covered.Release, covered.CoveredAt
+		return result, true
+	}
+	if !isChecked {
+		return result, false
+	}
+	age := now.Sub(check.At)
+	switch {
+	case check.Outcome == premeasureLibrary && age < premeasureRecheck:
+	case check.Outcome == premeasureMissing && (age < premeasureRecheckLimited || !check.Limited && age < premeasureRecheck):
+	default:
+		return result, false
+	}
+	result.Outcome, result.Reason, result.Limited, result.Checked = check.Outcome, check.Reason, check.Limited, check.At
+	return result, true
+}
+
+// rememberChecked keeps a film's outcome for the next runs.
+func (u *usenetService) rememberChecked(result premeasureResult) {
+	u.premeasured.mu.Lock()
+	if u.premeasured.checked == nil {
+		u.premeasured.checked = map[string]premeasureCheck{}
+	}
+	u.premeasured.checked[result.IMDb] = premeasureCheck{At: time.Now().UTC(), Outcome: result.Outcome, Reason: result.Reason, Release: result.Release, Limited: result.Limited}
+	u.premeasured.mu.Unlock()
+	u.saveChecked()
+}
+
+func (u *usenetService) saveChecked() {
+	u.premeasured.writeMu.Lock()
+	defer u.premeasured.writeMu.Unlock()
+	u.premeasured.mu.Lock()
+	body, err := json.Marshal(u.premeasured.checked)
+	u.premeasured.mu.Unlock()
+	if err == nil {
+		err = u.writePremeasureFileLocked("checked.json", body)
+	}
+	if err != nil {
+		logf("premeasure: could not save the checked films: %v", err)
+	}
+}
+
+// premeasureMeasureSet is the first run's first screen: the films the
+// improvement is measured on.
+type premeasureMeasureSet struct {
+	Since         time.Time `json:"since"`
+	Films         []string  `json:"films"`
+	CoveredBefore int       `json:"covered_before"`
+}
+
+// rememberMeasureSet saves the measure set after the first run's first
+// screen: how many of its films were covered before the run did anything.
+func (u *usenetService) rememberMeasureSet(films []premeasureFilm, results []premeasureResult, first []int) {
+	u.premeasured.mu.Lock()
+	if u.premeasured.measure != nil || len(first) == 0 {
+		u.premeasured.mu.Unlock()
+		return
+	}
+	set := &premeasureMeasureSet{Since: time.Now().UTC()}
+	for _, i := range first {
+		set.Films = append(set.Films, films[i].ID)
+		if outcome := results[i].Outcome; outcome == premeasureLibrary || outcome == premeasureReady {
+			set.CoveredBefore++
+		}
+	}
+	u.premeasured.measure = set
+	body, err := json.MarshalIndent(set, "", "  ")
+	u.premeasured.mu.Unlock()
+	if err == nil {
+		err = u.writePremeasureFile("measure-set.json", body)
+	}
+	if err != nil {
+		logf("premeasure: could not save the measure set: %v", err)
+	}
+}
+
+// measureSetNow counts the measure set's films with a ready Danish choice:
+// this run's outcome when it has one, else the last checked outcome.
+func (u *usenetService) measureSetNow(outcomes map[string]string) premeasureMeasure {
+	u.premeasured.mu.Lock()
+	defer u.premeasured.mu.Unlock()
+	set := u.premeasured.measure
+	if set == nil {
+		return premeasureMeasure{}
+	}
+	result := premeasureMeasure{Since: set.Since, Films: len(set.Films), CoveredBefore: set.CoveredBefore}
+	for _, id := range set.Films {
+		outcome, ok := outcomes[id]
+		if !ok {
+			outcome = u.premeasured.checked[id].Outcome
+		}
+		if coveredOutcome(outcome) {
+			result.CoveredNow++
+		}
+	}
+	return result
+}
+
+func (u *usenetService) inMeasureSet(imdb string) bool {
+	u.premeasured.mu.Lock()
+	defer u.premeasured.mu.Unlock()
+	if u.premeasured.measure == nil {
+		return false
+	}
+	for _, id := range u.premeasured.measure.Films {
+		if id == imdb {
+			return true
+		}
+	}
+	return false
 }
 
 // firstListRecord is one kids movie list built for a viewer: whether it had
@@ -202,6 +356,7 @@ type firstListRecord struct {
 	ReadyDanish   bool      `json:"ready_danish"`
 	LibraryDanish bool      `json:"library_danish"`
 	Premeasured   bool      `json:"premeasured"`
+	MeasureSet    bool      `json:"measure_set"`
 }
 
 // firstListsSummary counts the first lists of the day (per viewer and film).
@@ -210,6 +365,8 @@ type firstListsSummary struct {
 	WithReadyDanish        int `json:"with_ready_danish"`
 	PremeasuredOpened      int `json:"premeasured_opened"`
 	PremeasuredReadyDanish int `json:"premeasured_with_ready_danish"`
+	MeasureSetOpened       int `json:"measure_set_opened"`
+	MeasureSetReadyDanish  int `json:"measure_set_with_ready_danish"`
 }
 
 // noteList records a freshly built kids movie list (first-lists.jsonl).
@@ -244,7 +401,7 @@ func (u *usenetService) noteList(ctx context.Context, t target, streams []map[st
 	u.premeasured.firstSeen[seenKey] = true
 	_, premeasured := u.premeasured.films[t.IMDb]
 	u.premeasured.mu.Unlock()
-	record := firstListRecord{At: now.UTC(), Viewer: viewer, IMDb: t.IMDb, FirstToday: first, ReadyDanish: ready, LibraryDanish: libraryDanish, Premeasured: premeasured}
+	record := firstListRecord{At: now.UTC(), Viewer: viewer, IMDb: t.IMDb, FirstToday: first, ReadyDanish: ready, LibraryDanish: libraryDanish, Premeasured: premeasured, MeasureSet: u.inMeasureSet(t.IMDb)}
 	if err := u.appendPremeasureLine("first-lists.jsonl", record, firstListsMaxBytes); err != nil {
 		logf("premeasure: could not record a list: %v", err)
 	}
@@ -299,6 +456,12 @@ func (u *usenetService) firstListsSince(since time.Time) firstListsSummary {
 			summary.PremeasuredOpened++
 			if record.ReadyDanish {
 				summary.PremeasuredReadyDanish++
+			}
+		}
+		if record.MeasureSet {
+			summary.MeasureSetOpened++
+			if record.ReadyDanish {
+				summary.MeasureSetReadyDanish++
 			}
 		}
 	}
