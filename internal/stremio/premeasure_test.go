@@ -547,20 +547,21 @@ func TestBackgroundChoicesAreForgottenBeforeAViewersList(t *testing.T) {
 	if u.choice(idEnglish).target != film {
 		t.Fatal("pre-measuring pushed a viewer's choice out")
 	}
-	// A few background choices among many fresh viewer choices: only they go.
+	// A memory full of fresh viewer choices: a background choice never
+	// pushes one out; old background choices go.
 	u.mu.Lock()
 	u.choices = map[string]choiceInfo{}
 	for i := 0; i < maxChoices-1; i++ {
 		u.choices[fmt.Sprintf("viewer-%d", i)] = choiceInfo{seenAt: time.Now().Add(-time.Hour)}
 	}
-	u.choices["bg"] = choiceInfo{seenAt: time.Now(), background: true}
-	u.capChoicesLocked()
-	_, bg := u.choices["bg"]
+	u.choices["bg-old"] = choiceInfo{seenAt: time.Now().Add(-time.Hour), background: true}
+	u.capChoicesLocked(true)
+	_, bg := u.choices["bg-old"]
 	viewers := len(u.choices)
 	u.choices[idEnglish] = choiceInfo{target: film, seenAt: time.Now()}
 	u.mu.Unlock()
 	if bg || viewers != maxChoices-1 {
-		t.Fatalf("background kept=%v, viewer choices left %d", bg, viewers)
+		t.Fatalf("old background kept=%v, viewer choices left %d", bg, viewers)
 	}
 	// A background search does not turn a viewer's choice into a background one.
 	u.rememberChoice(usenetRelease{ID: idEnglish, Title: "Film.2019.1080p-A"}, film, "Film", 2019, true)

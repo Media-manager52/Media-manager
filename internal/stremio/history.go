@@ -410,7 +410,7 @@ func (u *usenetService) savedPackStreams(t target) ([]map[string]any, bool) {
 			continue
 		}
 		u.mu.Lock()
-		u.capChoicesLocked()
+		u.capChoicesLocked(false)
 		info.seenAt = time.Now()
 		u.choices[id] = info
 		u.mu.Unlock()

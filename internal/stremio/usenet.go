@@ -206,7 +206,7 @@ func (u *usenetService) rememberChoice(release usenetRelease, t target, displayT
 	u.mu.Lock()
 	previous, known := u.choices[release.ID]
 	if !known {
-		u.capChoicesLocked()
+		u.capChoicesLocked(background)
 	}
 	background = background && (!known || previous.background)
 	u.choices[release.ID] = choiceInfo{background: background, seenAt: time.Now(), media: t.Kind + ":" + t.IMDb, indexer: release.Indexer, title: release.Title, displayTitle: displayTitle, evidence: release.subtitleLabel(), size: size, healthKey: releaseHealthKey(release), year: year, target: t, seasonPack: release.value("release_scope") == "season_pack" || isSeasonPack(release.Title), danishAudio: hasDanishAudio(release), measured: isMeasured(release), measuredPath: measuredPath(release), needsDolbyVision: needsDolbyVision(release)}

@@ -89,7 +89,7 @@ func TestChoiceCapKeepsRecentChoices(t *testing.T) {
 	}
 	a.usenet.choices["recent"] = choiceInfo{seenAt: time.Now()}
 	a.usenet.mu.Lock()
-	a.usenet.capChoicesLocked()
+	a.usenet.capChoicesLocked(false)
 	a.usenet.mu.Unlock()
 	if _, ok := a.usenet.choices["recent"]; !ok {
 		t.Fatal("recent choice was forgotten")
