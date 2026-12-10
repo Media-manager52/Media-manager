@@ -563,6 +563,21 @@ func TestBackgroundChoicesAreForgottenBeforeAViewersList(t *testing.T) {
 	if bg || viewers != maxChoices-1 {
 		t.Fatalf("old background kept=%v, viewer choices left %d", bg, viewers)
 	}
+	// At twice the size only background choices go.
+	u.mu.Lock()
+	u.choices = map[string]choiceInfo{}
+	for i := 0; i < 2*maxChoices-1; i++ {
+		u.choices[fmt.Sprintf("viewer-%d", i)] = choiceInfo{seenAt: time.Now().Add(-time.Hour)}
+	}
+	u.choices["bg-new"] = choiceInfo{seenAt: time.Now(), background: true}
+	u.capChoicesLocked(true)
+	_, bg = u.choices["bg-new"]
+	viewers = len(u.choices)
+	u.choices[idEnglish] = choiceInfo{target: film, seenAt: time.Now()}
+	u.mu.Unlock()
+	if bg || viewers != 2*maxChoices-1 {
+		t.Fatalf("at twice the size: background kept=%v, viewer choices left %d", bg, viewers)
+	}
 	// A background search does not turn a viewer's choice into a background one.
 	u.rememberChoice(usenetRelease{ID: idEnglish, Title: "Film.2019.1080p-A"}, film, "Film", 2019, true)
 	u.mu.Lock()

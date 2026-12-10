@@ -20,8 +20,9 @@ const backgroundChoiceKeep = 10 * time.Minute
 // fresh choice is never dropped for pre-measuring: while background choices
 // exist or a background choice is stored, only background choices older than
 // backgroundChoiceKeep and expired choices go, and the memory may grow to
-// twice its size meanwhile. With viewers' choices only, the oldest quarter
-// goes, as before pre-measuring.
+// twice its size meanwhile; at twice its size every background choice goes.
+// With viewers' choices only, the oldest quarter goes, as before
+// pre-measuring.
 func (u *usenetService) capChoicesLocked(background bool) {
 	if u.choices == nil {
 		u.choices = map[string]choiceInfo{}
@@ -48,6 +49,21 @@ func (u *usenetService) capChoicesLocked(background bool) {
 				delete(u.choices, entry.id)
 			}
 		}
+		return
+	}
+	if anyBackground {
+		// At twice the size every background choice goes, still no
+		// viewer's.
+		for _, entry := range all {
+			if entry.background {
+				delete(u.choices, entry.id)
+			}
+		}
+		return
+	}
+	if background {
+		// Viewers' choices only, and a background one to store: it never
+		// costs a viewer a choice.
 		return
 	}
 	for _, entry := range all[:len(all)/4] {
