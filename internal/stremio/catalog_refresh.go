@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -287,6 +288,7 @@ func (a *addon) refreshCatalog(ctx context.Context, script string, secrets Secre
 	// The generator's output never shows a key, even when a provider's
 	// error message echoes the request.
 	output := &redactingWriter{w: logFile, secrets: []string{tmdb, mdblistKey}}
+	defer output.Flush()
 	generate := func(withMDBList bool) error {
 		run, cancel := context.WithTimeout(ctx, catalogRefreshTimeout)
 		defer cancel()
@@ -298,7 +300,9 @@ func (a *addon) refreshCatalog(ctx context.Context, script string, secrets Secre
 			cmd.Env = append(cmd.Env, "MDBLIST_API_KEY="+mdblistKey)
 		}
 		cmd.Stdout, cmd.Stderr = output, output
-		return cmd.Run()
+		err := cmd.Run()
+		output.Flush()
+		return err
 	}
 	if err := generate(true); err != nil {
 		if mdblistKey == "" || ctx.Err() != nil {
@@ -395,23 +399,46 @@ func (a *addon) settingsNewerThan(path string) bool {
 	return err == nil && settings.ModTime().After(other.ModTime())
 }
 
-// redactingWriter replaces secrets in what it writes.
+// redactingWriter replaces secrets (as written and URL-encoded) in whole
+// lines, so a secret split across two writes is still caught. Flush writes
+// a last unfinished line.
 type redactingWriter struct {
 	w       io.Writer
 	secrets []string
+	pending []byte
 }
 
 func (r *redactingWriter) Write(p []byte) (int, error) {
-	out := p
-	for _, secret := range r.secrets {
-		if len(secret) >= 8 && bytes.Contains(out, []byte(secret)) {
-			out = bytes.ReplaceAll(out, []byte(secret), []byte("[redacted]"))
+	r.pending = append(r.pending, p...)
+	if i := bytes.LastIndexByte(r.pending, '\n'); i >= 0 {
+		if err := r.emit(r.pending[:i+1]); err != nil {
+			return 0, err
 		}
-	}
-	if _, err := r.w.Write(out); err != nil {
-		return 0, err
+		r.pending = append([]byte(nil), r.pending[i+1:]...)
 	}
 	return len(p), nil
+}
+
+func (r *redactingWriter) Flush() error {
+	if len(r.pending) == 0 {
+		return nil
+	}
+	err := r.emit(r.pending)
+	r.pending = nil
+	return err
+}
+
+func (r *redactingWriter) emit(out []byte) error {
+	for _, secret := range r.secrets {
+		if secret == "" {
+			continue
+		}
+		for _, form := range []string{secret, url.QueryEscape(secret)} {
+			out = bytes.ReplaceAll(out, []byte(form), []byte("[redacted]"))
+		}
+	}
+	_, err := r.w.Write(out)
+	return err
 }
 
 type snapshotVerdict int

@@ -64,7 +64,7 @@ const checkPatterns: Array<[RegExp, (match: RegExpMatchArray) => string]> = [
   [/^the webhook address must be/, () => "Adressen skal starte med http:// eller https://."],
   [/^an indexer is checked by commissioning it$/, () => "En indexer testes ved at godkende den."],
   [/^TMDB accepted the token; title search uses it$/, () => "TMDB godtog nøglen. Søgning efter film og serier bruger den nu."],
-  [/^MDBList accepted the API key$/, () => "MDBList godtog API-nøglen. Katalogerne i Stremio og Nuvio bruger den, når de bygges næste gang."],
+  [/^MDBList accepted the API key$/, () => "MDBList godtog API-nøglen. Katalogerne i Stremio og Nuvio kan bruge den, når de bygges næste gang."],
   [/^save the MDBList API key first$/, () => "MDBList-nøglen mangler. Gem den først."],
   [/^MDBList did not accept the API key/, () => "MDBList afviste nøglen. Kopiér den fra mdblist.com under Preferences → API Access."],
   [/^MDBList could not be reached/, () => "MDBList svarede ikke. Prøv igen senere."],

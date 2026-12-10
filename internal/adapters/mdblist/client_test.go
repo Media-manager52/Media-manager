@@ -141,6 +141,8 @@ func TestCheckAPIKey(t *testing.T) {
 			w.Write([]byte(`{"user_id": 1, "limits": {}}`))
 		case "empty":
 			w.Write([]byte(`{}`))
+		case "null":
+			w.Write([]byte(`{"user_id": null, "limits": null}`))
 		case "error-body":
 			w.Write([]byte(`{"error": "Invalid API key!"}`))
 		default:
@@ -148,7 +150,7 @@ func TestCheckAPIKey(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	for key, want := range map[string]error{"good": nil, "empty": ErrUnavailable, "error-body": ErrKeyRefused, "bad": ErrKeyRefused, "": ErrKeyRefused, "a b": ErrKeyRefused} {
+	for key, want := range map[string]error{"good": nil, "empty": ErrUnavailable, "null": ErrUnavailable, "error-body": ErrKeyRefused, "bad": ErrKeyRefused, "": ErrKeyRefused, "a b": ErrKeyRefused} {
 		if err := CheckAPIKey(context.Background(), key, server.URL, nil); err != want {
 			t.Errorf("CheckAPIKey(%q) = %v, want %v", key, err, want)
 		}

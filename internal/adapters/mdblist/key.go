@@ -60,7 +60,7 @@ func CheckAPIKey(ctx context.Context, key, apiURL string, transport http.RoundTr
 		return ErrKeyRefused
 	}
 	for _, field := range []string{"user_id", "username", "limits"} {
-		if _, ok := body[field]; ok {
+		if value, ok := body[field]; ok && value != nil && value != "" {
 			return nil
 		}
 	}
