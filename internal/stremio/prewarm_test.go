@@ -193,16 +193,15 @@ func TestNextEpisodePrefersASeasonPack(t *testing.T) {
 	card := func(id, group string) map[string]any {
 		return map[string]any{"name": "1080p", "url": "https://x/t/usenet/" + id, "behaviorHints": map[string]any{"bingeGroup": group}}
 	}
-	streams := []map[string]any{card(single, "media-manager-1080p"), card(pack, "media-manager-1080p"), card(other, "media-manager-720p")}
-	if got := u.pickNextEpisodeChoice(streams, "media-manager-1080p"); got != pack {
-		t.Fatalf("picked %q, want the season pack in the autoplay group", got)
+	// The player plays the first card of its group: that is prepared.
+	if got := u.pickNextEpisodeChoice([]map[string]any{card(pack, "g"), card(single, "g")}, "g"); got != pack {
+		t.Fatalf("picked %q, want the group's first card, the pack", got)
 	}
-	// Without a pack in the group the group's single episode keeps autoplay.
-	if got := u.pickNextEpisodeChoice(streams[:1:1], "media-manager-1080p"); got != single {
-		t.Fatalf("picked %q", got)
+	if got := u.pickNextEpisodeChoice([]map[string]any{card(single, "g"), card(pack, "g")}, "g"); got != single {
+		t.Fatalf("picked %q, want the group's first card", got)
 	}
 	// Outside the group a season pack beats a single episode.
-	if got := u.pickNextEpisodeChoice([]map[string]any{card(single, "x"), card(other, "y")}, "media-manager-1080p"); got != other {
+	if got := u.pickNextEpisodeChoice([]map[string]any{card(single, "x"), card(other, "y")}, "g"); got != other {
 		t.Fatalf("picked %q, want the season pack", got)
 	}
 }

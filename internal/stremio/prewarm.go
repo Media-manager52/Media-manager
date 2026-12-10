@@ -265,16 +265,16 @@ func (u *usenetService) prewarmNextEpisode(current choiceInfo) {
 }
 
 // pickNextEpisodeChoice returns the release choice id to prepare for the
-// next episode. A season pack covers the rest of the season with one grab, so
-// it goes first: a season pack in the player's autoplay group (same binge
-// group), else the first Usenet card in that group, else a season pack, else
-// the first Usenet card. A list with anything that starts at once needs
-// nothing.
+// next episode: the first Usenet card in the player's autoplay group (same
+// binge group), which the player plays next (the list already puts a season
+// pack first at equal Danish evidence), else a season pack, which covers the
+// rest of the season with one grab, else the first Usenet card. A list with
+// anything that starts at once needs nothing.
 func (u *usenetService) pickNextEpisodeChoice(streams []map[string]any, group string) string {
 	if anyStartsAtOnce(streams) {
 		return ""
 	}
-	first, grouped, pack, groupedPack := "", "", "", ""
+	first, grouped, pack := "", "", ""
 	for _, stream := range streams {
 		address, _ := stream["url"].(string)
 		_, id, found := strings.Cut(address, "/usenet/")
@@ -282,16 +282,9 @@ func (u *usenetService) pickNextEpisodeChoice(streams []map[string]any, group st
 			continue
 		}
 		info := u.choice(id)
-		isPack := info.seasonPack && !multiSeasonTag.MatchString(info.title)
+		isPack := info.seasonPack && !info.needsDolbyVision && preferredPack(streamEntry{release: usenetRelease{Title: info.title}, completeSeries: multiSeasonTag.MatchString(info.title)})
 		hints, _ := stream["behaviorHints"].(map[string]any)
-		inGroup := false
-		if bingeGroup, _ := hints["bingeGroup"].(string); group != "" && bingeGroup == group {
-			inGroup = true
-		}
-		if inGroup && isPack && groupedPack == "" {
-			groupedPack = id
-		}
-		if inGroup && grouped == "" {
+		if bingeGroup, _ := hints["bingeGroup"].(string); grouped == "" && group != "" && bingeGroup == group {
 			grouped = id
 		}
 		if isPack && pack == "" {
@@ -301,7 +294,7 @@ func (u *usenetService) pickNextEpisodeChoice(streams []map[string]any, group st
 			first = id
 		}
 	}
-	for _, id := range []string{groupedPack, grouped, pack, first} {
+	for _, id := range []string{grouped, pack, first} {
 		if id != "" {
 			return id
 		}

@@ -512,11 +512,14 @@ func (u *usenetService) readyUnmeasured(t target, entries []streamEntry, danishO
 	return count
 }
 
-// premeasureTier: 2 for an upload whose Danish speech is likely, 1 for a
-// Danish name tag only, 0 for one that gives no reason to expect it.
+// premeasureTier: 3 for an upload with reported Danish speech (or a Danish
+// original), 2 for a NORDiC.ENG hint, 1 for a Danish name tag only, 0 for one
+// that gives no reason to expect it. A season pack goes first within a tier.
 func premeasureTier(r usenetRelease, danishOriginal bool) int {
 	switch {
-	case danishOriginal || hasDanishAudio(r) || nordicEnglishTag.MatchString(r.Title):
+	case danishOriginal || hasDanishAudio(r):
+		return 3
+	case nordicEnglishTag.MatchString(r.Title):
 		return 2
 	case danishNameTag.MatchString(r.Title):
 		return 1

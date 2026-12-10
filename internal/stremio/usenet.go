@@ -703,7 +703,7 @@ func (u *usenetService) searchEntries(ctx context.Context, t target) ([]streamEn
 	// Main keeps its resolution order, preferring Danish evidence within each
 	// resolution tier.
 	sort.SliceStable(entries, func(i, j int) bool {
-		return entryLess(entries[i], entries[j], u.a.cfg.KidsMode, u.a.cfg.ReadyFirst)
+		return entryLessKind(entries[i], entries[j], u.a.cfg.KidsMode, u.a.cfg.ReadyFirst, t.Kind == "series")
 	})
 	return entries, nil
 }

@@ -370,7 +370,7 @@ func highlight(entries []streamEntry, kids, readyFirst bool, kind string) ([]str
 		}
 		return entries, roles
 	}
-	pick := recommended(entries)
+	pick := recommendedKind(entries, kind == "series")
 	taken := map[int]cardRole{pick: cardRecommended}
 	ready := []int{}
 	for i, entry := range entries {
@@ -413,6 +413,14 @@ func highlight(entries []streamEntry, kids, readyFirst bool, kind string) ([]str
 // without Danish rank below unknown), ahead of source/REMUX and other quality
 // tiers.
 func entryLess(a, b streamEntry, kids, readyFirst bool) bool {
+	return entryLessKind(a, b, kids, readyFirst, false)
+}
+
+// entryLessKind is entryLess for a list of one kind. In a series list Danish
+// evidence comes before the season pack and the pack before resolution: a
+// pack covers the season with one grab, but never at the cost of Danish
+// subtitles (adults) or speech (kids, already first).
+func entryLessKind(a, b streamEntry, kids, readyFirst, series bool) bool {
 	if kids {
 		da, db := hasDanishAudio(a.release), hasDanishAudio(b.release)
 		if da != db {
@@ -432,9 +440,17 @@ func entryLess(a, b streamEntry, kids, readyFirst bool) bool {
 	if pa, pb := fightPart(a.release.Title), fightPart(b.release.Title); pa != pb {
 		return pa < pb
 	}
-	// A season pack before single episodes: one grab covers the season.
-	if pa, pb := preferredPack(a), preferredPack(b); pa != pb {
-		return pa
+	if series {
+		if da, db := danishScore(a.release), danishScore(b.release); da != db {
+			return da > db
+		}
+		if ra, rb := subtitleEvidenceRank(a.release.subtitleLabel()), subtitleEvidenceRank(b.release.subtitleLabel()); ra != rb {
+			return ra > rb
+		}
+		// A season pack before single episodes: one grab covers the season.
+		if pa, pb := preferredPack(a), preferredPack(b); pa != pb {
+			return pa
+		}
 	}
 	qa, qb := qualityOrder(a.release), qualityOrder(b.release)
 	if qa.resolution != qb.resolution {
@@ -484,6 +500,12 @@ const recommendedMinResolution = 3
 // Complete series packs and a fight night's prelims only count when nothing
 // else is there.
 func recommended(entries []streamEntry) int {
+	return recommendedKind(entries, false)
+}
+
+// recommendedKind is recommended for a list of one kind. In a series list a
+// season pack wins at equal Danish evidence (score and subtitle evidence).
+func recommendedKind(entries []streamEntry, series bool) int {
 	hasGood := false
 	for _, entry := range entries {
 		if !entry.completeSeries && fightPart(entry.release.Title) == 0 && qualityOrder(entry.release).resolution >= recommendedMinResolution {
@@ -494,21 +516,26 @@ func recommended(entries []streamEntry) int {
 	eligible := func(e streamEntry) bool {
 		return !e.completeSeries && fightPart(e.release.Title) == 0 && (!hasGood || qualityOrder(e.release).resolution >= recommendedMinResolution)
 	}
-	pick, pickScore, pickRes, pickPack := -1, -1, -1, false
+	pick, pickScore, pickSub, pickRes, pickPack := -1, -1, 0, -1, false
 	for i, entry := range entries {
 		if !eligible(entry) {
 			continue
 		}
 		score := danishScore(entry.release)
 		res := qualityOrder(entry.release).resolution
-		pack := preferredPack(entry)
-		// At equal Danish evidence a season pack beats single episodes
-		// (one grab covers the season); then resolution; then a file every
-		// TV shows right beats Dolby Vision without an HDR10 fallback.
-		if pick < 0 || score > pickScore || score == pickScore && pack && !pickPack ||
-			(score == pickScore && pack == pickPack && res > pickRes) ||
-			(score == pickScore && pack == pickPack && res == pickRes && needsDolbyVision(entries[pick].release) && !needsDolbyVision(entry.release)) {
-			pick, pickScore, pickRes, pickPack = i, score, res, pack
+		sub, pack := 0, false
+		if series {
+			sub, pack = subtitleEvidenceRank(entry.release.subtitleLabel()), preferredPack(entry)
+		}
+		// Danish evidence first; in a series list then a season pack (one
+		// grab covers the season); then resolution; then a file every TV
+		// shows right beats Dolby Vision without an HDR10 fallback.
+		better := pick < 0 || score > pickScore || score == pickScore && sub > pickSub ||
+			score == pickScore && sub == pickSub && pack && !pickPack ||
+			score == pickScore && sub == pickSub && pack == pickPack && (res > pickRes ||
+				res == pickRes && needsDolbyVision(entries[pick].release) && !needsDolbyVision(entry.release))
+		if better {
+			pick, pickScore, pickSub, pickRes, pickPack = i, score, sub, res, pack
 		}
 	}
 	if pick < 0 {
@@ -641,10 +668,21 @@ func mergeSameFiles(entries []streamEntry) []streamEntry {
 	return out
 }
 
-// preferredPack is a season pack (not a whole-series pack) of at least 720p.
+// wholeSeriesTag marks a whole-series collection named without a season
+// range (Show.Complete.Series).
+var wholeSeriesTag = regexp.MustCompile(`(?i)(?:^|[.\s_-])complete[.\s_-]+series(?:[.\s_-]|$)`)
+
+// preferredPack is a season pack of at least 720p that every TV shows right.
 // One grab covers the whole season and every next episode is then already
 // prepared, so it comes before single episodes of the same Danish evidence.
+// Not a whole-series pack, and not a few episodes (S01E01-E02) unless Media
+// Manager names it a season pack.
 func preferredPack(e streamEntry) bool {
-	return !e.completeSeries && isSeasonPackEntry(e) && !multiSeasonTag.MatchString(e.release.Title) &&
-		qualityOrder(e.release).resolution >= recommendedMinResolution
+	r := e.release
+	scoped := r.value("release_scope") == "season_pack"
+	if e.completeSeries || multiSeasonTag.MatchString(r.Title) || wholeSeriesTag.MatchString(r.Title) ||
+		episodeRangeTag.MatchString(r.Title) && !scoped || needsDolbyVision(r) {
+		return false
+	}
+	return (scoped || isSeasonPack(r.Title)) && qualityOrder(r).resolution >= recommendedMinResolution
 }

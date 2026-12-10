@@ -344,35 +344,53 @@ func TestSeasonPacksComeBeforeSingleEpisodes(t *testing.T) {
 	entry := func(id, title string, facts []releaseFact) streamEntry {
 		return streamEntry{release: usenetRelease{ID: id, Title: title, Facts: facts}}
 	}
+	series := func(entries []streamEntry, kids bool) {
+		sort.SliceStable(entries, func(i, j int) bool { return entryLessKind(entries[i], entries[j], kids, false, true) })
+	}
 	// At equal Danish evidence a 1080p season pack beats a 4K single episode.
 	entries := []streamEntry{
 		entry("4k-episode", "Show.S01E01.2160p.WEB-DL", danish),
 		entry("pack", "Show.S01.1080p.WEB-DL", danish),
 		entry("sd-pack", "Show.S01.480p.WEB-DL", danish),
+		entry("two-episodes", "Show.S01E01-E02.1080p.WEB-DL", danish),
+		entry("whole", "Show.Complete.Series.1080p.WEB-DL", danish),
 	}
-	if got := recommended(entries); entries[got].release.ID != "pack" {
+	if got := recommendedKind(entries, true); entries[got].release.ID != "pack" {
 		t.Fatalf("recommended = %s, want the season pack", entries[got].release.ID)
 	}
-	sort.SliceStable(entries, func(i, j int) bool { return entryLess(entries[i], entries[j], false, false) })
+	series(entries, false)
 	if entries[0].release.ID != "pack" {
 		t.Fatalf("order starts with %s, want the season pack", entries[0].release.ID)
 	}
-	// Danish subtitles still come first: a pack without them does not win.
+	for _, e := range entries {
+		if e.release.ID != "pack" && preferredPack(e) {
+			t.Fatalf("%s counts as a season pack", e.release.ID)
+		}
+	}
+	// Danish subtitles still come first: a pack without them does not win,
+	// neither the pick nor the list.
 	mixed := []streamEntry{entry("pack-plain", "Show.S01.1080p.WEB-DL", nil), entry("episode-da", "Show.S01E01.1080p.WEB-DL", danish)}
-	if got := recommended(mixed); mixed[got].release.ID != "episode-da" {
+	if got := recommendedKind(mixed, true); mixed[got].release.ID != "episode-da" {
 		t.Fatalf("recommended = %s, want the Danish episode", mixed[got].release.ID)
+	}
+	series(mixed, false)
+	if mixed[0].release.ID != "episode-da" {
+		t.Fatalf("list starts with %s, want the Danish episode", mixed[0].release.ID)
 	}
 	// Kids: Danish speech first, then the pack.
 	speech := []releaseFact{{Name: "audio_languages", Values: []string{"da"}, State: "observed"}}
 	kids := []streamEntry{entry("pack-en", "Show.S01.1080p.WEB-DL", nil), entry("episode-da", "Show.S01E01.1080p.WEB-DL", speech), entry("pack-da", "Show.S01.720p.WEB-DL", speech)}
-	sort.SliceStable(kids, func(i, j int) bool { return entryLess(kids[i], kids[j], true, false) })
+	series(kids, true)
 	if kids[0].release.ID != "pack-da" || kids[1].release.ID != "episode-da" {
 		t.Fatalf("kids order %s, %s", kids[0].release.ID, kids[1].release.ID)
 	}
-	// A whole-series pack still comes last.
-	whole := entry("whole", "Show.S01-S05.1080p.WEB-DL", danish)
-	whole.completeSeries = true
-	if preferredPack(whole) {
-		t.Fatal("a whole-series pack is preferred")
+	// A pack that needs a Dolby Vision TV is not preferred.
+	dv := entry("pack-dv", "Show.S01.2160p.DV.WEB-DL", append(measuredFacts("da"), releaseFact{Name: "dv_profile", Values: []string{"5"}, State: "observed"}))
+	if preferredPack(dv) {
+		t.Fatal("a Dolby Vision-only pack is preferred")
+	}
+	// Films keep their order: no pack rule.
+	if got := recommended([]streamEntry{entry("a", "Movie.2024.1080p", danish), entry("b", "Movie.2024.2160p", danish)}); got != 1 {
+		t.Fatal("film pick changed")
 	}
 }
