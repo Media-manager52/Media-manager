@@ -54,6 +54,7 @@ The [changelog](../CHANGELOG.md) summarizes changes; the
 
 | Release record | Changes |
 | --- | --- |
+| [releases/v0.1.0-beta.56.md](releases/v0.1.0-beta.56.md) | Fifty-sixth public beta (2026-12-10): NORDiC.ENG uploads suggest Danish speech until measured; each profile has its own measuring budget |
 | [releases/v0.1.0-beta.55.md](releases/v0.1.0-beta.55.md) | Fifty-fifth public beta (2026-12-10): stream cards show the measured spoken and subtitle languages of each prepared upload; the kids profile measures the top cards when a list opens |
 | [releases/v0.1.0-beta.54.md](releases/v0.1.0-beta.54.md) | Fifty-fourth public beta (2026-12-09): Afspilning "Hvem har set hvad" per person, renames keep playback history, "Nye" film rows start with what is watchable at home |
 | [releases/v0.1.0-beta.53.md](releases/v0.1.0-beta.53.md) | Fifty-third public beta (2026-12-07): omgwtfnzbs NFO languages on stream cards, GERMAN.DL speech label, Nyt på streaming rows |

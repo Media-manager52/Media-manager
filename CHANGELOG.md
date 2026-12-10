@@ -4,6 +4,8 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+## [0.1.0-beta.56] - 2026-12-10
+
 ### Changed
 
 - **NORDiC.ENG suggests Danish speech.** Scene uploads named `NORDiC.ENG` carry Nordic voice tracks besides the English one (measured: English plus Danish, Finnish, Norwegian and Swedish audio), while `NORDiC` on its own mostly marks Nordic subtitles over English audio. Until such an upload is measured, its card says "Engelsk og måske dansk tale" instead of "Engelsk tale", and the kids profile measures these cards first. It stays a hint: only a measured Danish track gives "Dansk tale" and the kids profile's Danish-first order.
@@ -984,6 +986,7 @@ The first public beta: `main` at `0041902`, database schema 51. Everything Media
 - A subtitle-failed season output remained unpublished, undeleted, and visible for owner review as required.
 - The supported Docker stack, schema 30, production UI build, Go race suite, browser suite, and GitLab pipeline have passing evidence.
 
+[0.1.0-beta.56]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.56
 [0.1.0-beta.55]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.55
 [0.1.0-beta.54]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.54
 [0.1.0-beta.53]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.53
