@@ -187,8 +187,8 @@ func TestNextEpisodePrefersASeasonPack(t *testing.T) {
 	next := target{Kind: "series", IMDb: "tt0000001", Season: 1, Episode: 2}
 	u.mu.Lock()
 	u.choices[single] = choiceInfo{title: "Show.S01E02.1080p-A", target: next}
-	u.choices[pack] = choiceInfo{title: "Show.S01.1080p-B", target: next, seasonPack: true}
-	u.choices[other] = choiceInfo{title: "Show.S01.720p-C", target: next, seasonPack: true}
+	u.choices[pack] = choiceInfo{title: "Show.S01.1080p-B", target: next, seasonPack: true, preferredPack: true}
+	u.choices[other] = choiceInfo{title: "Show.S01.720p-C", target: next, seasonPack: true, preferredPack: true}
 	u.mu.Unlock()
 	card := func(id, group string) map[string]any {
 		return map[string]any{"name": "1080p", "url": "https://x/t/usenet/" + id, "behaviorHints": map[string]any{"bingeGroup": group}}

@@ -675,13 +675,13 @@ var wholeSeriesTag = regexp.MustCompile(`(?i)(?:^|[.\s_-])complete[.\s_-]+series
 // preferredPack is a season pack of at least 720p that every TV shows right.
 // One grab covers the whole season and every next episode is then already
 // prepared, so it comes before single episodes of the same Danish evidence.
-// Not a whole-series pack, and not a few episodes (S01E01-E02) unless Media
-// Manager names it a season pack.
+// Not a whole-series pack, and never a few episodes (S01E01-E02), even when
+// Media Manager guessed it to be a season pack.
 func preferredPack(e streamEntry) bool {
 	r := e.release
 	scoped := r.value("release_scope") == "season_pack"
 	if e.completeSeries || multiSeasonTag.MatchString(r.Title) || wholeSeriesTag.MatchString(r.Title) ||
-		episodeRangeTag.MatchString(r.Title) && !scoped || needsDolbyVision(r) {
+		episodeRangeTag.MatchString(r.Title) || needsDolbyVision(r) {
 		return false
 	}
 	return (scoped || isSeasonPack(r.Title)) && qualityOrder(r).resolution >= recommendedMinResolution

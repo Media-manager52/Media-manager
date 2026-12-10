@@ -282,7 +282,7 @@ func (u *usenetService) pickNextEpisodeChoice(streams []map[string]any, group st
 			continue
 		}
 		info := u.choice(id)
-		isPack := info.seasonPack && !info.needsDolbyVision && preferredPack(streamEntry{release: usenetRelease{Title: info.title}, completeSeries: multiSeasonTag.MatchString(info.title)})
+		isPack := info.preferredPack
 		hints, _ := stream["behaviorHints"].(map[string]any)
 		if bingeGroup, _ := hints["bingeGroup"].(string); grouped == "" && group != "" && bingeGroup == group {
 			grouped = id

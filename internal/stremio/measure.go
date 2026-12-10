@@ -279,9 +279,7 @@ func (u *usenetService) measureCandidates(t target, streams []map[string]any, cl
 		if na != nb {
 			return na
 		}
-		pa := a.seasonPack && preferredPack(streamEntry{release: usenetRelease{Title: a.title}})
-		pb := b.seasonPack && preferredPack(streamEntry{release: usenetRelease{Title: b.title}})
-		return pa && !pb
+		return a.preferredPack && !b.preferredPack
 	})
 	if len(ids) > measurePerList {
 		ids = ids[:measurePerList]
