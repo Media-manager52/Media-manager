@@ -162,6 +162,7 @@ func (a *addon) premeasureOne(ctx context.Context, film premeasureFilm) (result 
 	}
 	danishOriginal := strings.EqualFold(film.Language, "da")
 	tried := map[string]bool{}
+	rejected := 0
 	for {
 		if ctx.Err() != nil {
 			result.Outcome, result.Reason = premeasureMissing, "Natjobbet blev afbrudt"
@@ -198,14 +199,21 @@ func (a *addon) premeasureOne(ctx context.Context, film premeasureFilm) (result 
 			}
 			return result
 		}
-		tried[normalizeReleaseTitle(next.entry.release.Title)] = true
 		info := u.choice(next.id)
 		attempt := premeasureAttempt{Release: next.entry.release.Title, Indexer: info.indexer}
 		if !u.takeGrab(info.indexer) {
-			// Down to the viewers' reserve since it was chosen: another
-			// copy or another day.
-			continue
+			// Down to the viewers' reserve since it was chosen: the next
+			// choice takes another indexer's copy, or the film comes back
+			// tomorrow. The name is not marked tried.
+			result.Limited = true
+			if rejected++; rejected < 3 {
+				continue
+			}
+			result.Outcome = premeasureMissing
+			result.Reason = "De lovende udgaver ligger kun hos indexere, hvis resterende grabs i dag er gemt til seerne; prøves igen i morgen"
+			return result
 		}
+		tried[normalizeReleaseTitle(next.entry.release.Title)] = true
 		var raw string
 		if next.remeasure {
 			// Ready but never measured (Media Manager's measuring was busy):

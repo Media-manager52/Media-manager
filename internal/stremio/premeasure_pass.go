@@ -385,6 +385,9 @@ func (a *addon) premeasureRun(ctx context.Context, films []premeasureFilm, index
 			case <-time.After(premeasureSlotPoll):
 			}
 		}
+		if !until.IsZero() && time.Now().After(until) {
+			break
+		}
 		active.Add(1)
 		wg.Add(1)
 		go func(i int) {
