@@ -83,28 +83,51 @@ func installDefaultCatalogConfig(cfg config) {
 	logf("catalog config: installed the default catalog settings at %s", cfg.CatalogConfig)
 }
 
-// runCatalogRefresh builds the profile's snapshot at start when it has none,
-// then every night.
-func (a *addon) runCatalogRefresh(ctx context.Context, token func(context.Context) (string, error)) {
-	if a.cfg.CatalogConfig == "" || a.cfg.CatalogSnapshot == "" || strings.EqualFold(getenv("CATALOG_REFRESH"), "off") {
-		return
+// catalogScript is the bundled generator, or "" when Media Manager does not
+// build the snapshots (STREMIO_CATALOG_REFRESH=off, or outside the image).
+func catalogScript() string {
+	if strings.EqualFold(getenv("CATALOG_REFRESH"), "off") {
+		return ""
 	}
 	script := filepath.Join(catalogDefaults(), "gen_catalog_snapshot.py")
 	if _, err := os.Stat(script); err != nil {
-		return // outside the image (development, tests): an outside job builds it
+		return ""
 	}
-	if _, err := os.Stat(a.cfg.CatalogSnapshot); errors.Is(err, fs.ErrNotExist) {
-		if !sleepContext(ctx, catalogFirstDelay) {
-			return
+	return script
+}
+
+// catalogRetry is how soon a profile without a usable snapshot tries again
+// (for example once a TMDB token has been saved on the website).
+const catalogRetry = time.Hour
+
+// runCatalogRefresh builds the profile's snapshot soon after start when it
+// has none or missed a night, retries until it has one, then rebuilds it
+// every night.
+func (a *addon) runCatalogRefresh(ctx context.Context, token func(context.Context) (string, error)) {
+	script := catalogScript()
+	if a.cfg.CatalogConfig == "" || a.cfg.CatalogSnapshot == "" || script == "" {
+		return
+	}
+	at := catalogRefreshAt(a.cfg.KidsMode)
+	due := func() bool {
+		info, err := os.Stat(a.cfg.CatalogSnapshot)
+		if err != nil || a.currentSnapshot() == nil {
+			return true
 		}
-		a.refreshCatalog(ctx, script, token)
+		// Missed the last nightly run (the server was down then).
+		last := nextPremeasure(time.Now(), at).AddDate(0, 0, -1)
+		return info.ModTime().Before(last.Add(-time.Hour))
 	}
+	wait := catalogFirstDelay
 	for {
-		next := nextPremeasure(time.Now(), catalogRefreshAt(a.cfg.KidsMode))
-		if !sleepContext(ctx, time.Until(next)) {
+		if !due() {
+			wait = time.Until(nextPremeasure(time.Now(), at))
+		}
+		if !sleepContext(ctx, wait) {
 			return
 		}
 		a.refreshCatalog(ctx, script, token)
+		wait = catalogRetry
 	}
 }
 
@@ -127,11 +150,23 @@ func (a *addon) refreshCatalog(ctx context.Context, script string, token func(co
 		profile = "kids"
 	}
 	dir, live := filepath.Dir(a.cfg.CatalogSnapshot), a.cfg.CatalogSnapshot
-	data := filepath.Dir(dir)
+	// Both profiles share the availability state in the addon's data folder.
+	data := dataPath()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		logf("catalog refresh %s: %v", profile, err)
 		return
 	}
+	// The same locks as the host job, so the two never run at once.
+	unlock, ok, err := lockFile(ctx, filepath.Join(dir, ".lock"), 0)
+	if err != nil || !ok {
+		if err == nil {
+			logf("catalog refresh %s: another refresh is running", profile)
+		} else {
+			logf("catalog refresh %s: %v", profile, err)
+		}
+		return
+	}
+	defer unlock()
 	logPath := filepath.Join(dir, "refresh.log")
 	logFile, err := os.OpenFile(logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 	if err != nil {
@@ -147,30 +182,25 @@ func (a *addon) refreshCatalog(ctx context.Context, script string, token func(co
 		fmt.Fprintf(logFile, format+"\n", args...)
 		logf("catalog refresh %s: "+format, append([]any{profile}, args...)...)
 	}
-
-	// The same locks as the host job, so the two never run at once.
-	unlock, ok, err := lockFile(filepath.Join(dir, ".lock"), false)
+	// The other profile's run holds the availability state; wait for it,
+	// but not forever.
+	unlockState, ok, err := lockFile(ctx, filepath.Join(data, ".availability.lock"), catalogRefreshTimeout)
 	if err != nil || !ok {
-		if err == nil {
-			note("another refresh is running")
-		} else {
-			note("%v", err)
-		}
-		return
-	}
-	defer unlock()
-	unlockState, _, err := lockFile(filepath.Join(data, ".availability.lock"), true)
-	if err != nil {
-		note("%v", err)
+		note("the availability state stayed locked (%v); trying again later", err)
 		return
 	}
 	defer unlockState()
 
-	tmdb := a.cfg.TMDBToken
-	if token != nil {
-		if value, err := token(ctx); err == nil && strings.TrimSpace(value) != "" {
+	// The addon's own STREMIO_TMDB_ACCESS_TOKEN wins, as everywhere in the
+	// addon; then Media Manager's current token (environment or website).
+	tmdb := strings.TrimSpace(getenv("TMDB_ACCESS_TOKEN"))
+	if tmdb == "" && token != nil {
+		if value, err := token(ctx); err == nil {
 			tmdb = strings.TrimSpace(value)
 		}
+	}
+	if tmdb == "" {
+		tmdb = a.cfg.TMDBToken
 	}
 	if tmdb == "" {
 		note("no TMDB access token yet (set TMDB_ACCESS_TOKEN or connect TMDB on the website); trying again tomorrow")
@@ -194,9 +224,10 @@ func (a *addon) refreshCatalog(ctx context.Context, script string, token func(co
 
 	run, cancel := context.WithTimeout(ctx, catalogRefreshTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(run, "python3", "-I", script, "--config", a.cfg.CatalogConfig, "--out", tmp.Name(),
+	cmd := exec.CommandContext(run, catalogPython(), "-I", script, "--config", a.cfg.CatalogConfig, "--out", tmp.Name(),
 		"--availability-state", state, "--availability-state-out", stateTmp.Name())
-	cmd.Env = []string{"PATH=/usr/local/bin:/usr/bin:/bin", "TMDB_ACCESS_TOKEN=" + tmdb}
+	// Dates such as "first seen at home" are Danish days.
+	cmd.Env = []string{"PATH=/usr/bin:/bin", "TZ=Europe/Copenhagen", "TMDB_ACCESS_TOKEN=" + tmdb}
 	if key := mediaManagerSecret("STREMIO_MDBLIST_API_KEY"); key != "" {
 		cmd.Env = append(cmd.Env, "MDBLIST_API_KEY="+key)
 	} else if key := mediaManagerSecret("MDBLIST_API_KEY"); key != "" {
@@ -220,6 +251,11 @@ func (a *addon) refreshCatalog(ctx context.Context, script string, token func(co
 	newRaw, err := os.ReadFile(tmp.Name())
 	if err != nil {
 		note("%v", err)
+		return
+	}
+	// Never install what the addon itself would refuse to load.
+	if _, err := parseCatalogSnapshot(newRaw, tmp.Name()); err != nil {
+		note("the new snapshot is not usable (%v); keeping the current one", err)
 		return
 	}
 	oldRaw, err := os.ReadFile(live)
@@ -285,6 +321,13 @@ func compareSnapshots(oldRaw, newRaw []byte, report func(string)) (snapshotVerdi
 	if err := json.Unmarshal(newRaw, &newSnap); err != nil {
 		return 0, err
 	}
+	for _, items := range newSnap.Catalogs {
+		for _, item := range items {
+			if item.ID == "" {
+				return 0, errors.New("a catalog item has no id")
+			}
+		}
+	}
 	titles := func(s snapshot) int {
 		seen := map[string]bool{}
 		for _, items := range s.Catalogs {
@@ -324,28 +367,41 @@ func installSnapshot(tmp, live string) error {
 	return os.Rename(tmp, live)
 }
 
-// lockFile takes an exclusive flock on path: wait blocks until it is free,
-// otherwise ok is false when another holder has it.
-func lockFile(path string, wait bool) (unlock func(), ok bool, err error) {
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o644)
+// lockFile takes an exclusive flock on path, waiting up to wait (polling, so
+// ctx ends the wait); ok is false when another holder kept it.
+func lockFile(ctx context.Context, path string, wait time.Duration) (unlock func(), ok bool, err error) {
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o666)
 	if err != nil {
 		return nil, false, err
 	}
-	how := syscall.LOCK_EX
-	if !wait {
-		how |= syscall.LOCK_NB
-	}
-	if err := syscall.Flock(int(file.Fd()), how); err != nil {
-		file.Close()
-		if errors.Is(err, syscall.EWOULDBLOCK) {
-			return nil, false, nil
+	deadline := time.Now().Add(wait)
+	for {
+		err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+		if err == nil {
+			break
 		}
-		return nil, false, err
+		if !errors.Is(err, syscall.EWOULDBLOCK) {
+			file.Close()
+			return nil, false, err
+		}
+		if !time.Now().Before(deadline) || !sleepContext(ctx, 5*time.Second) {
+			file.Close()
+			return nil, false, ctx.Err()
+		}
 	}
 	return func() {
 		syscall.Flock(int(file.Fd()), syscall.LOCK_UN)
 		file.Close()
 	}, true, nil
+}
+
+// catalogPython is the interpreter for the generator: the image's, never one
+// found through the server's PATH.
+func catalogPython() string {
+	if path := env("CATALOG_PYTHON", ""); path != "" {
+		return path
+	}
+	return "/usr/bin/python3"
 }
 
 // trimLog keeps the last lines of a log file.

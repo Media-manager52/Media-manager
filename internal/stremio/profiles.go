@@ -83,7 +83,11 @@ func newProfileHandler(viewers *viewerStore, tracker *playbackTracker, profiles 
 	noTeen := make([]http.Handler, len(profiles))
 	for i, a := range profiles {
 		configs[i], tokens[i] = a.cfg, a.cfg.AddonToken
-		if a.cfg.KidsMode && (a.catalogs == nil || a.currentSnapshot() == nil) {
+		// A kids profile needs its catalog settings. Its snapshot may still
+		// be missing when Media Manager builds it (catalog_refresh.go):
+		// until then the kids catalogs are empty and nothing can be played,
+		// because only titles in the snapshot are allowed.
+		if a.cfg.KidsMode && (a.catalogs == nil || (a.currentSnapshot() == nil && catalogScript() == "")) {
 			return nil, errors.New("kids catalog configuration or snapshot did not load")
 		}
 		handlers[i] = a.routeMux()

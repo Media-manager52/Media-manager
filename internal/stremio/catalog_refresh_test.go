@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -101,6 +103,7 @@ func TestRefreshCatalogInstallsOnlySaneSnapshots(t *testing.T) {
 	defaults, next := fakeGenerator(t)
 	t.Setenv("STREMIO_CATALOG_DEFAULTS_DIR", defaults)
 	data := t.TempDir()
+	t.Setenv("STREMIO_DATA_DIR", data)
 	cfg := config{CatalogConfig: filepath.Join(data, "config", "catalogs.json"), CatalogSnapshot: filepath.Join(data, "catalog", "catalog-snapshot.json"), TMDBToken: "own-token"}
 	a := &addon{cfg: cfg}
 	script := filepath.Join(defaults, "gen_catalog_snapshot.py")
@@ -161,10 +164,78 @@ func TestRefreshCatalogWaitsForATMDBToken(t *testing.T) {
 	defaults, next := fakeGenerator(t)
 	t.Setenv("STREMIO_CATALOG_DEFAULTS_DIR", defaults)
 	data := t.TempDir()
+	t.Setenv("STREMIO_DATA_DIR", data)
 	a := &addon{cfg: config{CatalogConfig: filepath.Join(data, "config", "catalogs.json"), CatalogSnapshot: filepath.Join(data, "catalog", "catalog-snapshot.json")}}
 	os.WriteFile(next, []byte(snapshotJSON(map[string]int{"a": 1})), 0o644)
 	a.refreshCatalog(context.Background(), filepath.Join(defaults, "gen_catalog_snapshot.py"), func(context.Context) (string, error) { return "", nil })
 	if _, err := os.Stat(a.cfg.CatalogSnapshot); err == nil {
 		t.Fatal("the generator ran without a TMDB token")
+	}
+}
+
+func TestTheAddonsOwnTMDBTokenWinsForTheCatalogs(t *testing.T) {
+	defaults, next := fakeGenerator(t)
+	t.Setenv("STREMIO_CATALOG_DEFAULTS_DIR", defaults)
+	t.Setenv("STREMIO_TMDB_ACCESS_TOKEN", "addon-token")
+	data := t.TempDir()
+	t.Setenv("STREMIO_DATA_DIR", data)
+	a := &addon{cfg: config{CatalogConfig: filepath.Join(data, "config", "catalogs.json"), CatalogSnapshot: filepath.Join(data, "catalog", "catalog-snapshot.json")}}
+	os.WriteFile(next, []byte(snapshotJSON(map[string]int{"a": 1})), 0o644)
+	a.refreshCatalog(context.Background(), filepath.Join(defaults, "gen_catalog_snapshot.py"), func(context.Context) (string, error) { return "media-manager-token", nil })
+	if seen, _ := os.ReadFile(filepath.Join(data, "catalog", "token-seen")); string(seen) != "addon-token" {
+		t.Fatalf("generator got token %q, want the addon's own", seen)
+	}
+}
+
+func TestAnEmptyFirstSnapshotIsNotInstalled(t *testing.T) {
+	defaults, next := fakeGenerator(t)
+	t.Setenv("STREMIO_CATALOG_DEFAULTS_DIR", defaults)
+	data := t.TempDir()
+	t.Setenv("STREMIO_DATA_DIR", data)
+	a := &addon{cfg: config{CatalogConfig: filepath.Join(data, "config", "catalogs.json"), CatalogSnapshot: filepath.Join(data, "catalog", "catalog-snapshot.json"), TMDBToken: "t"}}
+	os.WriteFile(next, []byte(`{"catalogs":{}}`), 0o644)
+	a.refreshCatalog(context.Background(), filepath.Join(defaults, "gen_catalog_snapshot.py"), nil)
+	if _, err := os.Stat(a.cfg.CatalogSnapshot); err == nil {
+		t.Fatal("an empty snapshot was installed")
+	}
+}
+
+// A new kids profile starts before Media Manager has built its snapshot:
+// its catalogs are empty and nothing can be played until then.
+func TestAKidsProfileWithoutItsSnapshotYetStartsAndPlaysNothing(t *testing.T) {
+	defaults, _ := fakeGenerator(t)
+	t.Setenv("STREMIO_CATALOG_DEFAULTS_DIR", defaults)
+	dir := t.TempDir()
+	configPath := filepath.Join(dir, "catalogs-kids.json")
+	os.WriteFile(configPath, []byte(`{"libraries":[{"id":"kids-movies","name":"Børnefilm","type":"movie","rows":[{"id":"kids-movies-popular","name":"Populære","home":true}]}]}`), 0o600)
+	fake, root := fixture(t)
+	mmServer := httptest.NewServer(fake.handler(t))
+	t.Cleanup(mmServer.Close)
+	mm := newMediaManager(mmServer.URL, "owner-token", mmServer.Client())
+	cfg := config{KidsMode: true, AddonToken: testToken, PublicBaseURL: "https://kids.example.test", AltMountRoot: root, CatalogConfig: configPath, CatalogSnapshot: filepath.Join(dir, "missing.json")}
+	a := newAddon(cfg, mm, cinemeta{})
+	handler, err := newProfileHandler(nil, nil, a)
+	if err != nil {
+		t.Fatalf("kids profile without a snapshot yet: %v", err)
+	}
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+	for _, path := range []string{"/manifest.json", "/catalog/movie/kids-movies-popular.json", "/stream/movie/tt0000001.json"} {
+		resp, err := http.Get(server.URL + "/" + testToken + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode >= 500 {
+			t.Fatalf("%s answered %d", path, resp.StatusCode)
+		}
+	}
+	if a.kidsAllowed(target{Kind: "movie", IMDb: "tt0000001"}) {
+		t.Fatal("a kids profile without its snapshot allowed playback")
+	}
+	// Without the bundled generator the snapshot stays required.
+	t.Setenv("STREMIO_CATALOG_REFRESH", "off")
+	if _, err := newProfileHandler(nil, nil, newAddon(cfg, mm, cinemeta{})); err == nil {
+		t.Fatal("a kids profile without a snapshot started although nothing builds it")
 	}
 }
