@@ -4,6 +4,8 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+## [0.1.0-beta.66] - 2026-12-10
+
 ### Removed
 
 - **Cleanup without behaviour change.** Dead Go and web code is gone (forwarding wrappers, unused errors and API client loaders, helpers only tests used; tests now call the production helpers), as are the superseded AltMount patch bundle (the [AltMount fork](https://github.com/Media-manager52/altmount) carries those fixes) and the unused share-bundle script. Docs now match the code on automatic rounds (per workflow, invariant S20), backup retention, the live acceptance suite, the built-in addon and CI.
@@ -1050,6 +1052,7 @@ The first public beta: `main` at `0041902`, database schema 51. Everything Media
 - A subtitle-failed season output remained unpublished, undeleted, and visible for owner review as required.
 - The supported Docker stack, schema 30, production UI build, Go race suite, browser suite, and GitLab pipeline have passing evidence.
 
+[0.1.0-beta.66]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.66
 [0.1.0-beta.65]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.65
 [0.1.0-beta.64]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.64
 [0.1.0-beta.63]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.63
