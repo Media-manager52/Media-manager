@@ -4,6 +4,12 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Added
+
+- **The built-in catalogs stay the built-in catalogs.** The addon's catalog settings now follow each new version's built-in settings, unless they were changed locally (then they are kept): a copy equal to any built-in version ever shipped (`deploy/stremio/config/builtin-history.sha256`) counts as unchanged, also across skipped versions. The snapshot is rebuilt soon after its settings change, and a smaller result that the changed settings ask for (rows a new version removed) is accepted. A refused MDBList key no longer stops the build (it is built without MDBList), and keys never appear in `refresh.log`.
+- **Catalog rows from public MDBList lists need no key.** Without an MDBList API key the catalog generator now reads a list from its public JSON address (as Radarr and Sonarr do) instead of leaving the row out, so an installation without a key gets the same list rows.
+- **MDBList connection on the website.** Indstillinger → Forbindelser has an MDBList card. The key is stored encrypted and "Test forbindelse" checks it with MDBList. The catalogs use it for IMDb ratings and the Common Sense age ratings the kids rows choose by; without it the kids rows use TMDB certifications only. `STREMIO_MDBLIST_API_KEY` still wins when set.
+
 ## [0.1.0-beta.67] - 2026-12-10
 
 ### Added

@@ -159,6 +159,18 @@ func (server *Server) checkConnection(ctx context.Context, integration postgres.
 		}
 		server.tmdbChanged()
 		return connectionCheck{OK: true, Detail: "TMDB accepted the token; title search uses it"}
+	case "mdblist":
+		key, err := server.resolveSecret(integration.SecretRef)
+		if err != nil || strings.TrimSpace(key) == "" {
+			return connectionCheck{Detail: "save the MDBList API key first"}
+		}
+		if err := metadataservice.CheckMDBListKey(ctx, key); err != nil {
+			if errors.Is(err, metadataservice.ErrMDBListKeyRefused) {
+				return connectionCheck{Detail: "MDBList did not accept the API key; copy it from mdblist.com/preferences"}
+			}
+			return connectionCheck{Detail: "MDBList could not be reached; try again later"}
+		}
+		return connectionCheck{OK: true, Detail: "MDBList accepted the API key"}
 	default:
 		return connectionCheck{Detail: "an indexer is checked by commissioning it"}
 	}

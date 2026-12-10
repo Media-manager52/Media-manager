@@ -129,3 +129,30 @@ func TestParseItemsRejectsPartialNumericIdentitiesAndYears(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckAPIKey(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/user" || r.Header.Get("User-Agent") == "" {
+			http.NotFound(w, r)
+			return
+		}
+		switch r.URL.Query().Get("apikey") {
+		case "good":
+			w.Write([]byte(`{"user_id": 1, "limits": {}}`))
+		case "empty":
+			w.Write([]byte(`{}`))
+		case "null":
+			w.Write([]byte(`{"user_id": null, "limits": null}`))
+		case "error-body":
+			w.Write([]byte(`{"error": "Invalid API key!"}`))
+		default:
+			w.WriteHeader(http.StatusUnauthorized)
+		}
+	}))
+	defer server.Close()
+	for key, want := range map[string]error{"good": nil, "empty": ErrUnavailable, "null": ErrUnavailable, "error-body": ErrKeyRefused, "bad": ErrKeyRefused, "": ErrKeyRefused, "a b": ErrKeyRefused} {
+		if err := CheckAPIKey(context.Background(), key, server.URL, nil); err != want {
+			t.Errorf("CheckAPIKey(%q) = %v, want %v", key, err, want)
+		}
+	}
+}

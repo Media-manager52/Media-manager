@@ -2,6 +2,7 @@ package stremio
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestDefaultCatalogConfigIsInstalledOnlyWhenMissing(t *testing.T) {
@@ -87,6 +89,9 @@ for flag in ("--config", "--out", "--availability-state", "--availability-state-
     p.add_argument(flag)
 a = p.parse_args()
 open(os.path.join(os.path.dirname(a.out), "token-seen"), "w").write(os.environ.get("TMDB_ACCESS_TOKEN", ""))
+open(os.path.join(os.path.dirname(a.out), "mdblist-seen"), "w").write(os.environ.get("MDBLIST_API_KEY", ""))
+if os.environ.get("MDBLIST_API_KEY") == "refused-mdblist-key":
+    print("HTTP 403 for https://api.mdblist.com/x?apikey=refused-mdblist-key", file=sys.stderr); sys.exit(1)
 if not os.path.exists(` + fmt.Sprintf("%q", next) + `):
     print("generator failed", file=sys.stderr); sys.exit(1)
 shutil.copy(` + fmt.Sprintf("%q", next) + `, a.out)
@@ -113,7 +118,7 @@ func TestRefreshCatalogInstallsOnlySaneSnapshots(t *testing.T) {
 
 	first := snapshotJSON(map[string]int{"a": 30, "b": 30})
 	os.WriteFile(next, []byte(first), 0o644)
-	a.refreshCatalog(context.Background(), script, token)
+	a.refreshCatalog(context.Background(), script, Secrets{TMDBToken: token})
 	if read() != first {
 		t.Fatalf("first snapshot not installed: %q", read())
 	}
@@ -126,14 +131,14 @@ func TestRefreshCatalogInstallsOnlySaneSnapshots(t *testing.T) {
 
 	// A snapshot that lost a row keeps the current one.
 	os.WriteFile(next, []byte(snapshotJSON(map[string]int{"a": 30})), 0o644)
-	a.refreshCatalog(context.Background(), script, token)
+	a.refreshCatalog(context.Background(), script, Secrets{TMDBToken: token})
 	if read() != first {
 		t.Fatal("a suspicious snapshot replaced the live one")
 	}
 
 	// A failed run keeps it too.
 	os.Remove(next)
-	a.refreshCatalog(context.Background(), script, token)
+	a.refreshCatalog(context.Background(), script, Secrets{TMDBToken: token})
 	if read() != first {
 		t.Fatal("a failed run changed the live snapshot")
 	}
@@ -142,7 +147,7 @@ func TestRefreshCatalogInstallsOnlySaneSnapshots(t *testing.T) {
 	// addon's own is used.
 	grown := snapshotJSON(map[string]int{"a": 40, "b": 30})
 	os.WriteFile(next, []byte(grown), 0o644)
-	a.refreshCatalog(context.Background(), script, nil)
+	a.refreshCatalog(context.Background(), script, Secrets{})
 	if read() != grown {
 		t.Fatal("a sane snapshot was not installed")
 	}
@@ -167,7 +172,7 @@ func TestRefreshCatalogWaitsForATMDBToken(t *testing.T) {
 	t.Setenv("STREMIO_DATA_DIR", data)
 	a := &addon{cfg: config{CatalogConfig: filepath.Join(data, "config", "catalogs.json"), CatalogSnapshot: filepath.Join(data, "catalog", "catalog-snapshot.json")}}
 	os.WriteFile(next, []byte(snapshotJSON(map[string]int{"a": 1})), 0o644)
-	a.refreshCatalog(context.Background(), filepath.Join(defaults, "gen_catalog_snapshot.py"), func(context.Context) (string, error) { return "", nil })
+	a.refreshCatalog(context.Background(), filepath.Join(defaults, "gen_catalog_snapshot.py"), Secrets{TMDBToken: func(context.Context) (string, error) { return "", nil }})
 	if _, err := os.Stat(a.cfg.CatalogSnapshot); err == nil {
 		t.Fatal("the generator ran without a TMDB token")
 	}
@@ -181,7 +186,7 @@ func TestTheAddonsOwnTMDBTokenWinsForTheCatalogs(t *testing.T) {
 	t.Setenv("STREMIO_DATA_DIR", data)
 	a := &addon{cfg: config{CatalogConfig: filepath.Join(data, "config", "catalogs.json"), CatalogSnapshot: filepath.Join(data, "catalog", "catalog-snapshot.json")}}
 	os.WriteFile(next, []byte(snapshotJSON(map[string]int{"a": 1})), 0o644)
-	a.refreshCatalog(context.Background(), filepath.Join(defaults, "gen_catalog_snapshot.py"), func(context.Context) (string, error) { return "media-manager-token", nil })
+	a.refreshCatalog(context.Background(), filepath.Join(defaults, "gen_catalog_snapshot.py"), Secrets{TMDBToken: func(context.Context) (string, error) { return "media-manager-token", nil }})
 	if seen, _ := os.ReadFile(filepath.Join(data, "catalog", "token-seen")); string(seen) != "addon-token" {
 		t.Fatalf("generator got token %q, want the addon's own", seen)
 	}
@@ -194,7 +199,7 @@ func TestAnEmptyFirstSnapshotIsNotInstalled(t *testing.T) {
 	t.Setenv("STREMIO_DATA_DIR", data)
 	a := &addon{cfg: config{CatalogConfig: filepath.Join(data, "config", "catalogs.json"), CatalogSnapshot: filepath.Join(data, "catalog", "catalog-snapshot.json"), TMDBToken: "t"}}
 	os.WriteFile(next, []byte(`{"catalogs":{}}`), 0o644)
-	a.refreshCatalog(context.Background(), filepath.Join(defaults, "gen_catalog_snapshot.py"), nil)
+	a.refreshCatalog(context.Background(), filepath.Join(defaults, "gen_catalog_snapshot.py"), Secrets{})
 	if _, err := os.Stat(a.cfg.CatalogSnapshot); err == nil {
 		t.Fatal("an empty snapshot was installed")
 	}
@@ -266,8 +271,106 @@ func TestAnUnusableLiveSnapshotIsRepaired(t *testing.T) {
 	os.WriteFile(a.cfg.CatalogSnapshot, []byte(`{"catalogs":{}}`), 0o644)
 	good := snapshotJSON(map[string]int{"a": 2})
 	os.WriteFile(next, []byte(good), 0o644)
-	a.refreshCatalog(context.Background(), filepath.Join(defaults, "gen_catalog_snapshot.py"), nil)
+	a.refreshCatalog(context.Background(), filepath.Join(defaults, "gen_catalog_snapshot.py"), Secrets{})
 	if raw, _ := os.ReadFile(a.cfg.CatalogSnapshot); string(raw) != good {
 		t.Fatalf("unusable live snapshot was not replaced: %q", raw)
+	}
+}
+
+func TestBuiltInCatalogSettingsFollowNewVersionsUnlessChangedLocally(t *testing.T) {
+	defaults := t.TempDir()
+	t.Setenv("STREMIO_CATALOG_DEFAULTS_DIR", defaults)
+	os.MkdirAll(filepath.Join(defaults, "config"), 0o755)
+	var history []string
+	builtin := func(body string) {
+		os.WriteFile(filepath.Join(defaults, "config", "catalogs.json"), []byte(body), 0o644)
+		history = append(history, fmt.Sprintf("%x  catalogs.json", sha256.Sum256([]byte(body))))
+		os.WriteFile(filepath.Join(defaults, "config", "builtin-history.sha256"), []byte("# shipped\n"+strings.Join(history, "\n")+"\n"), 0o644)
+	}
+	data := t.TempDir()
+	cfg := config{CatalogConfig: filepath.Join(data, "config", "catalogs.json")}
+	read := func() string { raw, _ := os.ReadFile(cfg.CatalogConfig); return string(raw) }
+
+	// An installation still on an older built-in version follows the
+	// current one, also when it skipped a version.
+	builtin(`{"v":1}`)
+	installDefaultCatalogConfig(cfg)
+	if read() != `{"v":1}` {
+		t.Fatalf("not installed: %q", read())
+	}
+	builtin(`{"v":2}`)
+	builtin(`{"v":3}`)
+	installDefaultCatalogConfig(cfg)
+	if read() != `{"v":3}` {
+		t.Fatalf("unchanged settings did not follow the new version: %q", read())
+	}
+	// A local edit is kept, also through later versions.
+	os.WriteFile(cfg.CatalogConfig, []byte(`{"own":true}`), 0o644)
+	builtin(`{"v":4}`)
+	installDefaultCatalogConfig(cfg)
+	if read() != `{"own":true}` {
+		t.Fatalf("a local edit was replaced: %q", read())
+	}
+}
+
+func TestTheMDBListKeySavedOnTheWebsiteReachesTheGenerator(t *testing.T) {
+	defaults, next := fakeGenerator(t)
+	t.Setenv("STREMIO_CATALOG_DEFAULTS_DIR", defaults)
+	t.Setenv("STREMIO_MDBLIST_API_KEY", "")
+	data := t.TempDir()
+	t.Setenv("STREMIO_DATA_DIR", data)
+	a := &addon{cfg: config{CatalogConfig: filepath.Join(data, "config", "catalogs.json"), CatalogSnapshot: filepath.Join(data, "catalog", "catalog-snapshot.json"), TMDBToken: "t"}}
+	os.WriteFile(next, []byte(snapshotJSON(map[string]int{"a": 1})), 0o644)
+	script := filepath.Join(defaults, "gen_catalog_snapshot.py")
+	a.refreshCatalog(context.Background(), script, Secrets{MDBListKey: func(context.Context) (string, error) { return "website-key", nil }})
+	if seen, _ := os.ReadFile(filepath.Join(data, "catalog", "mdblist-seen")); string(seen) != "website-key" {
+		t.Fatalf("generator got MDBList key %q, want the website's", seen)
+	}
+	// The addon's own setting wins.
+	t.Setenv("STREMIO_MDBLIST_API_KEY", "addon-key")
+	a.refreshCatalog(context.Background(), script, Secrets{MDBListKey: func(context.Context) (string, error) { return "website-key", nil }})
+	if seen, _ := os.ReadFile(filepath.Join(data, "catalog", "mdblist-seen")); string(seen) != "addon-key" {
+		t.Fatalf("generator got MDBList key %q, want the addon's own", seen)
+	}
+}
+
+func TestARefusedMDBListKeyStillBuildsTheTMDBCatalogsAndNeverReachesTheLog(t *testing.T) {
+	defaults, next := fakeGenerator(t)
+	t.Setenv("STREMIO_CATALOG_DEFAULTS_DIR", defaults)
+	t.Setenv("STREMIO_MDBLIST_API_KEY", "")
+	data := t.TempDir()
+	t.Setenv("STREMIO_DATA_DIR", data)
+	a := &addon{cfg: config{CatalogConfig: filepath.Join(data, "config", "catalogs.json"), CatalogSnapshot: filepath.Join(data, "catalog", "catalog-snapshot.json"), TMDBToken: "tmdb-token-123"}}
+	good := snapshotJSON(map[string]int{"a": 3})
+	os.WriteFile(next, []byte(good), 0o644)
+	a.refreshCatalog(context.Background(), filepath.Join(defaults, "gen_catalog_snapshot.py"), Secrets{MDBListKey: func(context.Context) (string, error) { return "refused-mdblist-key", nil }})
+	if raw, _ := os.ReadFile(a.cfg.CatalogSnapshot); string(raw) != good {
+		t.Fatal("no snapshot without MDBList after a refused key")
+	}
+	log, _ := os.ReadFile(filepath.Join(data, "catalog", "refresh.log"))
+	if strings.Contains(string(log), "refused-mdblist-key") || !strings.Contains(string(log), "[redacted]") {
+		t.Fatalf("the key reached refresh.log or was not redacted:\n%s", log)
+	}
+}
+
+func TestChangedSettingsMayShrinkTheCatalogs(t *testing.T) {
+	defaults, next := fakeGenerator(t)
+	t.Setenv("STREMIO_CATALOG_DEFAULTS_DIR", defaults)
+	data := t.TempDir()
+	t.Setenv("STREMIO_DATA_DIR", data)
+	a := &addon{cfg: config{CatalogConfig: filepath.Join(data, "config", "catalogs.json"), CatalogSnapshot: filepath.Join(data, "catalog", "catalog-snapshot.json"), TMDBToken: "t"}}
+	script := filepath.Join(defaults, "gen_catalog_snapshot.py")
+	os.WriteFile(next, []byte(snapshotJSON(map[string]int{"a": 30, "b": 30, "jul": 30})), 0o644)
+	a.refreshCatalog(context.Background(), script, Secrets{})
+	// The settings drop the Christmas row after the snapshot was built.
+	os.MkdirAll(filepath.Dir(a.cfg.CatalogConfig), 0o700)
+	os.WriteFile(a.cfg.CatalogConfig, []byte(`{}`), 0o644)
+	later := time.Now().Add(time.Minute)
+	os.Chtimes(a.cfg.CatalogConfig, later, later)
+	smaller := snapshotJSON(map[string]int{"a": 30, "b": 30})
+	os.WriteFile(next, []byte(smaller), 0o644)
+	a.refreshCatalog(context.Background(), script, Secrets{})
+	if raw, _ := os.ReadFile(a.cfg.CatalogSnapshot); string(raw) != smaller {
+		t.Fatal("the snapshot of the changed settings was not installed")
 	}
 }

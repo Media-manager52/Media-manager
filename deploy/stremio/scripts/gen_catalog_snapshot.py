@@ -34,6 +34,7 @@ OUT = ROOT / "config" / "catalog-snapshot.json"
 TMDB = "https://api.themoviedb.org/3"
 IMAGE = "https://image.tmdb.org/t/p/w500"
 MDBLIST = "https://api.mdblist.com"
+MDBLIST_SITE = "https://mdblist.com"
 
 GENRES = {
     "action": 28, "adventure": 12, "animation": 16, "comedy": 35,
@@ -244,12 +245,27 @@ list_cache: dict[str, list[dict]] = {}
 
 
 def mdblist_list(path: str, key: str) -> list[dict]:
-    """All items of an MDBList list, given as "user/slug"."""
+    """All items of an MDBList list, given as "user/slug". A public list needs
+    no key: without one it is read from its public JSON address, the one
+    Radarr and Sonarr import (each item's "id" is its TMDB id)."""
     with lock:
         if path in list_cache:
             return list_cache[path]
     user, slug = path.split("/", 1)
     items: list[dict] = []
+    if not key:
+        url = f"{MDBLIST_SITE}/lists/{urllib.parse.quote(user)}/{urllib.parse.quote(slug)}/json"
+        try:
+            data = http_json(url, {"Accept": "application/json", "User-Agent": "stremio-media-manager/3.0"})
+        except Exception as err:
+            # A list that cannot be read leaves its row smaller; the refresh
+            # keeps the previous snapshot when too much is missing.
+            print(f"  mdblist list {path}: {err}", file=sys.stderr)
+            return []
+        items = data if isinstance(data, list) else []
+        with lock:
+            list_cache[path] = items
+        return items
     for offset in range(0, 20000, 1000):
         url = (f"{MDBLIST}/lists/{urllib.parse.quote(user)}/{urllib.parse.quote(slug)}/items?"
                + urllib.parse.urlencode({"apikey": key, "limit": 1000, "offset": offset}))
@@ -1094,9 +1110,6 @@ def main() -> int:
         # apply (e.g. Danske klassikere keeps only films up to 1989), unless
         # the row says "trust_list": true.
         if row.get("mdblist"):
-            if not key:
-                print(f"  {row['id']}: mdblist row without MDBLIST_API_KEY", file=sys.stderr)
-                continue
             candidates = []
             for position, entry in enumerate(mdblist_list(row["mdblist"], key)):
                 tmdb_id = int((entry.get("ids") or {}).get("tmdb") or entry.get("id") or 0)
@@ -1155,9 +1168,6 @@ def main() -> int:
         # MDBList lists (e.g. Common Sense Media age lists) add candidates;
         # each title still has to pass the library's filters and age limit.
         for path in library.get("mdblist") or []:
-            if not key:
-                print(f"  mdblist list {path}: no MDBLIST_API_KEY", file=sys.stderr)
-                break
             have = {int(c.get("id") or 0) for c in candidates}
             for entry in mdblist_list(path, key):
                 tmdb_id = int((entry.get("ids") or {}).get("tmdb") or entry.get("id") or 0)

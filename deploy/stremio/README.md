@@ -84,12 +84,19 @@ Compose install.
    (for example a missing public address), that page says why; Media Manager itself keeps
    running.
 
-6. **Curated catalogs.** Nothing to set up: Media Manager installs the default catalog settings
-   in the addon's data folder (`config/catalogs.json`, `config/catalogs-kids.json`) when it has
-   none, builds each profile's snapshot about a minute after the first start, and rebuilds it
-   every night (main 03:45, kids 04:15, Danish time). It needs a TMDB access token
-   (`TMDB_ACCESS_TOKEN` or the TMDB connection on the website); with `STREMIO_MDBLIST_API_KEY`
-   the MDBList rows and IMDb ratings come too. The addon reloads a new snapshot within 30
+6. **Curated catalogs.** Nothing to set up: Media Manager keeps the catalog settings in the
+   addon's data folder (`config/catalogs.json`, `config/catalogs-kids.json`) the same as the
+   built-in ones. It installs them when there are none, and updates them with each new version
+   as long as they were not changed locally (equal to a version listed in
+   `deploy/stremio/config/builtin-history.sha256`; append the new hash when you change the
+   built-in files); settings changed locally are kept. It builds each
+   profile's snapshot about a minute after the first start (and again soon after its settings
+   change), then every night (main 03:45, kids 04:15, Danish time). It needs a TMDB access
+   token (`TMDB_ACCESS_TOKEN` or the TMDB connection on the website). Rows built from public
+   MDBList lists need no key (they are read from the list's public JSON). An MDBList API key
+   adds IMDb ratings and the Common Sense age ratings the kids catalogs choose by; without it
+   the kids rows use TMDB certifications only and differ noticeably. Add an **MDBList**
+   connection under Indstillinger → Forbindelser (or set `STREMIO_MDBLIST_API_KEY`). The addon reloads a new snapshot within 30
    seconds; the log is `refresh.log` beside the snapshot. `STREMIO_CATALOG_REFRESH=off` leaves
    the snapshots to an outside job such as `deploy/stremio/scripts/refresh-catalog-snapshot.sh`.
 
@@ -381,8 +388,9 @@ if a replacement is unreadable, and playback continues during reload. Its log is
 
 To rebuild by hand, run `scripts/refresh-catalog-snapshot.sh kids`. To update the
 committed seed instead, rebuild it after changing the config or when the MDBList lists
-have grown. It needs `STREMIO_MDBLIST_API_KEY` for the lists and the Common Sense
-ages; without it, the lists are skipped and only TMDB ratings count:
+have grown. Public lists are read without a key; the Common Sense ages need an MDBList
+API key (`STREMIO_MDBLIST_API_KEY` or the website's MDBList connection), without which only
+TMDB ratings count:
 
 ```sh
 python3 scripts/gen_catalog_snapshot.py --config config/catalogs-kids.json --out kids-catalog/catalog-snapshot-kids.json

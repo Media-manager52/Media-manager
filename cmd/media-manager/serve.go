@@ -24,6 +24,7 @@ import (
 	"github.com/media-manager/media-manager/internal/plexlogin"
 	"github.com/media-manager/media-manager/internal/postgres"
 	"github.com/media-manager/media-manager/internal/quicksetup"
+	"github.com/media-manager/media-manager/internal/stremio"
 	"github.com/media-manager/media-manager/internal/webui"
 )
 
@@ -121,7 +122,10 @@ func serve(store *postgres.Store) error {
 	} else {
 		slog.Info("background tasks disabled; serving library and viewer playback only")
 	}
-	serveErr := serveHTTP(api, ownerToken, playerToken, metadata.TMDB.AccessToken, stremioInfo, stopWorker)
+	mdblistKey := func(ctx context.Context) (string, error) {
+		return websiteSecret(ctx, store, resolveSecret, "mdblist")
+	}
+	serveErr := serveHTTP(api, ownerToken, playerToken, stremio.Secrets{TMDBToken: metadata.TMDB.AccessToken, MDBListKey: mdblistKey}, stremioInfo, stopWorker)
 	stopWorker()
 	if waitBackground != nil {
 		waitBackground()
@@ -189,7 +193,7 @@ func newViewerStreaming(store *postgres.Store, scheduler *indexers.Scheduler, re
 // serveHTTP answers the API (and the website with WEB_ROOT) on LISTEN_ADDR,
 // starts the built-in Stremio addon on its own listener, and shuts both down
 // on SIGINT or SIGTERM.
-func serveHTTP(api *httpapi.Server, ownerToken, playerToken string, tmdbToken func(context.Context) (string, error), stremioInfo *httpapi.StremioAddon, stopWorker context.CancelFunc) error {
+func serveHTTP(api *httpapi.Server, ownerToken, playerToken string, secrets stremio.Secrets, stremioInfo *httpapi.StremioAddon, stopWorker context.CancelFunc) error {
 	address := os.Getenv("LISTEN_ADDR")
 	if address == "" {
 		address = "0.0.0.0:8080"
@@ -205,7 +209,7 @@ func serveHTTP(api *httpapi.Server, ownerToken, playerToken string, tmdbToken fu
 	addonContext, stopAddon := context.WithCancel(context.Background())
 	defer stopAddon()
 	// The built-in Stremio/Nuvio addon calls the API handler in-process.
-	if addon, err := startStremioAddon(addonContext, api.Handler(), ownerToken, playerToken, tmdbToken, stremioInfo); addon != nil {
+	if addon, err := startStremioAddon(addonContext, api.Handler(), ownerToken, playerToken, secrets, stremioInfo); addon != nil {
 		api.SetStremio(addon)
 	} else if err != nil {
 		// A broken addon setting must not stop Media Manager; the website

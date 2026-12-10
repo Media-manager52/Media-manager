@@ -1,0 +1,14 @@
+# SHA-256 of every catalog settings file this repository has shipped as built-in.
+# A local copy equal to one of them is unchanged and follows the current built-in
+# settings (internal/stremio/catalog_refresh.go). Append a line when the file changes;
+# tests/ci/test_catalog_history.py checks the current files are listed.
+1807be2b278545d28eb71201dda9c8ba470737ee53e90c8ff6561b17e873ada0  catalogs.json
+2af250376a8c7d41496fcc1c522667525a2cfbb7f9b44620d7e80497eaf0abab  catalogs.json
+35103e8bbfab13481aa0af261a1687bc327255e11dc77ef9afbe58f1d4ca4150  catalogs.json
+3a8d0c8a57f8400c6fc80db5054bc312a5b155692a60872a3b819b991edd42c7  catalogs.json
+4cc125cbfb84829f7d454256affba601d41fa7d98c225b45d76ee129a3eff4b5  catalogs.json
+a19efad7d35b5e45813bb5339ccb70ed7a99440d77d18749659e7acf24fab8d1  catalogs.json
+d21f5c988b1f82ec51c7bb64e386bb7af6f69127b65a5e22373b7b9ec16bc1b7  catalogs.json
+0646b873693b636513e0611631be655fa76c38d627330c0874663e92b6e56edc  catalogs-kids.json
+a3233cc9604eb90dc580750b5138bbcbd43a6bb2f70253802dd65b2dd9b4dbf7  catalogs-kids.json
+c133b4d9ebfa3f4085f0c8fb69aca6c8c10955f8692f151a490321e1a20abed6  catalogs-kids.json

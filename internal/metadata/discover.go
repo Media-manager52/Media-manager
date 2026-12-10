@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/media-manager/media-manager/internal/adapters/mdblist"
 	"github.com/media-manager/media-manager/internal/adapters/metadataproviders"
 	"github.com/media-manager/media-manager/internal/adapters/seerr"
 	"github.com/media-manager/media-manager/internal/catalog"
@@ -37,6 +38,15 @@ func CheckTMDBToken(ctx context.Context, token string) error {
 		return err
 	}
 	return client.Check(ctx)
+}
+
+// ErrMDBListKeyRefused means MDBList did not accept the API key.
+var ErrMDBListKeyRefused = mdblist.ErrKeyRefused
+
+// CheckMDBListKey reports whether MDBList accepts an account's API key. The
+// addon's catalogs use it for MDBList rows and IMDb ratings.
+func CheckMDBListKey(ctx context.Context, key string) error {
+	return mdblist.CheckAPIKey(ctx, key, "", nil)
 }
 
 // SourceLabel names where discovery metadata came from, for the identities
