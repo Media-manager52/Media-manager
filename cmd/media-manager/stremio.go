@@ -74,7 +74,7 @@ func (recorder *responseRecorder) Write(data []byte) (int, error) {
 // startStremioAddon runs the built-in addon on its own listener when
 // STREMIO_ADDON_TOKEN is set. It has its own server because playback streams
 // for hours, longer than the API's write timeout allows.
-func startStremioAddon(ctx context.Context, api http.Handler, ownerToken, playerToken string, info *httpapi.StremioAddon) (*stremio.Server, error) {
+func startStremioAddon(ctx context.Context, api http.Handler, ownerToken, playerToken string, tmdbToken func(context.Context) (string, error), info *httpapi.StremioAddon) (*stremio.Server, error) {
 	if !stremio.Enabled() {
 		return nil, nil
 	}
@@ -82,7 +82,7 @@ func startStremioAddon(ctx context.Context, api http.Handler, ownerToken, player
 	if token == "" {
 		token = ownerToken
 	}
-	addon, err := stremio.NewServer(ctx, stremio.Options{Transport: handlerTransport{handler: api}, Token: token})
+	addon, err := stremio.NewServer(ctx, stremio.Options{Transport: handlerTransport{handler: api}, Token: token, TMDBToken: tmdbToken})
 	if err != nil {
 		return nil, err
 	}

@@ -4,6 +4,10 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Added
+
+- **The addon's curated catalogs come with every installation.** Media Manager now builds the catalog snapshots itself (Danish films and series, the kids rows and the rest): it installs the default catalog settings when the addon's data folder has none, builds a profile's first snapshot about a minute after start, and rebuilds every night (main 03:45, kids 04:15, Danish time) with its own TMDB token; MDBList rows come with `STREMIO_MDBLIST_API_KEY`. A new snapshot replaces the live one only when it keeps at least 90 % of the rows and 80 % of the titles, as before. Until now only a cron job on the host built them, so an installation from the Cosmos market showed just the library rows. The API image now includes Python for the catalog generator. `STREMIO_CATALOG_REFRESH=off` leaves the snapshots to an outside job.
+
 ## [0.1.0-beta.66] - 2026-12-10
 
 ### Removed
