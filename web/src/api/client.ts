@@ -95,8 +95,6 @@ export type APIRequest = {
   season_count: number; available_seasons: number
 }
 export type APIRequestDetail = { request: APIRequest; workflows: APIWorkflow[]; seasons: APIRequestSeason[]; files: APIManagedFile[] }
-export type APITaskStatus = { event_type: string; pending: number; due: number; retrying: number; completed: number; highest_attempts: number; oldest_due_at?: string; latest_at: string }
-export type APITasks = { event_types: APITaskStatus[]; recurring: Array<{ name: string; schedule: string; automatic: boolean }> }
 export type APISystemInfo = { version: string; started_at?: string; owner_only: boolean; browser_auth: string; api_auth: string; seerr_webhook_enabled: boolean; metadata_providers: Record<"tmdb" | "tvdb" | "simkl" | "imdb", string>; altmount_source_policy: string; publication_type: string; upgrade_replacement_gate: string; recycle_retention_days: number; public_edge_owner: string; machine_api_keys: boolean; api_prefix: string; checked_at: string }
 export type APIDiscoverySearchResult = { id: number; mediaType: "movie" | "tv"; title?: string; name?: string; releaseDate?: string; firstAirDate?: string; overview?: string; posterPath?: string }
 export type APIDiscoverySearchPage = { page: number; totalPages: number; totalResults: number; results: APIDiscoverySearchResult[] }
@@ -195,12 +193,6 @@ async function loadCatalogMediaPage(signal?: AbortSignal): Promise<{ items: APIM
   return { items: catalog, truncated: true }
 }
 
-export async function loadCatalogMedia(signal?: AbortSignal): Promise<APIMedia[]> {
-  const result = await loadCatalogMediaPage(signal)
-  if (result.truncated) throw new Error(`Media catalog exceeded the safe ${catalogPageSize * catalogMaxPages}-record load limit`)
-  return result.items
-}
-
 /** Bounded library variant: render the safe window and state that it is partial. */
 export async function loadCatalogMediaBounded(signal?: AbortSignal): Promise<{ items: APIMedia[]; truncated: boolean }> {
   return loadCatalogMediaPage(signal)
@@ -239,9 +231,6 @@ export const renameStremioViewer = (name: string, newName: string) => requestJSO
 export const setStremioViewerDolbyVision = (name: string, dolbyVision: "yes" | "no" | "") => requestJSON<APIStremioViewer>(`/api/v1/settings/stremio/viewers/${encodeURIComponent(name)}`, { method: "PATCH", body: JSON.stringify({ dolby_vision: dolbyVision }) })
 export const deleteStremioViewer = (name: string) => requestJSON<void>(`/api/v1/settings/stremio/viewers/${encodeURIComponent(name)}`, { method: "DELETE" })
 export const loadMediaStatus = async (signal?: AbortSignal) => await requestJSON<APIMediaStatus[] | null>("/api/v1/media/status", { signal }) ?? []
-export const loadMediaItem = (id: string, signal?: AbortSignal) => requestJSON<APIMedia>(`/api/v1/media/${encodeURIComponent(id)}`, { signal })
-export const loadWorkflows = async (active = true, signal?: AbortSignal) => await requestJSON<APIWorkflow[] | null>(`/api/v1/workflows?limit=300&active=${active}`, { signal }) ?? []
-export const loadWorkflowsPage = async ({ active = true, attention = false, limit = 300, offset = 0, signal }: { active?: boolean; attention?: boolean; limit?: number; offset?: number; signal?: AbortSignal } = {}): Promise<Page<APIWorkflow>> => requestPage<APIWorkflow>(`/api/v1/workflows?limit=${limit}&offset=${offset}&active=${active}${attention ? "&attention=true" : ""}`, limit, offset, signal)
 
 /** All owner-decision workflows, independent of the active-list window. */
 export async function loadAttentionWorkflows(signal?: AbortSignal): Promise<APIWorkflow[]> {
@@ -263,24 +252,17 @@ export const loadLibraryRoots = async (signal?: AbortSignal) => await requestJSO
 export const loadQualityProfiles = async (signal?: AbortSignal) => await requestJSON<APIQualityProfile[] | null>("/api/v1/settings/quality-profiles", { signal }) ?? []
 export const loadQualityProfilePresets = async (signal?: AbortSignal) => await requestJSON<APIQualityProfilePreset[] | null>("/api/v1/settings/quality-profile-presets", { signal }) ?? []
 export const loadWorkflowVerifications = async (workflowID: string, signal?: AbortSignal) => await requestJSON<APISubtitleVerification[] | null>(`/api/v1/acquisition-verifications?limit=1&workflow_id=${encodeURIComponent(workflowID)}`, { signal }) ?? []
-export const loadSubtitleVerifications = async (signal?: AbortSignal) => await requestJSON<APISubtitleVerification[] | null>("/api/v1/acquisition-verifications?limit=100", { signal }) ?? []
 export const loadRecycle = async (signal?: AbortSignal) => await requestJSON<APIRecycleEntry[] | null>("/api/v1/recycle", { signal }) ?? []
 export const loadDashboard = (signal?: AbortSignal) => requestJSON<APIDashboard>("/api/v1/dashboard", { signal })
 export const loadActivity = async (signal?: AbortSignal) => await requestJSON<APIActivity[] | null>("/api/v1/activity?limit=300", { signal }) ?? []
-export const loadManagedFiles = async (signal?: AbortSignal) => await requestJSON<APIManagedFile[] | null>("/api/v1/files?limit=300", { signal }) ?? []
-export const loadManagedFilesPage = async ({ limit = 300, offset = 0, signal }: { limit?: number; offset?: number; signal?: AbortSignal } = {}): Promise<Page<APIManagedFile>> => requestPage<APIManagedFile>(`/api/v1/files?limit=${limit}&offset=${offset}`, limit, offset, signal)
-export const loadManagedFile = (id: string, signal?: AbortSignal) => requestJSON<APIManagedFile>(`/api/v1/files/${encodeURIComponent(id)}`, { signal })
 export const loadReleaseCandidates = async (signal?: AbortSignal) => await requestJSON<APIReleaseCandidate[] | null>("/api/v1/intelligence/releases?limit=300", { signal }) ?? []
 export const loadWorkflowDryRun = (workflowId: string, signal?: AbortSignal) => requestJSON<APIDryRunResult>(`/api/v1/workflows/${encodeURIComponent(workflowId)}/candidates/dry-run`, { signal })
 export const loadSources = async (signal?: AbortSignal) => await requestJSON<APISourceStatus[] | null>("/api/v1/sources", { signal }) ?? []
 export const loadSystemHealth = (signal?: AbortSignal) => requestJSON<APISystemHealth>("/api/v1/system/health", { signal })
 export const loadMediaDetail = (id: string, signal?: AbortSignal) => requestJSON<APIMediaDetail>(`/api/v1/media/${encodeURIComponent(id)}/detail`, { signal })
-export const loadWanted = async (signal?: AbortSignal) => await requestJSON<APIWantedItem[] | null>("/api/v1/wanted?limit=300", { signal }) ?? []
-export const loadWantedPage = async ({ limit = 300, offset = 0, signal }: { limit?: number; offset?: number; signal?: AbortSignal } = {}): Promise<Page<APIWantedItem>> => requestPage<APIWantedItem>(`/api/v1/wanted?limit=${limit}&offset=${offset}`, limit, offset, signal)
 export const loadRequests = async (signal?: AbortSignal) => await requestJSON<APIRequest[] | null>("/api/v1/requests?limit=300", { signal }) ?? []
 export const loadRequestsPage = async ({ limit = 300, offset = 0, signal }: { limit?: number; offset?: number; signal?: AbortSignal } = {}): Promise<Page<APIRequest>> => requestPage<APIRequest>(`/api/v1/requests?limit=${limit}&offset=${offset}`, limit, offset, signal)
 export const loadRequest = (id: string, signal?: AbortSignal) => requestJSON<APIRequestDetail>(`/api/v1/requests/${encodeURIComponent(id)}`, { signal })
-export const loadTasks = (signal?: AbortSignal) => requestJSON<APITasks>("/api/v1/system/tasks", { signal })
 export const loadSystemInfo = (signal?: AbortSignal) => requestJSON<APISystemInfo>("/api/v1/system/info", { signal })
 export const searchMetadata = (query: string, page = 1, signal?: AbortSignal) => requestJSON<APIDiscoverySearchPage>(`/api/v1/discovery/search?query=${encodeURIComponent(query)}&page=${page}`, { signal })
 export const loadDiscoveryMetadata = (kind: "movie" | "tv", tmdbID: number, season?: number, signal?: AbortSignal) => requestJSON<APIDiscoveryDetail>(`/api/v1/discovery/${kind}/${tmdbID}${season === undefined ? "" : `?season=${season}`}`, { signal })

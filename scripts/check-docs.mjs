@@ -1,6 +1,6 @@
 // Validates relative Markdown links and heading anchors across the repository.
 //
-// Usage: npm run docs:check   (or: node scripts/check-docs.mjs)
+// Usage: node scripts/check-docs.mjs
 //
 // Exits non-zero and prints every broken link. External links (http/https/
 // mailto) are not fetched; only local targets and anchors are checked.

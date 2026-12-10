@@ -4,6 +4,10 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Removed
+
+- **Cleanup without behaviour change.** Dead Go and web code is gone (forwarding wrappers, unused errors and API client loaders, helpers only tests used; tests now call the production helpers), as are the superseded AltMount patch bundle (the [AltMount fork](https://github.com/Media-manager52/altmount) carries those fixes) and the unused share-bundle script. Docs now match the code on automatic rounds (per workflow, invariant S20), backup retention, the live acceptance suite, the built-in addon and CI.
+
 ## [0.1.0-beta.65] - 2026-12-10
 
 ### Changed

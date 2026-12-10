@@ -39,7 +39,7 @@ behavioral truth is always the code and the SQL migrations.
 | [operations/runbook.md](operations/runbook.md) | Deploy, Cosmos edge, env vars, backup/restore, smoke tests, troubleshooting |
 | [operations/github-vps.md](operations/github-vps.md) | VPS-hosted GitHub checks, public GHCR images for the Cosmos market and owner-triggered production updates |
 | [operations/oldboys.md](operations/oldboys.md) | Owner credential setup, encryption key backup/recovery, and pending native provider validation |
-| [operations/altmount-patches/README.md](operations/altmount-patches/README.md) | Reproducible source patches and regression tests for the deployed companion AltMount fixes |
+| [Media-manager52/altmount](https://github.com/Media-manager52/altmount) | Media Manager's AltMount build (upstream plus Media Manager's fixes, branch `media-manager`), published as `ghcr.io/media-manager52/altmount:mm-stable` |
 | [operations/install-release.md](operations/install-release.md) | Immutable-image installation, first-run checklist, upgrade and encrypted restore |
 
 ## Releases

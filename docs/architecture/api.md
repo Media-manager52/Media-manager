@@ -137,7 +137,7 @@ workflow with a discovery candidate ready for owner approval gives the request
 the `needs_attention` lifecycle. Opening another round is an owner action; the
 worker takes the same step, recorded as actor `worker`, when a new upload fits
 the title or the title's own rescan found a newly observed eligible release (at
-most once per title per 24 hours, see invariant S20).
+most once per workflow (a film, or one episode or season of a series) per 24 hours, see invariant S20).
 
 ### Sources
 

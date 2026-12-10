@@ -104,7 +104,6 @@ var (
 	ErrInvalidEndpoint   = errors.New("invalid Newznab endpoint")
 	ErrResponseTooLarge  = errors.New("Newznab response exceeds the configured limit")
 	ErrInvalidNZB        = errors.New("downloaded document is not NZB XML")
-	ErrNoNFO             = errors.New("release has no NFO document")
 	ErrSchedulerRequired = errors.New("indexer scheduler is required")
 	ErrCrossHostRedirect = errors.New("cross-host redirect rejected")
 	ErrTLSDowngrade      = errors.New("TLS downgrade rejected")

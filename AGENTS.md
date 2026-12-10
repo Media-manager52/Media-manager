@@ -49,7 +49,7 @@ test (`scripts/dev/test-area.sh <area>`). Start there for a change or a bug.
 
 ## Guardrails
 
-- `docs/invariants.md` lists the guarantees (S01–S18) and the tests that
+- `docs/invariants.md` lists the guarantees (S01–S24) and the tests that
   prove them. Never weaken one silently.
 - `docs/architecture/boundaries.md` lists the layer rules.
   `internal/architecture` fails the build when a change crosses a layer or

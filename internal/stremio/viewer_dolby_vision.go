@@ -94,11 +94,6 @@ func viewerLink(base string, viewer Viewer) ViewerLink {
 	return ViewerLink{Name: viewer.Name, Profile: viewer.Profile, ManifestURL: base + "/" + viewer.Token + "/manifest.json", CreatedAt: viewer.CreatedAt, DolbyVision: viewer.DolbyVision}
 }
 
-// setDolbyVision stores a person's Dolby Vision choice.
-func (store *viewerStore) setDolbyVision(name, choice string) (Viewer, error) {
-	return store.update(name, nil, &choice)
-}
-
 // update renames a person and/or sets their Dolby Vision choice under one
 // lock and one save. A nil field is kept.
 func (store *viewerStore) update(name string, newName, dolbyVision *string) (Viewer, error) {

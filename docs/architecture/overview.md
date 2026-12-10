@@ -274,14 +274,15 @@ These summarize [acquisition-safety.md](acquisition-safety.md), [../invariants.m
    unreadable output, missing required subtitle language, or Plex timeout all
    produce owner-visible attention, never a synthetic success. Failed output is
    retained and undeleted.
-6. **Two-slot rounds.** A round has two durable submission slots; only
+6. **Bounded rounds.** A round has a configured number of durable submission
+   slots (`ACQUISITION_ATTEMPTS_PER_ROUND`, default two, range one–six); only
    release-attributable output failures consume slots and atomically exclude
    the exact release + NZB package inside that workflow. Infrastructure failures
-   reconcile the same job. After both slots, low-priority discovery may run.
+   reconcile the same job. After the round's slots, low-priority discovery may run.
    The next round is opened by the owner (`POST .../acquisition-rounds`), or
    by the worker when a new upload fits the title or the title's own rescan
    found a newly observed eligible release: under the same guards as the
-   owner's action, at most once per title per 24 hours, and not at all with
+   owner's action, at most once per workflow (a film, or one episode or season of a series) per 24 hours, and not at all with
    `FEED_OPEN_ROUNDS=off` (invariant S20).
    Four retained failed outputs stop further rounds pending storage review.
 7. **Exact confirmation.** Plex confirmation requires a verified provider GUID

@@ -2,9 +2,6 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "vitest";
 
-
-
-
 function request(overrides) {
   return {
     id: overrides.request_id,
@@ -32,8 +29,8 @@ const requests = [
   request({ request_id: "4", title: "Already Available", lifecycle: "available", seerr_state: "5" }),
 ];
 
-test("maps durable request lifecycles to owner-facing tones and labels", async () => {
-  const { requestLifecycleTone, requestLifecycleLabel, seerrStateLabel } = await import("@/lib/media-manager-requests");
+test("maps durable request lifecycles to owner-facing tones", async () => {
+  const { requestLifecycleTone } = await import("@/lib/media-manager-requests");
 
   assert.equal(requestLifecycleTone("plex_confirmed"), "good");
   assert.equal(requestLifecycleTone("available"), "good");
@@ -42,32 +39,18 @@ test("maps durable request lifecycles to owner-facing tones and labels", async (
   assert.equal(requestLifecycleTone("searching"), "info");
   assert.equal(requestLifecycleTone("monitored"), "info");
   assert.equal(requestLifecycleTone("unknown"), "neutral");
-
-  assert.equal(requestLifecycleLabel("plex_confirmed"), "Plex confirmed");
-  assert.equal(requestLifecycleLabel("needs_attention"), "Needs Attention");
-  assert.equal(requestLifecycleLabel("searching"), "Searching");
-  assert.equal(requestLifecycleLabel("not_approved"), "Awaiting approval");
-  assert.equal(requestLifecycleLabel("approved_in_seerr"), "Approved in Seerr");
-
-  assert.equal(seerrStateLabel("1"), "Pending approval");
-  assert.equal(seerrStateLabel("5"), "Available");
-  assert.equal(seerrStateLabel(""), "Unknown");
 });
 
-test("filters requests by lifecycle, type, and free text with real API shape", async () => {
-  const { filterRequests, requestFilterCounts } = await import("@/lib/media-manager-requests");
+test("filters requests by lifecycle and type with real API shape", async () => {
+  const { requestMatchesFilter } = await import("@/lib/media-manager-requests");
+  const ids = (items, filter) => items.filter((item) => requestMatchesFilter(item, filter)).map((item) => item.request_id);
 
-  assert.deepEqual(filterRequests(requests, "all", "").map((item) => item.request_id), ["1", "2", "3", "4"]);
-  assert.deepEqual(filterRequests(requests, "completed", "").map((item) => item.request_id), ["1", "4"]);
-  assert.deepEqual(filterRequests(requests, "attention", "").map((item) => item.request_id), ["2"]);
-  assert.deepEqual(filterRequests(requests, "active", "").map((item) => item.request_id), ["3"]);
-  assert.deepEqual(filterRequests(requests, "series", "").map((item) => item.request_id), ["2"]);
-  assert.deepEqual(filterRequests(requests, "movie", "").map((item) => item.request_id), ["1", "3", "4"]);
-  assert.deepEqual(filterRequests(requests, "all", "danish").map((item) => item.request_id), ["2"]);
-  assert.deepEqual(filterRequests(requests, "all", "2024").map((item) => item.request_id), ["1"]);
-  assert.deepEqual(filterRequests(requests, "attention", "completed"), []);
-  assert.deepEqual(filterRequests([], "all", ""), []);
-  assert.deepEqual(requestFilterCounts(requests), { total: 4, active: 1, completed: 2, attention: 1, movie: 3, series: 1 });
+  assert.deepEqual(ids(requests, "all"), ["1", "2", "3", "4"]);
+  assert.deepEqual(ids(requests, "completed"), ["1", "4"]);
+  assert.deepEqual(ids(requests, "attention"), ["2"]);
+  assert.deepEqual(ids(requests, "active"), ["3"]);
+  assert.deepEqual(ids(requests, "series"), ["2"]);
+  assert.deepEqual(ids(requests, "movie"), ["1", "3", "4"]);
 
   // A decision already made in Seerr is not something the owner still has to
   // act on; a request still waiting for that decision is.
@@ -76,9 +59,9 @@ test("filters requests by lifecycle, type, and free text with real API shape", a
     { ...requests[0], request_id: "10", lifecycle: "approved_in_seerr" },
     { ...requests[0], request_id: "11", lifecycle: "not_approved" },
   ];
-  assert.deepEqual(filterRequests(decided, "attention", "").map((item) => item.request_id), ["11"]);
-  assert.deepEqual(filterRequests(decided, "active", "").map((item) => item.request_id), ["10"]);
-  assert.deepEqual(filterRequests(decided, "completed", ""), []);
+  assert.deepEqual(ids(decided, "attention"), ["11"]);
+  assert.deepEqual(ids(decided, "active"), ["10"]);
+  assert.deepEqual(ids(decided, "completed"), []);
 });
 
 test("live API client uses the supported requests endpoints", async () => {

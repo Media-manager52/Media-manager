@@ -27,7 +27,7 @@ func TestRecommendedPrefersDanishOverHigherResolution(t *testing.T) {
 		entry("1080p-da", "Movie.2024.1080p.WEB-DL", danishObserved),
 		entry("720p-da", "Movie.2024.720p.WEB-DL", danishObserved),
 	}
-	if got := recommended(entries); entries[got].release.ID != "1080p-da" {
+	if got := recommendedKind(entries, false); entries[got].release.ID != "1080p-da" {
 		t.Fatalf("recommended = %s, want 1080p-da", entries[got].release.ID)
 	}
 
@@ -36,7 +36,7 @@ func TestRecommendedPrefersDanishOverHigherResolution(t *testing.T) {
 		entry("1080p-da", "Movie.2024.1080p.BluRay", danishObserved),
 		entry("4k-da", "Movie.2024.2160p.WEB-DL", danishObserved),
 	}
-	if got := recommended(bothDanish); bothDanish[got].release.ID != "4k-da" {
+	if got := recommendedKind(bothDanish, false); bothDanish[got].release.ID != "4k-da" {
 		t.Fatalf("recommended = %s, want 4k-da", bothDanish[got].release.ID)
 	}
 
@@ -45,7 +45,7 @@ func TestRecommendedPrefersDanishOverHigherResolution(t *testing.T) {
 		entry("4k-plain", "Movie.2024.2160p.BluRay.REMUX", nil),
 		entry("1080p-tag", "Movie.2024.1080p.WEB-DL.NORDiC", nil),
 	}
-	if got := recommended(tagVs4K); tagVs4K[got].release.ID != "1080p-tag" {
+	if got := recommendedKind(tagVs4K, false); tagVs4K[got].release.ID != "1080p-tag" {
 		t.Fatalf("recommended = %s, want 1080p-tag", tagVs4K[got].release.ID)
 	}
 
@@ -54,7 +54,7 @@ func TestRecommendedPrefersDanishOverHigherResolution(t *testing.T) {
 		entry("first", "Movie.2024.1080p.BluRay", danishObserved),
 		entry("second", "Movie.2024.1080p.WEB-DL", danishObserved),
 	}
-	if got := recommended(tied); tied[got].release.ID != "first" {
+	if got := recommendedKind(tied, false); tied[got].release.ID != "first" {
 		t.Fatalf("recommended = %s, want first", tied[got].release.ID)
 	}
 }
@@ -82,7 +82,7 @@ func TestEntryLessOrdersDanishAheadOfSourceAndDemotesObservedWithoutDanish(t *te
 		{release: usenetRelease{ID: "1080p-da", Title: "Movie.2024.1080p.BluRay", Facts: daSubs}},
 	}
 	sort.SliceStable(entries, func(i, j int) bool {
-		return entryLess(entries[i], entries[j], false, false)
+		return entryLessKind(entries[i], entries[j], false, false, false)
 	})
 	got := make([]string, len(entries))
 	for i, e := range entries {
@@ -99,7 +99,7 @@ func TestEntryLessOrdersDanishAheadOfSourceAndDemotesObservedWithoutDanish(t *te
 		{release: usenetRelease{ID: "720p-dkdub", Title: "Movie.2024.720p.WEB-DL.DKDUB"}},
 	}
 	sort.SliceStable(kidsEntries, func(i, j int) bool {
-		return entryLess(kidsEntries[i], kidsEntries[j], true, false)
+		return entryLessKind(kidsEntries[i], kidsEntries[j], true, false, false)
 	})
 	if kidsEntries[0].release.ID != "720p-dkdub" {
 		t.Fatalf("kids mode did not keep Danish dub first: %s", kidsEntries[0].release.ID)
@@ -328,13 +328,13 @@ func TestRecommendedDanishNeedsAtLeast720p(t *testing.T) {
 	danishSD := streamEntry{release: usenetRelease{Title: "Film.2020.480p.WEB.DANISH-X", Facts: []releaseFact{{Name: "resolution", Values: []string{"480p"}, State: "observed"}, {Name: "subtitle_languages", Values: []string{"da"}, State: "observed"}}}}
 	english1080 := streamEntry{release: usenetRelease{Title: "Film.2020.1080p.WEB-DL-Y", Facts: []releaseFact{{Name: "resolution", Values: []string{"1080p"}, State: "observed"}}}}
 	danish720 := streamEntry{release: usenetRelease{Title: "Film.2020.720p.WEB-DL-Z", Facts: []releaseFact{{Name: "resolution", Values: []string{"720p"}, State: "observed"}, {Name: "subtitle_languages", Values: []string{"da"}, State: "observed"}}}}
-	if got := recommended([]streamEntry{english1080, danishSD}); got != 0 {
+	if got := recommendedKind([]streamEntry{english1080, danishSD}, false); got != 0 {
 		t.Fatalf("480p Danish beat 1080p: %d", got)
 	}
-	if got := recommended([]streamEntry{english1080, danishSD, danish720}); got != 2 {
+	if got := recommendedKind([]streamEntry{english1080, danishSD, danish720}, false); got != 2 {
 		t.Fatalf("720p Danish not preferred: %d", got)
 	}
-	if got := recommended([]streamEntry{danishSD}); got != 0 {
+	if got := recommendedKind([]streamEntry{danishSD}, false); got != 0 {
 		t.Fatalf("only copy not picked: %d", got)
 	}
 }
@@ -390,7 +390,7 @@ func TestSeasonPacksComeBeforeSingleEpisodes(t *testing.T) {
 		t.Fatal("a Dolby Vision-only pack is preferred")
 	}
 	// Films keep their order: no pack rule.
-	if got := recommended([]streamEntry{entry("a", "Movie.2024.1080p", danish), entry("b", "Movie.2024.2160p", danish)}); got != 1 {
+	if got := recommendedKind([]streamEntry{entry("a", "Movie.2024.1080p", danish), entry("b", "Movie.2024.2160p", danish)}, false); got != 1 {
 		t.Fatal("film pick changed")
 	}
 }

@@ -74,7 +74,7 @@ export function playsPerViewer(history: APIPlaybackSession[]): Array<{ name: str
   return [...counts.entries()].map(([name, entry]) => ({ name, ...entry })).sort((a, b) => b.plays - a.plays || a.name.localeCompare(b.name, "da"))
 }
 
-export type NamedViewerSummary = {
+type NamedViewerSummary = {
   name: string
   profile: string
   plays: number
@@ -112,7 +112,7 @@ export function namedViewerSummaries(history: APIPlaybackSession[]): NamedViewer
   return [...map.values()].sort((a, b) => b.plays - a.plays || a.name.localeCompare(b.name, "da"))
 }
 
-export type SharedLinkSummary = {
+type SharedLinkSummary = {
   liveCount: number
   historyCount: number
   labels: Array<{ label: string; count: number }>
@@ -147,7 +147,7 @@ export function playbackPollInterval(liveCount: number, view: "section" | "card"
 }
 
 /** A play counts as seen to the end from this share of the file. */
-export const watchedToEndPercent = 90
+const watchedToEndPercent = 90
 
 export type WatchedEpisode = { season: number; episode: number; percent: number; lastAt: string }
 

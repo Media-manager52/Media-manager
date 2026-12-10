@@ -34,14 +34,3 @@ export function sortMedia(items: APIMedia[], sort: LibrarySort, addedAt: Readonl
   if (sort === "senest-tilfoejet") sorted.sort((a, b) => (addedAt.get(b.id) ?? "").localeCompare(addedAt.get(a.id) ?? "") || byTitle(a, b))
   return sorted
 }
-
-/**
- * The best matches for the search field in the menu: titles that start with
- * the words first, then titles that contain them, each group by title.
- */
-export function searchTitles(items: APIMedia[], search: string, limit: number): APIMedia[] {
-  const needle = fold(search.trim())
-  if (needle.length < 2) return []
-  const starts = (item: APIMedia) => (names(item).some((name) => fold(name).startsWith(needle)) ? 0 : 1)
-  return filterMedia(items, "alle", search).sort((a, b) => starts(a) - starts(b) || collator.compare(a.title, b.title)).slice(0, limit)
-}

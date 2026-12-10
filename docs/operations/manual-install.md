@@ -54,13 +54,14 @@ that reproduces the Cosmos route shape, and runs Playwright:
 scripts/test-live-website.sh
 ```
 
-The suite visits every static route at desktop, tablet, and mobile sizes, checks
-available detail routes and safe interactions, captures core-page screenshots,
-and audits layout, accessibility, browser errors, and failed local requests. It
-blocks every state-changing request and every non-loopback request before
-transmission; external artwork therefore exercises the local placeholder
-without contacting its provider. Traces and video are disabled. Results stay
-under `.sites-runtime/live-playwright-results/`.
+The suite opens a fixed list of main pages (see `web/tests/live/website.spec.ts`)
+at desktop, tablet, and mobile sizes and checks that each shows its heading
+with real data, no error alert, no browser error, no API answer of 400 or
+higher and no horizontal overflow; it also opens one title from the library
+and, when one is listed, one attention detail. Every request other than `GET` or `HEAD` is refused in the browser, so
+the suite cannot change anything. Screenshots are taken only on failure;
+traces and video are off. Results stay under
+`.sites-runtime/live-playwright-results/`.
 
 Owner retry budgets are configurable in `.env`: `ACQUISITION_ATTEMPTS_PER_ROUND`
 (default 2, range 1–6) and `ACQUISITION_RETAINED_OUTPUT_LIMIT` (default 4, range

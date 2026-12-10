@@ -187,7 +187,6 @@ const activityActions: Record<string, string> = {
   "oldboys.credentials_saved": "Indexer-login gemt",
   "oldboys.budget_set": "Indexerbudget ændret",
   "prowlarr.backup_imported": "Prowlarr-backup importeret",
-  "integration.request_budgets_updated": "Søgebudgetter ændret",
   "integration.settings_changed": "Forbindelse ændret",
   "quality_profile.policy_applied": "Kvalitetsprofil anvendt",
   "quality_profile.deleted": "Kvalitetsprofil slettet",

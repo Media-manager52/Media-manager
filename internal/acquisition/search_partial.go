@@ -69,11 +69,11 @@ type searchIntentIndexer struct {
 	OldBoysPhase   uint64                `json:"oldboys_phase,omitempty"`
 	OldBoysRequest oldboys.SearchRequest `json:"oldboys_request,omitempty"`
 	PlanError      string                `json:"plan_error,omitempty"`
-	// ProfileID and ProfileVersion are always the zero profile since search
-	// profiles were removed. They stay in the fingerprint so searches already
-	// waiting for a retry keep matching their stored intent.
-	ProfileID      string `json:"profile_id,omitempty"`
-	ProfileVersion uint64 `json:"profile_version,omitempty"`
+	// ProfileID is always the zero profile since search profiles were
+	// removed. It stays in the fingerprint so searches already waiting for a
+	// retry keep matching their stored intent. (The removed profile version
+	// was always zero and omitted, so the fingerprint is unchanged.)
+	ProfileID string `json:"profile_id,omitempty"`
 }
 
 type searchIntent struct {

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"path/filepath"
 	"strings"
 	"time"
 	"uuid"
@@ -197,7 +196,7 @@ func (store *Store) LoadPublicationContext(ctx context.Context, workflowID, jobI
 				return PublicationContext{}, err
 			}
 			asset.ID, _ = uuid.Parse(idText)
-			if playablePublicationAsset(asset.RelativePath) && !packs.IsSample(asset.RelativePath) {
+			if packs.PlayableFile(asset.RelativePath) && !packs.IsSample(asset.RelativePath) {
 				result.Assets = append(result.Assets, asset)
 			}
 		}
@@ -533,14 +532,6 @@ func (store *Store) FailPublication(ctx context.Context, workflowID, jobID uuid.
 		return err
 	}
 	return transaction.Commit(ctx)
-}
-
-func playablePublicationAsset(path string) bool {
-	switch strings.ToLower(filepath.Ext(path)) {
-	case ".mkv", ".mp4", ".m4v", ".avi", ".ts":
-		return true
-	}
-	return false
 }
 
 // releaseToken derives the durable, deterministic filename token for a
