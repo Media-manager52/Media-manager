@@ -89,6 +89,25 @@ func measuredPath(r usenetRelease) string {
 	return r.value(measuredPathName)
 }
 
+// measuredUpload reports whether a prepared file belongs to the measured
+// upload: the measured file itself or another file in the same prepared
+// upload. AltMount keeps every prepared NZB in its own folder, and a season
+// pack has the same spoken and subtitle languages in every episode (upload
+// rules), so one measured episode describes the pack's other episodes.
+func measuredUpload(measured, raw string) bool {
+	a, okA := preparedPath(measured)
+	b, okB := preparedPath(raw)
+	if !okA || !okB {
+		return measured == raw
+	}
+	if a == b {
+		return true
+	}
+	rootA, okA := packRootOf(a)
+	rootB, okB := packRootOf(b)
+	return okA && okB && rootA == rootB
+}
+
 // withoutMeasurement drops what a measurement said about its file: the
 // language facts and every detail Media Manager filled in from the file
 // (listed in media_measured_fields).
@@ -149,7 +168,7 @@ func (u *usenetService) pickGroupCopy(t target, group []streamEntry, groupReady,
 	}
 	candidates := make([]streamEntry, 0, len(group))
 	for _, entry := range group {
-		if isMeasured(entry.release) && groupReady && (readyPath == "" || measuredPath(entry.release) != readyPath) {
+		if isMeasured(entry.release) && groupReady && (readyPath == "" || !measuredUpload(measuredPath(entry.release), readyPath)) {
 			entry.release = withoutMeasurement(entry.release)
 			u.forgetMeasurement(t, entry.release, readyPath)
 		}
@@ -243,9 +262,9 @@ func (u *usenetService) measureCandidates(t target, streams []map[string]any, cl
 			continue
 		}
 		info := u.choice(id)
-		// Season packs are left out: AltMount would register every episode
-		// of the pack for one measurement.
-		if info.target != t || info.measured || info.seasonPack || skipMeasuring(info.indexer) || multiSeasonTag.MatchString(info.title) || fightPart(info.title) > 1 || u.isPrepared(info.title) {
+		// A season pack is measured from one episode (its languages are
+		// every episode's); a whole-series pack is left out.
+		if info.target != t || info.measured || skipMeasuring(info.indexer) || multiSeasonTag.MatchString(info.title) || fightPart(info.title) > 1 || u.choiceReady(info) {
 			continue
 		}
 		ids = append(ids, id)
@@ -279,7 +298,7 @@ func (u *usenetService) measureChoices(t target, ids []string) {
 	for _, id := range ids {
 		measureSlots <- struct{}{}
 		// The list prewarm or a viewer may have prepared it meanwhile.
-		if info := u.choice(id); u.isPrepared(info.title) || !u.measures.takeBudget(time.Now()) {
+		if info := u.choice(id); u.choiceReady(info) || !u.measures.takeBudget(time.Now()) {
 			<-measureSlots
 			continue
 		}
@@ -309,10 +328,30 @@ func (u *usenetService) measureOne(id string) bool {
 		logf("could not prepare %s for measuring: %v", info.title, err)
 		return false
 	}
-	u.rememberPrepared(raw, info.title)
+	u.rememberReady(info, raw)
 	u.markReleaseHealthy(info.healthKey)
 	logf("prepared %s for measuring", info.title)
 	return true
+}
+
+// choiceReady reports a choice whose file is prepared: a saved season pack
+// holding its episode, or a prepared release.
+func (u *usenetService) choiceReady(info choiceInfo) bool {
+	if info.seasonPack {
+		_, ok := u.packedEpisode(info)
+		return ok
+	}
+	return u.isPrepared(info.title)
+}
+
+// rememberReady remembers a prepared choice: a season pack as a saved pack,
+// anything else as a prepared release.
+func (u *usenetService) rememberReady(info choiceInfo, raw string) {
+	if info.seasonPack {
+		u.rememberPack(info, raw)
+		return
+	}
+	u.rememberPrepared(raw, info.title)
 }
 
 // refreshAfterMeasuring drops t's cached list once Media Manager has had

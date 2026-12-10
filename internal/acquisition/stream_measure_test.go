@@ -307,3 +307,20 @@ func TestMeasuredDolbyVisionProfile(t *testing.T) {
 		t.Fatalf("a name's HDR kept beside a measured Dolby Vision track: %q", got)
 	}
 }
+
+func TestASeasonPackEpisodeTakesOnlyTheLanguagesOfTheMeasuredOne(t *testing.T) {
+	first := MeasuredMedia{Version: MeasuredMediaVersion, File: "/nuvio/Show.S01/Show.S01E01.mkv", DurationSeconds: 1300, Width: 1920, Height: 1080, VideoCodec: "h264",
+		Audio:     []MeasuredAudio{{Language: "da", Codec: "aac", Channels: 2}},
+		Subtitles: []MeasuredSubtitle{{Language: "da"}}}
+	pack := packLanguages(first)
+	if pack.DurationSeconds != 0 || pack.Width != 0 || pack.VideoCodec != "" || pack.File != first.File {
+		t.Fatalf("pack languages kept another file's details: %+v", pack)
+	}
+	facts := map[string][]string{}
+	for _, fact := range measuredFacts(pack, time.Now()) {
+		facts[fact.Name] = fact.Values
+	}
+	if strings.Join(facts["audio_languages"], ",") != "da" || strings.Join(facts["subtitle_languages"], ",") != "da" || len(facts["resolution"]) != 0 {
+		t.Fatalf("facts = %v", facts)
+	}
+}

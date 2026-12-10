@@ -84,6 +84,11 @@ func (m *premeasureMM) handler(t *testing.T) http.Handler {
 
 func newPremeasureAddon(t *testing.T, m *premeasureMM, language string) *addon {
 	t.Helper()
+	return newPremeasureAddonKind(t, m, language, "movie")
+}
+
+func newPremeasureAddonKind(t *testing.T, m *premeasureMM, language, kind string) *addon {
+	t.Helper()
 	premeasurePoll, premeasureMeasureWait = 5*time.Millisecond, 2*time.Second
 	t.Cleanup(func() { premeasurePoll, premeasureMeasureWait = 4*time.Second, 100*time.Second })
 	if m.root == "" {
@@ -96,7 +101,7 @@ func newPremeasureAddon(t *testing.T, m *premeasureMM, language string) *addon {
 	t.Cleanup(server.Close)
 	snapshot := filepath.Join(t.TempDir(), "snapshot.json")
 	body, _ := json.Marshal(map[string]any{"catalogs": map[string]any{
-		"kids-film": []map[string]any{{"id": "tt0000001", "type": "movie", "name": "Film", "releaseInfo": "2019", "language": language}},
+		"kids-film": []map[string]any{{"id": "tt0000001", "type": kind, "name": "Film", "releaseInfo": "2019", "language": language}},
 	}})
 	if err := os.WriteFile(snapshot, body, 0o644); err != nil {
 		t.Fatal(err)
@@ -295,7 +300,7 @@ func TestPremeasureKeepsCoveredFilmsWhileTheMountIsDown(t *testing.T) {
 		t.Fatal("a file that is not on the mount counts as ready")
 	}
 	restarted.usenet.rememberPrepared("/nuvio/b/movie.mkv", "Film.2019.1080p-B")
-	restarted.usenet.rememberPremeasured("tt0000002", "Film.2019.1080p-B")
+	restarted.usenet.rememberPremeasured(target{Kind: "movie", IMDb: "tt0000002"}, "Film.2019.1080p-B")
 	again := newAddon(cfg, nil, cinemeta{})
 	again.usenet.loadPremeasured()
 	if !again.usenet.isPremeasured("tt0000001") || !again.usenet.isPremeasured("tt0000002") {
@@ -330,8 +335,8 @@ func TestPremeasureGoesFromTheFirstScreenToTheWholeCatalog(t *testing.T) {
 		t.Fatalf("home scope = %s, want %s", got, home)
 	}
 	cfg.PremeasureCatalog = true
-	// The rest of the catalog after the home rows; series are not films.
-	if got, want := order(cfg), home+",tt0000006/2=andet #1"; got != want {
+	// The rest of the catalog after the home rows, series too.
+	if got, want := order(cfg), home+",tt0000006/2=andet #1,tt0000009/2=serier #1"; got != want {
 		t.Fatalf("catalog scope = %s, want %s", got, want)
 	}
 }
@@ -665,5 +670,45 @@ func TestPremeasurePausesWhileAnIndexersQueriesAreLow(t *testing.T) {
 	// Exactly a quarter left is the reserve.
 	if !(budgetCount{Limit: 300, Remaining: 75}).reserved() || (budgetCount{Limit: 300, Remaining: 76}).reserved() {
 		t.Fatal("the reserve is not a quarter")
+	}
+}
+
+func TestPremeasureCoversASeriesWithASeasonPackMeasuredOnce(t *testing.T) {
+	m := &premeasureMM{
+		releases: []usenetRelease{
+			{ID: idDanish, Title: "Show.S01.NORDiC.ENG.1080p.WEB-DL-A", Indexer: "One", Facts: []releaseFact{{Name: "release_scope", Values: []string{"season_pack"}, State: "observed"}}},
+			{ID: idPlain, Title: "Show.S01E01.1080p.WEB-DL-C", Indexer: "Two"},
+		},
+		audio: map[string][]string{idDanish: {"en", "da"}},
+	}
+	a := newPremeasureAddonKind(t, m, "en", "series")
+	films := a.premeasureFilms()
+	if len(films) != 1 || films[0].target() != (target{Kind: "series", IMDb: "tt0000001", Season: 1, Episode: 1}) {
+		t.Fatalf("films = %+v", films)
+	}
+	result := a.premeasureOne(context.Background(), films[0])
+	if result.Outcome != premeasureCovered || strings.Join(m.prepares, ",") != idDanish {
+		t.Fatalf("result %+v, prepared %v: want the season pack", result, m.prepares)
+	}
+	// The saved pack shows the measured languages for another episode too:
+	// one measured episode is every episode's (upload rules).
+	if err := os.WriteFile(filepath.Join(m.root, "nuvio", idDanish, "Show.S01E02.1080p.mkv"), []byte("0123456789"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cards, ok := a.usenet.savedPackStreams(target{Kind: "series", IMDb: "tt0000001", Season: 1, Episode: 2})
+	if !ok || len(cards) != 1 || !strings.Contains(cards[0]["name"].(string)+cards[0]["title"].(string), "Dansk tale") {
+		t.Fatalf("episode 2 card = %v", cards)
+	}
+	if again := a.premeasureOne(context.Background(), films[0]); again.Outcome != premeasureReady || len(m.prepares) != 1 {
+		t.Fatalf("second run %+v after %d preparations", again, len(m.prepares))
+	}
+}
+
+func TestMeasuredUploadIsTheWholePreparedFolder(t *testing.T) {
+	if !measuredUpload("/nuvio/Show.S01.mm-1/Show.S01E01.mkv", "/nuvio/Show.S01.mm-1/Season 1/Show.S01E05.mkv") {
+		t.Fatal("another episode of the same pack is not the measured upload")
+	}
+	if measuredUpload("/nuvio/Show.S01.mm-1/Show.S01E01.mkv", "/nuvio/Show.S01.mm-2/Show.S01E01.mkv") {
+		t.Fatal("another copy of the same name counts as the measured upload")
 	}
 }

@@ -49,7 +49,7 @@ func (u *usenetService) loadPremeasured() {
 	}
 	restored := 0
 	for imdb, film := range films {
-		if film.Release == "" || isSeasonPack(film.Release) {
+		if film.Release == "" {
 			delete(films, imdb)
 			continue
 		}
@@ -102,9 +102,10 @@ func (u *usenetService) isPremeasured(imdb string) bool {
 	return ok
 }
 
-func (u *usenetService) rememberPremeasured(imdb, release string) {
-	raw, ok := u.preparedFor(release)
-	if !ok {
+func (u *usenetService) rememberPremeasured(t target, release string) {
+	imdb := t.IMDb
+	raw := u.readyPathFor(t, usenetRelease{Title: release})
+	if raw == "" {
 		return
 	}
 	u.premeasured.mu.Lock()
@@ -240,7 +241,7 @@ func (u *usenetService) premeasureShortcut(film premeasureFilm, now time.Time) (
 		return result, false
 	}
 	if isCovered {
-		if raw, ok := u.preparedFor(covered.Release); ok && raw == covered.Path && u.validPrepared(raw) {
+		if raw := u.readyPathFor(film.target(), usenetRelease{Title: covered.Release}); raw != "" && raw == covered.Path && u.validPrepared(raw) {
 			result.Outcome, result.Reason, result.Release, result.Checked = premeasureReady, "Klar dansk udgave fra en tidligere kørsel", covered.Release, covered.CoveredAt
 			return result, true
 		}
@@ -461,10 +462,17 @@ func (u *usenetService) listHasReadyDanish(streams []map[string]any) bool {
 			continue
 		}
 		info := u.choice(id)
-		if info.seasonPack || !info.measured || !info.danishAudio || info.needsDolbyVision {
+		if !info.measured || !info.danishAudio || info.needsDolbyVision {
 			continue
 		}
-		if raw, ok := u.preparedFor(info.title); ok && (info.measuredPath == "" || info.measuredPath == raw) && u.validPrepared(raw) {
+		var raw string
+		var ok bool
+		if info.seasonPack {
+			raw, ok = u.packedEpisode(info)
+		} else {
+			raw, ok = u.preparedFor(info.title)
+		}
+		if ok && (info.measuredPath == "" || measuredUpload(info.measuredPath, raw)) && u.validPrepared(raw) {
 			return true
 		}
 	}

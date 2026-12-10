@@ -116,3 +116,54 @@ func (store *Store) StreamMeasurements(ctx context.Context, keys []StreamMeasure
 	}
 	return result, rows.Err()
 }
+
+// StreamUploadMeasurements returns, for each upload (integration and GUID;
+// the part is ignored), the measurement of its first measured episode. A
+// season pack is one upload: by the upload rules every episode in it has the
+// same spoken and subtitle languages, so one measured episode describes the
+// languages of all of them. The result is keyed with an empty part.
+func (store *Store) StreamUploadMeasurements(ctx context.Context, uploads []StreamMeasurementKey) (map[StreamMeasurementKey]StreamMeasurement, error) {
+	result := map[StreamMeasurementKey]StreamMeasurement{}
+	integrations := make([]string, 0, len(uploads))
+	guids := make([]string, 0, len(uploads))
+	seen := map[StreamMeasurementKey]bool{}
+	for _, upload := range uploads {
+		key := StreamMeasurementKey{IntegrationID: upload.IntegrationID, NativeGUID: upload.NativeGUID}
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		integrations = append(integrations, key.IntegrationID.String())
+		guids = append(guids, key.NativeGUID)
+	}
+	if len(guids) == 0 {
+		return result, nil
+	}
+	rows, err := store.Pool.Query(ctx, `SELECT DISTINCT ON (m.integration_id,m.native_guid) m.integration_id::text,m.native_guid,m.part,m.title,m.nzb_sha256,m.file_size,m.outcome,m.media,m.measured_at
+		FROM stream_media_measurements m
+		JOIN unnest($1::uuid[],$2::text[]) AS k(integration_id,native_guid)
+			ON k.integration_id=m.integration_id AND k.native_guid=m.native_guid
+		WHERE m.outcome='measured' AND m.part<>''
+		ORDER BY m.integration_id,m.native_guid,m.part`, integrations, guids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var measurement StreamMeasurement
+		var integration string
+		var hash []byte
+		if err := rows.Scan(&integration, &measurement.NativeGUID, &measurement.Part, &measurement.Title, &hash, &measurement.FileSize, &measurement.Outcome, &measurement.Media, &measurement.MeasuredAt); err != nil {
+			return nil, err
+		}
+		if measurement.IntegrationID, err = uuid.Parse(integration); err != nil {
+			return nil, err
+		}
+		if len(hash) != len(measurement.NZBSHA256) {
+			return nil, errors.New("stored stream measurement has an invalid NZB hash")
+		}
+		copy(measurement.NZBSHA256[:], hash)
+		result[StreamMeasurementKey{IntegrationID: measurement.IntegrationID, NativeGUID: measurement.NativeGUID}] = measurement
+	}
+	return result, rows.Err()
+}

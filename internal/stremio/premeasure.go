@@ -134,7 +134,7 @@ func loadPremeasureSettings(cfg *config) error {
 // screen a film covered or checked recently is not searched again.
 func (a *addon) premeasureOne(ctx context.Context, film premeasureFilm) (result premeasureResult) {
 	u := a.usenet
-	t := target{Kind: "movie", IMDb: film.ID}
+	t := film.target()
 	ctx = context.WithValue(ctx, backgroundSearch{}, true)
 	u.refreshReserve(ctx)
 	result = premeasureResult{IMDb: film.ID, Name: film.Name, Places: film.Places, Phase: film.Phase}
@@ -175,13 +175,13 @@ func (a *addon) premeasureOne(ctx context.Context, film premeasureFilm) (result 
 		}
 		key := t.Kind + ":" + t.stremioID()
 		result.Limited = u.wasLimited(key) || u.wasIncomplete(key)
-		if entry, ok := u.readyDanishEntry(entries); ok {
+		if entry, ok := u.readyDanishEntry(t, entries); ok {
 			result.Outcome, result.Reason = premeasureReady, "Der var allerede en klar udgave med målt dansk tale"
 			if len(result.Attempts) > 0 {
 				result.Outcome, result.Reason = premeasureCovered, "Udgave med dansk tale målt og klargjort i nat"
 			}
 			result.Release = entry.release.Title
-			u.rememberPremeasured(film.ID, entry.release.Title)
+			u.rememberPremeasured(t, entry.release.Title)
 			return result
 		}
 		next, ok := u.pickPremeasureCandidate(t, entries, tried, danishOriginal)
@@ -193,7 +193,7 @@ func (a *addon) premeasureOne(ctx context.Context, film premeasureFilm) (result 
 			return result
 		}
 		if !ok {
-			result.Outcome, result.Reason = premeasureMissing, premeasureMissingReason(entries, result.Attempts, u.readyUnmeasured(entries, danishOriginal))
+			result.Outcome, result.Reason = premeasureMissing, premeasureMissingReason(entries, result.Attempts, u.readyUnmeasured(t, entries, danishOriginal))
 			if result.Limited {
 				result.Reason += " (en indexer svarede ikke, var langsom eller havde nået sin grænse, eller en klargøring fejlede; prøves igen i morgen)"
 			}
@@ -220,7 +220,7 @@ func (a *addon) premeasureOne(ctx context.Context, film premeasureFilm) (result 
 			// asking Media Manager to prepare it again measures it; the
 			// file and the NZB are usually reused.
 			if raw, err = u.prepareUpstream(ctx, next.id); err == nil {
-				u.rememberPrepared(raw, info.title)
+				u.rememberReady(info, raw)
 			}
 		} else {
 			raw, err = u.premeasurePrepare(ctx, next.id)
@@ -279,7 +279,7 @@ func filesHaveDanishSpeech(files []managedFile) bool {
 // child's first list has a ready Danish upload. A list that failed or whose
 // viewer left before it came is not a list the viewer saw.
 func (a *addon) noteKidsList(ctx context.Context, t target, streams []map[string]any, err error) {
-	if err != nil || ctx.Err() != nil || !a.cfg.KidsMode || a.usenet == nil || t.Kind != "movie" {
+	if err != nil || ctx.Err() != nil || !a.cfg.KidsMode || a.usenet == nil {
 		return
 	}
 	library, _ := a.libraryDanish.Load(t.Kind + ":" + t.stremioID())
@@ -312,9 +312,9 @@ func playableDanish(r usenetRelease) bool {
 
 // readyDanishEntry is a ready card of the list whose own file was measured
 // with Danish speech and is still on the mount.
-func (u *usenetService) readyDanishEntry(entries []streamEntry) (streamEntry, bool) {
+func (u *usenetService) readyDanishEntry(t target, entries []streamEntry) (streamEntry, bool) {
 	for _, entry := range entries {
-		if playableDanish(entry.release) && !isPackEntry(entry) && u.onMount(entry, false) {
+		if playableDanish(entry.release) && !isPackEntry(entry) && u.onMount(t, entry, false) {
 			return entry, true
 		}
 	}
@@ -324,9 +324,14 @@ func (u *usenetService) readyDanishEntry(entries []streamEntry) (streamEntry, bo
 // onMount reports a ready entry whose prepared file is on the mount. With
 // evict, a ready mark whose file is gone is dropped, so the upload is
 // prepared again (the covered film stays listed until it is covered again).
-func (u *usenetService) onMount(entry streamEntry, evict bool) bool {
+func (u *usenetService) onMount(t target, entry streamEntry, evict bool) bool {
 	if !entry.ready || isPackEntry(entry) {
 		return false
+	}
+	if isSeasonPackEntry(entry) {
+		// A saved season pack holding this episode.
+		raw := u.readyPathFor(t, entry.release)
+		return raw != "" && u.validPrepared(raw)
 	}
 	raw, ok := u.preparedFor(entry.release.Title)
 	if ok && u.validPrepared(raw) {
@@ -360,7 +365,7 @@ func (u *usenetService) waitReadyDanish(ctx context.Context, t target) bool {
 	deadline := time.Now().Add(premeasureMeasureWait)
 	for {
 		if entries, err := u.searchEntries(ctx, t); err == nil {
-			if _, ok := u.readyDanishEntry(entries); ok {
+			if _, ok := u.readyDanishEntry(t, entries); ok {
 				return true
 			}
 		}
@@ -375,8 +380,15 @@ func (u *usenetService) waitReadyDanish(ctx context.Context, t target) bool {
 	}
 }
 
+// isPackEntry is a whole-series pack: never prepared to be measured
+// (AltMount would register every season). A season pack is measured from
+// one episode, whose languages are every episode's (upload rules).
 func isPackEntry(entry streamEntry) bool {
-	return entry.release.value("release_scope") == "season_pack" || isSeasonPack(entry.release.Title) || multiSeasonTag.MatchString(entry.release.Title)
+	return multiSeasonTag.MatchString(entry.release.Title)
+}
+
+func isSeasonPackEntry(entry streamEntry) bool {
+	return entry.release.value("release_scope") == "season_pack" || isSeasonPack(entry.release.Title)
 }
 
 // premeasureCandidate is an upload to prepare: id is the copy prepared
@@ -418,7 +430,7 @@ func (u *usenetService) pickPremeasureCandidateReserve(t target, entries []strea
 	for _, entry := range entries {
 		// Only the measured copy itself: another indexer's copy of the
 		// name is another upload and is measured on its own.
-		if id, ok := usable(entry); ok && id == entry.release.ID && playableDanish(entry.release) && !u.onMount(entry, true) {
+		if id, ok := usable(entry); ok && id == entry.release.ID && playableDanish(entry.release) && !u.onMount(t, entry, true) {
 			return premeasureCandidate{entry: entry, id: id, again: true}, true
 		}
 	}
@@ -426,7 +438,7 @@ func (u *usenetService) pickPremeasureCandidateReserve(t target, entries []strea
 	var bestKey [3]int
 	found := false
 	for position, entry := range entries {
-		if isMeasured(entry.release) || u.onMount(entry, true) {
+		if isMeasured(entry.release) || u.onMount(t, entry, true) {
 			continue
 		}
 		tier := premeasureTier(entry.release, danishOriginal)
@@ -447,7 +459,7 @@ func (u *usenetService) pickPremeasureCandidateReserve(t target, entries []strea
 	}
 	// Last: a promising upload that is ready but was never measured.
 	for _, entry := range entries {
-		if isMeasured(entry.release) || premeasureTier(entry.release, danishOriginal) == 0 || !u.onMount(entry, false) {
+		if isMeasured(entry.release) || premeasureTier(entry.release, danishOriginal) == 0 || !u.onMount(t, entry, false) {
 			continue
 		}
 		if id, ok := usable(entry); ok && id == entry.release.ID {
@@ -484,10 +496,10 @@ func (u *usenetService) measurableCopy(t target, r usenetRelease, reserve bool) 
 
 // readyUnmeasured counts promising uploads that are ready but were never
 // measured (Media Manager could not read them).
-func (u *usenetService) readyUnmeasured(entries []streamEntry, danishOriginal bool) int {
+func (u *usenetService) readyUnmeasured(t target, entries []streamEntry, danishOriginal bool) int {
 	count := 0
 	for _, entry := range entries {
-		if !isMeasured(entry.release) && premeasureTier(entry.release, danishOriginal) > 0 && u.onMount(entry, false) {
+		if !isMeasured(entry.release) && premeasureTier(entry.release, danishOriginal) > 0 && u.onMount(t, entry, false) {
 			count++
 		}
 	}
@@ -592,7 +604,7 @@ func (u *usenetService) premeasurePrepare(ctx context.Context, id string) (strin
 		}
 		return "", err
 	}
-	u.rememberPrepared(raw, info.title)
+	u.rememberReady(info, raw)
 	u.markReleaseHealthy(info.healthKey)
 	return raw, nil
 }

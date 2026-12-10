@@ -90,7 +90,25 @@ func (s *BrowseService) withMeasurements(ctx context.Context, result BrowseResul
 	work, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
 	defer cancel()
 	measurements, err := s.Search.Store.StreamMeasurements(work, keys)
-	if err != nil || len(measurements) == 0 {
+	if err != nil {
+		return result
+	}
+	// An episode of a season pack whose own file was not read takes the
+	// languages of the pack's measured episode: one upload has the same
+	// spoken and subtitle languages in every episode.
+	var episodes []postgres.StreamMeasurementKey
+	for index, key := range byRelease {
+		if found, ok := measurements[key]; known[index] && key.Part != "" && (!ok || found.Outcome != "measured") {
+			episodes = append(episodes, key)
+		}
+	}
+	uploads := map[postgres.StreamMeasurementKey]postgres.StreamMeasurement{}
+	if len(episodes) > 0 {
+		if uploads, err = s.Search.Store.StreamUploadMeasurements(work, episodes); err != nil {
+			uploads = nil
+		}
+	}
+	if len(measurements) == 0 && len(uploads) == 0 {
 		return result
 	}
 	out := result
@@ -101,12 +119,21 @@ func (s *BrowseService) withMeasurements(ctx context.Context, result BrowseResul
 			continue
 		}
 		measurement, found := measurements[byRelease[index]]
+		inherited := false
+		if !found || measurement.Outcome != "measured" {
+			key := byRelease[index]
+			measurement, found = uploads[postgres.StreamMeasurementKey{IntegrationID: key.IntegrationID, NativeGUID: key.NativeGUID}]
+			inherited = true
+		}
 		if !found || measurement.Outcome != "measured" {
 			continue
 		}
 		var media MeasuredMedia
 		if json.Unmarshal(measurement.Media, &media) != nil || media.Version != MeasuredMediaVersion {
 			continue
+		}
+		if inherited {
+			media = packLanguages(media)
 		}
 		out.Releases[index].Facts = applyMeasuredFacts(out.Releases[index].Facts, media, measurement.MeasuredAt)
 	}
@@ -355,4 +382,13 @@ func channelLabel(channels int) string {
 		return strconv.Itoa(channels) + " channels"
 	}
 	return ""
+}
+
+// packLanguages keeps what one measured episode says about every episode of
+// its season pack: the spoken and subtitle languages (and the file it was
+// read from, so the addon knows the upload). Length, picture and the rest
+// belong to that one file.
+func packLanguages(media MeasuredMedia) MeasuredMedia {
+	return MeasuredMedia{Version: media.Version, File: media.File, Audio: media.Audio, Subtitles: media.Subtitles,
+		NFOAudio: media.NFOAudio, NFOSubtitles: media.NFOSubtitles, HasNFO: media.HasNFO}
 }
