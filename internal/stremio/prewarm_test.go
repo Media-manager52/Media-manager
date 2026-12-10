@@ -96,19 +96,20 @@ func TestPrewarmBudgetIsDaily(t *testing.T) {
 }
 
 func TestPickNextEpisodeChoiceFollowsBingeGroup(t *testing.T) {
+	u := newAddon(config{UsenetEnabled: true, UsenetStateDir: t.TempDir()}, nil, cinemeta{}).usenet
 	one, two := "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"
 	streams := []map[string]any{
 		{"name": "★ Anbefalet · 2160p", "url": "https://x/t/usenet/" + one, "behaviorHints": map[string]any{"bingeGroup": "media-manager-2160p"}},
 		{"name": "1080p", "url": "https://x/t/usenet/" + two, "behaviorHints": map[string]any{"bingeGroup": "media-manager-1080p"}},
 	}
-	if got := pickNextEpisodeChoice(streams, "media-manager-1080p"); got != two {
+	if got := u.pickNextEpisodeChoice(streams, "media-manager-1080p"); got != two {
 		t.Fatalf("same group: %q", got)
 	}
-	if got := pickNextEpisodeChoice(streams, "media-manager-720p"); got != one {
+	if got := u.pickNextEpisodeChoice(streams, "media-manager-720p"); got != one {
 		t.Fatalf("no group match: %q", got)
 	}
 	ready := append([]map[string]any{{"name": "⚡ " + readyNow, "url": "https://x/t/usenet/" + one}}, streams...)
-	if got := pickNextEpisodeChoice(ready, "media-manager-1080p"); got != "" {
+	if got := u.pickNextEpisodeChoice(ready, "media-manager-1080p"); got != "" {
 		t.Fatalf("ready list picked %q", got)
 	}
 }
@@ -166,6 +167,7 @@ func TestProgressPastTwoThirdsPreparesNextEpisodeOnce(t *testing.T) {
 }
 
 func TestNothingToPrepareWhenSomethingStartsAtOnce(t *testing.T) {
+	u := newAddon(config{UsenetEnabled: true, UsenetStateDir: t.TempDir()}, nil, cinemeta{}).usenet
 	one := "11111111-1111-4111-8111-111111111111"
 	usenetCard := map[string]any{"name": "1080p", "url": "https://x/t/usenet/" + one}
 	for _, ready := range []map[string]any{
@@ -173,8 +175,34 @@ func TestNothingToPrepareWhenSomethingStartsAtOnce(t *testing.T) {
 		{"name": "Media Manager", "url": "https://x/t/play/abc/Show.mkv"},
 		{"name": "Plex", "url": "https://x/t/share/a/b/Show.mkv"},
 	} {
-		if got := pickNextEpisodeChoice([]map[string]any{usenetCard, ready}, ""); got != "" {
+		if got := u.pickNextEpisodeChoice([]map[string]any{usenetCard, ready}, ""); got != "" {
 			t.Fatalf("picked %q next to %v", got, ready)
 		}
+	}
+}
+
+func TestNextEpisodePrefersASeasonPack(t *testing.T) {
+	u := newAddon(config{UsenetEnabled: true, UsenetStateDir: t.TempDir()}, nil, cinemeta{}).usenet
+	single, pack, other := "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222", "33333333-3333-4333-8333-333333333333"
+	next := target{Kind: "series", IMDb: "tt0000001", Season: 1, Episode: 2}
+	u.mu.Lock()
+	u.choices[single] = choiceInfo{title: "Show.S01E02.1080p-A", target: next}
+	u.choices[pack] = choiceInfo{title: "Show.S01.1080p-B", target: next, seasonPack: true}
+	u.choices[other] = choiceInfo{title: "Show.S01.720p-C", target: next, seasonPack: true}
+	u.mu.Unlock()
+	card := func(id, group string) map[string]any {
+		return map[string]any{"name": "1080p", "url": "https://x/t/usenet/" + id, "behaviorHints": map[string]any{"bingeGroup": group}}
+	}
+	streams := []map[string]any{card(single, "media-manager-1080p"), card(pack, "media-manager-1080p"), card(other, "media-manager-720p")}
+	if got := u.pickNextEpisodeChoice(streams, "media-manager-1080p"); got != pack {
+		t.Fatalf("picked %q, want the season pack in the autoplay group", got)
+	}
+	// Without a pack in the group the group's single episode keeps autoplay.
+	if got := u.pickNextEpisodeChoice(streams[:1:1], "media-manager-1080p"); got != single {
+		t.Fatalf("picked %q", got)
+	}
+	// Outside the group a season pack beats a single episode.
+	if got := u.pickNextEpisodeChoice([]map[string]any{card(single, "x"), card(other, "y")}, "media-manager-1080p"); got != other {
+		t.Fatalf("picked %q, want the season pack", got)
 	}
 }

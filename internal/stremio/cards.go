@@ -432,6 +432,10 @@ func entryLess(a, b streamEntry, kids, readyFirst bool) bool {
 	if pa, pb := fightPart(a.release.Title), fightPart(b.release.Title); pa != pb {
 		return pa < pb
 	}
+	// A season pack before single episodes: one grab covers the season.
+	if pa, pb := preferredPack(a), preferredPack(b); pa != pb {
+		return pa
+	}
 	qa, qb := qualityOrder(a.release), qualityOrder(b.release)
 	if qa.resolution != qb.resolution {
 		return qa.resolution > qb.resolution
@@ -490,18 +494,21 @@ func recommended(entries []streamEntry) int {
 	eligible := func(e streamEntry) bool {
 		return !e.completeSeries && fightPart(e.release.Title) == 0 && (!hasGood || qualityOrder(e.release).resolution >= recommendedMinResolution)
 	}
-	pick, pickScore, pickRes := -1, -1, -1
+	pick, pickScore, pickRes, pickPack := -1, -1, -1, false
 	for i, entry := range entries {
 		if !eligible(entry) {
 			continue
 		}
 		score := danishScore(entry.release)
 		res := qualityOrder(entry.release).resolution
-		// At equal Danish evidence and resolution, a file every TV shows
-		// right beats Dolby Vision without an HDR10 fallback.
-		if pick < 0 || score > pickScore || (score == pickScore && res > pickRes) ||
-			(score == pickScore && res == pickRes && needsDolbyVision(entries[pick].release) && !needsDolbyVision(entry.release)) {
-			pick, pickScore, pickRes = i, score, res
+		pack := preferredPack(entry)
+		// At equal Danish evidence a season pack beats single episodes
+		// (one grab covers the season); then resolution; then a file every
+		// TV shows right beats Dolby Vision without an HDR10 fallback.
+		if pick < 0 || score > pickScore || score == pickScore && pack && !pickPack ||
+			(score == pickScore && pack == pickPack && res > pickRes) ||
+			(score == pickScore && pack == pickPack && res == pickRes && needsDolbyVision(entries[pick].release) && !needsDolbyVision(entry.release)) {
+			pick, pickScore, pickRes, pickPack = i, score, res, pack
 		}
 	}
 	if pick < 0 {
@@ -515,7 +522,8 @@ func recommended(entries []streamEntry) int {
 // text, so must the lighter one.
 func smallerCopy(entries []streamEntry, taken map[int]cardRole, pick int, kind string) (int, bool) {
 	rec := entries[pick]
-	if rec.size <= 0 || len(entries) < 4 {
+	// A season pack's size is the whole season's: no single file compares.
+	if rec.size <= 0 || len(entries) < 4 || isSeasonPackEntry(rec) {
 		return 0, false
 	}
 	floor := int64(2 << 30)
@@ -525,7 +533,7 @@ func smallerCopy(entries []streamEntry, taken map[int]cardRole, pick int, kind s
 	want := danishScore(rec.release)
 	found, best := -1, int64(0)
 	for i, entry := range entries {
-		if _, ok := taken[i]; ok || entry.completeSeries || entry.size < floor || float64(entry.size) > smallerShare*float64(rec.size) {
+		if _, ok := taken[i]; ok || entry.completeSeries || isSeasonPackEntry(entry) || entry.size < floor || float64(entry.size) > smallerShare*float64(rec.size) {
 			continue
 		}
 		q := qualityOrder(entry.release)
@@ -631,4 +639,12 @@ func mergeSameFiles(entries []streamEntry) []streamEntry {
 		}
 	}
 	return out
+}
+
+// preferredPack is a season pack (not a whole-series pack) of at least 720p.
+// One grab covers the whole season and every next episode is then already
+// prepared, so it comes before single episodes of the same Danish evidence.
+func preferredPack(e streamEntry) bool {
+	return !e.completeSeries && isSeasonPackEntry(e) && !multiSeasonTag.MatchString(e.release.Title) &&
+		qualityOrder(e.release).resolution >= recommendedMinResolution
 }

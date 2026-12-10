@@ -117,9 +117,10 @@ func TestMeasureListPicksUnmeasuredCardsOnly(t *testing.T) {
 	for _, id := range ids {
 		streams = append(streams, map[string]any{"url": "https://addon.invalid/" + testToken + "/usenet/" + id})
 	}
-	// A season pack is measured from one episode.
+	// A season pack is measured from one episode, and first: it covers the
+	// season.
 	picked := a.usenet.measureCandidates(tgt, streams, "")
-	if len(picked) != 2 || picked[0] != ids[0] || picked[1] != ids[4] {
+	if len(picked) != 2 || picked[0] != ids[4] || picked[1] != ids[0] {
 		t.Fatalf("picked %v", picked)
 	}
 	a.cfg.MeasureOnOpen = false

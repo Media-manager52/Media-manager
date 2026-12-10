@@ -338,3 +338,41 @@ func TestRecommendedDanishNeedsAtLeast720p(t *testing.T) {
 		t.Fatalf("only copy not picked: %d", got)
 	}
 }
+
+func TestSeasonPacksComeBeforeSingleEpisodes(t *testing.T) {
+	danish := []releaseFact{{Name: "subtitle_languages", Values: []string{"da"}, State: "observed"}}
+	entry := func(id, title string, facts []releaseFact) streamEntry {
+		return streamEntry{release: usenetRelease{ID: id, Title: title, Facts: facts}}
+	}
+	// At equal Danish evidence a 1080p season pack beats a 4K single episode.
+	entries := []streamEntry{
+		entry("4k-episode", "Show.S01E01.2160p.WEB-DL", danish),
+		entry("pack", "Show.S01.1080p.WEB-DL", danish),
+		entry("sd-pack", "Show.S01.480p.WEB-DL", danish),
+	}
+	if got := recommended(entries); entries[got].release.ID != "pack" {
+		t.Fatalf("recommended = %s, want the season pack", entries[got].release.ID)
+	}
+	sort.SliceStable(entries, func(i, j int) bool { return entryLess(entries[i], entries[j], false, false) })
+	if entries[0].release.ID != "pack" {
+		t.Fatalf("order starts with %s, want the season pack", entries[0].release.ID)
+	}
+	// Danish subtitles still come first: a pack without them does not win.
+	mixed := []streamEntry{entry("pack-plain", "Show.S01.1080p.WEB-DL", nil), entry("episode-da", "Show.S01E01.1080p.WEB-DL", danish)}
+	if got := recommended(mixed); mixed[got].release.ID != "episode-da" {
+		t.Fatalf("recommended = %s, want the Danish episode", mixed[got].release.ID)
+	}
+	// Kids: Danish speech first, then the pack.
+	speech := []releaseFact{{Name: "audio_languages", Values: []string{"da"}, State: "observed"}}
+	kids := []streamEntry{entry("pack-en", "Show.S01.1080p.WEB-DL", nil), entry("episode-da", "Show.S01E01.1080p.WEB-DL", speech), entry("pack-da", "Show.S01.720p.WEB-DL", speech)}
+	sort.SliceStable(kids, func(i, j int) bool { return entryLess(kids[i], kids[j], true, false) })
+	if kids[0].release.ID != "pack-da" || kids[1].release.ID != "episode-da" {
+		t.Fatalf("kids order %s, %s", kids[0].release.ID, kids[1].release.ID)
+	}
+	// A whole-series pack still comes last.
+	whole := entry("whole", "Show.S01-S05.1080p.WEB-DL", danish)
+	whole.completeSeries = true
+	if preferredPack(whole) {
+		t.Fatal("a whole-series pack is preferred")
+	}
+}

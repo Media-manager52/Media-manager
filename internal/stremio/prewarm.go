@@ -245,7 +245,7 @@ func (u *usenetService) prewarmNextEpisode(current choiceInfo) {
 			return
 		}
 	}
-	id := pickNextEpisodeChoice(streams, releaseBingeGroup(usenetRelease{Title: current.title}))
+	id := u.pickNextEpisodeChoice(streams, releaseBingeGroup(usenetRelease{Title: current.title}))
 	if id == "" {
 		return
 	}
@@ -264,32 +264,49 @@ func (u *usenetService) prewarmNextEpisode(current choiceInfo) {
 	u.prewarm(id, "next episode")
 }
 
-// pickNextEpisodeChoice returns the release choice id of the first Usenet card
-// in the player's autoplay group (same binge group), else of the first Usenet
-// card. A list with anything that starts at once needs nothing.
-func pickNextEpisodeChoice(streams []map[string]any, group string) string {
+// pickNextEpisodeChoice returns the release choice id to prepare for the
+// next episode. A season pack covers the rest of the season with one grab, so
+// it goes first: a season pack in the player's autoplay group (same binge
+// group), else the first Usenet card in that group, else a season pack, else
+// the first Usenet card. A list with anything that starts at once needs
+// nothing.
+func (u *usenetService) pickNextEpisodeChoice(streams []map[string]any, group string) string {
 	if anyStartsAtOnce(streams) {
 		return ""
 	}
-	first, grouped := "", ""
+	first, grouped, pack, groupedPack := "", "", "", ""
 	for _, stream := range streams {
 		address, _ := stream["url"].(string)
 		_, id, found := strings.Cut(address, "/usenet/")
 		if !found || !releaseIDPattern.MatchString(id) {
 			continue
 		}
+		info := u.choice(id)
+		isPack := info.seasonPack && !multiSeasonTag.MatchString(info.title)
 		hints, _ := stream["behaviorHints"].(map[string]any)
-		if bingeGroup, _ := hints["bingeGroup"].(string); grouped == "" && group != "" && bingeGroup == group {
+		inGroup := false
+		if bingeGroup, _ := hints["bingeGroup"].(string); group != "" && bingeGroup == group {
+			inGroup = true
+		}
+		if inGroup && isPack && groupedPack == "" {
+			groupedPack = id
+		}
+		if inGroup && grouped == "" {
 			grouped = id
+		}
+		if isPack && pack == "" {
+			pack = id
 		}
 		if first == "" {
 			first = id
 		}
 	}
-	if grouped != "" {
-		return grouped
+	for _, id := range []string{groupedPack, grouped, pack, first} {
+		if id != "" {
+			return id
+		}
 	}
-	return first
+	return ""
 }
 
 // anyStartsAtOnce reports a library or shared file, or a prepared card
