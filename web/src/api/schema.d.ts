@@ -1324,8 +1324,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Check that a Plex, AltMount, Seerr or TMDB connection works
-         * @description Plex: lists its libraries. AltMount: logs in and checks local_read_only_root is visible. Seerr: checks the API key. TMDB: checks the read access token and makes title search use it at once. Changes nothing else; ok is false with a detail when it does not work.
+         * Check that a Plex, AltMount, Seerr, TMDB or MDBList connection works
+         * @description Plex: lists its libraries. AltMount: logs in and checks local_read_only_root is visible. Seerr: checks the API key. TMDB: checks the read access token and makes title search use it at once. MDBList: checks the API key the Stremio/Nuvio catalogs use from their next build. Changes nothing else; ok is false with a detail when it does not work.
          *
          *     Sends or queues requests to indexers, Seerr, Plex or metadata services; can spend provider budget.
          */
@@ -1370,7 +1370,7 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Edit a Plex, AltMount or Seerr connection
+         * Edit a Plex, AltMount, Seerr, TMDB or MDBList connection
          * @description Changes name, base_url, allow_http, enabled, is_default and, for AltMount, category, local_read_only_root and authentication. Indexers are changed with PATCH /api/v1/settings/integrations/{id}.
          *
          *     Changes Media Manager state or queues local work. Audited.

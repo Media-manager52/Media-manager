@@ -247,10 +247,17 @@ type Options struct {
 	// Token authorises those requests: Media Manager's player token, or its
 	// owner token when no player token is set.
 	Token string
-	// TMDBToken returns Media Manager's current TMDB access token (from the
-	// environment or the website's TMDB connection) for the catalog
-	// generator; without it the addon's own TMDB token is used.
-	TMDBToken func(context.Context) (string, error)
+	// Secrets are Media Manager's current provider keys for the catalog
+	// generator (catalog_refresh.go).
+	Secrets Secrets
+}
+
+// Secrets read Media Manager's current provider keys, from its environment
+// or the connections saved on the website, so a key saved there is used by
+// the next catalog build. A nil func or "" means none.
+type Secrets struct {
+	TMDBToken  func(context.Context) (string, error)
+	MDBListKey func(context.Context) (string, error)
 }
 
 // Enabled reports whether the addon should run: STREMIO_ADDON_TOKEN is set,
@@ -419,7 +426,7 @@ func NewServer(ctx context.Context, options Options) (*Server, error) {
 		go profile.watchCatalog(ctx)
 		go profile.runEpisodeSchedule(ctx)
 		go profile.runPremeasure(ctx)
-		go profile.runCatalogRefresh(ctx, options.TMDBToken)
+		go profile.runCatalogRefresh(ctx, options.Secrets)
 	}
 	links := Links{Version: addonVersion}
 	bases := map[string]string{}

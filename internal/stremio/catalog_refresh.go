@@ -3,6 +3,7 @@ package stremio
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -51,36 +52,70 @@ func catalogRefreshAt(kids bool) string {
 	return "03:45"
 }
 
-// installDefaultCatalogConfig copies the image's default catalog settings to
-// the profile's catalog config when it has none. An existing file is never
-// touched: it may be the owner's own.
+// installDefaultCatalogConfig keeps the profile's catalog settings the same
+// as the built-in ones (the image's defaults):
+//   - none yet: the built-in settings are installed;
+//   - the same as the built-in ones: nothing to do;
+//   - unchanged since Media Manager installed them (their fingerprint matches
+//     the one it recorded): replaced by the new built-in settings, so every
+//     installation follows the catalogs a new version brings;
+//   - changed locally: left alone; they are the owner's own.
+//
+// The fingerprint of the installed built-in settings sits beside the file as
+// <file>.builtin-sha256.
 func installDefaultCatalogConfig(cfg config) {
 	if cfg.CatalogConfig == "" {
-		return
-	}
-	if _, err := os.Stat(cfg.CatalogConfig); !errors.Is(err, fs.ErrNotExist) {
 		return
 	}
 	name := "catalogs.json"
 	if cfg.KidsMode {
 		name = "catalogs-kids.json"
 	}
-	raw, err := os.ReadFile(filepath.Join(catalogDefaults(), "config", name))
+	builtin, err := os.ReadFile(filepath.Join(catalogDefaults(), "config", name))
 	if err != nil {
 		if !errors.Is(err, fs.ErrNotExist) {
-			logf("catalog config: no default settings: %v", err)
+			logf("catalog config: no built-in settings: %v", err)
 		}
 		return
+	}
+	builtinSum := fmt.Sprintf("%x", sha256.Sum256(builtin))
+	marker := cfg.CatalogConfig + ".builtin-sha256"
+	current, err := os.ReadFile(cfg.CatalogConfig)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+	case err != nil:
+		logf("catalog config: %v", err)
+		return
+	default:
+		currentSum := fmt.Sprintf("%x", sha256.Sum256(current))
+		recorded, _ := os.ReadFile(marker)
+		if currentSum == builtinSum {
+			if strings.TrimSpace(string(recorded)) != builtinSum {
+				writeFileAtomic(marker, []byte(builtinSum+"\n"), 0o644)
+			}
+			return
+		}
+		if strings.TrimSpace(string(recorded)) != currentSum {
+			logf("catalog config: %s differs from the built-in settings and was changed here; keeping it", cfg.CatalogConfig)
+			return
+		}
 	}
 	if err := os.MkdirAll(filepath.Dir(cfg.CatalogConfig), 0o700); err != nil {
 		logf("catalog config: %v", err)
 		return
 	}
-	if err := writeFileAtomic(cfg.CatalogConfig, raw, 0o644); err != nil {
+	if err := writeFileAtomic(cfg.CatalogConfig, builtin, 0o644); err != nil {
 		logf("catalog config: %v", err)
 		return
 	}
-	logf("catalog config: installed the default catalog settings at %s", cfg.CatalogConfig)
+	if err := writeFileAtomic(marker, []byte(builtinSum+"\n"), 0o644); err != nil {
+		logf("catalog config: %v", err)
+	}
+	if current == nil {
+		logf("catalog config: installed the built-in catalog settings at %s", cfg.CatalogConfig)
+	} else {
+		logf("catalog config: updated %s to this version's built-in catalog settings", cfg.CatalogConfig)
+	}
 }
 
 // catalogScript is the bundled generator, or "" when Media Manager does not
@@ -103,7 +138,7 @@ const catalogRetry = time.Hour
 // runCatalogRefresh builds the profile's snapshot soon after start when it
 // has none or missed a night, retries until it has one, then rebuilds it
 // every night.
-func (a *addon) runCatalogRefresh(ctx context.Context, token func(context.Context) (string, error)) {
+func (a *addon) runCatalogRefresh(ctx context.Context, secrets Secrets) {
 	script := catalogScript()
 	if a.cfg.CatalogConfig == "" || a.cfg.CatalogSnapshot == "" || script == "" {
 		return
@@ -113,6 +148,11 @@ func (a *addon) runCatalogRefresh(ctx context.Context, token func(context.Contex
 	due := func() bool {
 		info, err := os.Stat(a.cfg.CatalogSnapshot)
 		if err != nil || a.currentSnapshot() == nil {
+			return true
+		}
+		// Settings newer than the snapshot (a new version's built-in
+		// catalogs, or a local edit): rebuild now, once.
+		if settings, err := os.Stat(a.cfg.CatalogConfig); err == nil && settings.ModTime().After(info.ModTime()) && tried.Before(settings.ModTime()) {
 			return true
 		}
 		// Missed the last nightly run (the server was down then), and not
@@ -128,7 +168,7 @@ func (a *addon) runCatalogRefresh(ctx context.Context, token func(context.Contex
 		if !sleepContext(ctx, wait) {
 			return
 		}
-		a.refreshCatalog(ctx, script, token)
+		a.refreshCatalog(ctx, script, secrets)
 		tried = time.Now()
 		wait = catalogRetry
 	}
@@ -147,7 +187,7 @@ func sleepContext(ctx context.Context, d time.Duration) bool {
 
 // refreshCatalog runs the generator once and installs a sane result. Its
 // output goes to refresh.log beside the snapshot, as the old host job did.
-func (a *addon) refreshCatalog(ctx context.Context, script string, token func(context.Context) (string, error)) {
+func (a *addon) refreshCatalog(ctx context.Context, script string, secrets Secrets) {
 	profile := "main"
 	if a.cfg.KidsMode {
 		profile = "kids"
@@ -206,8 +246,8 @@ func (a *addon) refreshCatalog(ctx context.Context, script string, token func(co
 			tmdb = strings.TrimSpace(string(raw))
 		}
 	}
-	if tmdb == "" && token != nil {
-		if value, err := token(ctx); err == nil {
+	if tmdb == "" && secrets.TMDBToken != nil {
+		if value, err := secrets.TMDBToken(ctx); err == nil {
 			tmdb = strings.TrimSpace(value)
 		}
 	}
@@ -240,10 +280,16 @@ func (a *addon) refreshCatalog(ctx context.Context, script string, token func(co
 		"--availability-state", state, "--availability-state-out", stateTmp.Name())
 	// Dates such as "first seen at home" are Danish days.
 	cmd.Env = []string{"PATH=/usr/bin:/bin", "TZ=Europe/Copenhagen", "TMDB_ACCESS_TOKEN=" + tmdb}
-	if key := mediaManagerSecret("STREMIO_MDBLIST_API_KEY"); key != "" {
-		cmd.Env = append(cmd.Env, "MDBLIST_API_KEY="+key)
-	} else if key := mediaManagerSecret("MDBLIST_API_KEY"); key != "" {
-		cmd.Env = append(cmd.Env, "MDBLIST_API_KEY="+key)
+	// MDBList: the addon's STREMIO_MDBLIST_API_KEY, else the MDBList
+	// connection saved on the website.
+	mdblistKey := mediaManagerSecret("STREMIO_MDBLIST_API_KEY")
+	if mdblistKey == "" && secrets.MDBListKey != nil {
+		if value, err := secrets.MDBListKey(ctx); err == nil {
+			mdblistKey = strings.TrimSpace(value)
+		}
+	}
+	if mdblistKey != "" {
+		cmd.Env = append(cmd.Env, "MDBLIST_API_KEY="+mdblistKey)
 	}
 	cmd.Stdout, cmd.Stderr = logFile, logFile
 	if err := cmd.Run(); err != nil {

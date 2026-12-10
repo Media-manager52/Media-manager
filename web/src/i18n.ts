@@ -154,6 +154,7 @@ const componentKinds: Record<string, string> = {
   plex: "Afspiller",
   seerr: "Anmodninger",
   tmdb: "Titeloplysninger",
+  mdblist: "Kataloger",
 }
 
 /** What a connection is used for, shown beside its name on the status page. */
