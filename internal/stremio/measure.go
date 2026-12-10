@@ -110,6 +110,17 @@ func withoutMeasurement(r usenetRelease) usenetRelease {
 	return r
 }
 
+// dolbyVisionOnlyLabel is shown on a card whose measured file is Dolby
+// Vision without an HDR10 fallback (profile 5): players and TVs without
+// Dolby Vision show it in purple and green.
+const dolbyVisionOnlyLabel = "Kræver Dolby Vision-tv"
+
+// needsDolbyVision reports a measured Dolby Vision track with no HDR10 base
+// layer (profile 5, compatibility id 0).
+func needsDolbyVision(r usenetRelease) bool {
+	return isMeasured(r) && (r.value("dv_profile") == "5" || r.value("dv_compatibility") == "0")
+}
+
 // hasDanish reports whether a language list names Danish, by code or name
 // ("da", "dan", "Danish", "Dansk").
 func hasDanish(values []string) bool {

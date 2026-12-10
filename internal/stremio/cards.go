@@ -101,7 +101,11 @@ func (c streamCard) text() string {
 		// DANiSH or "Dansk" in a dubbed release's name is about the speech.
 		subtitles = ""
 	}
-	return joinNonEmpty(" · ", lead, speech, subtitles, friendlySound(r), friendlySource(r), pack, friendlySize(c.size))
+	dolbyVision := ""
+	if needsDolbyVision(r) {
+		dolbyVision = dolbyVisionOnlyLabel
+	}
+	return joinNonEmpty(" · ", lead, speech, subtitles, dolbyVision, friendlySound(r), friendlySource(r), pack, friendlySize(c.size))
 }
 
 // friendlySize formats a file size in plain Danish style ("850 MB", "4,2 GB"
@@ -442,6 +446,11 @@ func entryLess(a, b streamEntry, kids, readyFirst bool) bool {
 	rb := subtitleEvidenceRank(b.release.subtitleLabel())
 	if (ra < 0) != (rb < 0) {
 		return ra >= 0
+	}
+	// A file every TV shows correctly before Dolby Vision without an
+	// HDR10 fallback, which only Dolby Vision players show right.
+	if na, nb := needsDolbyVision(a.release), needsDolbyVision(b.release); na != nb {
+		return nb
 	}
 	// Quality next: source, HDR, audio and bitrate/size.
 	if cmp := compareQuality(qa, qb); cmp != 0 {

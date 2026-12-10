@@ -294,3 +294,12 @@ func TestReadSiblingsTakesOnlyThisVideosFiles(t *testing.T) {
 		t.Fatalf("an ambiguous NFO was read: %q", found.nfo)
 	}
 }
+
+func TestMeasuredDolbyVisionProfile(t *testing.T) {
+	zero := 0
+	media := measuredFromEvidence(mediainfo.Evidence{VideoTracks: []mediainfo.Track{{Codec: "hevc", Width: 3840, Height: 2160, DVProfile: 5, DVCompatibility: &zero}}}, "/x.mkv")
+	facts := measuredFacts(media, time.Now())
+	if measuredValues(facts, DVProfileFact) != "5" || measuredValues(facts, DVCompatibilityFact) != "0" || measuredValues(facts, "dynamic_range") != "dolby_vision" {
+		t.Fatalf("facts = %+v", facts)
+	}
+}

@@ -52,9 +52,13 @@ type MeasuredMedia struct {
 	VideoCodec      string  `json:"video_codec,omitempty"`
 	// DynamicRange is "pq" (HDR10 family) or "hlg"; Dolby Vision is not
 	// visible in the fields read, so the release name still decides that.
-	DynamicRange string             `json:"dynamic_range,omitempty"`
-	Audio        []MeasuredAudio    `json:"audio"`
-	Subtitles    []MeasuredSubtitle `json:"subtitles"`
+	DynamicRange string `json:"dynamic_range,omitempty"`
+	// DVProfile and DVCompatibility describe a Dolby Vision video track;
+	// compatibility 0 (profile 5) has no HDR10 fallback.
+	DVProfile       int                `json:"dv_profile,omitempty"`
+	DVCompatibility *int               `json:"dv_compatibility,omitempty"`
+	Audio           []MeasuredAudio    `json:"audio"`
+	Subtitles       []MeasuredSubtitle `json:"subtitles"`
 	// NFO languages come from the NFO file shipped inside the upload.
 	NFOAudio     []string `json:"nfo_audio,omitempty"`
 	NFOSubtitles []string `json:"nfo_subtitles,omitempty"`
@@ -223,6 +227,7 @@ func measuredFromEvidence(evidence mediainfo.Evidence, file string) MeasuredMedi
 	if len(evidence.VideoTracks) > 0 {
 		video := mediainfo.PrimaryVideo(evidence.VideoTracks)
 		media.Width, media.Height, media.VideoCodec = video.Width, video.Height, video.Codec
+		media.DVProfile, media.DVCompatibility = video.DVProfile, video.DVCompatibility
 		switch strings.ToLower(video.ColorTransfer) {
 		case "smpte2084":
 			media.DynamicRange = "pq"
