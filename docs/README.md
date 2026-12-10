@@ -54,6 +54,7 @@ The [changelog](../CHANGELOG.md) summarizes changes; the
 
 | Release record | Changes |
 | --- | --- |
+| [releases/v0.1.0-beta.64.md](releases/v0.1.0-beta.64.md) | Sixty-fourth public beta (2026-12-10): an indexer at its grab limit no longer hides uploads that need no grab |
 | [releases/v0.1.0-beta.63.md](releases/v0.1.0-beta.63.md) | Sixty-third public beta (2026-12-10): dependencies updated |
 | [releases/v0.1.0-beta.62.md](releases/v0.1.0-beta.62.md) | Sixty-second public beta (2026-12-10): season packs come first |
 | [releases/v0.1.0-beta.61.md](releases/v0.1.0-beta.61.md) | Sixty-first public beta (2026-12-10): a season pack is measured once and kids pre-measuring covers series |

@@ -4,6 +4,8 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+## [0.1.0-beta.64] - 2026-12-10
+
 ### Fixed
 
 - **An indexer at its grab limit no longer hides uploads that need no grab.** Stream lists left out every release of an indexer whose daily grabs were used up, also uploads whose NZB Media Manager already holds (NZB cache, 7 days): uploads already prepared and measured, which play without a new grab. Those now stay on the list; releases that would need a grab are still left out.
@@ -1034,6 +1036,7 @@ The first public beta: `main` at `0041902`, database schema 51. Everything Media
 - A subtitle-failed season output remained unpublished, undeleted, and visible for owner review as required.
 - The supported Docker stack, schema 30, production UI build, Go race suite, browser suite, and GitLab pipeline have passing evidence.
 
+[0.1.0-beta.64]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.64
 [0.1.0-beta.63]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.63
 [0.1.0-beta.62]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.62
 [0.1.0-beta.61]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.61
