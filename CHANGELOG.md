@@ -4,6 +4,8 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+## [0.1.0-beta.67] - 2026-12-10
+
 ### Added
 
 - **The addon's curated catalogs come with every installation.** Media Manager now builds the catalog snapshots itself (Danish films and series, the kids rows and the rest): it installs the default catalog settings when the addon's data folder has none, builds a profile's first snapshot about a minute after start, and rebuilds every night (main 03:45, kids 04:15, Danish time) with its own TMDB token; MDBList rows come with `STREMIO_MDBLIST_API_KEY`. A new snapshot replaces the live one only when it keeps at least 90 % of the rows and 80 % of the titles, as before. Until now only a cron job on the host built them, so an installation from the Cosmos market showed just the library rows. The API image now includes Python for the catalog generator. `STREMIO_CATALOG_REFRESH=off` leaves the snapshots to an outside job.
@@ -1056,6 +1058,7 @@ The first public beta: `main` at `0041902`, database schema 51. Everything Media
 - A subtitle-failed season output remained unpublished, undeleted, and visible for owner review as required.
 - The supported Docker stack, schema 30, production UI build, Go race suite, browser suite, and GitLab pipeline have passing evidence.
 
+[0.1.0-beta.67]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.67
 [0.1.0-beta.66]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.66
 [0.1.0-beta.65]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.65
 [0.1.0-beta.64]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.64
