@@ -4,6 +4,8 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+## [0.1.0-beta.62] - 2026-12-10
+
 ### Changed
 
 - **Season packs come first.** One grab of a season pack covers the whole season, and every next episode is then already prepared. A season pack of at least 720p (not a whole-series pack) now comes before single episodes with the same Danish evidence: in stream lists (before a higher resolution), in the "▶ Afspil" pick (Danish subtitles still come first for adults, Danish speech for kids), in the next-episode preparation (a pack in the autoplay group, else the group's episode, else a pack), in measuring when a kids list opens and in kids pre-measuring. A pack is never offered as the smaller copy.
@@ -1022,6 +1024,7 @@ The first public beta: `main` at `0041902`, database schema 51. Everything Media
 - A subtitle-failed season output remained unpublished, undeleted, and visible for owner review as required.
 - The supported Docker stack, schema 30, production UI build, Go race suite, browser suite, and GitLab pipeline have passing evidence.
 
+[0.1.0-beta.62]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.62
 [0.1.0-beta.61]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.61
 [0.1.0-beta.60]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.60
 [0.1.0-beta.59]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.59
