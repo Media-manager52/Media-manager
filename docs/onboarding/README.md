@@ -4,12 +4,10 @@ This is the entry point to the documentation set for the Media Manager
 codebase. It is written for an engineer or AI agent with **zero prior
 context** who must safely read, change, test, and operate the repository.
 
-Source checkpoint: quota and recovery review fixes
-(2026-11-16), database schema 72, Go 1.27, Node 24 / Vite + React web UI,
-PostgreSQL 18. This includes the earlier bounded NZB retrieval and access-rejection
-recovery, IPv4-only API egress, configurable acquisition budgets, and recorded
-request search schedules. Existing round snapshots remain immutable.
-Deployed source can lag this checkout: the authenticated
+Stack: Go 1.27, Node 24 / Vite + React web UI, PostgreSQL 18. The current
+database schema is `CurrentSchemaVersion` in
+`internal/postgres/migrations/migrate.go`. Deployed source can lag this
+checkout: the authenticated
 `/api/v1/system/info` reports the running commit and schema. See the
 [changelog](../../CHANGELOG.md) and the exact-commit GitHub Deploy result for
 what changed.
@@ -93,8 +91,10 @@ and [Development § Never do these](development.md#6-never-do-these):
    stripping, or secret sanitization.
 6. Required output properties (subtitles, episode coverage) fail closed and
    stay owner-visible and undeleted.
-7. Only the owner can open another acquisition round; failed outputs are
-   retained, never silently retried or deleted.
+7. Another acquisition round opens on the owner's action, or by the worker
+   under the same guards at most once per title per 24 hours (invariant S20;
+   `FEED_OPEN_ROUNDS=off` leaves it to the owner). Failed outputs are retained,
+   never silently retried or deleted.
 8. Preserve provider identities, workflow revisions, and selected-release
    protections across asynchronous work.
 9. Never add `.env*`, credentials, runtime data, media, or download output to

@@ -130,8 +130,11 @@ ends.
 Set `STREMIO_PLAYBACK_READY_FIRST=true` to rank prepared releases first and find library
 files with an exact identity lookup. Current library files and saved season packs
 remain visible alongside the indexer alternatives. Library lookups and indexer
-searches run concurrently; listing sources does not retrieve an NZB or start a
-library acquisition. A new release is prepared only when the viewer selects it.
+searches run concurrently; listing sources does not start a library
+acquisition. A release is prepared when the viewer selects it, and also in the
+background where configured: the next episode, measuring the audio of a few
+cards when a kids list opens, and nightly pre-measuring of the kids catalog
+(see "Kids addon").
 Source lists are cached briefly to avoid repeating searches. No quality, language,
 identity or playback checks are relaxed.
 
@@ -141,17 +144,14 @@ credential**: Media Manager prepares releases with AltMount. For your own
 AltMount, Media Manager needs `ALTMOUNT_API_KEY` in its own settings
 (`.env.integrations`) and AltMount's Stremio integration must be enabled; the
 AltMount installed with the Cosmos app needs neither (Media Manager reads its
-key and turns the integration on). The built-in addon calls Media Manager
-in-process and needs no token; an addon run on its own sets
-`STREMIO_MM_OWNER_TOKEN` to Media Manager's `PLAYER_TOKEN`, which opens only
-the playback routes.
+key and turns the integration on). The addon calls Media Manager in-process
+with the player token, which opens only the playback routes.
 
-This requires Media Manager's `/api/v1/streaming/search`,
-`/api/v1/streaming/releases/{id}/nzb` (availability probe) and
-`/api/v1/streaming/releases/{id}/prepare` APIs. It searches through Media
-Manager's commissioned Newznab providers and shared request budgets. Opening a
-title does not create an acquisition workflow or download an NZB. Clicking a
-release asks Media Manager to prepare that exact release; Media Manager answers
+It uses Media Manager's `/api/v1/streaming/search` and
+`/api/v1/streaming/releases/{id}/prepare` APIs and searches through Media
+Manager's commissioned indexers and shared request budgets. Opening a title
+does not create an acquisition workflow. Preparing a release asks Media
+Manager for that exact release; Media Manager answers
 with the file's path on the read-only AltMount mount, and the addon serves it
 from the mount with HTTP Range support. It does not publish into Plex.
 

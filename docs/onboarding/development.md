@@ -68,18 +68,15 @@ GitHub Actions is the only CI. (A GitLab pipeline existed while the project
 was mirrored to GitLab; it was removed on 2026-11-04 because the mirror had
 not been updated since 2026-09-15.)
 
-- **GitHub Actions** (`.github/workflows/verify.yml`): a dedicated private VPS
-  runner performs `frontend` (in `web/`: lint, typecheck, unit tests, build,
-  `npm audit`; then the docs check), `browser` (pinned Playwright image),
-  `backend` (PostgreSQL 18.6 service; `gofmt -l`, `go vet`, `go test -race`,
-  `migrate`, then `git diff --exit-code -- go.mod go.sum`), plus a
-  `containers` job that builds the stack, checks the API auth boundary
-  (`401` unauthenticated, `200` with owner token), asserts the unconfigured
-  Seerr webhook returns `503`, and verifies `pg_dump` works. Its separate
-  rootless Docker engine, disposable databases/mounts and resource limits keep
-  CI isolated from production. Passing main commits upload API/UI images;
-  the owner starts production updates through the separate Deploy workflow.
-  See [GitHub VPS operations](../operations/github-vps.md).
+- **GitHub Actions** (`.github/workflows/verify.yml`): frontend, browser and
+  backend checks (gofmt, vet, staticcheck, govulncheck, `go test -race`,
+  migrate, the `go.mod` check, PostgreSQL tests in six shards) run on
+  GitHub-hosted runners; the disposable container stack smoke, image publishing
+  and deploys run on the owner's self-hosted VPS runner. Which job runs where,
+  and why, is in [Verification CI](../operations/ci.md#runner-layout). Passing
+  main commits upload API/UI images; the owner starts production updates
+  through the separate Deploy workflow. See also
+  [GitHub VPS operations](../operations/github-vps.md).
 
 The frontend job fails on high-severity `npm audit` findings.
 Check current CI status before assuming red = broken product.

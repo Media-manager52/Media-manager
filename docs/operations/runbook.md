@@ -204,11 +204,15 @@ Two independent backup mechanisms:
    `pg_dump -Fc` + chunked AES-256-GCM (`MMBAK001`), checksum + schema version
    recorded, restore-verified into an isolated temporary database, encrypted
    download only on checksum match. Requires `BACKUP_ENCRYPTION_KEY` (base64 32
-   bytes). There is **no** production restore automation and no auto-deletion.
+   bytes). There is **no** production restore automation. The daily automatic
+   backup (`BACKUP_HOUR`, UTC; `BACKUP_SCHEDULE=off` turns it off) keeps the
+   newest `BACKUP_KEEP_DAILY` (default 7) daily and `BACKUP_KEEP_WEEKLY`
+   (default 4) weekly automatic backups and deletes older automatic ones; a
+   backup the owner requested is never deleted (invariant S17).
    Set `BACKUP_OFFSITE_KIND` to `s3` or `webdav` to copy the encrypted artifact
    off the server after verification. A failed copy leaves the verified local
    backup intact, is shown on the record, and can be retried from
-   `/system/backups`; `GET /api/v1/backups/{id}/download` falls back to the
+   `/system/backup`; `GET /api/v1/backups/{id}/download` falls back to the
    off-site object and verifies the recorded size and SHA-256 before serving it.
 2. **Manual dump** (README):
    ```sh
@@ -285,10 +289,10 @@ moment.
 `smoke-public-edge.sh` fails if `/api/v1/*` reaches the UI container (bare 404)
 or the API answers without an auth gate. `smoke-api-direct.sh` resolves the
 running containers and reads the owner token from the API container — it never
-prints it. `test:live-website.sh` starts the loopback proxy that reproduces the
-Cosmos route shape, runs Playwright against every static route at desktop,
-tablet, and mobile sizes, blocks all state-changing and non-loopback requests,
-and writes results to `.sites-runtime/live-playwright-results/`.
+prints it. `test-live-website.sh` starts the loopback proxy that reproduces the
+Cosmos route shape, runs Playwright against a fixed list of main pages at
+desktop, tablet, and mobile sizes, refuses every request other than `GET` or
+`HEAD`, and writes results to `.sites-runtime/live-playwright-results/`.
 
 ## 7. Logs and task visibility
 

@@ -34,12 +34,13 @@ prints the package role and core invariants without opening files.
 
 ## cmd/media-manager
 
-`main.go` (299 lines). No tests of its own; behavior is covered by
-`internal/httpapi` integration tests.
+`main.go` dispatches the command in `os.Args[1]` (`serve` default, `migrate`,
+`version`, `healthcheck`, `backup-decrypt`, `backup-worker`, `mcp`,
+`prune-observations`); `serve.go`, `background.go`, `backup*.go`,
+`stremio.go` and `commands.go` hold the rest. Behavior is mostly covered by
+`internal/httpapi` integration tests, plus the package's own tests.
 
-- `run()` parses `os.Args[1]` as command (`serve` default, `migrate`,
-  `version`, `healthcheck`).
-- Opens `postgres.Store`, validates config, constructs every service, builds the
+- `serve` opens `postgres.Store`, validates config, constructs every service, builds the
   handler map, starts `platform.Worker` and the ticker goroutine, then serves.
 - `requiredSecret` / `optionalSecret` implement the `<NAME>` / `<NAME>_FILE`
   secret convention. Use this for any new secret.
@@ -591,8 +592,6 @@ catalog, and concurrency rules.
 
 Every adapter takes an optional `http.RoundTripper` for tests, validates config,
 sets explicit timeouts, size limits, and never retries outside scheduler policy.
-`internal/adapters/gmd` exists but is intentionally empty (no GMD runtime
-dependency).
 
 ### altmount (Adapter to the download client)
 

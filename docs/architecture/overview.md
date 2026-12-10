@@ -274,10 +274,11 @@ These summarize [acquisition-safety.md](acquisition-safety.md), [../invariants.m
    unreadable output, missing required subtitle language, or Plex timeout all
    produce owner-visible attention, never a synthetic success. Failed output is
    retained and undeleted.
-6. **Two-slot rounds.** A round has two durable submission slots; only
+6. **Bounded rounds.** A round has a configured number of durable submission
+   slots (`ACQUISITION_ATTEMPTS_PER_ROUND`, default two, range one–six); only
    release-attributable output failures consume slots and atomically exclude
    the exact release + NZB package inside that workflow. Infrastructure failures
-   reconcile the same job. After both slots, low-priority discovery may run.
+   reconcile the same job. After the round's slots, low-priority discovery may run.
    The next round is opened by the owner (`POST .../acquisition-rounds`), or
    by the worker when a new upload fits the title or the title's own rescan
    found a newly observed eligible release: under the same guards as the
