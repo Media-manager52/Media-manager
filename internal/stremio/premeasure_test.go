@@ -1,0 +1,320 @@
+package stremio
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+// premeasureMM is Media Manager for pre-measuring: a search answer, a
+// preparation that registers the upload with "AltMount" (a file under root)
+// and the measurement that follows it.
+type premeasureMM struct {
+	mu       sync.Mutex
+	root     string
+	releases []usenetRelease
+	audio    map[string][]string // release id -> audio of its file, once prepared
+	failing  map[string]bool
+	measured map[string]string // release id -> prepared path
+	prepares []string
+	files    []map[string]any // library files of the film
+}
+
+func (m *premeasureMM) handler(t *testing.T) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		reply := func(status int, data any) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(status)
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": data})
+		}
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/media":
+			if len(m.files) == 0 || r.URL.Query().Get("offset") != "0" {
+				reply(200, []any{})
+				return
+			}
+			reply(200, []any{map[string]any{"id": "m-film", "kind": "movie", "title": "Film", "year": 2019,
+				"identities": []map[string]any{{"namespace": "imdb", "value": "tt0000001", "state": "verified"}}}})
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/media/m-film/detail":
+			reply(200, map[string]any{"media": map[string]any{"id": "m-film"}, "files": m.files, "workflows": []any{}})
+		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/streaming/search":
+			var out []usenetRelease
+			for _, release := range m.releases {
+				if path, ok := m.measured[release.ID]; ok {
+					release.Facts = append(append([]releaseFact(nil), release.Facts...), measuredFacts(m.audio[release.ID]...)...)
+					release.Facts = append(release.Facts, releaseFact{Name: "measured_path", Values: []string{path}, State: "observed"})
+				}
+				out = append(out, release)
+			}
+			reply(200, usenetResults{Releases: out, Providers: []sourceProvider{{Name: "Indexer", State: "complete"}}})
+		case r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/api/v1/streaming/releases/"):
+			id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api/v1/streaming/releases/"), "/prepare")
+			m.prepares = append(m.prepares, id)
+			if m.failing[id] {
+				w.WriteHeader(http.StatusUnprocessableEntity)
+				return
+			}
+			path := "/nuvio/" + id + "/movie.mkv"
+			if err := os.MkdirAll(filepath.Join(m.root, "nuvio", id), 0o755); err != nil {
+				t.Error(err)
+			}
+			if err := os.WriteFile(filepath.Join(m.root, "nuvio", id, "movie.mkv"), []byte("0123456789"), 0o644); err != nil {
+				t.Error(err)
+			}
+			m.measured[id] = path
+			reply(200, map[string]any{"path": path})
+		default:
+			http.NotFound(w, r)
+		}
+	})
+}
+
+func newPremeasureAddon(t *testing.T, m *premeasureMM, language string) *addon {
+	t.Helper()
+	premeasurePoll, premeasureMeasureWait = 5*time.Millisecond, 2*time.Second
+	t.Cleanup(func() { premeasurePoll, premeasureMeasureWait = 4*time.Second, 100*time.Second })
+	if m.root == "" {
+		m.root = t.TempDir()
+	}
+	if m.measured == nil {
+		m.measured = map[string]string{}
+	}
+	server := httptest.NewServer(m.handler(t))
+	t.Cleanup(server.Close)
+	snapshot := filepath.Join(t.TempDir(), "snapshot.json")
+	body, _ := json.Marshal(map[string]any{"catalogs": map[string]any{
+		"kids-film": []map[string]any{{"id": "tt0000001", "type": "movie", "name": "Film", "releaseInfo": "2019", "language": language}},
+	}})
+	if err := os.WriteFile(snapshot, body, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg := config{KidsMode: true, UsenetEnabled: true, UsenetStateDir: t.TempDir(), AltMountRoot: m.root, MMBaseURL: server.URL,
+		MMOwnerToken: "owner", AddonToken: testToken, CatalogSnapshot: snapshot, PremeasureRows: []string{"kids-film"}, PremeasureDepth: 8}
+	return newAddon(cfg, newMediaManager(server.URL, "owner", server.Client()), cinemeta{})
+}
+
+const (
+	idEnglish = "11111111-1111-4111-8111-000000000001"
+	idDanish  = "11111111-1111-4111-8111-000000000002"
+	idPlain   = "11111111-1111-4111-8111-000000000003"
+	idTag     = "11111111-1111-4111-8111-000000000004"
+	idTreas   = "11111111-1111-4111-8111-000000000005"
+)
+
+func TestPremeasureTriesTheNextPromisingUploadUntilDanish(t *testing.T) {
+	m := &premeasureMM{
+		releases: []usenetRelease{
+			{ID: idDanish, Title: "Film.2019.NORDiC.ENG.2160p.WEB-DL-A", Indexer: "One"},
+			{ID: idEnglish, Title: "Film.2019.NORDiC.ENG.1080p.WEB-DL-B", Indexer: "One"},
+			{ID: idPlain, Title: "Film.2019.1080p.WEB-DL-C", Indexer: "Two"},
+			{ID: idTag, Title: "Film.2019.DANiSH.1080p.BluRay-D", Indexer: "Two"},
+			{ID: idTreas, Title: "Film.2019.DKDUB.1080p.WEB-DL-E", Indexer: "treasure-maps {DK}"},
+		},
+		audio: map[string][]string{idEnglish: {"en"}, idDanish: {"en", "da"}},
+	}
+	a := newPremeasureAddon(t, m, "en")
+	films := a.premeasureFilms()
+	if len(films) != 1 {
+		t.Fatalf("films = %+v", films)
+	}
+	result := a.premeasureOne(context.Background(), films[0])
+	if result.Outcome != premeasureCovered || result.Release != "Film.2019.NORDiC.ENG.2160p.WEB-DL-A" {
+		t.Fatalf("result = %+v", result)
+	}
+	// 1080p first; its English-only file sends the job to the next
+	// promising upload. Neither the plain upload, the Danish tag (only
+	// tried after the likely ones) nor the treasure-maps copy is prepared.
+	if strings.Join(m.prepares, ",") != idEnglish+","+idDanish {
+		t.Fatalf("prepared %v", m.prepares)
+	}
+	if len(result.Attempts) != 2 || result.Attempts[0].Result != attemptNoDanish || result.Attempts[1].Result != attemptDanish {
+		t.Fatalf("attempts = %+v", result.Attempts)
+	}
+	// The child's next list leads with the ready upload with Danish speech.
+	streams, err := a.usenet.search(context.Background(), target{Kind: "movie", IMDb: "tt0000001"})
+	if err != nil || len(streams) == 0 || !strings.HasSuffix(streams[0]["url"].(string), "/usenet/"+idDanish) {
+		t.Fatalf("first card = %v (err %v)", streams, err)
+	}
+	// A second night finds the film covered and prepares nothing.
+	again := a.premeasureOne(context.Background(), films[0])
+	if again.Outcome != premeasureReady || len(m.prepares) != 2 {
+		t.Fatalf("second night: %+v after %d preparations", again, len(m.prepares))
+	}
+	// After a restart (preparation records older than a day are dropped),
+	// the covered film's card is still ready while its file is on the mount.
+	restarted := newAddon(a.cfg, a.mm, cinemeta{})
+	restarted.usenet.loadPremeasured()
+	if !restarted.usenet.isPrepared("Film.2019.NORDiC.ENG.2160p.WEB-DL-A") || !restarted.usenet.isPremeasured("tt0000001") {
+		t.Fatal("the covered film is not ready after a restart")
+	}
+	if err := os.RemoveAll(filepath.Join(m.root, "nuvio", idDanish)); err != nil {
+		t.Fatal(err)
+	}
+	gone := newAddon(a.cfg, a.mm, cinemeta{})
+	gone.usenet.loadPremeasured()
+	if gone.usenet.isPrepared("Film.2019.NORDiC.ENG.2160p.WEB-DL-A") || gone.usenet.isPremeasured("tt0000001") {
+		t.Fatal("a file that left AltMount still counts as ready")
+	}
+}
+
+func TestPremeasureSaysWhyAFilmIsStillMissing(t *testing.T) {
+	m := &premeasureMM{
+		releases: []usenetRelease{
+			{ID: idEnglish, Title: "Film.2019.NORDiC.ENG.1080p.WEB-DL-B", Indexer: "One"},
+			{ID: idDanish, Title: "Film.2019.DKDUB.1080p.WEB-DL-A", Indexer: "One"},
+			{ID: idPlain, Title: "Film.2019.1080p.WEB-DL-C", Indexer: "Two"},
+		},
+		audio:   map[string][]string{idEnglish: {"en"}},
+		failing: map[string]bool{idDanish: true},
+	}
+	a := newPremeasureAddon(t, m, "en")
+	result := a.premeasureOne(context.Background(), a.premeasureFilms()[0])
+	if result.Outcome != premeasureMissing || len(result.Attempts) != 2 {
+		t.Fatalf("result = %+v", result)
+	}
+	if !strings.Contains(result.Reason, "1 uden dansk tale") || !strings.Contains(result.Reason, "1 kunne ikke klargøres") {
+		t.Fatalf("reason = %q", result.Reason)
+	}
+	none := premeasureMissingReason([]streamEntry{{}, {}}, nil)
+	if !strings.Contains(none, "Ingen af de 2 udgaver") {
+		t.Fatalf("reason without promising uploads = %q", none)
+	}
+	if premeasureMissingReason(nil, nil) != "Ingen udgaver fundet hos indexerne" {
+		t.Fatal("reason without uploads")
+	}
+}
+
+func TestPremeasureTriesEveryUploadOfADanishFilm(t *testing.T) {
+	m := &premeasureMM{
+		releases: []usenetRelease{{ID: idPlain, Title: "Film.2019.1080p.WEB-DL-C", Indexer: "Two"}},
+		audio:    map[string][]string{idPlain: {"da"}},
+	}
+	a := newPremeasureAddon(t, m, "da")
+	if result := a.premeasureOne(context.Background(), a.premeasureFilms()[0]); result.Outcome != premeasureCovered {
+		t.Fatalf("a Danish original's plain upload was not tried: %+v", result)
+	}
+}
+
+func TestPremeasureCountsALibraryFileWithDanishSpeech(t *testing.T) {
+	m := &premeasureMM{
+		releases: []usenetRelease{{ID: idDanish, Title: "Film.2019.DKDUB.1080p.WEB-DL-A", Indexer: "One"}},
+		files: []map[string]any{{"id": "f1", "media_id": "m-film", "media_kind": "movie", "state": "current", "origin": "altmount",
+			"destination_relative": "Film (2019)/Film.mkv", "quality_evidence": map[string]any{"facts": map[string]any{"audio_languages": []string{"da", "en"}}}}},
+	}
+	a := newPremeasureAddon(t, m, "en")
+	result := a.premeasureOne(context.Background(), a.premeasureFilms()[0])
+	if result.Outcome != premeasureLibrary || len(m.prepares) != 0 {
+		t.Fatalf("result = %+v, prepared %v", result, m.prepares)
+	}
+}
+
+func TestPremeasureReadyMeasuredDanishIsPreparedAgain(t *testing.T) {
+	entries := []streamEntry{
+		{release: usenetRelease{ID: idEnglish, Title: "Film.2019.DKDUB.1080p-B", Indexer: "One"}},
+		{release: usenetRelease{ID: idDanish, Title: "Film.2019.2160p-A", Indexer: "One", Facts: measuredFacts("da")}},
+	}
+	next, again, ok := pickPremeasureCandidate(entries, map[string]bool{}, false)
+	if !ok || !again || next.release.ID != idDanish {
+		t.Fatalf("picked %+v again=%v ok=%v", next.release, again, ok)
+	}
+	dolbyVision := []streamEntry{{release: usenetRelease{ID: idDanish, Title: "Film.2019.2160p-A", Indexer: "One", Facts: append(measuredFacts("da"), releaseFact{Name: "dv_profile", Values: []string{"5"}, State: "observed"})}}}
+	if _, _, ok := pickPremeasureCandidate(dolbyVision, map[string]bool{}, false); ok {
+		t.Fatal("a Danish file that needs a Dolby Vision TV is prepared again as if it covered the film")
+	}
+}
+
+func TestPremeasureFilmsAreTheFirstScreenOnce(t *testing.T) {
+	snapshot := filepath.Join(t.TempDir(), "snapshot.json")
+	item := func(id string) map[string]any {
+		return map[string]any{"id": id, "type": "movie", "name": id, "releaseInfo": "2019"}
+	}
+	body, _ := json.Marshal(map[string]any{"catalogs": map[string]any{
+		"jul":   []map[string]any{item("tt0000001"), item("tt0000002"), item("tt0000003")},
+		"dansk": []map[string]any{item("tt0000002"), item("tt0000004"), item("tt0000005")},
+	}})
+	if err := os.WriteFile(snapshot, body, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a := newAddon(config{KidsMode: true, CatalogSnapshot: snapshot, PremeasureRows: []string{"jul", "dansk"}, PremeasureDepth: 2}, nil, cinemeta{})
+	films := a.premeasureFilms()
+	var got []string
+	for _, film := range films {
+		got = append(got, film.ID+"="+strings.Join(film.Places, "+"))
+	}
+	want := "tt0000001=jul #1,tt0000002=jul #2+dansk #1,tt0000004=dansk #2"
+	if strings.Join(got, ",") != want {
+		t.Fatalf("films = %s, want %s", strings.Join(got, ","), want)
+	}
+}
+
+func TestPremeasureSettings(t *testing.T) {
+	t.Setenv("STREMIO_KIDS_PREMEASURE_AT", "05:30")
+	t.Setenv("STREMIO_KIDS_PREMEASURE_ROWS", " kids-jul-populaere, ,kids-film-nye ")
+	t.Setenv("STREMIO_KIDS_PREMEASURE_DEPTH", "")
+	var cfg config
+	if err := loadPremeasureSettings(&cfg); err != nil || cfg.PremeasureAt != "05:30" || cfg.PremeasureDepth != 8 ||
+		strings.Join(cfg.PremeasureRows, ",") != "kids-jul-populaere,kids-film-nye" {
+		t.Fatalf("cfg = %+v err=%v", cfg, err)
+	}
+	for _, bad := range []string{"5:30", "24:00", "now"} {
+		t.Setenv("STREMIO_KIDS_PREMEASURE_AT", bad)
+		if loadPremeasureSettings(&cfg) == nil {
+			t.Fatalf("accepted %q", bad)
+		}
+	}
+	t.Setenv("STREMIO_KIDS_PREMEASURE_AT", "")
+	t.Setenv("STREMIO_KIDS_PREMEASURE_DEPTH", "0")
+	if loadPremeasureSettings(&cfg) == nil {
+		t.Fatal("accepted depth 0")
+	}
+}
+
+func TestNextPremeasureIsTheNextNightInCopenhagen(t *testing.T) {
+	before := time.Date(2026, 12, 10, 4, 0, 0, 0, copenhagen)
+	if next := nextPremeasure(before, "05:30"); !next.Equal(time.Date(2026, 12, 10, 5, 30, 0, 0, copenhagen)) {
+		t.Fatalf("next = %v", next)
+	}
+	after := time.Date(2026, 12, 10, 5, 30, 0, 0, copenhagen)
+	if next := nextPremeasure(after, "05:30"); !next.Equal(time.Date(2026, 12, 11, 5, 30, 0, 0, copenhagen)) {
+		t.Fatalf("next = %v", next)
+	}
+}
+
+func TestFirstListsRecordWhetherAReadyDanishUploadWasThere(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "nuvio", "a"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "nuvio", "a", "movie.mkv"), []byte("0123456789"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a := newAddon(config{KidsMode: true, UsenetEnabled: true, UsenetStateDir: t.TempDir(), AltMountRoot: root, AddonToken: testToken}, nil, cinemeta{})
+	u := a.usenet
+	film := target{Kind: "movie", IMDb: "tt0000001"}
+	u.mu.Lock()
+	u.choices[idDanish] = choiceInfo{title: "Film.2019.1080p-A", target: film, measured: true, danishAudio: true, measuredPath: "/nuvio/a/movie.mkv"}
+	u.choices[idEnglish] = choiceInfo{title: "Film.2019.1080p-B", target: film, measured: true}
+	u.mu.Unlock()
+	ctx := withViewer(context.Background(), requestViewer{Name: "Liv", Profile: "kids"})
+	english := []map[string]any{{"url": "https://x/" + testToken + "/usenet/" + idEnglish}}
+	danish := []map[string]any{{"url": "https://x/" + testToken + "/usenet/" + idDanish}}
+	u.noteList(ctx, film, english, false) // first list: no ready Danish upload
+	u.rememberPrepared("/nuvio/a/movie.mkv", "Film.2019.1080p-A")
+	u.noteList(ctx, film, danish, false) // same day again: not a first list
+	u.noteList(withViewer(context.Background(), requestViewer{Name: "William", Profile: "kids"}), film, danish, false)
+	u.noteList(ctx, target{Kind: "movie", IMDb: "tt0000002"}, english, true) // a library file with Danish speech
+	got := u.firstListsSince(time.Now().Add(-time.Hour))
+	want := firstListsSummary{Opened: 3, WithReadyDanish: 2}
+	if got != want {
+		t.Fatalf("summary = %+v, want %+v", got, want)
+	}
+}

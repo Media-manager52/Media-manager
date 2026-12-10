@@ -51,6 +51,8 @@ type addon struct {
 	streamsMu    sync.Mutex
 	streamsCache map[string]streamCacheEntry
 	streamLocks  sync.Map
+	// libraryDanish: per title, a library file has Danish speech (premeasure.go).
+	libraryDanish sync.Map
 
 	requestLocks sync.Map // request key -> *sync.Mutex
 
@@ -549,6 +551,7 @@ func (a *addon) streamsFor(ctx context.Context, t target) ([]map[string]any, err
 		claimed := a.usenet.prewarmList(t, streams)
 		a.usenet.measureList(t, streams, claimed)
 	}
+	a.noteKidsList(ctx, t, streams)
 	return streams, nil
 }
 
@@ -613,6 +616,7 @@ func (a *addon) loadStreams(ctx context.Context, t target) ([]map[string]any, er
 	for _, file := range status.Files {
 		streams = append(streams, a.fileStream(file))
 	}
+	a.libraryDanish.Store(t.Kind+":"+t.stremioID(), filesHaveDanishSpeech(status.Files))
 	if len(streams) > 0 {
 		return append(streams, extra...), nil
 	}

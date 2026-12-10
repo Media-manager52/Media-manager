@@ -72,6 +72,7 @@ type usenetService struct {
 	a              *addon
 	pre            prewarmState
 	measures       measureState
+	premeasured    premeasureStore
 	mu             sync.Mutex
 	streams        map[string]*preparedStream
 	choices        map[string]choiceInfo
@@ -542,6 +543,27 @@ func (u *usenetService) wasIncomplete(key string) bool {
 }
 
 func (u *usenetService) search(ctx context.Context, t target) ([]map[string]any, error) {
+	entries, err := u.searchEntries(ctx, t)
+	if err != nil {
+		return nil, err
+	}
+	// One card per file. The same file from other indexers stays registered
+	// (rememberChoice in searchEntries) as the playback fallback, see
+	// alternateChoice.
+	entries, roles := highlight(entries, u.a.cfg.KidsMode, u.a.cfg.ReadyFirst, t.Kind)
+	u.rememberRanks(entries)
+	streams := make([]map[string]any, 0, len(entries))
+	for i, entry := range entries {
+		streams = append(streams, u.releaseStream(entry.release, roles[i]))
+	}
+	streams = trimCards(streams, entries, roles, maxUsenetStreams)
+	return streams, nil
+}
+
+// searchEntries asks Media Manager for t's releases and returns every usable
+// one, one entry per file, in the order the profile shows them, before the
+// list is cut to its cards.
+func (u *usenetService) searchEntries(ctx context.Context, t target) ([]streamEntry, error) {
 	tmdbID, tmdbOnly := t.tmdbID()
 	var title string
 	var year int
@@ -692,16 +714,7 @@ func (u *usenetService) search(ctx context.Context, t target) ([]map[string]any,
 	sort.SliceStable(entries, func(i, j int) bool {
 		return entryLess(entries[i], entries[j], u.a.cfg.KidsMode, u.a.cfg.ReadyFirst)
 	})
-	// One card per file. The same file from other indexers stays registered
-	// (rememberChoice above) as the playback fallback, see alternateChoice.
-	entries, roles := highlight(entries, u.a.cfg.KidsMode, u.a.cfg.ReadyFirst, t.Kind)
-	u.rememberRanks(entries)
-	streams := make([]map[string]any, 0, len(entries))
-	for i, entry := range entries {
-		streams = append(streams, u.releaseStream(entry.release, roles[i]))
-	}
-	streams = trimCards(streams, entries, roles, maxUsenetStreams)
-	return streams, nil
+	return entries, nil
 }
 
 func (u *usenetService) recordPath(id string) string {

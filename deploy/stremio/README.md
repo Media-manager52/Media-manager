@@ -483,6 +483,31 @@ time, 100 a day, 30 minutes per title, never treasure-maps copies or season
 packs, never a fallback release); `STREMIO_MEASURE_ON_OPEN=true` does the same
 for the main profile.
 
+Measuring on open comes too late for the list a child sees first, and Nuvio
+does not fetch an open list again. `STREMIO_KIDS_PREMEASURE_AT=HH:MM`
+(Europe/Copenhagen, off when empty) makes the kids profile go through the films
+on the first screen of its home rows every night: the first
+`STREMIO_KIDS_PREMEASURE_DEPTH` (default 8) films of each row in
+`STREMIO_KIDS_PREMEASURE_ROWS` (comma-separated catalog ids; default the
+catalog's home movie rows outside teen libraries), each film once. A film is
+covered when a library file has measured Danish speech, or when one upload is
+prepared in AltMount and its own file was measured with Danish speech (not
+Dolby Vision without an HDR10 fallback). Otherwise the most promising
+unmeasured upload is prepared and measured: a Danish original, a Danish voice
+track named by the name or the indexer, or `NORDiC.ENG`; after those a Danish
+name tag (`DANiSH`, `DAN.ENG`); 1080p before 720p and 2160p, a Dolby Vision name
+last. When its file has no Danish speech, the next promising upload is tried
+until the film is covered or none is left. Searches, grabs and preparations go
+through Media Manager as for a viewer, so each indexer's limits and pauses and
+Media Manager's grab allowances apply; treasure-maps copies and season packs
+are never prepared. A covered film's card stays ready after a restart while its
+file is on the mount. Each night writes `premeasure/report.json` (every film's
+outcome, the reason a film is still missing, preparations per indexer) and a
+line in `premeasure/history.jsonl` in the kids state folder; every kids movie
+list a viewer opens adds a line to `premeasure/first-lists.jsonl` saying whether
+it had a ready upload with Danish speech, and the report counts the day's first
+lists of the last 24 hours.
+
 The private `/{token}/sources` page (linked from configure) displays the last 50
 searches' per-provider status, raw matches and eligible choices before the
 version limit. It distinguishes no matches, quota, deferral and temporary errors.
