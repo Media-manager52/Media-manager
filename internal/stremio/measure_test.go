@@ -365,11 +365,11 @@ func TestDolbyVisionWithoutFallbackIsMarkedAndComesLater(t *testing.T) {
 	if text := (streamCard{release: profile8}).text(); strings.Contains(text, dolbyVisionOnlyLabel) {
 		t.Fatalf("profile 8 card marked: %q", text)
 	}
-	if !entryLess(streamEntry{release: profile8}, streamEntry{release: profile5}, false, false) || entryLess(streamEntry{release: profile5}, streamEntry{release: profile8}, false, false) {
+	if !entryLessKind(streamEntry{release: profile8}, streamEntry{release: profile5}, false, false, false) || entryLessKind(streamEntry{release: profile5}, streamEntry{release: profile8}, false, false, false) {
 		t.Fatal("profile 5 not after profile 8 at the same resolution")
 	}
 	entries := []streamEntry{{release: profile5, ready: true, size: 9 << 30}, {release: profile8, size: 9 << 30}}
-	if pick := recommended(entries); pick != 1 {
+	if pick := recommendedKind(entries, false); pick != 1 {
 		t.Fatalf("▶ Afspil picked the profile 5 copy (%d)", pick)
 	}
 	// Unmeasured name-only DV is not judged.

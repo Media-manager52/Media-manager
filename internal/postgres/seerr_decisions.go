@@ -10,10 +10,6 @@ import (
 	"uuid"
 )
 
-// ErrSeerrRequestNotPending means the request is not waiting for approval in
-// Seerr, so an owner decision would not apply.
-var ErrSeerrRequestNotPending = errors.New("Seerr request is not waiting for approval")
-
 // SeerrRequestPending reports whether the persisted request is still pending
 // approval in Seerr (Seerr request status 1).
 func (store *Store) SeerrRequestPending(ctx context.Context, instanceID, requestID string) (bool, error) {

@@ -97,3 +97,11 @@ func TestIsSampleMatchesOnlyRealSamples(t *testing.T) {
 		}
 	}
 }
+
+func TestPlayableFile(t *testing.T) {
+	for path, want := range map[string]bool{"a/Show.S01E01.mkv": true, "B.MP4": true, "c.m4v": true, "d.AVI": true, "e.ts": true, "f.mov": false, "g.nfo": false, "noext": false} {
+		if got := PlayableFile(path); got != want {
+			t.Errorf("PlayableFile(%q) = %v, want %v", path, got, want)
+		}
+	}
+}

@@ -50,15 +50,3 @@ const (
 	ProviderContractPath32GetNZBV1 = indexers.ProviderContractPath32GetNZBV1
 	ProviderContractDrunkenSlugV1  = indexers.ProviderContractDrunkenSlugV1
 )
-
-// ValidProviderContractKey lets owner configuration share this exact closed
-// registry without duplicating provider knowledge.
-func ValidProviderContractKey(key string) bool {
-	return indexers.ValidProviderContractKey(key)
-}
-
-// ProviderContractAcceptsEndpoint verifies the owner-selected contract against
-// the small audited origin registry.
-func ProviderContractAcceptsEndpoint(reference ProviderContractRef, endpoint string) bool {
-	return indexers.ProviderContractAcceptsEndpoint(reference, endpoint)
-}

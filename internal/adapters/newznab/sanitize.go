@@ -15,12 +15,6 @@ func SanitizeObservationWithCredential(observation releases.Observation, credent
 	return releases.SanitizeObservationWithCredential(observation, credential)
 }
 
-// SanitizeEvaluation prevents provider-derived evidence values from being
-// copied into durable policy decisions.
-func SanitizeEvaluation(evaluation releases.Evaluation) releases.Evaluation {
-	return releases.SanitizeEvaluation(evaluation)
-}
-
 // SanitizeRawFields returns a detached copy of sanitized raw provider fields.
 func SanitizeRawFields(fields []releases.RawField) []releases.RawField {
 	return releases.SanitizeRawFields(fields)

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import type { APIMedia } from "@/api/client"
-import { searchTitles, sortMedia } from "@/lib/library-filter"
+import { filterMedia, sortMedia } from "@/lib/library-filter"
 
 const media: APIMedia[] = [
   { id: "1", kind: "movie", title: "Ærø", year: 2001, identities: [] },
@@ -27,24 +27,9 @@ describe("sorting by when a title was added", () => {
   })
 })
 
-describe("the search field in the menu", () => {
-  it("needs two characters", () => {
-    expect(searchTitles(media, "b", 6)).toEqual([])
-    expect(searchTitles(media, " b ", 6)).toEqual([])
-  })
-
-  it("puts titles that start with the words before titles that contain them", () => {
-    const more: APIMedia[] = [...media, { id: "5", kind: "movie", title: "Aftenborg", year: 1999, identities: [] }]
-    expect(searchTitles(more, "borg", 6).map((item) => item.title)).toEqual(["Borgen", "Aftenborg", "Den store Borgfest"])
-  })
-
+describe("filtering by search text", () => {
   it("finds aliases and ignores accents", () => {
-    expect(searchTitles(media, "slot", 6).map((item) => item.id)).toEqual(["2"])
-    expect(searchTitles(media, "amel", 6).map((item) => item.id)).toEqual(["3"])
-  })
-
-  it("returns at most the limit", () => {
-    expect(searchTitles(media, "20", 1)).toHaveLength(0)
-    expect(searchTitles(media, "or", 1).map((item) => item.id)).toEqual(["2"])
+    expect(filterMedia(media, "alle", "slot").map((item) => item.id)).toEqual(["2"])
+    expect(filterMedia(media, "alle", "amel").map((item) => item.id)).toEqual(["3"])
   })
 })

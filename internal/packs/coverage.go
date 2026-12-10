@@ -78,6 +78,13 @@ var episodePattern = regexp.MustCompile(`(?i)S(\d{1,3})E(\d{1,3})(?:-E(\d{1,3})|
 var chainedEpisodePattern = regexp.MustCompile(`(?i)E(\d{1,3})`)
 var playableExtensions = map[string]struct{}{".mkv": {}, ".mp4": {}, ".m4v": {}, ".avi": {}, ".ts": {}}
 
+// PlayableFile reports a file with a playable video extension (.mkv, .mp4,
+// .m4v, .avi or .ts, any case). Sample and bonus checks stay with the caller.
+func PlayableFile(path string) bool {
+	_, playable := playableExtensions[strings.ToLower(filepath.Ext(path))]
+	return playable
+}
+
 // EvaluateNumbered keeps inventory paths unchanged while resolving explicitly
 // numbered annual episodes against a verified frozen metadata mapping.
 func EvaluateNumbered(seriesID string, season uint16, expected []ExpectedEpisode, assets []ObservedAsset, numbering EpisodeNumbering) Report {

@@ -3,6 +3,8 @@ package newznab
 import (
 	"strings"
 	"testing"
+
+	"github.com/media-manager/media-manager/internal/indexers"
 )
 
 func TestProviderContractRegistryRequiresExactCanonicalKeys(t *testing.T) {
@@ -13,7 +15,7 @@ func TestProviderContractRegistryRequiresExactCanonicalKeys(t *testing.T) {
 		ProviderContractDrunkenSlugV1,
 	}
 	for _, key := range canonicalKeys {
-		if !ValidProviderContractKey(key) {
+		if !indexers.ValidProviderContractKey(key) {
 			t.Errorf("canonical provider-contract key %q was rejected", key)
 		}
 	}
@@ -45,7 +47,7 @@ func TestProviderContractRegistryRequiresExactCanonicalKeys(t *testing.T) {
 	for _, test := range invalidKeys {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
-			if ValidProviderContractKey(test.key) {
+			if indexers.ValidProviderContractKey(test.key) {
 				t.Fatal("noncanonical provider-contract key was accepted")
 			}
 		})
@@ -73,7 +75,7 @@ func TestProviderContractEndpointRegistryRequiresExactReviewedOrigin(t *testing.
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
-			if got := ProviderContractAcceptsEndpoint(test.reference, test.endpoint); got != test.want {
+			if got := indexers.ProviderContractAcceptsEndpoint(test.reference, test.endpoint); got != test.want {
 				t.Fatalf("accepted=%v, want %v", got, test.want)
 			}
 		})

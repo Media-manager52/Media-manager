@@ -465,7 +465,7 @@ func releaseAttributableQueueFailure(detail string) (string, bool) {
 func selectedMovieAssets(assets []packs.ObservedAsset) []subtitles.Asset {
 	media := make([]packs.ObservedAsset, 0, len(assets))
 	for _, asset := range assets {
-		if playableOutputAsset(asset.RelativePath) && !packs.IsSample(asset.RelativePath) && !movieBonusDirectory(asset.RelativePath) {
+		if packs.PlayableFile(asset.RelativePath) && !packs.IsSample(asset.RelativePath) && !movieBonusDirectory(asset.RelativePath) {
 			media = append(media, asset)
 		}
 	}
@@ -483,7 +483,7 @@ func selectedMovieAssets(assets []packs.ObservedAsset) []subtitles.Asset {
 func movieWithoutPlayableMedia(assets []packs.ObservedAsset) (string, string, bool) {
 	disc := false
 	for _, asset := range assets {
-		if playableOutputAsset(asset.RelativePath) && !packs.IsSample(asset.RelativePath) {
+		if packs.PlayableFile(asset.RelativePath) && !packs.IsSample(asset.RelativePath) {
 			return "", "", false
 		}
 		if discOutputAsset(asset.RelativePath) {
@@ -513,14 +513,6 @@ func movieBonusDirectory(path string) bool {
 		case "extra", "extras", "bonus", "featurettes", "trailers", "samples":
 			return true
 		}
-	}
-	return false
-}
-
-func playableOutputAsset(path string) bool {
-	switch strings.ToLower(filepath.Ext(path)) {
-	case ".mkv", ".mp4", ".m4v", ".avi", ".ts":
-		return true
 	}
 	return false
 }

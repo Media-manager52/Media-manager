@@ -151,7 +151,7 @@ func TestSanitizeObservationAndEvaluationRemoveProviderURLsFromDurableShapes(t *
 	}
 	evaluation := releases.Evaluation{Explanations: []releases.Explanation{{Rule: "provider evidence", Fact: "info", Values: []string{"https://provider.test/value?apikey=" + secret + "&ticket=decision"}, Reason: "safe reason"}}}
 	sanitizedObservation := SanitizeObservation(observation)
-	sanitizedEvaluation := SanitizeEvaluation(evaluation)
+	sanitizedEvaluation := releases.SanitizeEvaluation(evaluation)
 	encoded, err := json.Marshal(struct {
 		Observation releases.Observation `json:"observation"`
 		Evaluation  releases.Evaluation  `json:"evaluation"`

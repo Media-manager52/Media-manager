@@ -54,11 +54,11 @@ func TestViewerTokenOpensItsProfileUnderItsOwnName(t *testing.T) {
 	if response.StatusCode != http.StatusPartialContent || body == "" {
 		t.Fatalf("viewer playback: %d %q", response.StatusCode, body)
 	}
-	renamed, err := store.rename("Mommy", "Mor")
+	renamed, err := store.update("Mommy", ptr("Mor"), nil)
 	if err != nil || renamed.Token != mommy.Token || renamed.Name != "Mor" {
 		t.Fatalf("rename = %+v, %v", renamed, err)
 	}
-	if _, err := store.rename("Mor", "liv"); err != ErrViewerExists {
+	if _, err := store.update("Mor", ptr("liv"), nil); err != ErrViewerExists {
 		t.Fatalf("rename onto another name = %v", err)
 	}
 	if err := store.remove("Liv"); err != nil {

@@ -405,18 +405,15 @@ func highlight(entries []streamEntry, kids, readyFirst bool, kind string) ([]str
 	return out, outRoles
 }
 
-// entryLess orders search results: in kids mode Danish speech leads; next
+// entryLessKind orders search results: in kids mode Danish speech leads; next
 // come ready copies (when readyFirst is set), single episodes/season packs
 // before complete-series packs, main fight cards before prelims, then by
 // resolution. Within the same resolution, releases with Danish speech or
 // subtitle evidence come before releases without (and releases observed
 // without Danish rank below unknown), ahead of source/REMUX and other quality
 // tiers.
-func entryLess(a, b streamEntry, kids, readyFirst bool) bool {
-	return entryLessKind(a, b, kids, readyFirst, false)
-}
-
-// entryLessKind is entryLess for a list of one kind. In a series list Danish
+//
+// In a series list Danish
 // evidence comes before the season pack and the pack before resolution: a
 // pack covers the season with one grab, but never at the cost of Danish
 // subtitles (adults) or speech (kids, already first).
@@ -495,16 +492,13 @@ func entryLessKind(a, b streamEntry, kids, readyFirst, series bool) bool {
 // at least 720p (qualityOrder resolution 3), unless there are none.
 const recommendedMinResolution = 3
 
-// recommended is the best eligible file: highest Danish speech/subtitle
+// recommendedKind is the best eligible file: highest Danish speech/subtitle
 // evidence first, then highest resolution, then the existing list order.
 // Complete series packs and a fight night's prelims only count when nothing
 // else is there.
-func recommended(entries []streamEntry) int {
-	return recommendedKind(entries, false)
-}
-
-// recommendedKind is recommended for a list of one kind. In a series list a
-// season pack wins at equal Danish evidence (score and subtitle evidence).
+//
+// In a series list a season pack wins at equal Danish evidence (score and
+// subtitle evidence).
 func recommendedKind(entries []streamEntry, series bool) int {
 	hasGood := false
 	for _, entry := range entries {

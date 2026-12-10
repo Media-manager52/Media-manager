@@ -95,13 +95,6 @@ func (u *usenetService) loadPremeasured() {
 	}
 }
 
-func (u *usenetService) isPremeasured(imdb string) bool {
-	u.premeasured.mu.Lock()
-	defer u.premeasured.mu.Unlock()
-	_, ok := u.premeasured.films[imdb]
-	return ok
-}
-
 func (u *usenetService) rememberPremeasured(t target, release string) {
 	imdb := t.IMDb
 	raw := u.readyPathFor(t, usenetRelease{Title: release})

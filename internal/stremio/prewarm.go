@@ -45,12 +45,6 @@ type prewarmBudget struct {
 	limit int
 }
 
-func (b *prewarmBudget) reset() {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.day, b.used = "", 0
-}
-
 func (b *prewarmBudget) take(now time.Time) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()

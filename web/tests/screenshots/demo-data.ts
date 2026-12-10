@@ -6,7 +6,7 @@ import { mockApi } from "../browser/mock-api"
 // comes from a real library, and the posters are drawn locally (posterSVG), so
 // generating the images contacts no external service.
 
-export const now = new Date("2026-11-04T10:30:00+01:00")
+const now = new Date("2026-11-04T10:30:00+01:00")
 const at = (minutesAgo: number) => new Date(now.getTime() - minutesAgo * 60_000).toISOString()
 const day = (offset: number) => new Date(now.getTime() + offset * 86_400_000).toISOString().slice(0, 10)
 
