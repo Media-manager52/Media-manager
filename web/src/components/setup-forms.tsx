@@ -52,7 +52,7 @@ const connectionKinds: Array<{ kind: ConnectionKind; title: string; description:
   { kind: "plex", title: "Plex", description: "Plex viser dine film og serier. Media Manager beder Plex om at opdatere, når en fil er klar.", placeholder: "http://plex:32400" },
   { kind: "altmount", title: "AltMount", description: "AltMount henter udgivelserne fra Usenet og gør filerne synlige for Plex.", placeholder: "http://altmount:8080" },
   { kind: "tmdb", title: "TMDB", description: "Valgfri. Søgning efter film og serier, plakater og beskrivelser. Uden TMDB og Seerr søger Media Manager via Plex; TMDB giver flere detaljer og er gratis at oprette.", placeholder: "" },
-  { kind: "mdblist", title: "MDBList", description: "Valgfri. Giver Stremio- og Nuvio-katalogerne deres MDBList-rækker (fx kurerede lister og alderskontrol fra Common Sense) og IMDb-vurderinger. Uden nøglen bygges katalogerne kun fra TMDB.", placeholder: "" },
+  { kind: "mdblist", title: "MDBList", description: "Valgfri, men vigtig for børneprofilen. Offentlige MDBList-lister kommer med i Stremio- og Nuvio-katalogerne uden nøgle. Nøglen giver IMDb-vurderinger og Common Sense-aldersmærker, som børnekatalogerne bruger til at vælge titler, der passer til alderen.", placeholder: "" },
   { kind: "seerr", title: "Seerr", description: "Valgfrit. Media Manager tager imod anmodninger fra Seerr.", placeholder: "http://seerr:5055" },
 ]
 
