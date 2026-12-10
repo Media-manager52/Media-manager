@@ -3,6 +3,7 @@ package stremio
 import (
 	"encoding/json"
 	"os"
+	"slices"
 	"sort"
 	"time"
 )
@@ -52,18 +53,20 @@ func (u *usenetService) capChoicesLocked(background bool) {
 		return
 	}
 	if anyBackground {
-		// At twice the size every background choice goes, still no
-		// viewer's.
+		// At twice the size every background choice goes first.
 		for _, entry := range all {
 			if entry.background {
 				delete(u.choices, entry.id)
 			}
 		}
-		return
+		if len(u.choices) < 2*maxChoices {
+			return
+		}
+		all = slices.DeleteFunc(all, func(entry aged) bool { return entry.background })
 	}
-	if background {
+	if background && len(all) < 2*maxChoices {
 		// Viewers' choices only, and a background one to store: it never
-		// costs a viewer a choice.
+		// costs a viewer a choice (the next viewer's choice trims).
 		return
 	}
 	for _, entry := range all[:len(all)/4] {
