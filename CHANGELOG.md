@@ -4,6 +4,10 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Changed
+
+- **Dependencies updated.** Go: pgx 5.13.0, modernc sqlite 1.64.0, x/sync 0.25.0, x/text 0.44.0. Web: Vite 8.4.1, Tailwind CSS and its Vite plugin 4.3.5 (kept in step), TanStack Query 5.108.4, typescript-eslint 8.74.0, axe-core Playwright 4.14.1. GitHub Actions: checkout 7.0.1, cache and cache/restore 6.1.0, setup-go 7.1.0, setup-node 7.2.0, upload-artifact 7.0.2 (Node 24; the self-hosted runner is newer than the required 2.327.1). The API image's base moves from Alpine 3.23 to 3.25: ffprobe 9.1 (was 8.0.1) gives the same track facts as before on a sample of real files, and pg_dump stays 18.7.
+
 ## [0.1.0-beta.62] - 2026-12-10
 
 ### Changed
