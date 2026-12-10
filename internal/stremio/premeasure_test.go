@@ -26,6 +26,7 @@ type premeasureMM struct {
 	measured map[string]string // release id -> prepared path
 	prepares []string
 	files    []map[string]any // library files of the film
+	budgets  []indexerBudget
 }
 
 func (m *premeasureMM) handler(t *testing.T) http.Handler {
@@ -45,6 +46,8 @@ func (m *premeasureMM) handler(t *testing.T) http.Handler {
 			}
 			reply(200, []any{map[string]any{"id": "m-film", "kind": "movie", "title": "Film", "year": 2019,
 				"identities": []map[string]any{{"namespace": "imdb", "value": "tt0000001", "state": "verified"}}}})
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/streaming/budgets" && m.budgets != nil:
+			reply(200, m.budgets)
 		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/media/m-film/detail":
 			reply(200, map[string]any{"media": map[string]any{"id": "m-film"}, "files": m.files, "workflows": []any{}})
 		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/streaming/search":
@@ -606,5 +609,61 @@ func TestReadyUnmeasuredUploadIsMeasuredAgainLast(t *testing.T) {
 	}
 	if next, ok := u.pickPremeasureCandidate(film, []streamEntry{ready}, map[string]bool{}, false); !ok || next.id != idDanish || !next.remeasure {
 		t.Fatalf("picked %+v ok=%v, want the ready upload measured again", next, ok)
+	}
+}
+
+func TestPremeasureLeavesEachIndexersReserveToViewers(t *testing.T) {
+	plenty := budgetCount{Limit: 1000, Remaining: 900}
+	m := &premeasureMM{
+		releases: []usenetRelease{
+			{ID: idEnglish, Title: "Film.2019.NORDiC.ENG.1080p.WEB-DL-B", Indexer: "Busy"},
+			{ID: idDanish, Title: "Film.2019.NORDiC.ENG.1080p.WEB-DL-B", Indexer: "Free"},
+		},
+		audio: map[string][]string{idEnglish: {"da"}, idDanish: {"da"}},
+		// Busy has 70 of 300 grabs left: under a quarter, kept for viewers.
+		budgets: []indexerBudget{{Indexer: "Busy", Enabled: true, Grabs: budgetCount{Limit: 300, Remaining: 70}, Queries: plenty},
+			{Indexer: "Free", Enabled: true, Grabs: plenty, Queries: plenty}},
+	}
+	a := newPremeasureAddon(t, m, "en")
+	result := a.premeasureOne(context.Background(), a.premeasureFilms()[0])
+	if result.Outcome != premeasureCovered || strings.Join(m.prepares, ",") != idDanish {
+		t.Fatalf("result %+v, prepared %v: want the other indexer's copy", result, m.prepares)
+	}
+	// With the release only on the busy indexer: no grab, back tomorrow.
+	m2 := &premeasureMM{releases: m.releases[:1], audio: m.audio, budgets: m.budgets}
+	b := newPremeasureAddon(t, m2, "en")
+	result = b.premeasureOne(context.Background(), b.premeasureFilms()[0])
+	if result.Outcome != premeasureMissing || !result.Limited || len(m2.prepares) != 0 || !strings.Contains(result.Reason, "gemt til seerne") {
+		t.Fatalf("result %+v, prepared %v", result, m2.prepares)
+	}
+}
+
+func TestPremeasurePausesWhileAnIndexersQueriesAreLow(t *testing.T) {
+	premeasureReservePause = time.Millisecond
+	t.Cleanup(func() { premeasureReservePause = 15 * time.Minute })
+	m := &premeasureMM{budgets: []indexerBudget{{Indexer: "Low", Enabled: true, Grabs: budgetCount{Limit: 100, Remaining: 100}, Queries: budgetCount{Limit: 5000, Remaining: 1000}}}}
+	a := newPremeasureAddon(t, m, "en")
+	if a.usenet.waitForQueries(context.Background(), time.Now().Add(-time.Second)) {
+		t.Fatal("pre-measuring went on with an indexer's queries down to the reserve")
+	}
+	m.mu.Lock()
+	m.budgets[0].Queries.Remaining = 4000
+	m.mu.Unlock()
+	a.usenet.reserve.mu.Lock()
+	a.usenet.reserve.at = time.Time{}
+	a.usenet.reserve.mu.Unlock()
+	if !a.usenet.waitForQueries(context.Background(), time.Now().Add(time.Hour)) {
+		t.Fatal("pre-measuring did not go on once the queries were back")
+	}
+	// Claiming grabs stops at the reserve, also between two reads.
+	a.usenet.reserve.mu.Lock()
+	a.usenet.reserve.budgets["Low"] = indexerBudget{Indexer: "Low", Grabs: budgetCount{Limit: 300, Remaining: 76}}
+	a.usenet.reserve.mu.Unlock()
+	if !a.usenet.takeGrab("Low") || a.usenet.takeGrab("Low") {
+		t.Fatal("a grab was taken from the viewers' reserve")
+	}
+	// Exactly a quarter left is the reserve.
+	if !(budgetCount{Limit: 300, Remaining: 75}).reserved() || (budgetCount{Limit: 300, Remaining: 76}).reserved() {
+		t.Fatal("the reserve is not a quarter")
 	}
 }

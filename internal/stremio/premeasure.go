@@ -136,6 +136,7 @@ func (a *addon) premeasureOne(ctx context.Context, film premeasureFilm) (result 
 	u := a.usenet
 	t := target{Kind: "movie", IMDb: film.ID}
 	ctx = context.WithValue(ctx, backgroundSearch{}, true)
+	u.refreshReserve(ctx)
 	result = premeasureResult{IMDb: film.ID, Name: film.Name, Places: film.Places, Phase: film.Phase}
 	if earlier, ok := u.premeasureShortcut(film, time.Now()); ok {
 		return earlier
@@ -161,6 +162,7 @@ func (a *addon) premeasureOne(ctx context.Context, film premeasureFilm) (result 
 	}
 	danishOriginal := strings.EqualFold(film.Language, "da")
 	tried := map[string]bool{}
+	rejected := 0
 	for {
 		if ctx.Err() != nil {
 			result.Outcome, result.Reason = premeasureMissing, "Natjobbet blev afbrudt"
@@ -183,6 +185,13 @@ func (a *addon) premeasureOne(ctx context.Context, film premeasureFilm) (result 
 			return result
 		}
 		next, ok := u.pickPremeasureCandidate(t, entries, tried, danishOriginal)
+		if !ok && u.pickCandidate(t, entries, tried, danishOriginal, false) {
+			// The promising uploads are on indexers whose grabs are kept
+			// for viewers today.
+			result.Outcome, result.Limited = premeasureMissing, true
+			result.Reason = "De lovende udgaver ligger kun hos indexere, hvis resterende grabs i dag er gemt til seerne; prøves igen i morgen"
+			return result
+		}
 		if !ok {
 			result.Outcome, result.Reason = premeasureMissing, premeasureMissingReason(entries, result.Attempts, u.readyUnmeasured(entries, danishOriginal))
 			if result.Limited {
@@ -190,9 +199,21 @@ func (a *addon) premeasureOne(ctx context.Context, film premeasureFilm) (result 
 			}
 			return result
 		}
-		tried[normalizeReleaseTitle(next.entry.release.Title)] = true
 		info := u.choice(next.id)
 		attempt := premeasureAttempt{Release: next.entry.release.Title, Indexer: info.indexer}
+		if !u.takeGrab(info.indexer) {
+			// Down to the viewers' reserve since it was chosen: the next
+			// choice takes another indexer's copy, or the film comes back
+			// tomorrow. The name is not marked tried.
+			result.Limited = true
+			if rejected++; rejected < 3 {
+				continue
+			}
+			result.Outcome = premeasureMissing
+			result.Reason = "De lovende udgaver ligger kun hos indexere, hvis resterende grabs i dag er gemt til seerne; prøves igen i morgen"
+			return result
+		}
+		tried[normalizeReleaseTitle(next.entry.release.Title)] = true
 		var raw string
 		if next.remeasure {
 			// Ready but never measured (Media Manager's measuring was busy):
@@ -376,12 +397,23 @@ type backgroundSearch struct{}
 // that is not ready (preparing a ready upload again would not measure it).
 // tried holds the normalized names already tried.
 func (u *usenetService) pickPremeasureCandidate(t target, entries []streamEntry, tried map[string]bool, danishOriginal bool) (premeasureCandidate, bool) {
+	return u.pickPremeasureCandidateReserve(t, entries, tried, danishOriginal, true)
+}
+
+// pickCandidate reports whether a candidate exists, with or without the
+// viewers' reserve of grabs.
+func (u *usenetService) pickCandidate(t target, entries []streamEntry, tried map[string]bool, danishOriginal, reserve bool) bool {
+	_, ok := u.pickPremeasureCandidateReserve(t, entries, tried, danishOriginal, reserve)
+	return ok
+}
+
+func (u *usenetService) pickPremeasureCandidateReserve(t target, entries []streamEntry, tried map[string]bool, danishOriginal, reserve bool) (premeasureCandidate, bool) {
 	usable := func(entry streamEntry) (string, bool) {
 		r := entry.release
 		if tried[normalizeReleaseTitle(r.Title)] || isPackEntry(entry) || fightPart(r.Title) > 1 {
 			return "", false
 		}
-		return u.measurableCopy(t, r)
+		return u.measurableCopy(t, r, reserve)
 	}
 	for _, entry := range entries {
 		// Only the measured copy itself: another indexer's copy of the
@@ -426,10 +458,13 @@ func (u *usenetService) pickPremeasureCandidate(t target, entries []streamEntry,
 }
 
 // measurableCopy is the choice to prepare for a card: the card's own copy,
-// or, when that is a treasure-maps copy, another indexer's copy of the same
-// release name.
-func (u *usenetService) measurableCopy(t target, r usenetRelease) (string, bool) {
-	if releaseIDPattern.MatchString(r.ID) && !skipMeasuring(r.Indexer) {
+// or, when that is a treasure-maps copy or (with reserve) its indexer's
+// grabs are kept for viewers, another indexer's copy of the same release.
+func (u *usenetService) measurableCopy(t target, r usenetRelease, reserve bool) (string, bool) {
+	excluded := func(indexer string) bool {
+		return skipMeasuring(indexer) || reserve && u.grabsReserved(indexer)
+	}
+	if releaseIDPattern.MatchString(r.ID) && !excluded(r.Indexer) {
 		return r.ID, true
 	}
 	// The copy from tonight's search: an older choice may have expired.
@@ -438,7 +473,7 @@ func (u *usenetService) measurableCopy(t target, r usenetRelease) (string, bool)
 	defer u.mu.Unlock()
 	best, bestSeen := "", time.Time{}
 	for id, info := range u.choices {
-		if info.target == t && normalizeReleaseTitle(info.title) == name && !skipMeasuring(info.indexer) &&
+		if info.target == t && normalizeReleaseTitle(info.title) == name && !excluded(info.indexer) &&
 			!info.seasonPack && releaseIDPattern.MatchString(id) && !u.blockedLocked(info.healthKey) &&
 			time.Since(info.seenAt) < choiceFreshFor && info.seenAt.After(bestSeen) {
 			best, bestSeen = id, info.seenAt

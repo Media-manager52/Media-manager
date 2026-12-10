@@ -75,6 +75,7 @@ type usenetService struct {
 	pre            prewarmState
 	measures       measureState
 	premeasured    premeasureStore
+	reserve        premeasureReserve
 	limited        map[string]bool
 	mu             sync.Mutex
 	streams        map[string]*preparedStream

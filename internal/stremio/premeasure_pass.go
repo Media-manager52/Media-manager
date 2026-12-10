@@ -372,6 +372,10 @@ func (a *addon) premeasureRun(ctx context.Context, films []premeasureFilm, index
 			done(i, earlier)
 			continue
 		}
+		// The first screen (no end) is never held: a few searches a day.
+		if !until.IsZero() && !a.usenet.waitForQueries(ctx, until) {
+			break
+		}
 		for int(active.Load()) >= premeasureParallelNow(time.Now()) {
 			select {
 			case <-ctx.Done():
@@ -380,6 +384,9 @@ func (a *addon) premeasureRun(ctx context.Context, films []premeasureFilm, index
 			case <-freed:
 			case <-time.After(premeasureSlotPoll):
 			}
+		}
+		if !until.IsZero() && time.Now().After(until) {
+			break
 		}
 		active.Add(1)
 		wg.Add(1)

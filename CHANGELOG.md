@@ -6,6 +6,7 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ### Fixed
 
+- **Pre-measuring leaves each indexer's reserve to viewers.** The kids profile's pre-measuring never prepares a copy from an indexer with a quarter or less of its daily grabs left (another indexer's copy of the same release is used instead; otherwise the film is tried again the next day), and it pauses while an indexer has a quarter or less of its daily queries left. A first night of pre-measuring had used an indexer's whole small daily grab limit. New player-token route `GET /api/v1/streaming/budgets` gives each indexer's grab and query limit, use and remainder (no credentials or addresses).
 - **Pre-measuring never gets in a viewer's way.** Choices listed only by the kids profile's background pre-measuring are forgotten before any a viewer was shown, so a child's open stream list keeps working however much it searches; recording a shown list no longer reads the mount before the list is sent; a promising upload that was prepared but never measured (Media Manager's measuring was busy) is measured again instead of being skipped; the report's first lists cover the last 24 hours.
 
 ## [0.1.0-beta.59] - 2026-12-10

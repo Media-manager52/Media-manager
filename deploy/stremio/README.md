@@ -508,7 +508,11 @@ last. When its file has no Danish speech, the next promising upload is tried
 until the film is covered or none is left. Searches, grabs and preparations go
 through Media Manager as for a viewer, so each indexer's limits and pauses and
 Media Manager's grab allowances apply; treasure-maps copies and season packs
-are never prepared (another indexer's copy of the same release is). A covered
+are never prepared (another indexer's copy of the same release is). It leaves a
+reserve for viewers: no copy is prepared from an indexer with a quarter or less
+of its daily grabs left (another indexer's copy is used, else the film is tried
+again the next day), and it pauses while an indexer has a quarter or less of its
+daily queries left (`GET /api/v1/streaming/budgets`). A covered
 film's card stays ready after a restart while its file is on the mount; a
 measured Danish upload whose file left the mount is prepared again.
 
