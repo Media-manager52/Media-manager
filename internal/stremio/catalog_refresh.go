@@ -55,14 +55,11 @@ func catalogRefreshAt(kids bool) string {
 // installDefaultCatalogConfig keeps the profile's catalog settings the same
 // as the built-in ones (the image's defaults):
 //   - none yet: the built-in settings are installed;
-//   - the same as the built-in ones: nothing to do;
-//   - unchanged since Media Manager installed them (their fingerprint matches
-//     the one it recorded): replaced by the new built-in settings, so every
-//     installation follows the catalogs a new version brings;
+//   - equal to a built-in version this project ever shipped (listed in
+//     config/builtin-history.sha256), so never changed locally: replaced by
+//     the current built-in settings, so every installation follows the
+//     catalogs a new version brings, also across skipped versions;
 //   - changed locally: left alone; they are the owner's own.
-//
-// The fingerprint of the installed built-in settings sits beside the file as
-// <file>.builtin-sha256.
 func installDefaultCatalogConfig(cfg config) {
 	if cfg.CatalogConfig == "" {
 		return
@@ -78,27 +75,18 @@ func installDefaultCatalogConfig(cfg config) {
 		}
 		return
 	}
-	builtinSum := fmt.Sprintf("%x", sha256.Sum256(builtin))
-	marker := cfg.CatalogConfig + ".builtin-sha256"
 	current, err := os.ReadFile(cfg.CatalogConfig)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
+		current = nil
 	case err != nil:
 		logf("catalog config: %v", err)
 		return
-	default:
-		currentSum := fmt.Sprintf("%x", sha256.Sum256(current))
-		recorded, _ := os.ReadFile(marker)
-		if currentSum == builtinSum {
-			if strings.TrimSpace(string(recorded)) != builtinSum {
-				writeFileAtomic(marker, []byte(builtinSum+"\n"), 0o644)
-			}
-			return
-		}
-		if strings.TrimSpace(string(recorded)) != currentSum {
-			logf("catalog config: %s differs from the built-in settings and was changed here; keeping it", cfg.CatalogConfig)
-			return
-		}
+	case bytes.Equal(current, builtin):
+		return
+	case !builtinVersions(name)[fmt.Sprintf("%x", sha256.Sum256(current))]:
+		logf("catalog config: %s was changed here and differs from the built-in settings; keeping it", cfg.CatalogConfig)
+		return
 	}
 	if err := os.MkdirAll(filepath.Dir(cfg.CatalogConfig), 0o700); err != nil {
 		logf("catalog config: %v", err)
@@ -108,14 +96,28 @@ func installDefaultCatalogConfig(cfg config) {
 		logf("catalog config: %v", err)
 		return
 	}
-	if err := writeFileAtomic(marker, []byte(builtinSum+"\n"), 0o644); err != nil {
-		logf("catalog config: %v", err)
-	}
 	if current == nil {
 		logf("catalog config: installed the built-in catalog settings at %s", cfg.CatalogConfig)
 	} else {
 		logf("catalog config: updated %s to this version's built-in catalog settings", cfg.CatalogConfig)
 	}
+}
+
+// builtinVersions are the SHA-256 sums of every built-in version of the
+// named settings file.
+func builtinVersions(name string) map[string]bool {
+	versions := map[string]bool{}
+	raw, err := os.ReadFile(filepath.Join(catalogDefaults(), "config", "builtin-history.sha256"))
+	if err != nil {
+		return versions
+	}
+	for _, line := range strings.Split(string(raw), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) == 2 && !strings.HasPrefix(fields[0], "#") && fields[1] == name {
+			versions[strings.ToLower(fields[0])] = true
+		}
+	}
+	return versions
 }
 
 // catalogScript is the bundled generator, or "" when Media Manager does not
@@ -274,12 +276,6 @@ func (a *addon) refreshCatalog(ctx context.Context, script string, secrets Secre
 	defer os.Remove(stateTmp.Name())
 	state := filepath.Join(data, "availability.json")
 
-	run, cancel := context.WithTimeout(ctx, catalogRefreshTimeout)
-	defer cancel()
-	cmd := exec.CommandContext(run, catalogPython(), "-I", script, "--config", a.cfg.CatalogConfig, "--out", tmp.Name(),
-		"--availability-state", state, "--availability-state-out", stateTmp.Name())
-	// Dates such as "first seen at home" are Danish days.
-	cmd.Env = []string{"PATH=/usr/bin:/bin", "TZ=Europe/Copenhagen", "TMDB_ACCESS_TOKEN=" + tmdb}
 	// MDBList: the addon's STREMIO_MDBLIST_API_KEY, else the MDBList
 	// connection saved on the website.
 	mdblistKey := mediaManagerSecret("STREMIO_MDBLIST_API_KEY")
@@ -288,13 +284,33 @@ func (a *addon) refreshCatalog(ctx context.Context, script string, secrets Secre
 			mdblistKey = strings.TrimSpace(value)
 		}
 	}
-	if mdblistKey != "" {
-		cmd.Env = append(cmd.Env, "MDBLIST_API_KEY="+mdblistKey)
+	// The generator's output never shows a key, even when a provider's
+	// error message echoes the request.
+	output := &redactingWriter{w: logFile, secrets: []string{tmdb, mdblistKey}}
+	generate := func(withMDBList bool) error {
+		run, cancel := context.WithTimeout(ctx, catalogRefreshTimeout)
+		defer cancel()
+		cmd := exec.CommandContext(run, catalogPython(), "-I", script, "--config", a.cfg.CatalogConfig, "--out", tmp.Name(),
+			"--availability-state", state, "--availability-state-out", stateTmp.Name())
+		// Dates such as "first seen at home" are Danish days.
+		cmd.Env = []string{"PATH=/usr/bin:/bin", "TZ=Europe/Copenhagen", "TMDB_ACCESS_TOKEN=" + tmdb}
+		if withMDBList && mdblistKey != "" {
+			cmd.Env = append(cmd.Env, "MDBLIST_API_KEY="+mdblistKey)
+		}
+		cmd.Stdout, cmd.Stderr = output, output
+		return cmd.Run()
 	}
-	cmd.Stdout, cmd.Stderr = logFile, logFile
-	if err := cmd.Run(); err != nil {
-		note("the catalog generator failed: %v; keeping the current snapshot", err)
-		return
+	if err := generate(true); err != nil {
+		if mdblistKey == "" || ctx.Err() != nil {
+			note("the catalog generator failed: %v; keeping the current snapshot", err)
+			return
+		}
+		// A refused or unreachable MDBList must not cost the TMDB rows.
+		note("the catalog generator failed with MDBList (%v); building without it", err)
+		if err := generate(false); err != nil {
+			note("the catalog generator failed: %v; keeping the current snapshot", err)
+			return
+		}
 	}
 
 	installState := func() {
@@ -346,7 +362,19 @@ func (a *addon) refreshCatalog(ctx context.Context, script string, secrets Secre
 		installState()
 		note("unchanged")
 	case snapshotSuspicious:
-		note("new snapshot lost too much; keeping the current one")
+		if !a.settingsNewerThan(live) {
+			note("new snapshot lost too much; keeping the current one")
+			return
+		}
+		// The catalog settings changed since the live snapshot was built
+		// (for example rows a new version removed): the smaller result is
+		// what they ask for.
+		if err := installSnapshot(tmp.Name(), live); err != nil {
+			note("%v", err)
+			return
+		}
+		installState()
+		note("installed the snapshot of the changed catalog settings")
 	default:
 		if err := installSnapshot(tmp.Name(), live); err != nil {
 			note("%v", err)
@@ -355,6 +383,35 @@ func (a *addon) refreshCatalog(ctx context.Context, script string, secrets Secre
 		installState()
 		note("installed new snapshot; the addon reloads it within 30 seconds")
 	}
+}
+
+// settingsNewerThan reports catalog settings changed after path was written.
+func (a *addon) settingsNewerThan(path string) bool {
+	settings, err := os.Stat(a.cfg.CatalogConfig)
+	if err != nil {
+		return false
+	}
+	other, err := os.Stat(path)
+	return err == nil && settings.ModTime().After(other.ModTime())
+}
+
+// redactingWriter replaces secrets in what it writes.
+type redactingWriter struct {
+	w       io.Writer
+	secrets []string
+}
+
+func (r *redactingWriter) Write(p []byte) (int, error) {
+	out := p
+	for _, secret := range r.secrets {
+		if len(secret) >= 8 && bytes.Contains(out, []byte(secret)) {
+			out = bytes.ReplaceAll(out, []byte(secret), []byte("[redacted]"))
+		}
+	}
+	if _, err := r.w.Write(out); err != nil {
+		return 0, err
+	}
+	return len(p), nil
 }
 
 type snapshotVerdict int

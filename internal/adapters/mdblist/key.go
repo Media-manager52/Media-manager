@@ -54,9 +54,15 @@ func CheckAPIKey(ctx context.Context, key, apiURL string, transport http.RoundTr
 	if json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(&body) != nil {
 		return ErrUnavailable
 	}
-	// An invalid key can also come back as 200 with an error field.
+	// An invalid key can also come back as 200 with an error field; a
+	// working one names its account.
 	if message, _ := body["error"].(string); message != "" {
 		return ErrKeyRefused
 	}
-	return nil
+	for _, field := range []string{"user_id", "username", "limits"} {
+		if _, ok := body[field]; ok {
+			return nil
+		}
+	}
+	return ErrUnavailable
 }

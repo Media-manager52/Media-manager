@@ -170,7 +170,7 @@ func (server *Server) checkConnection(ctx context.Context, integration postgres.
 			}
 			return connectionCheck{Detail: "MDBList could not be reached; try again later"}
 		}
-		return connectionCheck{OK: true, Detail: "MDBList accepted the key; the Stremio and Nuvio catalogs use it from their next build"}
+		return connectionCheck{OK: true, Detail: "MDBList accepted the API key"}
 	default:
 		return connectionCheck{Detail: "an indexer is checked by commissioning it"}
 	}

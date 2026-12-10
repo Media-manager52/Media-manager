@@ -6,7 +6,7 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ### Added
 
-- **The built-in catalogs stay the built-in catalogs.** The addon's catalog settings now follow each new version's built-in settings, unless they were changed locally (then they are kept). A fingerprint beside each file records which built-in version was installed. The snapshot is rebuilt soon after its settings change instead of at night.
+- **The built-in catalogs stay the built-in catalogs.** The addon's catalog settings now follow each new version's built-in settings, unless they were changed locally (then they are kept): a copy equal to any built-in version ever shipped (`deploy/stremio/config/builtin-history.sha256`) counts as unchanged, also across skipped versions. The snapshot is rebuilt soon after its settings change, and a smaller result that the changed settings ask for (rows a new version removed) is accepted. A refused MDBList key no longer stops the build (it is built without MDBList), and keys never appear in `refresh.log`.
 - **MDBList connection on the website.** Indstillinger → Forbindelser has an MDBList card. The key is stored encrypted, "Test forbindelse" checks it with MDBList, and the Stremio/Nuvio catalogs use it for their MDBList rows and IMDb ratings from their next build. `STREMIO_MDBLIST_API_KEY` still wins when set. Until now an installation from the Cosmos market had no way to give the catalogs an MDBList key, so about a quarter of the rows were missing.
 
 ## [0.1.0-beta.67] - 2026-12-10

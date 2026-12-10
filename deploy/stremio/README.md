@@ -87,7 +87,9 @@ Compose install.
 6. **Curated catalogs.** Nothing to set up: Media Manager keeps the catalog settings in the
    addon's data folder (`config/catalogs.json`, `config/catalogs-kids.json`) the same as the
    built-in ones. It installs them when there are none, and updates them with each new version
-   as long as they were not changed locally; settings changed locally are kept. It builds each
+   as long as they were not changed locally (equal to a version listed in
+   `deploy/stremio/config/builtin-history.sha256`; append the new hash when you change the
+   built-in files); settings changed locally are kept. It builds each
    profile's snapshot about a minute after the first start (and again soon after its settings
    change), then every night (main 03:45, kids 04:15, Danish time). It needs a TMDB access
    token (`TMDB_ACCESS_TOKEN` or the TMDB connection on the website). The MDBList rows and IMDb

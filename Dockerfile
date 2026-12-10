@@ -39,7 +39,7 @@ COPY --from=ui-build /web/dist /usr/share/media-manager/web
 # addon's data folder when it has none) and the generator Media Manager runs
 # nightly to build the catalog snapshots.
 COPY deploy/stremio/scripts/gen_catalog_snapshot.py /usr/share/media-manager/stremio/
-COPY deploy/stremio/config/catalogs.json deploy/stremio/config/catalogs-kids.json /usr/share/media-manager/stremio/config/
+COPY deploy/stremio/config/catalogs.json deploy/stremio/config/catalogs-kids.json deploy/stremio/config/builtin-history.sha256 /usr/share/media-manager/stremio/config/
 RUN chmod -R u=rwX,go=rX /usr/share/media-manager/stremio
 # A fresh named volume mounted here copies this folder's mode, so the API can
 # create its generated key file whatever user an installer runs it as (the key
