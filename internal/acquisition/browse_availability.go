@@ -80,3 +80,18 @@ func (s *BrowseService) grabsUsedUp(ctx context.Context, indexer string) (bool, 
 	allowance, ok := allowances[indexer]
 	return ok && allowance.Blocked && allowance.Limit > 0, nil
 }
+
+// withoutGrabs leaves out a grab-limited indexer's uploads that would need a
+// grab, as soon as the indexer answers: they never count as the Danish result
+// a search stops waiting for, nor toward the result cap.
+func (s *BrowseService) withoutGrabs(local []browseCandidate, allowances map[string]postgres.IndexerAllowance) []browseCandidate {
+	usable := make([]browseCandidate, 0, len(local))
+	for _, candidate := range local {
+		if allowance, ok := allowances[candidate.release.Indexer]; ok && allowance.Blocked &&
+			(allowance.Limit == 0 || !s.NZBCache.Has(downloadCacheKey(candidate.choice))) {
+			continue
+		}
+		usable = append(usable, candidate)
+	}
+	return usable
+}
