@@ -54,6 +54,7 @@ The [changelog](../CHANGELOG.md) summarizes changes; the
 
 | Release record | Changes |
 | --- | --- |
+| [releases/v0.1.0-beta.58.md](releases/v0.1.0-beta.58.md) | Fifty-eighth public beta (2026-12-10): each person chooses whether their TV shows Dolby Vision |
 | [releases/v0.1.0-beta.57.md](releases/v0.1.0-beta.57.md) | Fifty-seventh public beta (2026-12-10): stream cards mark Dolby Vision without an HDR10 fallback (profile 5) |
 | [releases/v0.1.0-beta.56.md](releases/v0.1.0-beta.56.md) | Fifty-sixth public beta (2026-12-10): NORDiC.ENG uploads suggest Danish speech until measured; each profile has its own measuring budget |
 | [releases/v0.1.0-beta.55.md](releases/v0.1.0-beta.55.md) | Fifty-fifth public beta (2026-12-10): stream cards show the measured spoken and subtitle languages of each prepared upload; the kids profile measures the top cards when a list opens |

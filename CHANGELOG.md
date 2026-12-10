@@ -4,6 +4,8 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+## [0.1.0-beta.58] - 2026-12-10
+
 ### Added
 
 - **Each person chooses whether their TV shows Dolby Vision.** Indstillinger → Stremio/Nuvio → Personer has "Tv kan Dolby Vision" (Ved ikke, Ja, Nej) per person, also `PATCH /api/v1/settings/stremio/viewers/{name}` with `dolby_vision` (`name` is now optional). With Ja, cards of measured Dolby Vision profile 5 files are neither marked nor moved; with Nej they are left out whenever the list has other cards; Ved ikke (and the profile's shared link) keeps the "Kræver Dolby Vision-tv" warning and order. Lists for the three choices are cached apart.
@@ -996,6 +998,7 @@ The first public beta: `main` at `0041902`, database schema 51. Everything Media
 - A subtitle-failed season output remained unpublished, undeleted, and visible for owner review as required.
 - The supported Docker stack, schema 30, production UI build, Go race suite, browser suite, and GitLab pipeline have passing evidence.
 
+[0.1.0-beta.58]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.58
 [0.1.0-beta.57]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.57
 [0.1.0-beta.56]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.56
 [0.1.0-beta.55]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.55
