@@ -13,7 +13,7 @@ and audio and subtitle checks before publication.
 [![Release](https://img.shields.io/github/v/release/Media-manager52/Media-manager?include_prereleases&sort=semver&label=release)](https://github.com/Media-manager52/Media-manager/releases)
 [![License: AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-blue)](LICENSE)
 
-**Latest beta: [v0.1.0-beta.65](https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.65)**
+**Latest beta: [v0.1.0-beta.66](https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.66)**
 
 [Install](#installation) · [Documentation](docs/README.md) · [Releases](https://github.com/Media-manager52/Media-manager/releases) · [Get help](.github/SUPPORT.md)
 
