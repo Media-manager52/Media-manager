@@ -54,6 +54,7 @@ The [changelog](../CHANGELOG.md) summarizes changes; the
 
 | Release record | Changes |
 | --- | --- |
+| [releases/v0.1.0-beta.60.md](releases/v0.1.0-beta.60.md) | Sixtieth public beta (2026-12-10): pre-measuring leaves each indexer's reserve to viewers and never gets in their way |
 | [releases/v0.1.0-beta.59.md](releases/v0.1.0-beta.59.md) | Fifty-ninth public beta (2026-12-10): the kids profile measures its films ahead of time |
 | [releases/v0.1.0-beta.58.md](releases/v0.1.0-beta.58.md) | Fifty-eighth public beta (2026-12-10): each person chooses whether their TV shows Dolby Vision |
 | [releases/v0.1.0-beta.57.md](releases/v0.1.0-beta.57.md) | Fifty-seventh public beta (2026-12-10): stream cards mark Dolby Vision without an HDR10 fallback (profile 5) |

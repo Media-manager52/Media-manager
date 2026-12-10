@@ -4,6 +4,8 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+## [0.1.0-beta.60] - 2026-12-10
+
 ### Fixed
 
 - **Pre-measuring leaves each indexer's reserve to viewers.** The kids profile's pre-measuring never prepares a copy from an indexer with a quarter or less of its daily grabs left (another indexer's copy of the same release is used instead; otherwise the film is tried again the next day), and it pauses while an indexer has a quarter or less of its daily queries left. A first night of pre-measuring had used an indexer's whole small daily grab limit. New player-token route `GET /api/v1/streaming/budgets` gives each indexer's grab and query limit, use and remainder (no credentials or addresses).
@@ -1009,6 +1011,7 @@ The first public beta: `main` at `0041902`, database schema 51. Everything Media
 - A subtitle-failed season output remained unpublished, undeleted, and visible for owner review as required.
 - The supported Docker stack, schema 30, production UI build, Go race suite, browser suite, and GitLab pipeline have passing evidence.
 
+[0.1.0-beta.60]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.60
 [0.1.0-beta.59]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.59
 [0.1.0-beta.58]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.58
 [0.1.0-beta.57]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.57
