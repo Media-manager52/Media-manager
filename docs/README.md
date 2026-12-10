@@ -54,6 +54,7 @@ The [changelog](../CHANGELOG.md) summarizes changes; the
 
 | Release record | Changes |
 | --- | --- |
+| [releases/v0.1.0-beta.62.md](releases/v0.1.0-beta.62.md) | Sixty-second public beta (2026-12-10): season packs come first |
 | [releases/v0.1.0-beta.61.md](releases/v0.1.0-beta.61.md) | Sixty-first public beta (2026-12-10): a season pack is measured once and kids pre-measuring covers series |
 | [releases/v0.1.0-beta.60.md](releases/v0.1.0-beta.60.md) | Sixtieth public beta (2026-12-10): pre-measuring leaves each indexer's reserve to viewers and never gets in their way |
 | [releases/v0.1.0-beta.59.md](releases/v0.1.0-beta.59.md) | Fifty-ninth public beta (2026-12-10): the kids profile measures its films ahead of time |
