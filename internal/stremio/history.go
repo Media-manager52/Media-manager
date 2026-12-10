@@ -222,6 +222,12 @@ func (u *usenetService) rememberPack(info choiceInfo, raw string) {
 		DanishAudio:    info.danishAudio,
 		Size:           info.size,
 	}
+	if info.measured {
+		// What the card showed was measured, not named: it must not stand
+		// as the pack's name evidence (a whole-series pack's other seasons
+		// fall back to that).
+		pack.Evidence, pack.DanishAudio = "", false
+	}
 	if info.measured && measuredUpload(info.measuredPath, packPath, true) {
 		// One measured episode gives every episode's languages (upload
 		// rules).

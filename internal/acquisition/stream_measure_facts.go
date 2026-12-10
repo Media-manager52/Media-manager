@@ -121,7 +121,13 @@ func (s *BrowseService) withMeasurements(ctx context.Context, result BrowseResul
 		measurement, found := measurements[byRelease[index]]
 		inherited := false
 		if !found || measurement.Outcome != "measured" {
+			// An episode this NZB could not be read from takes its
+			// season's languages only from the same NZB.
+			own := measurement
 			measurement, found = uploads[byRelease[index]]
+			if own.Outcome != "" && own.NZBSHA256 != measurement.NZBSHA256 {
+				found = false
+			}
 			inherited = true
 		}
 		if !found || measurement.Outcome != "measured" {
