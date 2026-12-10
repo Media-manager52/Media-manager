@@ -1,0 +1,123 @@
+package stremio
+
+import (
+	"context"
+	"sync"
+	"time"
+)
+
+// Pre-measuring leaves a reserve of every indexer's daily grabs and queries
+// for viewers: it never prepares a copy from an indexer with less than a
+// quarter of its grabs left (another indexer's copy of the same release is
+// used instead), and it pauses while an indexer has less than a quarter of
+// its queries left (a search asks every indexer). Media Manager's own limits
+// and pauses still apply on top. Without the budgets (an older Media
+// Manager, an error) it goes on as before.
+const (
+	premeasureReserveShare = 4 // 1/4 of each limit stays for viewers
+	premeasureBudgetTTL    = 2 * time.Minute
+)
+
+var premeasureReservePause = 15 * time.Minute
+
+// indexerBudget is one indexer's rolling-window budget
+// (GET /api/v1/streaming/budgets).
+type indexerBudget struct {
+	Indexer string      `json:"indexer"`
+	Enabled bool        `json:"enabled"`
+	Grabs   budgetCount `json:"grabs"`
+	Queries budgetCount `json:"queries"`
+}
+
+type budgetCount struct {
+	Limit     int  `json:"limit"`
+	Remaining int  `json:"remaining"`
+	Blocked   bool `json:"blocked"`
+}
+
+// reserved reports a budget down to the viewers' reserve.
+func (b budgetCount) reserved() bool {
+	return b.Limit > 0 && (b.Blocked || b.Remaining*premeasureReserveShare < b.Limit)
+}
+
+type premeasureReserve struct {
+	mu      sync.Mutex
+	at      time.Time
+	budgets map[string]indexerBudget
+	warned  bool
+}
+
+// refreshReserve reads the budgets at most every premeasureBudgetTTL.
+func (u *usenetService) refreshReserve(ctx context.Context) {
+	r := &u.reserve
+	r.mu.Lock()
+	fresh := time.Since(r.at) < premeasureBudgetTTL
+	r.mu.Unlock()
+	if fresh || u.a.mm == nil {
+		return
+	}
+	var list []indexerBudget
+	err := u.a.mm.do(ctx, "GET", "/api/v1/streaming/budgets", nil, &list)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.at = time.Now()
+	if err != nil {
+		if !r.warned {
+			logf("premeasure: indexer budgets unavailable, no viewer reserve: %v", err)
+			r.warned = true
+		}
+		r.budgets = nil
+		return
+	}
+	r.budgets = make(map[string]indexerBudget, len(list))
+	for _, budget := range list {
+		r.budgets[budget.Indexer] = budget
+	}
+}
+
+// grabsReserved reports an indexer whose remaining grabs are kept for
+// viewers.
+func (u *usenetService) grabsReserved(indexer string) bool {
+	u.reserve.mu.Lock()
+	defer u.reserve.mu.Unlock()
+	budget, ok := u.reserve.budgets[indexer]
+	return ok && budget.Grabs.reserved()
+}
+
+// queriesReserved names an enabled indexer whose remaining queries are kept
+// for viewers, or "".
+func (u *usenetService) queriesReserved() string {
+	u.reserve.mu.Lock()
+	defer u.reserve.mu.Unlock()
+	for name, budget := range u.reserve.budgets {
+		if budget.Enabled && budget.Queries.reserved() {
+			return name
+		}
+	}
+	return ""
+}
+
+// waitForQueries pauses pre-measuring while an indexer's queries are down to
+// the viewers' reserve. It reports false when ctx ended or until passed.
+func (u *usenetService) waitForQueries(ctx context.Context, until time.Time) bool {
+	logged := ""
+	for {
+		u.refreshReserve(ctx)
+		name := u.queriesReserved()
+		if name == "" {
+			return true
+		}
+		if name != logged {
+			logf("premeasure: pausing, %s has a quarter or less of its daily queries left for viewers", name)
+			logged = name
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(premeasureReservePause):
+		}
+		if !until.IsZero() && time.Now().After(until) {
+			return false
+		}
+	}
+}

@@ -2106,6 +2106,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/streaming/budgets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every indexer's rolling-window grabs and queries: limit, used, remaining
+         * @description For the addon's background pre-measuring, which leaves a reserve of each indexer's grabs and queries for viewers. Returns no credentials or addresses.
+         *
+         *     No state change and no provider contact. Always safe.
+         */
+        get: operations["streamingBudgets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/streaming/health": {
         parameters: {
             query?: never;
@@ -3964,6 +3986,12 @@ export interface components {
         };
         SourceProbeInput: {
             path?: string;
+        };
+        StreamingBudget: {
+            enabled?: boolean;
+            grabs?: components["schemas"]["Postgres_IndexerAllowance"];
+            indexer?: string;
+            queries?: components["schemas"]["Postgres_IndexerAllowance"];
         };
         StremioAddon: {
             configure_url?: string;
@@ -7978,6 +8006,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope"];
+                };
+            };
+            /** @description Error with a stable code. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    streamingBudgets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. 202 means the work was queued; 204 means an idempotent no-op. */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"] & {
+                        data?: components["schemas"]["StreamingBudget"][];
+                    };
                 };
             };
             /** @description Error with a stable code. */

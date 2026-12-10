@@ -3210,6 +3210,23 @@
         },
         "type": "object"
       },
+      "StreamingBudget": {
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "grabs": {
+            "$ref": "#/components/schemas/Postgres_IndexerAllowance"
+          },
+          "indexer": {
+            "type": "string"
+          },
+          "queries": {
+            "$ref": "#/components/schemas/Postgres_IndexerAllowance"
+          }
+        },
+        "type": "object"
+      },
       "StremioAddon": {
         "properties": {
           "configure_url": {
@@ -9609,6 +9626,63 @@
           "discovery"
         ],
         "x-mm-auth": "owner",
+        "x-mm-effect": "read"
+      }
+    },
+    "/api/v1/streaming/budgets": {
+      "get": {
+        "description": "For the addon's background pre-measuring, which leaves a reserve of each indexer's grabs and queries for viewers. Returns no credentials or addresses.\n\nNo state change and no provider contact. Always safe.",
+        "operationId": "streamingBudgets",
+        "responses": {
+          "2XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "items": {
+                            "$ref": "#/components/schemas/StreamingBudget"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success. 202 means the work was queued; 204 means an idempotent no-op."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error with a stable code."
+          }
+        },
+        "security": [
+          {
+            "ownerToken": []
+          },
+          {
+            "playerToken": []
+          }
+        ],
+        "summary": "Every indexer's rolling-window grabs and queries: limit, used, remaining",
+        "tags": [
+          "streaming"
+        ],
+        "x-mm-auth": "owner_or_player",
         "x-mm-effect": "read"
       }
     },
