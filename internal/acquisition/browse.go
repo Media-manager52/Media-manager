@@ -624,6 +624,10 @@ func oldBoysBrowseRequest(in BrowseInput) oldboys.SearchRequest {
 	return oldboys.SearchRequest{Name: title, Category: category, Page: 1}
 }
 
+// wrestlingEventTitle catches wrestling events often listed without the
+// promotion's name.
+var wrestlingEventTitle = regexp.MustCompile(`(?i)\b(WrestleMania|SummerSlam|Royal Rumble|Survivor Series|Elimination Chamber)\b`)
+
 // oldBoysSportsEvent reports a sports event (wrestling, UFC, boxing) under
 // the requested or any saved title. OldBoys is used for films and TV series
 // only, so stream lists of sports events never ask it.
@@ -635,7 +639,7 @@ func oldBoysSportsEvent(in BrowseInput, media catalog.MediaItem) bool {
 		return true
 	}
 	for _, title := range append([]string{in.Title}, media.SavedTitles()...) {
-		if sportsEventTitle.MatchString(strings.TrimSpace(title)) {
+		if sportsEventTitle.MatchString(strings.TrimSpace(title)) || wrestlingEventTitle.MatchString(title) {
 			return true
 		}
 		if _, ok := parseFightCard(title); ok {

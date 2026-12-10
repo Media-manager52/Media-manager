@@ -33,6 +33,7 @@ func TestOldBoysIsNeverAskedForSports(t *testing.T) {
 		{BrowseInput{Kind: catalog.KindMovie, Title: "WWE WrestleMania 41", Year: 2025}, ""},
 		{BrowseInput{Kind: catalog.KindMovie, Title: "UFC Fight Night", Year: 2026, Event: "ufc:2026-11-21"}, ""},
 		{BrowseInput{Kind: catalog.KindSeries, Title: "WWE Raw", Season: 2025, Episode: 1}, ""},
+		{BrowseInput{Kind: catalog.KindMovie, Title: "WrestleMania 42", Year: 2026}, ""},
 		{BrowseInput{Kind: catalog.KindMovie, Title: "Fight Night 100", Year: 2024}, "UFC Fight Night 100"},
 	} {
 		media := catalog.MediaItem{Kind: test.in.Kind, Title: test.in.Title, Year: &year}
