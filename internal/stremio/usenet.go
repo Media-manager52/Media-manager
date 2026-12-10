@@ -422,6 +422,7 @@ func (u *usenetService) evictPrepared(title string) {
 	u.mu.Lock()
 	delete(u.preparedTitles, normalizeReleaseTitle(title))
 	u.mu.Unlock()
+	u.forgetPremeasured(title, "")
 }
 func (u *usenetService) choice(id string) choiceInfo {
 	u.mu.Lock()

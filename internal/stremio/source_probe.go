@@ -187,6 +187,7 @@ func (u *usenetService) evictPreparedByPath(raw string) {
 		}
 	}
 	u.mu.Unlock()
+	u.forgetPremeasured("", raw)
 	if changed && u.a != nil {
 		u.a.invalidateStreams()
 	}

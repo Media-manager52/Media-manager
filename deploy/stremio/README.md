@@ -500,8 +500,10 @@ last. When its file has no Danish speech, the next promising upload is tried
 until the film is covered or none is left. Searches, grabs and preparations go
 through Media Manager as for a viewer, so each indexer's limits and pauses and
 Media Manager's grab allowances apply; treasure-maps copies and season packs
-are never prepared. A covered film's card stays ready after a restart while its
-file is on the mount. Each night writes `premeasure/report.json` (every film's
+are never prepared (another indexer's copy of the same release is). A night
+ends after four hours at the latest. A covered film's card stays ready after a
+restart while its file is on the mount; a measured Danish upload whose file left
+the mount is prepared again the next night. Each night writes `premeasure/report.json` (every film's
 outcome, the reason a film is still missing, preparations per indexer) and a
 line in `premeasure/history.jsonl` in the kids state folder; every kids movie
 list a viewer opens adds a line to `premeasure/first-lists.jsonl` saying whether

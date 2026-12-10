@@ -156,13 +156,24 @@ func TestPremeasureTriesTheNextPromisingUploadUntilDanish(t *testing.T) {
 	if !restarted.usenet.isPrepared("Film.2019.NORDiC.ENG.2160p.WEB-DL-A") || !restarted.usenet.isPremeasured("tt0000001") {
 		t.Fatal("the covered film is not ready after a restart")
 	}
+	// The file leaves AltMount; last night's preparation record is gone
+	// too (a restart drops records older than a day).
 	if err := os.RemoveAll(filepath.Join(m.root, "nuvio", idDanish)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(a.cfg.UsenetStateDir, idDanish+".json")); err != nil {
 		t.Fatal(err)
 	}
 	gone := newAddon(a.cfg, a.mm, cinemeta{})
 	gone.usenet.loadPremeasured()
-	if gone.usenet.isPrepared("Film.2019.NORDiC.ENG.2160p.WEB-DL-A") || gone.usenet.isPremeasured("tt0000001") {
+	if gone.usenet.isPrepared("Film.2019.NORDiC.ENG.2160p.WEB-DL-A") {
 		t.Fatal("a file that left AltMount still counts as ready")
+	}
+	// The next night prepares the measured Danish upload again.
+	gone.cfg.PremeasureRows, gone.cfg.PremeasureDepth = a.cfg.PremeasureRows, a.cfg.PremeasureDepth
+	if result := gone.premeasureOne(context.Background(), films[0]); result.Outcome != premeasureCovered ||
+		len(result.Attempts) != 1 || result.Attempts[0].Result != attemptPreparedAgain {
+		t.Fatalf("after the file left the mount: %+v", result)
 	}
 }
 
@@ -184,11 +195,11 @@ func TestPremeasureSaysWhyAFilmIsStillMissing(t *testing.T) {
 	if !strings.Contains(result.Reason, "1 uden dansk tale") || !strings.Contains(result.Reason, "1 kunne ikke klargøres") {
 		t.Fatalf("reason = %q", result.Reason)
 	}
-	none := premeasureMissingReason([]streamEntry{{}, {}}, nil)
+	none := premeasureMissingReason([]streamEntry{{}, {}}, nil, 0)
 	if !strings.Contains(none, "Ingen af de 2 udgaver") {
 		t.Fatalf("reason without promising uploads = %q", none)
 	}
-	if premeasureMissingReason(nil, nil) != "Ingen udgaver fundet hos indexerne" {
+	if premeasureMissingReason(nil, nil, 0) != "Ingen udgaver fundet hos indexerne" {
 		t.Fatal("reason without uploads")
 	}
 }
@@ -218,17 +229,67 @@ func TestPremeasureCountsALibraryFileWithDanishSpeech(t *testing.T) {
 }
 
 func TestPremeasureReadyMeasuredDanishIsPreparedAgain(t *testing.T) {
+	root := t.TempDir()
+	a := newAddon(config{KidsMode: true, UsenetEnabled: true, UsenetStateDir: t.TempDir(), AltMountRoot: root, AddonToken: testToken}, nil, cinemeta{})
+	u, film := a.usenet, target{Kind: "movie", IMDb: "tt0000001"}
 	entries := []streamEntry{
 		{release: usenetRelease{ID: idEnglish, Title: "Film.2019.DKDUB.1080p-B", Indexer: "One"}},
 		{release: usenetRelease{ID: idDanish, Title: "Film.2019.2160p-A", Indexer: "One", Facts: measuredFacts("da")}},
 	}
-	next, again, ok := pickPremeasureCandidate(entries, map[string]bool{}, false)
-	if !ok || !again || next.release.ID != idDanish {
-		t.Fatalf("picked %+v again=%v ok=%v", next.release, again, ok)
+	next, ok := u.pickPremeasureCandidate(film, entries, map[string]bool{}, false)
+	if !ok || !next.again || next.id != idDanish {
+		t.Fatalf("picked %+v ok=%v", next, ok)
+	}
+	// A ready mark whose file left the mount does not hide the upload.
+	u.rememberPrepared("/nuvio/gone/movie.mkv", "Film.2019.2160p-A")
+	entries[1].ready = true
+	if next, ok := u.pickPremeasureCandidate(film, entries, map[string]bool{}, false); !ok || !next.again || u.isPrepared("Film.2019.2160p-A") {
+		t.Fatalf("stale ready mark: picked %+v ok=%v", next, ok)
 	}
 	dolbyVision := []streamEntry{{release: usenetRelease{ID: idDanish, Title: "Film.2019.2160p-A", Indexer: "One", Facts: append(measuredFacts("da"), releaseFact{Name: "dv_profile", Values: []string{"5"}, State: "observed"})}}}
-	if _, _, ok := pickPremeasureCandidate(dolbyVision, map[string]bool{}, false); ok {
+	if _, ok := u.pickPremeasureCandidate(film, dolbyVision, map[string]bool{}, false); ok {
 		t.Fatal("a Danish file that needs a Dolby Vision TV is prepared again as if it covered the film")
+	}
+}
+
+func TestPremeasurePreparesAnotherIndexersCopyInsteadOfTreasureMaps(t *testing.T) {
+	a := newAddon(config{KidsMode: true, UsenetEnabled: true, UsenetStateDir: t.TempDir(), AltMountRoot: t.TempDir(), AddonToken: testToken}, nil, cinemeta{})
+	u, film := a.usenet, target{Kind: "movie", IMDb: "tt0000001"}
+	title := "Film.2019.NORDiC.ENG.1080p.WEB-DL-B"
+	u.mu.Lock()
+	u.choices[idTreas] = choiceInfo{title: title, indexer: "treasure-maps {DK}", target: film}
+	u.choices[idEnglish] = choiceInfo{title: title, indexer: "One", target: film}
+	u.mu.Unlock()
+	entries := []streamEntry{{release: usenetRelease{ID: idTreas, Title: title, Indexer: "treasure-maps {DK}"}}}
+	next, ok := u.pickPremeasureCandidate(film, entries, map[string]bool{}, false)
+	if !ok || next.id != idEnglish {
+		t.Fatalf("picked %+v ok=%v, want the other indexer's copy", next, ok)
+	}
+	u.mu.Lock()
+	delete(u.choices, idEnglish)
+	u.mu.Unlock()
+	if _, ok := u.pickPremeasureCandidate(film, entries, map[string]bool{}, false); ok {
+		t.Fatal("a treasure-maps copy was picked")
+	}
+}
+
+func TestPremeasureKeepsCoveredFilmsWhileTheMountIsDown(t *testing.T) {
+	state := t.TempDir()
+	cfg := config{KidsMode: true, UsenetEnabled: true, UsenetStateDir: state, AltMountRoot: t.TempDir(), AddonToken: testToken}
+	a := newAddon(cfg, nil, cinemeta{})
+	a.usenet.premeasured.films = map[string]premeasuredFilm{"tt0000001": {Release: "Film.2019.1080p-A", Path: "/nuvio/a/movie.mkv", CoveredAt: time.Now()}}
+	a.usenet.saveCovered()
+	restarted := newAddon(cfg, nil, cinemeta{})
+	restarted.usenet.loadPremeasured()
+	if restarted.usenet.isPrepared("Film.2019.1080p-A") {
+		t.Fatal("a file that is not on the mount counts as ready")
+	}
+	restarted.usenet.rememberPrepared("/nuvio/b/movie.mkv", "Film.2019.1080p-B")
+	restarted.usenet.rememberPremeasured("tt0000002", "Film.2019.1080p-B")
+	again := newAddon(cfg, nil, cinemeta{})
+	again.usenet.loadPremeasured()
+	if !again.usenet.isPremeasured("tt0000001") || !again.usenet.isPremeasured("tt0000002") {
+		t.Fatal("a covered film was lost while its file was not on the mount")
 	}
 }
 
