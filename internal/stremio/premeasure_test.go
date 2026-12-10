@@ -535,3 +535,45 @@ func TestFirstScreenIsSearchedAgainUnlessCoveredRecently(t *testing.T) {
 		t.Fatal("a first-screen film was not checked again the next run")
 	}
 }
+
+func TestBackgroundChoicesAreForgottenBeforeAViewersList(t *testing.T) {
+	a := newAddon(config{KidsMode: true, UsenetEnabled: true, UsenetStateDir: t.TempDir(), AltMountRoot: t.TempDir(), AddonToken: testToken}, nil, cinemeta{})
+	u, film := a.usenet, target{Kind: "movie", IMDb: "tt0000001"}
+	// The oldest choice is the one a child's open list shows.
+	u.rememberChoice(usenetRelease{ID: idEnglish, Title: "Film.2019.1080p-A"}, film, "Film", 2019, false)
+	for i := 0; i < maxChoices; i++ {
+		u.rememberChoice(usenetRelease{ID: fmt.Sprintf("bg-%d", i), Title: "Other.2019.1080p-B"}, film, "Other", 2019, true)
+	}
+	if u.choice(idEnglish).target != film {
+		t.Fatal("pre-measuring pushed a viewer's choice out")
+	}
+	// A background search does not turn a viewer's choice into a background one.
+	u.rememberChoice(usenetRelease{ID: idEnglish, Title: "Film.2019.1080p-A"}, film, "Film", 2019, true)
+	u.mu.Lock()
+	background := u.choices[idEnglish].background
+	u.mu.Unlock()
+	if background {
+		t.Fatal("a viewer's choice became a background choice")
+	}
+}
+
+func TestReadyUnmeasuredUploadIsMeasuredAgainLast(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "nuvio", "a"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "nuvio", "a", "movie.mkv"), []byte("0123456789"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a := newAddon(config{KidsMode: true, UsenetEnabled: true, UsenetStateDir: t.TempDir(), AltMountRoot: root, AddonToken: testToken}, nil, cinemeta{})
+	u, film := a.usenet, target{Kind: "movie", IMDb: "tt0000001"}
+	u.rememberPrepared("/nuvio/a/movie.mkv", "Film.2019.NORDiC.ENG.1080p-A")
+	ready := streamEntry{release: usenetRelease{ID: idDanish, Title: "Film.2019.NORDiC.ENG.1080p-A", Indexer: "One"}, ready: true}
+	other := streamEntry{release: usenetRelease{ID: idEnglish, Title: "Film.2019.DKDUB.720p-B", Indexer: "One"}}
+	if next, ok := u.pickPremeasureCandidate(film, []streamEntry{ready, other}, map[string]bool{}, false); !ok || next.id != idEnglish || next.remeasure {
+		t.Fatalf("picked %+v, want the unprepared upload first", next)
+	}
+	if next, ok := u.pickPremeasureCandidate(film, []streamEntry{ready}, map[string]bool{}, false); !ok || next.id != idDanish || !next.remeasure {
+		t.Fatalf("picked %+v ok=%v, want the ready upload measured again", next, ok)
+	}
+}

@@ -66,6 +66,8 @@ type choiceInfo struct {
 	// release follows the same order the viewer saw.
 	rank   int
 	seenAt time.Time
+	// background: only a background search (pre-measuring) listed it.
+	background bool
 }
 
 type usenetService struct {
@@ -195,11 +197,17 @@ func (u *usenetService) loadPreparedTitles() {
 		}
 	}
 }
-func (u *usenetService) rememberChoice(release usenetRelease, t target, displayTitle string, year int) {
+
+// rememberChoice registers a release a list may show. A background search
+// (pre-measuring) marks its new choices, so they are forgotten before any a
+// viewer was shown.
+func (u *usenetService) rememberChoice(release usenetRelease, t target, displayTitle string, year int, background bool) {
 	size, _ := strconv.ParseInt(release.value("size"), 10, 64)
 	u.mu.Lock()
 	u.capChoicesLocked()
-	u.choices[release.ID] = choiceInfo{seenAt: time.Now(), media: t.Kind + ":" + t.IMDb, indexer: release.Indexer, title: release.Title, displayTitle: displayTitle, evidence: release.subtitleLabel(), size: size, healthKey: releaseHealthKey(release), year: year, target: t, seasonPack: release.value("release_scope") == "season_pack" || isSeasonPack(release.Title), danishAudio: hasDanishAudio(release), measured: isMeasured(release), measuredPath: measuredPath(release), needsDolbyVision: needsDolbyVision(release)}
+	previous, known := u.choices[release.ID]
+	background = background && (!known || previous.background)
+	u.choices[release.ID] = choiceInfo{background: background, seenAt: time.Now(), media: t.Kind + ":" + t.IMDb, indexer: release.Indexer, title: release.Title, displayTitle: displayTitle, evidence: release.subtitleLabel(), size: size, healthKey: releaseHealthKey(release), year: year, target: t, seasonPack: release.value("release_scope") == "season_pack" || isSeasonPack(release.Title), danishAudio: hasDanishAudio(release), measured: isMeasured(release), measuredPath: measuredPath(release), needsDolbyVision: needsDolbyVision(release)}
 
 	info := u.choices[release.ID]
 	u.mu.Unlock()
@@ -634,7 +642,7 @@ func (u *usenetService) searchEntries(ctx context.Context, t target) ([]streamEn
 		if u.isBlocked(key) {
 			continue
 		}
-		u.rememberChoice(release, t, title, year)
+		u.rememberChoice(release, t, title, year, ctx.Value(backgroundSearch{}) != nil)
 		usable = append(usable, release)
 	}
 	u.rememberSourceReport(t, title, result, usable)

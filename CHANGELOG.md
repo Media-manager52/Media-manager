@@ -6,6 +6,12 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+## Unreleased
+
+### Fixed
+
+- **Pre-measuring never gets in a viewer's way.** Choices listed only by the kids profile's background pre-measuring are forgotten before any a viewer was shown, so a child's open stream list keeps working however much it searches; recording a shown list no longer reads the mount before the list is sent; a promising upload that was prepared but never measured (Media Manager's measuring was busy) is measured again instead of being skipped; the report's first lists cover the last 24 hours.
+
 ## [0.1.0-beta.59] - 2026-12-10
 
 ### Added

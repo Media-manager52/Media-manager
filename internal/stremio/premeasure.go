@@ -135,6 +135,7 @@ func loadPremeasureSettings(cfg *config) error {
 func (a *addon) premeasureOne(ctx context.Context, film premeasureFilm) (result premeasureResult) {
 	u := a.usenet
 	t := target{Kind: "movie", IMDb: film.ID}
+	ctx = context.WithValue(ctx, backgroundSearch{}, true)
 	result = premeasureResult{IMDb: film.ID, Name: film.Name, Places: film.Places, Phase: film.Phase}
 	if earlier, ok := u.premeasureShortcut(film, time.Now()); ok {
 		return earlier
@@ -192,7 +193,15 @@ func (a *addon) premeasureOne(ctx context.Context, film premeasureFilm) (result 
 		tried[normalizeReleaseTitle(next.entry.release.Title)] = true
 		info := u.choice(next.id)
 		attempt := premeasureAttempt{Release: next.entry.release.Title, Indexer: info.indexer}
-		raw, err := u.premeasurePrepare(ctx, next.id)
+		var raw string
+		if next.remeasure {
+			// Ready but never measured (Media Manager's measuring was busy):
+			// asking Media Manager to prepare it again measures it; the
+			// file and the NZB are usually reused.
+			raw, err = u.prepareUpstream(ctx, next.id)
+		} else {
+			raw, err = u.premeasurePrepare(ctx, next.id)
+		}
 		if err != nil {
 			attempt.Result = attemptFailedPrefix + err.Error()
 			result.Attempts = append(result.Attempts, attempt)
@@ -252,7 +261,8 @@ func (a *addon) noteKidsList(ctx context.Context, t target, streams []map[string
 	}
 	library, _ := a.libraryDanish.Load(t.Kind + ":" + t.stremioID())
 	danish, _ := library.(bool)
-	a.usenet.noteList(ctx, t, streams, danish)
+	// Never on the viewer's way: it reads the mount and writes a file.
+	go a.usenet.noteList(context.WithoutCancel(ctx), t, streams, danish)
 }
 
 // premeasureSearch is the film's search, asked again when a slow provider
@@ -348,12 +358,16 @@ func isPackEntry(entry streamEntry) bool {
 
 // premeasureCandidate is an upload to prepare: id is the copy prepared
 // (never a treasure-maps copy), again marks a measured Danish upload that is
-// no longer ready.
+// no longer ready, remeasure a ready upload that was never measured.
 type premeasureCandidate struct {
-	entry streamEntry
-	id    string
-	again bool
+	entry     streamEntry
+	id        string
+	again     bool
+	remeasure bool
 }
+
+// backgroundSearch marks a search made by pre-measuring (rememberChoice).
+type backgroundSearch struct{}
 
 // pickPremeasureCandidate is the next upload to prepare: a measured Danish
 // upload that is no longer ready, else the most promising unmeasured upload
@@ -394,7 +408,19 @@ func (u *usenetService) pickPremeasureCandidate(t target, entries []streamEntry,
 			best, bestKey, found = premeasureCandidate{entry: entry, id: id}, key, true
 		}
 	}
-	return best, found
+	if found {
+		return best, true
+	}
+	// Last: a promising upload that is ready but was never measured.
+	for _, entry := range entries {
+		if isMeasured(entry.release) || premeasureTier(entry.release, danishOriginal) == 0 || !u.onMount(entry, false) {
+			continue
+		}
+		if id, ok := usable(entry); ok && id == entry.release.ID {
+			return premeasureCandidate{entry: entry, id: id, remeasure: true}, true
+		}
+	}
+	return best, false
 }
 
 // measurableCopy is the choice to prepare for a card: the card's own copy,

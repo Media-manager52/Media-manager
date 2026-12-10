@@ -436,5 +436,5 @@ func (u *usenetService) summarizePremeasure(report *premeasureReport, films []pr
 		}
 	}
 	report.MeasureSet = u.measureSetNow(outcomes)
-	report.FirstLists = u.firstListsSince(report.Started.Add(-24 * time.Hour))
+	report.FirstLists = u.firstListsSince(time.Now().Add(-24 * time.Hour))
 }
