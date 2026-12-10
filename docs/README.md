@@ -54,6 +54,7 @@ The [changelog](../CHANGELOG.md) summarizes changes; the
 
 | Release record | Changes |
 | --- | --- |
+| [releases/v0.1.0-beta.67.md](releases/v0.1.0-beta.67.md) | Sixty-seventh public beta (2026-12-10): the addon's curated catalogs come with every installation |
 | [releases/v0.1.0-beta.66.md](releases/v0.1.0-beta.66.md) | Sixty-sixth public beta (2026-12-10): cleanup without behaviour change: dead code, stale docs and scripts |
 | [releases/v0.1.0-beta.65.md](releases/v0.1.0-beta.65.md) | Sixty-fifth public beta (2026-12-10): OldBoys searches films by year, 2 s pacing, DK tag, no sports; pre-measuring spares small grab allowances |
 | [releases/v0.1.0-beta.64.md](releases/v0.1.0-beta.64.md) | Sixty-fourth public beta (2026-12-10): an indexer at its grab limit no longer hides uploads that need no grab |
