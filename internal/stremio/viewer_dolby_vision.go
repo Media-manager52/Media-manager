@@ -3,6 +3,7 @@ package stremio
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 )
@@ -31,36 +32,49 @@ var dolbyVisionCacheSuffixes = []string{"", "|dv:yes", "|dv:no"}
 
 // dolbyVisionCacheSuffix keeps lists built for different choices apart.
 func dolbyVisionCacheSuffix(ctx context.Context) string {
-	if choice := viewerFrom(ctx).DolbyVision; choice != DolbyVisionUnknown {
+	switch choice := viewerFrom(ctx).DolbyVision; choice {
+	case DolbyVisionYes, DolbyVisionNo:
 		return "|dv:" + choice
 	}
 	return ""
 }
 
-// applyDolbyVisionChoice adapts a stream list to the viewer's TV.
+// applyDolbyVisionChoice adapts the indexer cards to a viewer whose TV shows
+// Dolby Vision: profile 5 is then like any other file. (A viewer without
+// Dolby Vision is handled on the whole list, see withoutDolbyVisionOnly.)
 func applyDolbyVisionChoice(ctx context.Context, entries []streamEntry) []streamEntry {
-	switch viewerFrom(ctx).DolbyVision {
-	case DolbyVisionYes:
-		out := make([]streamEntry, len(entries))
-		for i, entry := range entries {
-			if needsDolbyVision(entry.release) {
-				entry.release = withoutDolbyVisionProfile(entry.release)
-			}
-			out[i] = entry
-		}
-		return out
-	case DolbyVisionNo:
-		kept := make([]streamEntry, 0, len(entries))
-		for _, entry := range entries {
-			if !needsDolbyVision(entry.release) {
-				kept = append(kept, entry)
-			}
-		}
-		if len(kept) > 0 {
-			return kept
-		}
+	if viewerFrom(ctx).DolbyVision != DolbyVisionYes {
+		return entries
 	}
-	return entries
+	out := make([]streamEntry, len(entries))
+	for i, entry := range entries {
+		if needsDolbyVision(entry.release) {
+			entry.release = withoutDolbyVisionProfile(entry.release)
+		}
+		out[i] = entry
+	}
+	return out
+}
+
+// withoutDolbyVisionOnly leaves profile-5 cards out of a complete list
+// (library, saved packs, shared Plex and indexer cards together) for a
+// viewer whose TV has no Dolby Vision, unless nothing else would be left.
+func (a *addon) withoutDolbyVisionOnly(ctx context.Context, streams []map[string]any) []map[string]any {
+	if viewerFrom(ctx).DolbyVision != DolbyVisionNo || a.usenet == nil {
+		return streams
+	}
+	kept := make([]map[string]any, 0, len(streams))
+	for _, stream := range streams {
+		address, _ := stream["url"].(string)
+		if _, id, found := strings.Cut(address, "/usenet/"); found && a.usenet.choice(id).needsDolbyVision {
+			continue
+		}
+		kept = append(kept, stream)
+	}
+	if len(kept) == 0 {
+		return streams
+	}
+	return kept
 }
 
 // withoutDolbyVisionProfile drops the profile facts, so the card is shown
@@ -82,33 +96,65 @@ func viewerLink(base string, viewer Viewer) ViewerLink {
 
 // setDolbyVision stores a person's Dolby Vision choice.
 func (store *viewerStore) setDolbyVision(name, choice string) (Viewer, error) {
-	if !ValidDolbyVision(choice) {
+	return store.update(name, nil, &choice)
+}
+
+// update renames a person and/or sets their Dolby Vision choice under one
+// lock and one save. A nil field is kept.
+func (store *viewerStore) update(name string, newName, dolbyVision *string) (Viewer, error) {
+	if dolbyVision != nil && !ValidDolbyVision(*dolbyVision) {
 		return Viewer{}, ErrViewerInvalid
+	}
+	if newName != nil {
+		trimmed := strings.TrimSpace(*newName)
+		if !validViewerName(trimmed) {
+			return Viewer{}, ErrViewerInvalid
+		}
+		newName = &trimmed
 	}
 	store.mu.Lock()
 	defer store.mu.Unlock()
 	store.checkedAt = time.Time{}
 	store.reloadLocked()
+	index := -1
 	for i, existing := range store.viewers {
 		if strings.EqualFold(existing.Name, strings.TrimSpace(name)) {
-			next := append([]Viewer(nil), store.viewers...)
-			next[i].DolbyVision = choice
-			if err := store.saveListLocked(next); err != nil {
-				return Viewer{}, fmt.Errorf("save viewers: %w", err)
-			}
-			store.viewers = next
-			return next[i], nil
+			index = i
+		} else if newName != nil && strings.EqualFold(existing.Name, *newName) {
+			return Viewer{}, ErrViewerExists
 		}
 	}
-	return Viewer{}, ErrViewerNotFound
+	if index < 0 {
+		return Viewer{}, ErrViewerNotFound
+	}
+	next := append([]Viewer(nil), store.viewers...)
+	if newName != nil {
+		next[index].Name = *newName
+	}
+	if dolbyVision != nil {
+		next[index].DolbyVision = *dolbyVision
+	}
+	updated := next[index]
+	sort.SliceStable(next, func(i, j int) bool {
+		return strings.ToLower(next[i].Name) < strings.ToLower(next[j].Name)
+	})
+	if err := store.saveListLocked(next); err != nil {
+		return Viewer{}, fmt.Errorf("save viewers: %w", err)
+	}
+	store.viewers = next
+	return updated, nil
 }
 
-// SetViewerDolbyVision stores whether a person's TV shows Dolby Vision
-// ("yes", "no" or "" for not known). Their next stream lists follow it.
-func (server *Server) SetViewerDolbyVision(name, choice string) (ViewerLink, error) {
-	viewer, err := server.viewers.setDolbyVision(name, choice)
+// UpdateViewer renames a person and/or stores whether their TV shows Dolby
+// Vision ("yes", "no" or "" for not known), in one save. A nil field is
+// kept. Earlier playback moves to a new name.
+func (server *Server) UpdateViewer(name string, newName, dolbyVision *string) (ViewerLink, error) {
+	viewer, err := server.viewers.update(name, newName, dolbyVision)
 	if err != nil {
 		return ViewerLink{}, err
+	}
+	if newName != nil {
+		server.tracker.renameViewer(name, viewer.Name)
 	}
 	return viewerLink(server.bases[viewer.Profile], viewer), nil
 }

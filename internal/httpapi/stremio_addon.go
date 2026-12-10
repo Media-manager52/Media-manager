@@ -47,8 +47,7 @@ type StremioControl interface {
 	ClearSharedPlaybackHistory() int
 	Viewers() []stremio.ViewerLink
 	AddViewer(name, profile string) (stremio.ViewerLink, error)
-	RenameViewer(name, newName string) (stremio.ViewerLink, error)
-	SetViewerDolbyVision(name, choice string) (stremio.ViewerLink, error)
+	UpdateViewer(name string, newName, dolbyVision *string) (stremio.ViewerLink, error)
 	RemoveViewer(name string) error
 	SharedLinksEnabled() bool
 	SetSharedLinksEnabled(enabled bool) error
@@ -149,8 +148,8 @@ func (server *Server) deleteStremioViewer(writer http.ResponseWriter, request *h
 }
 
 type stremioViewerRename struct {
-	// Name renames the person; empty keeps the name.
-	Name string `json:"name,omitempty"`
+	// Name renames the person; absent keeps the name.
+	Name *string `json:"name,omitempty"`
 	// DolbyVision is whether the person's TV shows Dolby Vision: "yes",
 	// "no" or "" (not known); absent keeps the choice.
 	DolbyVision *string `json:"dolby_vision,omitempty"`
@@ -161,24 +160,15 @@ func (server *Server) renameStremioViewer(writer http.ResponseWriter, request *h
 		return
 	}
 	var input stremioViewerRename
-	if err := decodeJSON(request, &input, 4<<10); err != nil || (input.Name == "" && input.DolbyVision == nil) {
+	if err := decodeJSON(request, &input, 4<<10); err != nil || (input.Name == nil && input.DolbyVision == nil) {
 		writeError(writer, http.StatusBadRequest, "invalid_json", "request body must be a new name, a Dolby Vision choice or both")
 		return
 	}
 	if input.DolbyVision != nil && !stremio.ValidDolbyVision(*input.DolbyVision) {
-		writeError(writer, http.StatusBadRequest, "invalid_viewer", "dolby_vision must be yes, no or empty")
+		writeError(writer, http.StatusBadRequest, "invalid_dolby_vision", "dolby_vision must be yes, no or empty")
 		return
 	}
-	name := request.PathValue("name")
-	var viewer stremio.ViewerLink
-	var err error
-	if input.Name != "" {
-		viewer, err = server.stremio.RenameViewer(name, input.Name)
-		name = viewer.Name
-	}
-	if err == nil && input.DolbyVision != nil {
-		viewer, err = server.stremio.SetViewerDolbyVision(name, *input.DolbyVision)
-	}
+	viewer, err := server.stremio.UpdateViewer(request.PathValue("name"), input.Name, input.DolbyVision)
 	switch {
 	case errors.Is(err, stremio.ErrViewerNotFound):
 		writeError(writer, http.StatusNotFound, "not_found", "no viewer with that name")

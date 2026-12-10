@@ -28,12 +28,14 @@ func (f *fakeStremioControl) RemoveViewer(string) error          { return nil }
 func (f *fakeStremioControl) AddViewer(string, string) (stremio.ViewerLink, error) {
 	return stremio.ViewerLink{}, nil
 }
-func (f *fakeStremioControl) RenameViewer(string, string) (stremio.ViewerLink, error) {
-	return stremio.ViewerLink{}, nil
-}
-func (f *fakeStremioControl) SetViewerDolbyVision(name, choice string) (stremio.ViewerLink, error) {
-	f.dolbyVision = name + "=" + choice
-	return stremio.ViewerLink{Name: name, DolbyVision: choice}, nil
+func (f *fakeStremioControl) UpdateViewer(name string, newName, dolbyVision *string) (stremio.ViewerLink, error) {
+	if newName != nil {
+		name = *newName
+	}
+	if dolbyVision != nil {
+		f.dolbyVision = name + "=" + *dolbyVision
+	}
+	return stremio.ViewerLink{Name: name}, nil
 }
 
 func TestStremioViewerDolbyVisionChoice(t *testing.T) {
@@ -56,7 +58,10 @@ func TestStremioViewerDolbyVisionChoice(t *testing.T) {
 	if w := call(`{"dolby_vision":"yes"}`); w.Code != 200 || ctrl.dolbyVision != "Far=yes" {
 		t.Fatalf("set yes: %d %s (%q)", w.Code, w.Body, ctrl.dolbyVision)
 	}
-	if w := call(`{"dolby_vision":"maybe"}`); w.Code != 400 {
+	if w := call(`{"name":"Mads","dolby_vision":"no"}`); w.Code != 200 || ctrl.dolbyVision != "Mads=no" {
+		t.Fatalf("rename and set together: %d %q", w.Code, ctrl.dolbyVision)
+	}
+	if w := call(`{"dolby_vision":"maybe"}`); w.Code != 400 || !strings.Contains(w.Body.String(), "invalid_dolby_vision") {
 		t.Fatalf("invalid choice accepted: %d", w.Code)
 	}
 	if w := call(`{}`); w.Code != 400 {

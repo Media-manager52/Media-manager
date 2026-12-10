@@ -521,6 +521,7 @@ func (a *addon) streamsFor(ctx context.Context, t target) ([]map[string]any, err
 		return cached.streams, nil
 	}
 	streams, err := a.loadStreams(ctx, t)
+	streams = a.withoutDolbyVisionOnly(ctx, streams)
 	if ctx.Err() != nil {
 		// Never poison the cache with a truncated or empty list when the
 		// viewer disconnected mid-search.

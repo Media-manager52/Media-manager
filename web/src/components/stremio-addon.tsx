@@ -154,7 +154,7 @@ function ViewersCard({ kids }: { kids: boolean }) {
   const dolbyVision = useMutation({
     mutationFn: ({ viewer, choice }: { viewer: APIStremioViewer; choice: "yes" | "no" | "" }) => setStremioViewerDolbyVision(viewer.name, choice),
     onSuccess: (viewer) => {
-      void client.invalidateQueries({ queryKey: ["stremio-viewers"] })
+      client.setQueryData<APIStremioViewer[]>(["stremio-viewers"], (list) => list?.map((item) => (item.name === viewer.name ? viewer : item)))
       toast("good", `${viewer.name}: ${dolbyVisionText(viewer.dolby_vision ?? "")}`)
     },
     onError: (error) => toast("bad", errorMessage(error)),
@@ -189,7 +189,7 @@ function ViewersCard({ kids }: { kids: boolean }) {
               <div className="text-xs text-text-3">{viewer.profile === "kids" ? "Børneprofil" : "Voksenprofil"}</div>
             </div>
             <label className="text-xs text-text-3">
-              Tv kan Dolby Vision
+              Dolby Vision-tv
               <select
                 aria-label={`Kan ${viewer.name}s tv vise Dolby Vision?`}
                 value={viewer.dolby_vision ?? ""}

@@ -342,17 +342,6 @@ func (server *Server) AddViewer(name, profile string) (ViewerLink, error) {
 	return viewerLink(base, viewer), nil
 }
 
-// RenameViewer gives a person a new name; the address stays the same and
-// their earlier playback moves to the new name.
-func (server *Server) RenameViewer(name, newName string) (ViewerLink, error) {
-	viewer, err := server.viewers.rename(name, newName)
-	if err != nil {
-		return ViewerLink{}, err
-	}
-	server.tracker.renameViewer(name, viewer.Name)
-	return viewerLink(server.bases[viewer.Profile], viewer), nil
-}
-
 // RemoveViewer stops a person's address from working.
 func (server *Server) RemoveViewer(name string) error {
 	return server.viewers.remove(name)

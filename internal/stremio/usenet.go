@@ -59,6 +59,8 @@ type choiceInfo struct {
 	measured     bool
 	// measuredPath is the file the measurement was read from.
 	measuredPath string
+	// needsDolbyVision: measured Dolby Vision without an HDR10 fallback.
+	needsDolbyVision bool
 	// rank is the 1-based position of the card in the last stream list that
 	// showed this release (0 = not shown). The automatic fallback after a dead
 	// release follows the same order the viewer saw.
@@ -195,7 +197,7 @@ func (u *usenetService) rememberChoice(release usenetRelease, t target, displayT
 	size, _ := strconv.ParseInt(release.value("size"), 10, 64)
 	u.mu.Lock()
 	u.capChoicesLocked()
-	u.choices[release.ID] = choiceInfo{seenAt: time.Now(), media: t.Kind + ":" + t.IMDb, indexer: release.Indexer, title: release.Title, displayTitle: displayTitle, evidence: release.subtitleLabel(), size: size, healthKey: releaseHealthKey(release), year: year, target: t, seasonPack: release.value("release_scope") == "season_pack" || isSeasonPack(release.Title), danishAudio: hasDanishAudio(release), measured: isMeasured(release), measuredPath: measuredPath(release)}
+	u.choices[release.ID] = choiceInfo{seenAt: time.Now(), media: t.Kind + ":" + t.IMDb, indexer: release.Indexer, title: release.Title, displayTitle: displayTitle, evidence: release.subtitleLabel(), size: size, healthKey: releaseHealthKey(release), year: year, target: t, seasonPack: release.value("release_scope") == "season_pack" || isSeasonPack(release.Title), danishAudio: hasDanishAudio(release), measured: isMeasured(release), measuredPath: measuredPath(release), needsDolbyVision: needsDolbyVision(release)}
 
 	info := u.choices[release.ID]
 	u.mu.Unlock()
