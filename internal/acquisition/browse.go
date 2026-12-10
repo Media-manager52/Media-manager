@@ -297,6 +297,10 @@ func (s *BrowseService) search(ctx context.Context, in BrowseInput, allowances m
 		if integration.Kind == "newznab" && !cfg.ModeVerified {
 			continue
 		}
+		// OldBoys serves films and TV series only, never sports events.
+		if integration.Kind == "oldboys" && oldBoysSportsEvent(in, media) {
+			continue
+		}
 		// An indexer whose grabs are used up is still asked (its queries
 		// are a separate budget): uploads whose NZB is cached play without
 		// a grab and stay listed; filterBrowseGrabBudgets leaves out the rest.
@@ -325,7 +329,7 @@ func (s *BrowseService) search(ctx context.Context, in BrowseInput, allowances m
 			var e error
 			oldBoysPartial := false
 			if i.Kind == "oldboys" {
-				if budgetErr := s.Search.Scheduler.Configure(i.ID.String(), indexers.NewznabBudget(c.MinimumIntervalMS, c.QueryLimit, c.GrabLimit, c.BudgetWindow)); budgetErr != nil {
+				if budgetErr := s.Search.Scheduler.Configure(i.ID.String(), indexers.IndexerBudget(i.Kind, c.MinimumIntervalMS, c.QueryLimit, c.GrabLimit, c.BudgetWindow)); budgetErr != nil {
 					e = budgetErr
 				} else {
 					native, clientErr := newOldBoysClient(ctx, s.Search.Store, s.Search.Scheduler, s.Search.OldBoysCredentials, i, s.Search.Transport)
@@ -607,7 +611,42 @@ func oldBoysBrowseRequest(in BrowseInput) oldboys.SearchRequest {
 	// Ask for the title, not the exact episode: OldBoys' native filter is
 	// title-oriented and the scene scope is enforced after parsing. This also
 	// finds multi-episode uploads that cover the requested episode.
+	//
+	// A film adds its year. OldBoys matches every word, so the year narrows a
+	// common title (all films named like it, over several pages) to that
+	// film's uploads, usually on one page. Nothing is lost: an OldBoys upload
+	// rarely carries a provider identity (none of 75 sampled rows did), and
+	// without one browseMatches already holds a film whose name lacks the
+	// requested year.
+	if in.Kind == catalog.KindMovie && in.Year > 0 {
+		title += " " + strconv.Itoa(int(in.Year))
+	}
 	return oldboys.SearchRequest{Name: title, Category: category, Page: 1}
+}
+
+// wrestlingEventTitle catches wrestling events often listed without the
+// promotion's name.
+var wrestlingEventTitle = regexp.MustCompile(`(?i)\b(WrestleMania|SummerSlam|Royal Rumble|Survivor Series|Elimination Chamber)\b`)
+
+// oldBoysSportsEvent reports a sports event (wrestling, UFC, boxing) under
+// the requested or any saved title. OldBoys is used for films and TV series
+// only, so stream lists of sports events never ask it.
+func oldBoysSportsEvent(in BrowseInput, media catalog.MediaItem) bool {
+	if in.Event != "" {
+		return true
+	}
+	if _, ok := parseBoxingCard(in); ok {
+		return true
+	}
+	for _, title := range append([]string{in.Title}, media.SavedTitles()...) {
+		if sportsEventTitle.MatchString(strings.TrimSpace(title)) || wrestlingEventTitle.MatchString(title) {
+			return true
+		}
+		if _, ok := parseFightCard(title); ok {
+			return true
+		}
+	}
+	return false
 }
 
 var oldBoysEpisodeTag = regexp.MustCompile(`(?i)\bS([0-9]{1,3})[ ._-]?E([0-9]{1,3})\b`)

@@ -2,6 +2,7 @@ package stremio
 
 import (
 	"context"
+	"math"
 	"sync"
 	"time"
 )
@@ -101,6 +102,32 @@ func (u *usenetService) grabsReserved(indexer string) bool {
 	defer u.reserve.mu.Unlock()
 	budget, ok := u.reserve.budgets[indexer]
 	return ok && budget.Grabs.reserved()
+}
+
+// grabsSpare is how many grabs an indexer has left for pre-measuring: -1
+// when its budget is unknown, a very large number without a daily limit, 0
+// when it is blocked.
+func (u *usenetService) grabsSpare(indexer string) int {
+	u.reserve.mu.Lock()
+	defer u.reserve.mu.Unlock()
+	budget, ok := u.reserve.budgets[indexer]
+	switch {
+	case !ok:
+		return -1
+	case budget.Grabs.Blocked:
+		return 0
+	case budget.Grabs.Limit <= 0:
+		return math.MaxInt32
+	}
+	return max(budget.Grabs.Remaining, 0)
+}
+
+// indexerOff reports an indexer the budgets list as switched off.
+func (u *usenetService) indexerOff(indexer string) bool {
+	u.reserve.mu.Lock()
+	defer u.reserve.mu.Unlock()
+	budget, ok := u.reserve.budgets[indexer]
+	return ok && !budget.Enabled
 }
 
 // queriesReserved names an enabled indexer whose remaining queries are kept
