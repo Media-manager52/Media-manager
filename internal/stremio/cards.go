@@ -497,7 +497,10 @@ func recommended(entries []streamEntry) int {
 		}
 		score := danishScore(entry.release)
 		res := qualityOrder(entry.release).resolution
-		if pick < 0 || score > pickScore || (score == pickScore && res > pickRes) {
+		// At equal Danish evidence and resolution, a file every TV shows
+		// right beats Dolby Vision without an HDR10 fallback.
+		if pick < 0 || score > pickScore || (score == pickScore && res > pickRes) ||
+			(score == pickScore && res == pickRes && needsDolbyVision(entries[pick].release) && !needsDolbyVision(entry.release)) {
 			pick, pickScore, pickRes = i, score, res
 		}
 	}
@@ -526,7 +529,7 @@ func smallerCopy(entries []streamEntry, taken map[int]cardRole, pick int, kind s
 			continue
 		}
 		q := qualityOrder(entry.release)
-		if q.resolution != 4 || q.source < 3 || danishScore(entry.release) < want || fightPart(entry.release.Title) != 0 {
+		if q.resolution != 4 || q.source < 3 || danishScore(entry.release) < want || fightPart(entry.release.Title) != 0 || needsDolbyVision(entry.release) {
 			continue
 		}
 		if found < 0 || entry.size < best {

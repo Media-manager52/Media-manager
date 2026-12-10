@@ -132,6 +132,11 @@ func applyMeasuredFacts(facts []releases.Fact, media MeasuredMedia, at time.Time
 			replace[fact.Name] = true
 		}
 	}
+	if media.DVProfile > 0 {
+		// The file's Dolby Vision record is certain; an "HDR" from the
+		// name or the indexer would contradict it on the card.
+		replace["dynamic_range"] = true
+	}
 	if _, _, keepIndexer := spokenLanguages(media); !keepIndexer {
 		// The indexer's "language" attribute is often just Matroska's
 		// default English or the name's language; it only stands in for
