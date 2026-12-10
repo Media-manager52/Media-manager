@@ -655,6 +655,13 @@ func TestPremeasurePausesWhileAnIndexersQueriesAreLow(t *testing.T) {
 	if !a.usenet.waitForQueries(context.Background(), time.Now().Add(time.Hour)) {
 		t.Fatal("pre-measuring did not go on once the queries were back")
 	}
+	// Claiming grabs stops at the reserve, also between two reads.
+	a.usenet.reserve.mu.Lock()
+	a.usenet.reserve.budgets["Low"] = indexerBudget{Indexer: "Low", Grabs: budgetCount{Limit: 300, Remaining: 76}}
+	a.usenet.reserve.mu.Unlock()
+	if !a.usenet.takeGrab("Low") || a.usenet.takeGrab("Low") {
+		t.Fatal("a grab was taken from the viewers' reserve")
+	}
 	// Exactly a quarter left is the reserve.
 	if !(budgetCount{Limit: 300, Remaining: 75}).reserved() || (budgetCount{Limit: 300, Remaining: 76}).reserved() {
 		t.Fatal("the reserve is not a quarter")

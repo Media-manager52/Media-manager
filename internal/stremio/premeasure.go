@@ -201,6 +201,11 @@ func (a *addon) premeasureOne(ctx context.Context, film premeasureFilm) (result 
 		tried[normalizeReleaseTitle(next.entry.release.Title)] = true
 		info := u.choice(next.id)
 		attempt := premeasureAttempt{Release: next.entry.release.Title, Indexer: info.indexer}
+		if !u.takeGrab(info.indexer) {
+			// Down to the viewers' reserve since it was chosen: another
+			// copy or another day.
+			continue
+		}
 		var raw string
 		if next.remeasure {
 			// Ready but never measured (Media Manager's measuring was busy):
@@ -210,7 +215,6 @@ func (a *addon) premeasureOne(ctx context.Context, film premeasureFilm) (result 
 				u.rememberPrepared(raw, info.title)
 			}
 		} else {
-			u.spendGrab(info.indexer)
 			raw, err = u.premeasurePrepare(ctx, next.id)
 		}
 		if err != nil {

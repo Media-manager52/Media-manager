@@ -40,16 +40,23 @@ func (b budgetCount) reserved() bool {
 	return b.Limit > 0 && (b.Blocked || b.Remaining*premeasureReserveShare <= b.Limit)
 }
 
-// spendGrab counts a grab pre-measuring is about to make against the read
-// budget, so two films at once never both take the last grab above the
-// reserve between two reads.
-func (u *usenetService) spendGrab(indexer string) {
+// takeGrab claims a grab pre-measuring is about to make: false when the
+// indexer is down to the viewers' reserve, else it is taken off the read
+// budget at once, so two films at a time never both take the last grab
+// above the reserve between two reads.
+func (u *usenetService) takeGrab(indexer string) bool {
 	u.reserve.mu.Lock()
 	defer u.reserve.mu.Unlock()
-	if budget, ok := u.reserve.budgets[indexer]; ok {
-		budget.Grabs.Remaining--
-		u.reserve.budgets[indexer] = budget
+	budget, ok := u.reserve.budgets[indexer]
+	if !ok {
+		return true
 	}
+	if budget.Grabs.reserved() {
+		return false
+	}
+	budget.Grabs.Remaining--
+	u.reserve.budgets[indexer] = budget
+	return true
 }
 
 type premeasureReserve struct {
@@ -116,6 +123,9 @@ func (u *usenetService) waitForQueries(ctx context.Context, until time.Time) boo
 	logged := ""
 	for {
 		u.refreshReserve(ctx)
+		if time.Now().After(until) {
+			return false
+		}
 		name := u.queriesReserved()
 		if name == "" {
 			return true
