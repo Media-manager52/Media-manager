@@ -38,8 +38,11 @@ func safePreparationFailure(err error) bool {
 	return errors.Is(err, errDeadRelease) || errors.As(err, &failure) && failure.safe
 }
 
+// A replacement never brings Dolby Vision without an HDR10 fallback to a
+// viewer who chose a file every TV shows right.
 func samePlaybackTarget(selected, candidate choiceInfo) bool {
-	return selected.target.Kind != "" && selected.target.IMDb != "" && selected.target == candidate.target && selected.year > 0 && selected.year == candidate.year && (!selected.danishAudio || candidate.danishAudio)
+	return selected.target.Kind != "" && selected.target.IMDb != "" && selected.target == candidate.target && selected.year > 0 && selected.year == candidate.year && (!selected.danishAudio || candidate.danishAudio) &&
+		(selected.needsDolbyVision || !candidate.needsDolbyVision)
 }
 
 // One alternative only. First choice: the same release from another

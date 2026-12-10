@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Pencil, Trash2 } from "lucide-react"
 import { useState, type FormEvent } from "react"
 
-import { createStremioViewer, deleteStremioViewer, loadStremioAddon, loadStremioViewers, renameStremioViewer, updateStremioSettings, type APIStremioViewer } from "@/api/client"
+import { createStremioViewer, deleteStremioViewer, loadStremioAddon, loadStremioViewers, renameStremioViewer, setStremioViewerDolbyVision, updateStremioSettings, type APIStremioViewer } from "@/api/client"
 import { chipColor, initials } from "@/components/icon-chip"
 import { fieldClass } from "@/components/setup-forms"
 import { useToast } from "@/components/toast"
@@ -151,6 +151,14 @@ function ViewersCard({ kids }: { kids: boolean }) {
     },
     onError: (error) => toast("bad", errorMessage(error)),
   })
+  const dolbyVision = useMutation({
+    mutationFn: ({ viewer, choice }: { viewer: APIStremioViewer; choice: "yes" | "no" | "" }) => setStremioViewerDolbyVision(viewer.name, choice),
+    onSuccess: (viewer) => {
+      client.setQueryData<APIStremioViewer[]>(["stremio-viewers"], (list) => list?.map((item) => (item.name === viewer.name ? viewer : item)))
+      toast("good", `${viewer.name}: ${dolbyVisionText(viewer.dolby_vision ?? "")}`)
+    },
+    onError: (error) => toast("bad", errorMessage(error)),
+  })
   const copy = async (viewer: APIStremioViewer) => {
     try {
       await navigator.clipboard.writeText(viewer.manifest_url)
@@ -180,6 +188,20 @@ function ViewersCard({ kids }: { kids: boolean }) {
               <div className="truncate font-medium">{viewer.name}</div>
               <div className="text-xs text-text-3">{viewer.profile === "kids" ? "Børneprofil" : "Voksenprofil"}</div>
             </div>
+            <label className="text-xs text-text-3">
+              Dolby Vision-tv
+              <select
+                aria-label={`Kan ${viewer.name}s tv vise Dolby Vision?`}
+                value={viewer.dolby_vision ?? ""}
+                disabled={dolbyVision.isPending}
+                onChange={(event) => dolbyVision.mutate({ viewer, choice: event.target.value as "yes" | "no" | "" })}
+                className="ml-2 rounded-lg border border-line bg-surface px-2 py-1 text-sm text-text"
+              >
+                <option value="">Ved ikke</option>
+                <option value="yes">Ja</option>
+                <option value="no">Nej</option>
+              </select>
+            </label>
             <div className="flex items-center gap-1">
               <Button onClick={() => void copy(viewer)}>Kopiér adresse</Button>
               <button type="button" aria-label={`Omdøb ${viewer.name}`} onClick={() => { setRenaming(viewer); setRenameText(viewer.name) }} className="rounded-lg p-2 text-text-3 hover:bg-surface-2 hover:text-text"><Pencil className="size-4" /></button>
@@ -228,4 +250,16 @@ function ViewersCard({ kids }: { kids: boolean }) {
       </Dialog>
     </Card>
   )
+}
+
+// dolbyVisionText says what a person's Dolby Vision choice does to their lists.
+function dolbyVisionText(choice: string): string {
+  switch (choice) {
+    case "yes":
+      return "Dolby Vision-filer vises som alle andre."
+    case "no":
+      return "Filer, der kun virker på Dolby Vision-tv, skjules."
+    default:
+      return "Filer, der kun virker på Dolby Vision-tv, får en advarsel."
+  }
 }

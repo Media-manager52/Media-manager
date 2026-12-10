@@ -47,7 +47,7 @@ type StremioControl interface {
 	ClearSharedPlaybackHistory() int
 	Viewers() []stremio.ViewerLink
 	AddViewer(name, profile string) (stremio.ViewerLink, error)
-	RenameViewer(name, newName string) (stremio.ViewerLink, error)
+	UpdateViewer(name string, newName, dolbyVision *string) (stremio.ViewerLink, error)
 	RemoveViewer(name string) error
 	SharedLinksEnabled() bool
 	SetSharedLinksEnabled(enabled bool) error
@@ -148,7 +148,11 @@ func (server *Server) deleteStremioViewer(writer http.ResponseWriter, request *h
 }
 
 type stremioViewerRename struct {
-	Name string `json:"name"`
+	// Name renames the person; absent keeps the name.
+	Name *string `json:"name,omitempty"`
+	// DolbyVision is whether the person's TV shows Dolby Vision: "yes",
+	// "no" or "" (not known); absent keeps the choice.
+	DolbyVision *string `json:"dolby_vision,omitempty"`
 }
 
 func (server *Server) renameStremioViewer(writer http.ResponseWriter, request *http.Request) {
@@ -156,11 +160,15 @@ func (server *Server) renameStremioViewer(writer http.ResponseWriter, request *h
 		return
 	}
 	var input stremioViewerRename
-	if err := decodeJSON(request, &input, 4<<10); err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_json", "request body must be the new name")
+	if err := decodeJSON(request, &input, 4<<10); err != nil || (input.Name == nil && input.DolbyVision == nil) {
+		writeError(writer, http.StatusBadRequest, "invalid_json", "request body must be a new name, a Dolby Vision choice or both")
 		return
 	}
-	viewer, err := server.stremio.RenameViewer(request.PathValue("name"), input.Name)
+	if input.DolbyVision != nil && !stremio.ValidDolbyVision(*input.DolbyVision) {
+		writeError(writer, http.StatusBadRequest, "invalid_dolby_vision", "dolby_vision must be yes, no or empty")
+		return
+	}
+	viewer, err := server.stremio.UpdateViewer(request.PathValue("name"), input.Name, input.DolbyVision)
 	switch {
 	case errors.Is(err, stremio.ErrViewerNotFound):
 		writeError(writer, http.StatusNotFound, "not_found", "no viewer with that name")
@@ -169,7 +177,7 @@ func (server *Server) renameStremioViewer(writer http.ResponseWriter, request *h
 	case errors.Is(err, stremio.ErrViewerInvalid):
 		writeError(writer, http.StatusBadRequest, "invalid_viewer", "a viewer needs a name of 1-40 characters")
 	case err != nil:
-		writeError(writer, http.StatusInternalServerError, "viewer_not_saved", "the viewer could not be renamed")
+		writeError(writer, http.StatusInternalServerError, "viewer_not_saved", "the viewer could not be saved")
 	default:
 		writeJSON(writer, http.StatusOK, dataEnvelope{Data: viewer})
 	}

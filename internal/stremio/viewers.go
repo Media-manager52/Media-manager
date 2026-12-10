@@ -28,6 +28,9 @@ type Viewer struct {
 	Profile   string    `json:"profile"` // "main" or "kids"
 	Token     string    `json:"token"`
 	CreatedAt time.Time `json:"created_at"`
+	// DolbyVision is whether the person's TV shows Dolby Vision: "yes",
+	// "no" or "" (not known). See viewer_dolby_vision.go.
+	DolbyVision string `json:"dolby_vision,omitempty"`
 }
 
 // ErrViewerExists and ErrViewerNotFound are returned by AddViewer and
@@ -254,8 +257,9 @@ type viewerKey struct{}
 // requestViewer is the person (or the shared profile link) a request came
 // through.
 type requestViewer struct {
-	Name    string // "" for the profile's shared link
-	Profile string
+	Name        string // "" for the profile's shared link
+	Profile     string
+	DolbyVision string
 }
 
 func withViewer(ctx context.Context, viewer requestViewer) context.Context {

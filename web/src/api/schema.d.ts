@@ -1848,8 +1848,8 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Rename a person; their address stays the same
-         * @description Earlier playback moves to the new name. 409 viewer_exists for a name already in use.
+         * Rename a person or set whether their TV shows Dolby Vision; their address stays the same
+         * @description name renames the person; earlier playback moves to the new name (409 viewer_exists for a name already in use). dolby_vision is yes, no or empty (not known): with no, stream cards of measured Dolby Vision profile 5 files (no HDR10 fallback) are left out when the list has others; with yes they are neither marked nor moved. At least one field is required.
          *
          *     Changes Media Manager state or queues local work. Audited.
          */
@@ -3983,6 +3983,7 @@ export interface components {
             profile?: string;
         };
         StremioViewerRename: {
+            dolby_vision?: string;
             name?: string;
         };
         Stremio_PlaybackSession: {
@@ -4017,6 +4018,7 @@ export interface components {
         Stremio_ViewerLink: {
             /** Format: date-time */
             created_at?: string;
+            dolby_vision?: string;
             manifest_url?: string;
             name?: string;
             profile?: string;
@@ -7530,7 +7532,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": WithRequired<components["schemas"]["StremioViewerRename"], "name">;
+                "application/json": components["schemas"]["StremioViewerRename"];
             };
         };
         responses: {

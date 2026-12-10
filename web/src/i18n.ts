@@ -404,6 +404,7 @@ const errorCodes: Record<string, string> = {
   secret_storage_unavailable: "Serveren kan ikke gemme nøgler endnu (SECRET_ENCRYPTION_KEY mangler).",
   viewer_exists: "Der findes allerede en person med det navn.",
   invalid_viewer: "Skriv et navn på 1-40 tegn.",
+  invalid_dolby_vision: "Vælg Ja, Nej eller Ved ikke for Dolby Vision.",
   stremio_off: "Tilføjelsen til Stremio og Nuvio kører ikke.",
   metadata_unavailable: "Titelsøgning er ikke sat op. Log ind med Plex (eller tilføj TMDB) under Indstillinger → Forbindelser.",
   seerr_unavailable: "Seerr svarer ikke lige nu. Prøv igen om lidt.",
