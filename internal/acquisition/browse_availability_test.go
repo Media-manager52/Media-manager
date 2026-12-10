@@ -33,6 +33,11 @@ func TestCachedBrowseKeepsAvailableCrossPostWhenOtherIndexerExhausts(t *testing.
 	if len(kept.Releases) != 2 || kept.Providers[0].State != "budget_exhausted" {
 		t.Fatalf("a cached release of an exhausted indexer was hidden: %+v", kept)
 	}
+	// A provider still loading stays deferred.
+	loading := BrowseResult{Providers: []BrowseProvider{{Name: "Exhausted", State: "deferred"}}}
+	if got := filterBrowseGrabBudgets(loading, map[string]postgres.IndexerAllowance{"Exhausted": {Limit: 300, Blocked: true}}, nil); got.Providers[0].State != "deferred" {
+		t.Fatalf("a loading provider became %q", got.Providers[0].State)
+	}
 	// A disabled indexer (blocked without a limit) is never kept.
 	if disabled := filterBrowseGrabBudgets(cached, map[string]postgres.IndexerAllowance{"Exhausted": {Blocked: true}}, cachedNZB); len(disabled.Releases) != 1 {
 		t.Fatalf("a disabled indexer's release was kept: %+v", disabled.Releases)

@@ -28,7 +28,9 @@ func filterBrowseGrabBudgets(result BrowseResult, allowances map[string]postgres
 	}
 	filtered.Providers = append([]BrowseProvider{}, result.Providers...)
 	for i, provider := range filtered.Providers {
-		if allowance, ok := allowances[provider.Name]; ok && allowance.Blocked {
+		// A provider still loading stays "deferred": the list is not
+		// complete yet, whatever its grabs.
+		if allowance, ok := allowances[provider.Name]; ok && allowance.Blocked && provider.State != "deferred" {
 			filtered.Providers[i].State = "budget_exhausted"
 		}
 	}

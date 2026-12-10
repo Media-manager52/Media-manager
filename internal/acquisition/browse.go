@@ -442,6 +442,17 @@ func (s *BrowseService) search(ctx context.Context, in BrowseInput, allowances m
 	}
 	candidates = append([]browseCandidate(nil), candidates...)
 	mu.Unlock()
+	// A grab-limited indexer's uploads that would need a grab are left out
+	// before the result cap, so they never crowd out playable ones.
+	usable := candidates[:0]
+	for _, candidate := range candidates {
+		if allowance, ok := allowances[candidate.release.Indexer]; ok && allowance.Blocked &&
+			(allowance.Limit == 0 || !s.NZBCache.Has(downloadCacheKey(candidate.choice))) {
+			continue
+		}
+		usable = append(usable, candidate)
+	}
+	candidates = usable
 	logBrowseTimings(in, time.Since(started), timings)
 	sort.Slice(result.Providers, func(i, j int) bool { return result.Providers[i].Name < result.Providers[j].Name })
 	sort.SliceStable(candidates, func(i, j int) bool {
