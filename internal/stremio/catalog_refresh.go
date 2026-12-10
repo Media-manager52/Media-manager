@@ -109,14 +109,16 @@ func (a *addon) runCatalogRefresh(ctx context.Context, token func(context.Contex
 		return
 	}
 	at := catalogRefreshAt(a.cfg.KidsMode)
+	var tried time.Time
 	due := func() bool {
 		info, err := os.Stat(a.cfg.CatalogSnapshot)
 		if err != nil || a.currentSnapshot() == nil {
 			return true
 		}
-		// Missed the last nightly run (the server was down then).
-		last := nextPremeasure(time.Now(), at).AddDate(0, 0, -1)
-		return info.ModTime().Before(last.Add(-time.Hour))
+		// Missed the last nightly run (the server was down then), and not
+		// tried since: an unchanged or suspicious result keeps the old file.
+		last := nextPremeasure(time.Now(), at).AddDate(0, 0, -1).Add(-time.Hour)
+		return info.ModTime().Before(last) && tried.Before(last)
 	}
 	wait := catalogFirstDelay
 	for {
@@ -127,6 +129,7 @@ func (a *addon) runCatalogRefresh(ctx context.Context, token func(context.Contex
 			return
 		}
 		a.refreshCatalog(ctx, script, token)
+		tried = time.Now()
 		wait = catalogRetry
 	}
 }
@@ -152,6 +155,10 @@ func (a *addon) refreshCatalog(ctx context.Context, script string, token func(co
 	dir, live := filepath.Dir(a.cfg.CatalogSnapshot), a.cfg.CatalogSnapshot
 	// Both profiles share the availability state in the addon's data folder.
 	data := dataPath()
+	if err := os.MkdirAll(data, 0o755); err != nil {
+		logf("catalog refresh %s: %v", profile, err)
+		return
+	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		logf("catalog refresh %s: %v", profile, err)
 		return
@@ -194,6 +201,11 @@ func (a *addon) refreshCatalog(ctx context.Context, script string, token func(co
 	// The addon's own STREMIO_TMDB_ACCESS_TOKEN wins, as everywhere in the
 	// addon; then Media Manager's current token (environment or website).
 	tmdb := strings.TrimSpace(getenv("TMDB_ACCESS_TOKEN"))
+	if path := strings.TrimSpace(getenv("TMDB_ACCESS_TOKEN_FILE")); tmdb == "" && path != "" {
+		if raw, err := os.ReadFile(path); err == nil {
+			tmdb = strings.TrimSpace(string(raw))
+		}
+	}
 	if tmdb == "" && token != nil {
 		if value, err := token(ctx); err == nil {
 			tmdb = strings.TrimSpace(value)
@@ -203,7 +215,7 @@ func (a *addon) refreshCatalog(ctx context.Context, script string, token func(co
 		tmdb = a.cfg.TMDBToken
 	}
 	if tmdb == "" {
-		note("no TMDB access token yet (set TMDB_ACCESS_TOKEN or connect TMDB on the website); trying again tomorrow")
+		note("no TMDB access token yet (set TMDB_ACCESS_TOKEN or connect TMDB on the website); trying again in an hour")
 		return
 	}
 	tmp, err := os.CreateTemp(dir, ".snapshot.*")
@@ -259,6 +271,12 @@ func (a *addon) refreshCatalog(ctx context.Context, script string, token func(co
 		return
 	}
 	oldRaw, err := os.ReadFile(live)
+	if err == nil {
+		if _, parseErr := parseCatalogSnapshot(oldRaw, live); parseErr != nil {
+			// The live file is unusable: any usable new snapshot repairs it.
+			err = fs.ErrNotExist
+		}
+	}
 	if errors.Is(err, fs.ErrNotExist) {
 		if err := installSnapshot(tmp.Name(), live); err != nil {
 			note("%v", err)
@@ -370,7 +388,9 @@ func installSnapshot(tmp, live string) error {
 // lockFile takes an exclusive flock on path, waiting up to wait (polling, so
 // ctx ends the wait); ok is false when another holder kept it.
 func lockFile(ctx context.Context, path string, wait time.Duration) (unlock func(), ok bool, err error) {
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o666)
+	// Read-only is enough for flock, so a lock file another user created
+	// (the host job) still works.
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_RDONLY, 0o666)
 	if err != nil {
 		return nil, false, err
 	}

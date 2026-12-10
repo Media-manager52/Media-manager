@@ -220,6 +220,22 @@ func TestAKidsProfileWithoutItsSnapshotYetStartsAndPlaysNothing(t *testing.T) {
 	}
 	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
+	resp, err := http.Get(server.URL + "/" + testToken + "/manifest.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var manifest struct {
+		Catalogs []struct {
+			ID string `json:"id"`
+		} `json:"catalogs"`
+	}
+	json.NewDecoder(resp.Body).Decode(&manifest)
+	resp.Body.Close()
+	for _, catalog := range manifest.Catalogs {
+		if catalog.ID == "mm-movies" || catalog.ID == "mm-series" || catalog.ID == "kids-movies-popular" {
+			t.Fatalf("kids manifest without a snapshot lists %s", catalog.ID)
+		}
+	}
 	for _, path := range []string{"/manifest.json", "/catalog/movie/kids-movies-popular.json", "/stream/movie/tt0000001.json"} {
 		resp, err := http.Get(server.URL + "/" + testToken + path)
 		if err != nil {
@@ -237,5 +253,21 @@ func TestAKidsProfileWithoutItsSnapshotYetStartsAndPlaysNothing(t *testing.T) {
 	t.Setenv("STREMIO_CATALOG_REFRESH", "off")
 	if _, err := newProfileHandler(nil, nil, newAddon(cfg, mm, cinemeta{})); err == nil {
 		t.Fatal("a kids profile without a snapshot started although nothing builds it")
+	}
+}
+
+func TestAnUnusableLiveSnapshotIsRepaired(t *testing.T) {
+	defaults, next := fakeGenerator(t)
+	t.Setenv("STREMIO_CATALOG_DEFAULTS_DIR", defaults)
+	data := t.TempDir()
+	t.Setenv("STREMIO_DATA_DIR", data)
+	a := &addon{cfg: config{CatalogConfig: filepath.Join(data, "config", "catalogs.json"), CatalogSnapshot: filepath.Join(data, "catalog", "catalog-snapshot.json"), TMDBToken: "t"}}
+	os.MkdirAll(filepath.Dir(a.cfg.CatalogSnapshot), 0o755)
+	os.WriteFile(a.cfg.CatalogSnapshot, []byte(`{"catalogs":{}}`), 0o644)
+	good := snapshotJSON(map[string]int{"a": 2})
+	os.WriteFile(next, []byte(good), 0o644)
+	a.refreshCatalog(context.Background(), filepath.Join(defaults, "gen_catalog_snapshot.py"), nil)
+	if raw, _ := os.ReadFile(a.cfg.CatalogSnapshot); string(raw) != good {
+		t.Fatalf("unusable live snapshot was not replaced: %q", raw)
 	}
 }
