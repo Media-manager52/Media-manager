@@ -4,6 +4,14 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Changed
+
+- **OldBoys searches films by title and year.** OldBoys matches every word of a search, so a common title spread over more pages than Media Manager reads, and the last page was lost. Uploads whose name lacks the year were already held.
+- **OldBoys pacing is at least 2 seconds** (OldBoys states 30 requests per minute); other indexers keep 3 seconds. A pacing stored earlier is kept, also on recommissioning, and existing installations can lower it with `PATCH /api/v1/settings/integrations/{id}`.
+- **DK counts as a Danish tag on OldBoys** between name parts (ENG.DK, DK.ENG); a -DK group suffix and MultiSubs alone do not.
+- **OldBoys is used for films and TV series only**, never for sports events.
+- **Pre-measuring spares small grab allowances.** When several indexers list the same release, the copy from the indexer with the most grabs left is prepared.
+
 ## [0.1.0-beta.64] - 2026-12-10
 
 ### Fixed
