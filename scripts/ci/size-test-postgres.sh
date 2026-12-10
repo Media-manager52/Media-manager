@@ -6,7 +6,7 @@
 # connections. Service containers cannot take server flags, so the settings
 # are written with ALTER SYSTEM and the container is restarted.
 # Usage: POSTGRES_CONTAINER=<id> scripts/ci/size-test-postgres.sh
-set -euo pipefail
+set -eu
 : "${POSTGRES_CONTAINER:?POSTGRES_CONTAINER is required}"
 docker exec "$POSTGRES_CONTAINER" psql -U media_manager -d media_manager_test -c "ALTER SYSTEM SET max_locks_per_transaction = 1024"
 docker exec "$POSTGRES_CONTAINER" psql -U media_manager -d media_manager_test -c "ALTER SYSTEM SET max_connections = 400"

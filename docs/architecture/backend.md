@@ -40,8 +40,9 @@ prints the package role and core invariants without opening files.
 `stremio.go` and `commands.go` hold the rest. Behavior is mostly covered by
 `internal/httpapi` integration tests, plus the package's own tests.
 
-- `serve` opens `postgres.Store`, validates config, constructs every service, builds the
-  handler map, starts `platform.Worker` and the ticker goroutine, then serves.
+- `run()` opens `postgres.Store` and passes it to `serve()`, which validates
+  config, constructs every service, builds the handler map and serves; the
+  `platform.Worker` and the ticker start unless `BACKGROUND_TASKS=off`.
 - `requiredSecret` / `optionalSecret` implement the `<NAME>` / `<NAME>_FILE`
   secret convention. Use this for any new secret.
 - All wiring is here. A new outbox event type = add handler in the map; a new

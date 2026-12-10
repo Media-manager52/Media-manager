@@ -92,7 +92,7 @@ and [Development § Never do these](development.md#6-never-do-these):
 6. Required output properties (subtitles, episode coverage) fail closed and
    stay owner-visible and undeleted.
 7. Another acquisition round opens on the owner's action, or by the worker
-   under the same guards at most once per title per 24 hours (invariant S20;
+   under the same guards at most once per workflow (a film, or one episode or season of a series) per 24 hours (invariant S20;
    `FEED_OPEN_ROUNDS=off` leaves it to the owner). Failed outputs are retained,
    never silently retried or deleted.
 8. Preserve provider identities, workflow revisions, and selected-release
@@ -121,7 +121,5 @@ When you change behavior:
 - Update the matching document in `architecture/`, `operations/`, or
   `reference/`; update `status/` only with dated evidence.
 - Keep the root `README.md`, `AGENTS.md`, and `CONTRIBUTING.md` pointers valid.
-- Add new design proposals to `archive/` only (they are not behavior).
 - Do not paste large code blocks; link to files and describe invariants.
-- Run `node scripts/check-docs.mjs` to validate links, and refresh the Snapshot line
-  above when the commit or schema changes.
+- Run `node scripts/check-docs.mjs` to validate links.

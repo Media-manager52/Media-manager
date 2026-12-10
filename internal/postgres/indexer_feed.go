@@ -432,8 +432,8 @@ func advanceFeedSearch(ctx context.Context, transaction pgx.Tx, workflowID uuid.
 // the owner's "start next round" would, and under every guard of that action:
 // the workflow is waiting, its newest round is exhausted, discovery holds an
 // eligible release that was not tried, the profile's policy is the round's,
-// and the retained-output limit is not reached. On top of that a title gets
-// at most one such round per feedRoundInterval. The round's search then asks
+// and the retained-output limit is not reached. On top of that a workflow
+// gets at most one such round per feedRoundInterval. The round's search then asks
 // the indexers and applies the profile's rules as every search does. It
 // returns "round_opened", or "not_applicable" when the action is refused.
 func (store *Store) openFeedRound(ctx context.Context, transaction pgx.Tx, workflowID uuid.UUID, now time.Time) (string, error) {

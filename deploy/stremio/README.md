@@ -145,7 +145,9 @@ AltMount, Media Manager needs `ALTMOUNT_API_KEY` in its own settings
 (`.env.integrations`) and AltMount's Stremio integration must be enabled; the
 AltMount installed with the Cosmos app needs neither (Media Manager reads its
 key and turns the integration on). The addon calls Media Manager in-process
-with the player token, which opens only the playback routes.
+with the player token (`PLAYER_TOKEN`; without one, the owner token). The
+player token opens only the playback routes: library, title lookup and
+requests, streaming and stream preparation.
 
 It uses Media Manager's `/api/v1/streaming/search` and
 `/api/v1/streaming/releases/{id}/prepare` APIs and searches through Media

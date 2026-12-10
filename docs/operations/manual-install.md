@@ -56,9 +56,9 @@ scripts/test-live-website.sh
 
 The suite opens a fixed list of main pages (see `web/tests/live/website.spec.ts`)
 at desktop, tablet, and mobile sizes and checks that each shows its heading
-with real data, no error alert, no browser error, no failed API request and no
-horizontal overflow; it also opens one title from the library and one attention
-detail. Every request other than `GET` or `HEAD` is refused in the browser, so
+with real data, no error alert, no browser error, no API answer of 400 or
+higher and no horizontal overflow; it also opens one title from the library
+and, when one is listed, one attention detail. Every request other than `GET` or `HEAD` is refused in the browser, so
 the suite cannot change anything. Screenshots are taken only on failure;
 traces and video are off. Results stay under
 `.sites-runtime/live-playwright-results/`.

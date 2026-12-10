@@ -282,7 +282,7 @@ These summarize [acquisition-safety.md](acquisition-safety.md), [../invariants.m
    The next round is opened by the owner (`POST .../acquisition-rounds`), or
    by the worker when a new upload fits the title or the title's own rescan
    found a newly observed eligible release: under the same guards as the
-   owner's action, at most once per title per 24 hours, and not at all with
+   owner's action, at most once per workflow (a film, or one episode or season of a series) per 24 hours, and not at all with
    `FEED_OPEN_ROUNDS=off` (invariant S20).
    Four retained failed outputs stop further rounds pending storage review.
 7. **Exact confirmation.** Plex confirmation requires a verified provider GUID
