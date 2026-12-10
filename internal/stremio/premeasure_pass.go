@@ -372,7 +372,8 @@ func (a *addon) premeasureRun(ctx context.Context, films []premeasureFilm, index
 			done(i, earlier)
 			continue
 		}
-		if !a.usenet.waitForQueries(ctx, until) {
+		// The first screen (no end) is never held: a few searches a day.
+		if !until.IsZero() && !a.usenet.waitForQueries(ctx, until) {
 			break
 		}
 		for int(active.Load()) >= premeasureParallelNow(time.Now()) {

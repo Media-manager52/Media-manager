@@ -37,7 +37,19 @@ type budgetCount struct {
 
 // reserved reports a budget down to the viewers' reserve.
 func (b budgetCount) reserved() bool {
-	return b.Limit > 0 && (b.Blocked || b.Remaining*premeasureReserveShare < b.Limit)
+	return b.Limit > 0 && (b.Blocked || b.Remaining*premeasureReserveShare <= b.Limit)
+}
+
+// spendGrab counts a grab pre-measuring is about to make against the read
+// budget, so two films at once never both take the last grab above the
+// reserve between two reads.
+func (u *usenetService) spendGrab(indexer string) {
+	u.reserve.mu.Lock()
+	defer u.reserve.mu.Unlock()
+	if budget, ok := u.reserve.budgets[indexer]; ok {
+		budget.Grabs.Remaining--
+		u.reserve.budgets[indexer] = budget
+	}
 }
 
 type premeasureReserve struct {
@@ -98,7 +110,8 @@ func (u *usenetService) queriesReserved() string {
 }
 
 // waitForQueries pauses pre-measuring while an indexer's queries are down to
-// the viewers' reserve. It reports false when ctx ended or until passed.
+// the viewers' reserve. It reports false when ctx ended or until passed
+// (the next run is due; it checks the first screen without pausing).
 func (u *usenetService) waitForQueries(ctx context.Context, until time.Time) bool {
 	logged := ""
 	for {
@@ -111,13 +124,14 @@ func (u *usenetService) waitForQueries(ctx context.Context, until time.Time) boo
 			logf("premeasure: pausing, %s has a quarter or less of its daily queries left for viewers", name)
 			logged = name
 		}
+		pause := min(premeasureReservePause, time.Until(until))
+		if pause <= 0 {
+			return false
+		}
 		select {
 		case <-ctx.Done():
 			return false
-		case <-time.After(premeasureReservePause):
-		}
-		if !until.IsZero() && time.Now().After(until) {
-			return false
+		case <-time.After(pause):
 		}
 	}
 }

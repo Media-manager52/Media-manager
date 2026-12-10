@@ -210,6 +210,7 @@ func (a *addon) premeasureOne(ctx context.Context, film premeasureFilm) (result 
 				u.rememberPrepared(raw, info.title)
 			}
 		} else {
+			u.spendGrab(info.indexer)
 			raw, err = u.premeasurePrepare(ctx, next.id)
 		}
 		if err != nil {

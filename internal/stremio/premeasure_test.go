@@ -652,7 +652,11 @@ func TestPremeasurePausesWhileAnIndexersQueriesAreLow(t *testing.T) {
 	a.usenet.reserve.mu.Lock()
 	a.usenet.reserve.at = time.Time{}
 	a.usenet.reserve.mu.Unlock()
-	if !a.usenet.waitForQueries(context.Background(), time.Time{}) {
+	if !a.usenet.waitForQueries(context.Background(), time.Now().Add(time.Hour)) {
 		t.Fatal("pre-measuring did not go on once the queries were back")
+	}
+	// Exactly a quarter left is the reserve.
+	if !(budgetCount{Limit: 300, Remaining: 75}).reserved() || (budgetCount{Limit: 300, Remaining: 76}).reserved() {
+		t.Fatal("the reserve is not a quarter")
 	}
 }
