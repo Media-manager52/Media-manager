@@ -45,9 +45,16 @@ func TestNZBCacheSharesValidatedGrabAndSurvivesRestart(t *testing.T) {
 	if calls.Load() != 1 {
 		t.Fatalf("concurrent grabs=%d", calls.Load())
 	}
+	if !c.Has("provider-fingerprint|release|private-key") || c.Has("provider-fingerprint|other-release") {
+		t.Fatal("Has does not say which NZB is cached")
+	}
 	c, err = NewNZBCache(dir, 0, 1<<20, time.Hour)
 	if err != nil {
 		t.Fatal(err)
+	}
+	// After a restart the cached NZB is known from disk.
+	if !c.Has("provider-fingerprint|release|private-key") {
+		t.Fatal("Has missed the NZB kept on disk")
 	}
 	value, err := c.Get(context.Background(), "provider-fingerprint|release|private-key", fetch)
 	if err != nil || string(value.Body) != cacheTestNZB || calls.Load() != 1 {

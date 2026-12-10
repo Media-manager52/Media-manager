@@ -3,6 +3,7 @@ package acquisition
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/media-manager/media-manager/internal/adapters/newznab"
 	"github.com/media-manager/media-manager/internal/indexers"
@@ -11,11 +12,14 @@ import (
 
 // Filter copies the slices: refreshing a viewer's budget must never mutate a
 // cached result that another request is reading concurrently.
-func filterBrowseGrabBudgets(result BrowseResult, allowances map[string]postgres.IndexerAllowance) BrowseResult {
+// filterBrowseGrabBudgets leaves out releases of indexers whose grabs are used
+// up, except those grabFree reports can be prepared without a grab (their
+// NZB is cached): an upload already prepared or measured stays on the list.
+func filterBrowseGrabBudgets(result BrowseResult, allowances map[string]postgres.IndexerAllowance, grabFree func(id string) bool) BrowseResult {
 	filtered := result
 	filtered.Releases = make([]BrowseRelease, 0, len(result.Releases))
 	for _, release := range result.Releases {
-		if allowance, ok := allowances[release.Indexer]; ok && allowance.Blocked {
+		if allowance, ok := allowances[release.Indexer]; ok && allowance.Blocked && (grabFree == nil || !grabFree(release.ID)) {
 			continue
 		}
 		filtered.Releases = append(filtered.Releases, release)
@@ -39,4 +43,22 @@ func retryBrowseRetrieval(ctx context.Context, fetch func() (newznab.NZBPackage,
 			return body, err
 		}
 	}
+}
+
+// downloadCacheKey is a choice's NZB cache key: the indexer, its settings and
+// the exact upload.
+func downloadCacheKey(choice browseChoice) string {
+	return fmt.Sprintf("%s|%v|%s|%s", choice.integration.ID, postgres.IntegrationFingerprint(choice.integration), choice.observation.NativeGUID, choice.locator)
+}
+
+// grabFree reports a listed release whose NZB is cached: preparing it needs no
+// grab, so an indexer at its limit does not hide it.
+func (s *BrowseService) grabFree(id string) bool {
+	if s.NZBCache == nil {
+		return false
+	}
+	s.mu.Lock()
+	choice, ok := s.choices[id]
+	s.mu.Unlock()
+	return ok && s.NZBCache.Has(downloadCacheKey(choice))
 }

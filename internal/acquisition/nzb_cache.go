@@ -108,6 +108,25 @@ func (c *NZBCache) Get(ctx context.Context, source string, fetch func(context.Co
 	}
 }
 
+// Has reports whether source's NZB is cached and fresh, so fetching it needs
+// no grab. It only looks; Get still validates the cached NZB.
+func (c *NZBCache) Has(source string) bool {
+	if c == nil {
+		return false
+	}
+	digest := sha256.Sum256([]byte(source))
+	key := hex.EncodeToString(digest[:])
+	c.mu.Lock()
+	entry, ok := c.memory[key]
+	now := c.now()
+	c.mu.Unlock()
+	if ok && now.Sub(entry.At) < c.ttl {
+		return true
+	}
+	info, err := os.Lstat(filepath.Join(c.dir, key+".json"))
+	return err == nil && info.Mode().IsRegular() && info.Size() <= 2*maxCachedNZB && now.Sub(info.ModTime()) < c.ttl
+}
+
 func (c *NZBCache) load(key string) (newznab.NZBPackage, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
