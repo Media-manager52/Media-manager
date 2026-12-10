@@ -424,24 +424,11 @@ type firstListsSummary struct {
 }
 
 // noteList records a freshly built kids movie list (first-lists.jsonl).
-func (u *usenetService) noteList(ctx context.Context, t target, streams []map[string]any, libraryDanish bool) {
-	ready := libraryDanish
-	for _, stream := range streams {
-		if ready {
-			break
-		}
-		address, _ := stream["url"].(string)
-		_, id, found := strings.Cut(address, "/usenet/")
-		if !found || !releaseIDPattern.MatchString(id) {
-			continue
-		}
-		info := u.choice(id)
-		if info.seasonPack || !info.measured || !info.danishAudio || info.needsDolbyVision {
-			continue
-		}
-		raw, ok := u.preparedFor(info.title)
-		ready = ok && (info.measuredPath == "" || info.measuredPath == raw) && u.validPrepared(raw)
-	}
+//
+// The time and the day's first-list mark are taken at once; reading the
+// mount and writing the record are left to the returned function, which the
+// stream answer does not wait for.
+func (u *usenetService) noteList(ctx context.Context, t target, streams []map[string]any, libraryDanish bool) func() {
 	viewer := viewerFrom(ctx).Name
 	now := time.Now()
 	day := now.In(copenhagen).Format("2006-01-02")
@@ -455,10 +442,33 @@ func (u *usenetService) noteList(ctx context.Context, t target, streams []map[st
 	u.premeasured.firstSeen[seenKey] = true
 	_, premeasured := u.premeasured.films[t.IMDb]
 	u.premeasured.mu.Unlock()
-	record := firstListRecord{At: now.UTC(), Viewer: viewer, IMDb: t.IMDb, FirstToday: first, ReadyDanish: ready, LibraryDanish: libraryDanish, Premeasured: premeasured, MeasureSet: u.inMeasureSet(t.IMDb)}
-	if err := u.appendPremeasureLine("first-lists.jsonl", record, firstListsMaxBytes); err != nil {
-		logf("premeasure: could not record a list: %v", err)
+	record := firstListRecord{At: now.UTC(), Viewer: viewer, IMDb: t.IMDb, FirstToday: first, LibraryDanish: libraryDanish, Premeasured: premeasured, MeasureSet: u.inMeasureSet(t.IMDb)}
+	return func() {
+		record.ReadyDanish = libraryDanish || u.listHasReadyDanish(streams)
+		if err := u.appendPremeasureLine("first-lists.jsonl", record, firstListsMaxBytes); err != nil {
+			logf("premeasure: could not record a list: %v", err)
+		}
 	}
+}
+
+// listHasReadyDanish reports a card whose own measured file has Danish
+// speech and is ready on the mount.
+func (u *usenetService) listHasReadyDanish(streams []map[string]any) bool {
+	for _, stream := range streams {
+		address, _ := stream["url"].(string)
+		_, id, found := strings.Cut(address, "/usenet/")
+		if !found || !releaseIDPattern.MatchString(id) {
+			continue
+		}
+		info := u.choice(id)
+		if info.seasonPack || !info.measured || !info.danishAudio || info.needsDolbyVision {
+			continue
+		}
+		if raw, ok := u.preparedFor(info.title); ok && (info.measuredPath == "" || info.measuredPath == raw) && u.validPrepared(raw) {
+			return true
+		}
+	}
+	return false
 }
 
 // loadFirstSeen fills, once per process, the first lists already recorded

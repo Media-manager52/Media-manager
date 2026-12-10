@@ -453,11 +453,11 @@ func TestFirstListsRecordWhetherAReadyDanishUploadWasThere(t *testing.T) {
 	ctx := withViewer(context.Background(), requestViewer{Name: "Liv", Profile: "kids"})
 	english := []map[string]any{{"url": "https://x/" + testToken + "/usenet/" + idEnglish}}
 	danish := []map[string]any{{"url": "https://x/" + testToken + "/usenet/" + idDanish}}
-	u.noteList(ctx, film, english, false) // first list: no ready Danish upload
+	u.noteList(ctx, film, english, false)() // first list: no ready Danish upload
 	u.rememberPrepared("/nuvio/a/movie.mkv", "Film.2019.1080p-A")
-	u.noteList(ctx, film, danish, false) // same day again: not a first list
-	u.noteList(withViewer(context.Background(), requestViewer{Name: "William", Profile: "kids"}), film, danish, false)
-	u.noteList(ctx, target{Kind: "movie", IMDb: "tt0000002"}, english, true) // a library file with Danish speech
+	u.noteList(ctx, film, danish, false)() // same day again: not a first list
+	u.noteList(withViewer(context.Background(), requestViewer{Name: "William", Profile: "kids"}), film, danish, false)()
+	u.noteList(ctx, target{Kind: "movie", IMDb: "tt0000002"}, english, true)() // a library file with Danish speech
 	got := u.firstListsSince(time.Now().Add(-time.Hour))
 	want := firstListsSummary{Opened: 3, WithReadyDanish: 2}
 	if got != want {
@@ -546,6 +546,21 @@ func TestBackgroundChoicesAreForgottenBeforeAViewersList(t *testing.T) {
 	}
 	if u.choice(idEnglish).target != film {
 		t.Fatal("pre-measuring pushed a viewer's choice out")
+	}
+	// A few background choices among many fresh viewer choices: only they go.
+	u.mu.Lock()
+	u.choices = map[string]choiceInfo{}
+	for i := 0; i < maxChoices-1; i++ {
+		u.choices[fmt.Sprintf("viewer-%d", i)] = choiceInfo{seenAt: time.Now().Add(-time.Hour)}
+	}
+	u.choices["bg"] = choiceInfo{seenAt: time.Now(), background: true}
+	u.capChoicesLocked()
+	_, bg := u.choices["bg"]
+	viewers := len(u.choices)
+	u.choices[idEnglish] = choiceInfo{target: film, seenAt: time.Now()}
+	u.mu.Unlock()
+	if bg || viewers != maxChoices-1 {
+		t.Fatalf("background kept=%v, viewer choices left %d", bg, viewers)
 	}
 	// A background search does not turn a viewer's choice into a background one.
 	u.rememberChoice(usenetRelease{ID: idEnglish, Title: "Film.2019.1080p-A"}, film, "Film", 2019, true)

@@ -198,7 +198,9 @@ func (a *addon) premeasureOne(ctx context.Context, film premeasureFilm) (result 
 			// Ready but never measured (Media Manager's measuring was busy):
 			// asking Media Manager to prepare it again measures it; the
 			// file and the NZB are usually reused.
-			raw, err = u.prepareUpstream(ctx, next.id)
+			if raw, err = u.prepareUpstream(ctx, next.id); err == nil {
+				u.rememberPrepared(raw, info.title)
+			}
 		} else {
 			raw, err = u.premeasurePrepare(ctx, next.id)
 		}
@@ -261,8 +263,8 @@ func (a *addon) noteKidsList(ctx context.Context, t target, streams []map[string
 	}
 	library, _ := a.libraryDanish.Load(t.Kind + ":" + t.stremioID())
 	danish, _ := library.(bool)
-	// Never on the viewer's way: it reads the mount and writes a file.
-	go a.usenet.noteList(context.WithoutCancel(ctx), t, streams, danish)
+	// Reading the mount and writing the record happen after the answer.
+	go a.usenet.noteList(ctx, t, streams, danish)()
 }
 
 // premeasureSearch is the film's search, asked again when a slow provider

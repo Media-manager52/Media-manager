@@ -204,8 +204,10 @@ func (u *usenetService) loadPreparedTitles() {
 func (u *usenetService) rememberChoice(release usenetRelease, t target, displayTitle string, year int, background bool) {
 	size, _ := strconv.ParseInt(release.value("size"), 10, 64)
 	u.mu.Lock()
-	u.capChoicesLocked()
 	previous, known := u.choices[release.ID]
+	if !known {
+		u.capChoicesLocked()
+	}
 	background = background && (!known || previous.background)
 	u.choices[release.ID] = choiceInfo{background: background, seenAt: time.Now(), media: t.Kind + ":" + t.IMDb, indexer: release.Indexer, title: release.Title, displayTitle: displayTitle, evidence: release.subtitleLabel(), size: size, healthKey: releaseHealthKey(release), year: year, target: t, seasonPack: release.value("release_scope") == "season_pack" || isSeasonPack(release.Title), danishAudio: hasDanishAudio(release), measured: isMeasured(release), measuredPath: measuredPath(release), needsDolbyVision: needsDolbyVision(release)}
 

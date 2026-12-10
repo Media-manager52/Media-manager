@@ -29,15 +29,26 @@ func (u *usenetService) capChoicesLocked() {
 	for id, info := range u.choices {
 		all = append(all, aged{id, info.seenAt, info.background})
 	}
-	// Choices only a background search listed go first: a viewer's open
-	// list must keep working however much pre-measuring searches.
+	// While a background search (pre-measuring) has listed choices, those
+	// and expired ones go and no fresh viewer choice does: a viewer's open
+	// list keeps working however much pre-measuring searches.
 	sort.Slice(all, func(i, j int) bool {
 		if all[i].background != all[j].background {
 			return all[i].background
 		}
 		return all[i].at.Before(all[j].at)
 	})
-	for _, entry := range all[:len(all)/4] {
+	if !all[0].background {
+		// Only viewers' choices: the oldest quarter goes.
+		for _, entry := range all[:len(all)/4] {
+			delete(u.choices, entry.id)
+		}
+		return
+	}
+	for _, entry := range all {
+		if !entry.background && time.Since(entry.at) < choiceFreshFor {
+			break
+		}
 		delete(u.choices, entry.id)
 	}
 }
