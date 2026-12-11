@@ -4,6 +4,10 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Security
+
+- **Go 1.27.5.** The toolchain moves from 1.27.4 to 1.27.5, which fixes the standard library's HTTP and HTTP/2 vulnerabilities GO-2026-7049, GO-2026-7051 and GO-2026-7052 that `govulncheck` reports for 1.27.4. The build image moves to `golang:1.27.5-alpine3.25` (1.27.5 has no Alpine 3.23 build).
+
 ## [0.1.0-beta.68] - 2026-12-11
 
 ### Added
