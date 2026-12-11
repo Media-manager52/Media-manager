@@ -4,6 +4,8 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+## [0.1.0-beta.68] - 2026-12-11
+
 ### Added
 
 - **The built-in catalogs stay the built-in catalogs.** The addon's catalog settings now follow each new version's built-in settings, unless they were changed locally (then they are kept): a copy equal to any built-in version ever shipped (`deploy/stremio/config/builtin-history.sha256`) counts as unchanged, also across skipped versions. The snapshot is rebuilt soon after its settings change, and a smaller result that the changed settings ask for (rows a new version removed) is accepted. A refused MDBList key no longer stops the build (it is built without MDBList), and keys never appear in `refresh.log`.
@@ -1064,6 +1066,7 @@ The first public beta: `main` at `0041902`, database schema 51. Everything Media
 - A subtitle-failed season output remained unpublished, undeleted, and visible for owner review as required.
 - The supported Docker stack, schema 30, production UI build, Go race suite, browser suite, and GitLab pipeline have passing evidence.
 
+[0.1.0-beta.68]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.68
 [0.1.0-beta.67]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.67
 [0.1.0-beta.66]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.66
 [0.1.0-beta.65]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.65
