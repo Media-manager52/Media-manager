@@ -51,6 +51,7 @@ type config struct {
 	CinemetaURL      string
 	TMDBBaseURL      string
 	TMDBToken        string
+	websiteTMDBToken func(context.Context) (string, error)
 	TVDBBaseURL      string
 	TVDBKey          string
 	UFCEventsURL     string // Wikipedia's List of UFC events; empty turns the UFC tile off
@@ -79,7 +80,8 @@ func loadConfig(options Options) (config, error) {
 		MMOwnerToken:     strings.TrimSpace(getenv("MM_OWNER_TOKEN")),
 		AltMountRoot:     env("ALTMOUNT_ROOT", "/mnt/altmount"),
 		CinemetaURL:      env("CINEMETA_URL", "https://v3-cinemeta.strem.io"),
-		TMDBBaseURL:      env("TMDB_BASE_URL", "https://api.themoviedb.org/3"),
+		TMDBBaseURL:      env("TMDB_BASE_URL", officialTMDBBase),
+		websiteTMDBToken: options.Secrets.TMDBToken,
 		TMDBToken:        strings.TrimSpace(getenv("TMDB_ACCESS_TOKEN")),
 		TVDBBaseURL:      env("TVDB_BASE_URL", "https://api4.thetvdb.com/v4"),
 		TVDBKey:          strings.TrimSpace(getenv("TVDB_API_KEY")),
@@ -247,8 +249,7 @@ type Options struct {
 	// Token authorises those requests: Media Manager's player token, or its
 	// owner token when no player token is set.
 	Token string
-	// Secrets are Media Manager's current provider keys for the catalog
-	// generator (catalog_refresh.go).
+	// Secrets are Media Manager's current provider keys for addon lookups and catalog builds.
 	Secrets Secrets
 }
 

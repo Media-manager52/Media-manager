@@ -4,6 +4,10 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Fixed
+
+- Addon stream lookups for TMDB titles now use the TMDB connection saved in Media Manager settings.
+
 ## [0.1.0-beta.71] - 2026-12-11
 
 ### Changed

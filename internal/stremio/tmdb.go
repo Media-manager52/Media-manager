@@ -18,11 +18,12 @@ import (
 // in the curated snapshot. Cinemeta is not reliably reachable from this host,
 // so the stream handler must not depend on it for catalog playback.
 type tmdbResolver struct {
-	base   string
-	token  string
-	client *http.Client
-	mu     sync.Mutex
-	cache  map[string]tmdbCacheEntry
+	base        string
+	token       string
+	tokenSource func(context.Context) (string, error)
+	client      *http.Client
+	mu          sync.Mutex
+	cache       map[string]tmdbCacheEntry
 	// searches caches TMDB multi-search pages by lower-case query.
 	searches map[string]tmdbSearchEntry
 	// searchDates keeps dates seen in search results ("movie:123"), used
@@ -37,17 +38,37 @@ type tmdbCacheEntry struct {
 	until  time.Time
 }
 
-func newTMDBResolver(base, token string) *tmdbResolver {
-	base = strings.TrimRight(strings.TrimSpace(base), "/")
-	if base == "" || strings.TrimSpace(token) == "" {
+const officialTMDBBase = "https://api.themoviedb.org/3"
+
+func (cfg config) tmdbResolver() *tmdbResolver {
+	base := strings.TrimRight(strings.TrimSpace(cfg.TMDBBaseURL), "/")
+	token := strings.TrimSpace(cfg.TMDBToken)
+	source := cfg.websiteTMDBToken
+	client := &http.Client{Timeout: 12 * time.Second}
+	if token == "" {
+		if base != officialTMDBBase || source == nil {
+			return nil
+		}
+		client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	}
+	if base == "" {
 		return nil
 	}
-	return &tmdbResolver{
-		base:   base,
-		token:  strings.TrimSpace(token),
-		client: &http.Client{Timeout: 12 * time.Second},
-		cache:  map[string]tmdbCacheEntry{},
+	return &tmdbResolver{base: base, token: token, tokenSource: source, client: client, cache: map[string]tmdbCacheEntry{}}
+}
+
+func (r *tmdbResolver) do(req *http.Request) (*http.Response, error) {
+	token := r.token
+	if token == "" {
+		value, err := r.tokenSource(req.Context())
+		token = strings.TrimSpace(value)
+		if err != nil || token == "" {
+			return nil, fmt.Errorf("TMDB credential unavailable")
+		}
 	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Accept", "application/json")
+	return r.client.Do(req)
 }
 
 func (r *tmdbResolver) Meta(ctx context.Context, kind, imdb string) (cinemetaMeta, error) {
@@ -67,9 +88,7 @@ func (r *tmdbResolver) Meta(ctx context.Context, kind, imdb string) (cinemetaMet
 	if err != nil {
 		return cinemetaMeta{}, err
 	}
-	request.Header.Set("Authorization", "Bearer "+r.token)
-	request.Header.Set("Accept", "application/json")
-	response, err := r.client.Do(request)
+	response, err := r.do(request)
 	if err != nil {
 		return cinemetaMeta{}, fmt.Errorf("TMDB is unreachable: %w", err)
 	}
@@ -227,9 +246,7 @@ func (r *tmdbResolver) Backdrop(ctx context.Context, kind, imdb string) (string,
 	if err != nil {
 		return "", err
 	}
-	request.Header.Set("Authorization", "Bearer "+r.token)
-	request.Header.Set("Accept", "application/json")
-	response, err := r.client.Do(request)
+	response, err := r.do(request)
 	if err != nil {
 		return "", fmt.Errorf("TMDB is unreachable: %w", err)
 	}
@@ -343,9 +360,7 @@ func (r *tmdbResolver) tmdbTitle(ctx context.Context, kind string, tmdbID int) (
 	if err != nil {
 		return tmdbCacheEntry{}, err
 	}
-	request.Header.Set("Authorization", "Bearer "+r.token)
-	request.Header.Set("Accept", "application/json")
-	response, err := r.client.Do(request)
+	response, err := r.do(request)
 	if err != nil {
 		return tmdbCacheEntry{}, fmt.Errorf("TMDB is unreachable: %w", err)
 	}
