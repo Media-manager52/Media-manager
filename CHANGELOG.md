@@ -4,6 +4,8 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+## [0.1.0-beta.69] - 2026-12-11
+
 ### Security
 
 - **Go 1.27.5.** The toolchain moves from 1.27.4 to 1.27.5, which fixes the standard library's HTTP and HTTP/2 vulnerabilities GO-2026-7049, GO-2026-7051 and GO-2026-7052 that `govulncheck` reports for 1.27.4. The build image moves to `golang:1.27.5-alpine3.25` (1.27.5 has no Alpine 3.23 build).
@@ -1070,6 +1072,7 @@ The first public beta: `main` at `0041902`, database schema 51. Everything Media
 - A subtitle-failed season output remained unpublished, undeleted, and visible for owner review as required.
 - The supported Docker stack, schema 30, production UI build, Go race suite, browser suite, and GitLab pipeline have passing evidence.
 
+[0.1.0-beta.69]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.69
 [0.1.0-beta.68]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.68
 [0.1.0-beta.67]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.67
 [0.1.0-beta.66]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.66
