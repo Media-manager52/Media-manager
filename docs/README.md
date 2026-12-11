@@ -54,6 +54,7 @@ The [changelog](../CHANGELOG.md) summarizes changes; the
 
 | Release record | Changes |
 | --- | --- |
+| [releases/v0.1.0-beta.71.md](releases/v0.1.0-beta.71.md) | Seventy-first public beta (2026-12-11): Leave continue-watching rows to the player |
 | [releases/v0.1.0-beta.70.md](releases/v0.1.0-beta.70.md) | Seventieth public beta (2026-12-11): Curated addon catalogs on the owner website |
 | [releases/v0.1.0-beta.69.md](releases/v0.1.0-beta.69.md) | Sixty-ninth public beta (2026-12-11): Go 1.27.5 (standard-library HTTP vulnerabilities) |
 | [releases/v0.1.0-beta.68.md](releases/v0.1.0-beta.68.md) | Sixty-eighth public beta (2026-12-11): built-in catalogs stay current; public MDBList lists without a key; MDBList connection on the website |
