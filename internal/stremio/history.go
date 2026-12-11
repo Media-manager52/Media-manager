@@ -648,16 +648,6 @@ func (a *addon) historyCatalog(w http.ResponseWriter, r *http.Request, kind, ext
 	writeJSON(w, http.StatusOK, 0, map[string]any{"metas": metas})
 }
 
-func (a *addon) historyManifestRows(extra []map[string]any) []map[string]any {
-	if a.usenet == nil {
-		return nil
-	}
-	return []map[string]any{
-		{"type": "movie", "id": "history-movies", "name": "Fortsæt film", "extra": extra},
-		{"type": "series", "id": "history-series", "name": "Fortsæt serier", "extra": extra},
-	}
-}
-
 // packRootOf returns the release folder (<category>/<release>) that holds a
 // prepared file, so sibling episodes are only looked up inside the same pack.
 func packRootOf(relative string) (string, bool) {

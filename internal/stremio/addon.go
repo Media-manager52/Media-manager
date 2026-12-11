@@ -283,7 +283,6 @@ func (a *addon) manifest(w http.ResponseWriter, r *http.Request) {
 		)
 	}
 	catalogs = append(catalogs, a.episodeManifestRows()...)
-	catalogs = append(catalogs, a.historyManifestRows(extra)...)
 	catalogs = append(catalogs, a.tmdbSearchManifestRows()...)
 	catalogs = append(catalogs, a.wrestlingManifestRows()...)
 	catalogs = append(catalogs, a.ufcManifestRows()...)

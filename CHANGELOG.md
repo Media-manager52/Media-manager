@@ -4,6 +4,10 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Changed
+
+- The addon leaves continue-watching rows to the player. Both profile manifests omit “Fortsæt film” and “Fortsæt serier”.
+
 ## [0.1.0-beta.70] - 2026-12-11
 
 ### Added

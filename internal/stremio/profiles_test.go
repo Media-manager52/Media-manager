@@ -33,6 +33,11 @@ func TestOneServerServesIsolatedProfilesAndExistingURLs(t *testing.T) {
 		if response.StatusCode != 200 || !strings.Contains(body, `"id":"`+wantID+`"`) {
 			t.Fatalf("manifest: %d %s", response.StatusCode, body)
 		}
+		for _, id := range []string{"history-movies", "history-series"} {
+			if strings.Contains(body, `"id":"`+id+`"`) {
+				t.Fatalf("profile %s advertises the player’s continue row %s", wantID, id)
+			}
+		}
 		_, page := get(t, server.URL+"/"+token+"/configure")
 		other := testToken
 		if token == testToken {
