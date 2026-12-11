@@ -1,0 +1,172 @@
+package stremio
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+)
+
+var ErrCatalogBusy = errors.New("another catalog refresh is running")
+var ErrCatalogDisabled = errors.New("catalog refresh disabled")
+var ErrCatalogMissing = errors.New("unknown catalog profile")
+
+type CatalogTitle struct {
+	Name   string `json:"name"`
+	Poster string `json:"poster"`
+	Year   string `json:"year"`
+}
+type CatalogRowView struct {
+	ID      string         `json:"id"`
+	Name    string         `json:"name"`
+	Library string         `json:"library"`
+	Titles  []CatalogTitle `json:"titles"`
+}
+type CatalogProfile struct {
+	Profile     string            `json:"profile"`
+	SnapshotAt  string            `json:"snapshot_at"`
+	LastAttempt string            `json:"last_attempt"`
+	Outcome     string            `json:"outcome"`
+	NextNight   *time.Time        `json:"next_night,omitempty"`
+	Running     bool              `json:"running"`
+	MDBList     bool              `json:"mdblist"`
+	Rows        []CatalogRowView  `json:"rows"`
+	Log         []string          `json:"log"`
+	Shrunk      map[string]string `json:"shrunk"`
+}
+
+func (s *Server) StartCatalog(profile string, audit func() error) error {
+	for _, a := range s.profiles {
+		if a.profileID() != profile {
+			continue
+		}
+		script := catalogScript()
+		if script == "" || a.cfg.CatalogConfig == "" || a.cfg.CatalogSnapshot == "" {
+			return ErrCatalogDisabled
+		}
+		unlock, err := a.lockRefresh(s.ctx, 0)
+		if err != nil {
+			return err
+		}
+		if err = audit(); err != nil {
+			unlock()
+			return err
+		}
+		go func() {
+			defer unlock()
+			a.buildCatalog(s.ctx, script, s.secrets)
+		}()
+		return nil
+	}
+	return ErrCatalogMissing
+}
+
+func (s *Server) CatalogProfiles(ctx context.Context) ([]CatalogProfile, error) {
+	var profiles []CatalogProfile
+	key := catalogMDBListKey(ctx, s.secrets) != ""
+	for _, a := range s.profiles {
+		p := CatalogProfile{Profile: a.profileID(), MDBList: key, Rows: []CatalogRowView{}, Log: []string{}, Outcome: "unknown", Shrunk: map[string]string{}}
+		if a.cfg.CatalogSnapshot != "" {
+			dir := filepath.Dir(a.cfg.CatalogSnapshot)
+			lock, err := os.Open(filepath.Join(dir, ".lock"))
+			if err == nil {
+				err = syscall.Flock(int(lock.Fd()), syscall.LOCK_SH|syscall.LOCK_NB)
+				lock.Close()
+				p.Running = errors.Is(err, syscall.EWOULDBLOCK)
+				if err != nil && !p.Running {
+					return nil, err
+				}
+			} else if !os.IsNotExist(err) {
+				return nil, err
+			}
+			if err := p.readLog(filepath.Join(dir, "refresh.log")); err != nil {
+				return nil, err
+			}
+			if catalogScript() != "" && a.cfg.CatalogConfig != "" {
+				next := nextPremeasure(time.Now(), catalogRefreshAt(a.cfg.KidsMode))
+				p.NextNight = &next
+			}
+		}
+		snap := a.currentSnapshot()
+		if snap != nil {
+			p.SnapshotAt = snap.GeneratedAt
+		}
+		if a.catalogs != nil {
+			for _, d := range a.catalogs.defs {
+				if d.Search || d.Episodes != "" {
+					continue
+				}
+				row := CatalogRowView{ID: d.ID, Name: d.ShortName, Library: d.Shelf, Titles: []CatalogTitle{}}
+				if snap != nil {
+					for _, item := range snap.Catalogs[d.ID] {
+						row.Titles = append(row.Titles, CatalogTitle{item.Name, item.Poster, item.ReleaseInfo})
+					}
+				}
+				p.Rows = append(p.Rows, row)
+			}
+		}
+		profiles = append(profiles, p)
+	}
+	return profiles, nil
+}
+
+func (p *CatalogProfile) readLog(path string) error {
+	f, err := os.Open(path)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	start := max(0, info.Size()-256*1024)
+	raw, err := io.ReadAll(io.NewSectionReader(f, start, info.Size()-start))
+	if err != nil {
+		return err
+	}
+	lines := strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n")
+	if start > 0 {
+		lines = lines[1:]
+	}
+	if len(raw) == 0 {
+		return nil
+	}
+	p.Log = lines[max(0, len(lines)-50):]
+	for _, line := range lines {
+		fields := strings.Fields(line)
+		if len(fields) == 4 && fields[0] == "==" && fields[2] == "refresh" && fields[3] == p.Profile {
+			p.LastAttempt = fields[1]
+			p.Outcome = "unknown"
+			p.Shrunk = map[string]string{}
+		}
+		if p.LastAttempt == "" {
+			continue
+		}
+		switch {
+		case strings.HasPrefix(line, "installed "):
+			p.Outcome = "installed"
+		case line == "unchanged":
+			p.Outcome = "unchanged"
+		case strings.HasPrefix(line, "new snapshot lost too much"):
+			p.Outcome = "held"
+		case strings.HasPrefix(line, "catalog build failed:"), strings.Contains(line, "keeping the current"), strings.HasPrefix(line, "no TMDB access token"):
+			p.Outcome = "failed"
+		case strings.HasPrefix(line, "WARNING: row "):
+			var id string
+			var before, after int
+			if _, err := fmt.Sscanf(line, "WARNING: row %s shrank %d -> %d", &id, &before, &after); err == nil {
+				p.Shrunk[id] = fmt.Sprintf("%d → %d", before, after)
+			}
+		}
+	}
+	return nil
+}

@@ -6,6 +6,7 @@ import { ids, mockApi } from "./mock-api"
 const pages: Array<[string, string]> = [
   ["/", "Oversigt"],
   ["/afspilning", "Afspilning"],
+  ["/kataloger", "Kataloger"],
   ["/handling", "Kræver handling"],
   ["/bibliotek", "Bibliotek"],
   ["/bibliotek/mangler", "Find manglende"],
@@ -66,4 +67,18 @@ test("unknown addresses show a Danish not-found page", async ({ page }) => {
   await mockApi(page)
   await page.goto("/findes-ikke")
   await expect(page.getByRole("heading", { level: 1, name: "Siden findes ikke" })).toBeVisible()
+})
+
+test("catalog rows and log open on demand and a build needs confirmation", async ({ page }) => {
+  const writes = await mockApi(page)
+  await page.goto("/kataloger")
+  await page.getByRole("button", { name: /Ugens film/ }).click()
+  await expect(page.getByText("Prøvefilmen", { exact: true })).toBeVisible()
+  await expect(page.getByText("unchanged", { exact: true })).toBeHidden()
+  await page.getByText("Byggelog · seneste 50 linjer").click()
+  await expect(page.getByText("unchanged", { exact: true })).toBeVisible()
+  await page.getByRole("button", { name: "Byg nu" }).click()
+  expect(writes).toEqual([])
+  await page.getByRole("button", { name: "Start byggeri" }).click()
+  await expect.poll(() => writes).toEqual([{ method: "POST", path: "/api/v1/system/catalogs/kids/refresh", body: null }])
 })

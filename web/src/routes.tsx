@@ -8,6 +8,7 @@ import { isStaleBuildError, reloadForNewBuild, safeSession } from "@/lib/stale-b
 const AddPage = lazy(() => import("@/pages/add").then((m) => ({ default: m.AddPage })))
 const AttentionPage = lazy(() => import("@/pages/attention").then((m) => ({ default: m.AttentionPage })))
 const CalendarPage = lazy(() => import("@/pages/calendar").then((m) => ({ default: m.CalendarPage })))
+const CatalogsPage = lazy(() => import("@/pages/catalogs").then((m) => ({ default: m.CatalogsPage })))
 const ErrorLogPage = lazy(() => import("@/pages/error-log").then((m) => ({ default: m.ErrorLogPage })))
 const LibraryPage = lazy(() => import("@/pages/library").then((m) => ({ default: m.LibraryPage })))
 const ListsPage = lazy(() => import("@/pages/lists").then((m) => ({ default: m.ListsPage })))
@@ -72,6 +73,7 @@ export const router = createBrowserRouter([
       { path: "arbejde", element: <WorkPage /> },
       { path: "arbejde/:id", element: <WorkflowPage /> },
       { path: "kalender", element: <CalendarPage /> },
+      { path: "kataloger", element: <CatalogsPage /> },
       { path: "kilder", element: <SourcesPage /> },
       { path: "lister", element: <ListsPage /> },
       { path: "kom-i-gang", element: <SetupPage /> },

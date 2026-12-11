@@ -825,3 +825,8 @@ func (store *Store) SystemHealth(ctx context.Context, now time.Time) (SystemHeal
 	}
 	return result, nil
 }
+
+func (store *Store) RecordCatalogBuildRequest(ctx context.Context, profile string) error {
+	_, err := store.Pool.Exec(ctx, `INSERT INTO audit_events(id,actor,action,aggregate_type,detail,occurred_at) VALUES($1,'owner','catalog.build_requested','catalog',jsonb_build_object('profile',$2::text),now())`, uuid.NewV7().String(), profile)
+	return err
+}

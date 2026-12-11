@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -104,5 +105,43 @@ func TestStremioSharedSettingsAndHistoryCleanupRoutes(t *testing.T) {
 	rec = call(http.MethodDelete, "/api/v1/system/playback/shared-history", "")
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"removed":7`) {
 		t.Fatalf("DELETE shared-history: status=%d body=%s", rec.Code, rec.Body.String())
+	}
+}
+
+func (f *fakeStremioControl) CatalogProfiles(context.Context) ([]stremio.CatalogProfile, error) {
+	return []stremio.CatalogProfile{}, nil
+}
+
+func (f *fakeStremioControl) StartCatalog(profile string, audit func() error) error {
+	if profile == "main" {
+		return audit()
+	}
+	return stremio.ErrCatalogBusy
+}
+
+func TestOwnerCatalogBuildIsAuditedBeforeAcceptance(t *testing.T) {
+	store := openHTTPTestStore(t)
+	owner := strings.Repeat("o", 32)
+	server, err := New(Config{OwnerToken: owner, Version: "test"}, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server.SetStremio(&fakeStremioControl{})
+	for _, tc := range []struct {
+		profile, token string
+		want           int
+	}{{"main", "", 401}, {"kids", owner, 409}, {"main", owner, 202}} {
+		req := httptest.NewRequest("POST", "/api/v1/system/catalogs/"+tc.profile+"/refresh", nil)
+		req.Header.Set("Authorization", "Bearer "+tc.token)
+		rec := httptest.NewRecorder()
+		server.Handler().ServeHTTP(rec, req)
+		if rec.Code != tc.want {
+			t.Fatalf("status %d, want %d", rec.Code, tc.want)
+		}
+	}
+	var count int
+	err = store.Pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_events WHERE actor='owner' AND action='catalog.build_requested' AND detail->>'profile'='main'`).Scan(&count)
+	if err != nil || count != 1 {
+		t.Fatalf("audit count %d: %v", count, err)
 	}
 }

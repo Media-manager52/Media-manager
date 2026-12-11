@@ -497,3 +497,11 @@ export async function runWorkflowAction(action: APIWorkflowAction, extraBody?: R
 
 export const loadWorkflowsByState = async ({ state, active, limit, offset, signal }: { state: string; active: boolean; limit: number; offset: number; signal?: AbortSignal }) =>
   await requestJSON<APIWorkflow[] | null>(`/api/v1/workflows?state=${encodeURIComponent(state)}&active=${active}&limit=${limit}&offset=${offset}`, { signal }) ?? []
+
+export type CatalogProfile = {
+  profile: string; snapshot_at: string; last_attempt: string; outcome: string; next_night?: string
+  running: boolean; mdblist: boolean; log: string[]; shrunk: Record<string, string>
+  rows: { id: string; library: string; name: string; titles: { name: string; poster: string; year: string }[] }[]
+}
+export const loadCatalogs = (signal?: AbortSignal) => requestJSON<CatalogProfile[]>("/api/v1/system/catalogs", { signal })
+export const buildCatalog = (profile: string) => requestJSON<{ profile: string }>(`/api/v1/system/catalogs/${encodeURIComponent(profile)}/refresh`, { method: "POST" })

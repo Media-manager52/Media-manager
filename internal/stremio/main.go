@@ -312,11 +312,14 @@ func token(setting, file string) (string, error) {
 // Server is the running addon: its HTTP server, its install links, and what
 // Media Manager's website shows and changes (playback, viewers).
 type Server struct {
-	HTTP    *http.Server
-	Links   Links
-	tracker *playbackTracker
-	viewers *viewerStore
-	bases   map[string]string // profile ("main", "kids") -> public base URL
+	profiles []*addon
+	ctx      context.Context
+	secrets  Secrets
+	HTTP     *http.Server
+	Links    Links
+	tracker  *playbackTracker
+	viewers  *viewerStore
+	bases    map[string]string // profile ("main", "kids") -> public base URL
 }
 
 // ViewerLink is a viewer with the address it installs the addon with.
@@ -446,5 +449,5 @@ func NewServer(ctx context.Context, options Options) (*Server, error) {
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       2 * time.Minute,
-	}, Links: links, tracker: tracker, viewers: viewers, bases: bases}, nil
+	}, profiles: profiles, ctx: ctx, secrets: options.Secrets, Links: links, tracker: tracker, viewers: viewers, bases: bases}, nil
 }

@@ -35,6 +35,7 @@ const groups: NavGroup[] = [
     { to: "/bibliotek?type=film", label: "Film", icon: Film, end: true, type: "film", count: "movies" },
     { to: "/bibliotek?type=serier", label: "Serier", icon: Tv, end: true, type: "serier", count: "series" },
     { to: "/bibliotek/mangler", label: "Find manglende", icon: SearchCheck },
+    { to: "/kataloger", label: "Kataloger", icon: Clapperboard },
   ] },
   { label: "Opgaver", items: [
     { to: "/handling", label: "Kræver handling", icon: AlertTriangle, badge: "attention" },
