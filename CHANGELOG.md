@@ -4,6 +4,10 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Added
+
+- The owner can browse curated addon catalogs by profile, inspect build results and warnings, and start the nightly builder from the Kataloger page.
+
 ## [0.1.0-beta.69] - 2026-12-11
 
 ### Security

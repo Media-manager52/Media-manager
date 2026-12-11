@@ -2280,6 +2280,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/catalogs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Curated catalog rows, build status and recent log by profile
+         * @description No state change and no provider contact. Always safe.
+         */
+        get: operations["catalogProfiles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/catalogs/{profile}/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a background catalog build for main or kids
+         * @description 202 when accepted and audited, 409 when another build holds the lock or the builder is disabled.
+         *
+         *     Changes Media Manager state or queues local work. Audited.
+         */
+        post: operations["startCatalog"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/health": {
         parameters: {
             query?: never;
@@ -4013,6 +4055,32 @@ export interface components {
         StremioViewerRename: {
             dolby_vision?: string;
             name?: string;
+        };
+        Stremio_CatalogProfile: {
+            last_attempt?: string;
+            log?: string[];
+            mdblist?: boolean;
+            /** Format: date-time */
+            next_night?: string;
+            outcome?: string;
+            profile?: string;
+            rows?: components["schemas"]["Stremio_CatalogRowView"][];
+            running?: boolean;
+            shrunk?: {
+                [key: string]: string;
+            };
+            snapshot_at?: string;
+        };
+        Stremio_CatalogRowView: {
+            id?: string;
+            library?: string;
+            name?: string;
+            titles?: components["schemas"]["Stremio_CatalogTitle"][];
+        };
+        Stremio_CatalogTitle: {
+            name?: string;
+            poster?: string;
+            year?: string;
         };
         Stremio_PlaybackSession: {
             address?: string;
@@ -8271,6 +8339,68 @@ export interface operations {
                     "application/json": components["schemas"]["Envelope"] & {
                         data?: components["schemas"]["AltMountSwitchResponse"];
                     };
+                };
+            };
+            /** @description Error with a stable code. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    catalogProfiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. 202 means the work was queued; 204 means an idempotent no-op. */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"] & {
+                        data?: components["schemas"]["Stremio_CatalogProfile"][];
+                    };
+                };
+            };
+            /** @description Error with a stable code. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    startCatalog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. 202 means the work was queued; 204 means an idempotent no-op. */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"];
                 };
             };
             /** @description Error with a stable code. */

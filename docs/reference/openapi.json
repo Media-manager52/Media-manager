@@ -3286,6 +3286,85 @@
         },
         "type": "object"
       },
+      "Stremio_CatalogProfile": {
+        "properties": {
+          "last_attempt": {
+            "type": "string"
+          },
+          "log": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "mdblist": {
+            "type": "boolean"
+          },
+          "next_night": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "profile": {
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/Stremio_CatalogRowView"
+            },
+            "type": "array"
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "shrunk": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "snapshot_at": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Stremio_CatalogRowView": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "library": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "titles": {
+            "items": {
+              "$ref": "#/components/schemas/Stremio_CatalogTitle"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "Stremio_CatalogTitle": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "poster": {
+            "type": "string"
+          },
+          "year": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "Stremio_PlaybackSession": {
         "properties": {
           "address": {
@@ -10120,6 +10199,99 @@
         ],
         "x-mm-auth": "owner",
         "x-mm-effect": "provider"
+      }
+    },
+    "/api/v1/system/catalogs": {
+      "get": {
+        "description": "No state change and no provider contact. Always safe.",
+        "operationId": "catalogProfiles",
+        "responses": {
+          "2XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "items": {
+                            "$ref": "#/components/schemas/Stremio_CatalogProfile"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success. 202 means the work was queued; 204 means an idempotent no-op."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error with a stable code."
+          }
+        },
+        "summary": "Curated catalog rows, build status and recent log by profile",
+        "tags": [
+          "system"
+        ],
+        "x-mm-auth": "owner",
+        "x-mm-effect": "read"
+      }
+    },
+    "/api/v1/system/catalogs/{profile}/refresh": {
+      "post": {
+        "description": "202 when accepted and audited, 409 when another build holds the lock or the builder is disabled.\n\nChanges Media Manager state or queues local work. Audited.",
+        "operationId": "startCatalog",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "profile",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                }
+              }
+            },
+            "description": "Success. 202 means the work was queued; 204 means an idempotent no-op."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error with a stable code."
+          }
+        },
+        "summary": "Start a background catalog build for main or kids",
+        "tags": [
+          "system"
+        ],
+        "x-mm-auth": "owner",
+        "x-mm-effect": "write"
       }
     },
     "/api/v1/system/health": {

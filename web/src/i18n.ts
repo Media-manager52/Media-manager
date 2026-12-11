@@ -405,6 +405,11 @@ const errorCodes: Record<string, string> = {
   viewer_exists: "Der findes allerede en person med det navn.",
   invalid_viewer: "Skriv et navn på 1-40 tegn.",
   invalid_dolby_vision: "Vælg Ja, Nej eller Ved ikke for Dolby Vision.",
+  catalog_busy: "Et katalogbyggeri er allerede i gang.",
+  catalog_disabled: "Katalogbyggeren er slået fra.",
+  catalog_missing: "Katalogprofilen findes ikke.",
+  catalog_start_failed: "Byggeriet kunne ikke startes.",
+  catalog_unavailable: "Katalogstatus kunne ikke læses.",
   stremio_off: "Tilføjelsen til Stremio og Nuvio kører ikke.",
   metadata_unavailable: "Titelsøgning er ikke sat op. Log ind med Plex (eller tilføj TMDB) under Indstillinger → Forbindelser.",
   seerr_unavailable: "Seerr svarer ikke lige nu. Prøv igen om lidt.",
@@ -524,3 +529,9 @@ export function listEntryDetail(code: string | undefined): string {
   if (!code) return ""
   return listEntryDetails[code] ?? humanize(code)
 }
+
+const catalogLabels: Record<string, string> = {
+  main: "Hovedprofil", kids: "Børneprofil", unknown: "Udfald ukendt", installed: "Nyt katalog taget i brug",
+  unchanged: "Gennemført · samme indhold", held: "Tilbageholdt · for mange rækker eller titler forsvandt", failed: "Byggeriet mislykkedes",
+}
+export const catalogLabel = (code: string) => catalogLabels[code] ?? humanize(code)

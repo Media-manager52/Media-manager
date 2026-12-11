@@ -191,32 +191,53 @@ func sleepContext(ctx context.Context, d time.Duration) bool {
 // refreshCatalog runs the generator once and installs a sane result. Its
 // output goes to refresh.log beside the snapshot, as the old host job did.
 func (a *addon) refreshCatalog(ctx context.Context, script string, secrets Secrets) {
-	profile := "main"
-	if a.cfg.KidsMode {
-		profile = "kids"
-	}
-	dir, live := filepath.Dir(a.cfg.CatalogSnapshot), a.cfg.CatalogSnapshot
-	// Both profiles share the availability state in the addon's data folder.
-	data := dataPath()
-	if err := os.MkdirAll(data, 0o755); err != nil {
-		logf("catalog refresh %s: %v", profile, err)
-		return
-	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		logf("catalog refresh %s: %v", profile, err)
-		return
-	}
-	// The same locks as the host job, so the two never run at once.
-	unlock, ok, err := lockFile(ctx, filepath.Join(dir, ".lock"), 0)
-	if err != nil || !ok {
-		if err == nil {
-			logf("catalog refresh %s: another refresh is running", profile)
-		} else {
-			logf("catalog refresh %s: %v", profile, err)
-		}
+	unlock, err := a.lockRefresh(ctx, catalogRefreshTimeout)
+	if err != nil {
+		logf("catalog refresh: %v", err)
 		return
 	}
 	defer unlock()
+	a.buildCatalog(ctx, script, secrets)
+}
+
+func (a *addon) lockRefresh(ctx context.Context, wait time.Duration) (func(), error) {
+	dir := filepath.Dir(a.cfg.CatalogSnapshot)
+	for _, path := range []string{dataPath(), dir} {
+		if err := os.MkdirAll(path, 0755); err != nil {
+			return nil, err
+		}
+	}
+	release, ok, err := lockFile(ctx, filepath.Join(dir, ".lock"), 0)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, ErrCatalogBusy
+	}
+	shared, ok, err := lockFile(ctx, dataPath(".availability.lock"), wait)
+	if !ok {
+		release()
+		if err != nil {
+			return nil, err
+		}
+		return nil, ErrCatalogBusy
+	}
+	return func() {
+		shared()
+		release()
+	}, nil
+}
+
+func (a *addon) profileID() string {
+	if a.cfg.KidsMode {
+		return "kids"
+	}
+	return "main"
+}
+
+func (a *addon) buildCatalog(ctx context.Context, script string, secrets Secrets) {
+	profile := a.profileID()
+	dir, live, data := filepath.Dir(a.cfg.CatalogSnapshot), a.cfg.CatalogSnapshot, dataPath()
 	logPath := filepath.Join(dir, "refresh.log")
 	logFile, err := os.OpenFile(logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 	if err != nil {
@@ -232,15 +253,6 @@ func (a *addon) refreshCatalog(ctx context.Context, script string, secrets Secre
 		fmt.Fprintf(logFile, format+"\n", args...)
 		logf("catalog refresh %s: "+format, append([]any{profile}, args...)...)
 	}
-	// The other profile's run holds the availability state; wait for it,
-	// but not forever.
-	unlockState, ok, err := lockFile(ctx, filepath.Join(data, ".availability.lock"), catalogRefreshTimeout)
-	if err != nil || !ok {
-		note("the availability state stayed locked (%v); trying again later", err)
-		return
-	}
-	defer unlockState()
-
 	// The addon's own STREMIO_TMDB_ACCESS_TOKEN wins, as everywhere in the
 	// addon; then Media Manager's current token (environment or website).
 	tmdb := strings.TrimSpace(getenv("TMDB_ACCESS_TOKEN"))
@@ -263,14 +275,14 @@ func (a *addon) refreshCatalog(ctx context.Context, script string, secrets Secre
 	}
 	tmp, err := os.CreateTemp(dir, ".snapshot.*")
 	if err != nil {
-		note("%v", err)
+		note("catalog build failed: %v", err)
 		return
 	}
 	tmp.Close()
 	defer os.Remove(tmp.Name())
 	stateTmp, err := os.CreateTemp(data, ".availability.*")
 	if err != nil {
-		note("%v", err)
+		note("catalog build failed: %v", err)
 		return
 	}
 	stateTmp.Close()
@@ -279,12 +291,7 @@ func (a *addon) refreshCatalog(ctx context.Context, script string, secrets Secre
 
 	// MDBList: the addon's STREMIO_MDBLIST_API_KEY, else the MDBList
 	// connection saved on the website.
-	mdblistKey := mediaManagerSecret("STREMIO_MDBLIST_API_KEY")
-	if mdblistKey == "" && secrets.MDBListKey != nil {
-		if value, err := secrets.MDBListKey(ctx); err == nil {
-			mdblistKey = strings.TrimSpace(value)
-		}
-	}
+	mdblistKey := catalogMDBListKey(ctx, secrets)
 	// The generator's output never shows a key, even when a provider's
 	// error message echoes the request.
 	output := &redactingWriter{w: logFile, secrets: []string{tmdb, mdblistKey}}
@@ -328,7 +335,7 @@ func (a *addon) refreshCatalog(ctx context.Context, script string, secrets Secre
 	}
 	newRaw, err := os.ReadFile(tmp.Name())
 	if err != nil {
-		note("%v", err)
+		note("catalog build failed: %v", err)
 		return
 	}
 	// Never install what the addon itself would refuse to load.
@@ -345,7 +352,7 @@ func (a *addon) refreshCatalog(ctx context.Context, script string, secrets Secre
 	}
 	if errors.Is(err, fs.ErrNotExist) {
 		if err := installSnapshot(tmp.Name(), live); err != nil {
-			note("%v", err)
+			note("catalog build failed: %v", err)
 			return
 		}
 		installState()
@@ -353,7 +360,7 @@ func (a *addon) refreshCatalog(ctx context.Context, script string, secrets Secre
 		return
 	}
 	if err != nil {
-		note("%v", err)
+		note("catalog build failed: %v", err)
 		return
 	}
 	verdict, err := compareSnapshots(oldRaw, newRaw, func(line string) { fmt.Fprintln(logFile, line) })
@@ -374,14 +381,14 @@ func (a *addon) refreshCatalog(ctx context.Context, script string, secrets Secre
 		// (for example rows a new version removed): the smaller result is
 		// what they ask for.
 		if err := installSnapshot(tmp.Name(), live); err != nil {
-			note("%v", err)
+			note("catalog build failed: %v", err)
 			return
 		}
 		installState()
 		note("installed the snapshot of the changed catalog settings")
 	default:
 		if err := installSnapshot(tmp.Name(), live); err != nil {
-			note("%v", err)
+			note("catalog build failed: %v", err)
 			return
 		}
 		installState()
@@ -585,4 +592,14 @@ func writeFileAtomic(path string, raw []byte, mode os.FileMode) error {
 		return err
 	}
 	return os.Rename(tmp.Name(), path)
+}
+
+func catalogMDBListKey(ctx context.Context, secrets Secrets) string {
+	mdblistKey := mediaManagerSecret("STREMIO_MDBLIST_API_KEY")
+	if mdblistKey == "" && secrets.MDBListKey != nil {
+		if value, err := secrets.MDBListKey(ctx); err == nil {
+			mdblistKey = strings.TrimSpace(value)
+		}
+	}
+	return mdblistKey
 }
