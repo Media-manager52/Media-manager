@@ -157,7 +157,7 @@ func parseTarget(kind, id string) (target, bool) {
 }
 
 func newAddon(cfg config, mm *mediaManager, meta cinemeta) *addon {
-	a := &addon{cfg: cfg, mm: mm, cinemeta: meta, tmdb: newTMDBResolver(cfg.TMDBBaseURL, cfg.TMDBToken), tvdb: newTVDBClient(cfg.TVDBBaseURL, cfg.TVDBKey, nil), share: newPlexShare(cfg), files: map[string]cachedFile{}, streamsCache: map[string]streamCacheEntry{}}
+	a := &addon{cfg: cfg, mm: mm, cinemeta: meta, tmdb: cfg.tmdbResolver(), tvdb: newTVDBClient(cfg.TVDBBaseURL, cfg.TVDBKey, nil), share: newPlexShare(cfg), files: map[string]cachedFile{}, streamsCache: map[string]streamCacheEntry{}}
 	a.sportsDB = &sportsDBGate{}
 	a.ufc.eventsURL, a.ufc.artworkURL, a.ufc.gate = cfg.UFCEventsURL, cfg.UFCArtworkURL, a.sportsDB
 	a.wrestling.wikiURL = cfg.WrestlingWikiURL

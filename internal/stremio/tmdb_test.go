@@ -127,3 +127,7 @@ func TestTMDBDanishMetaUsesSeparateCacheFromEnglishMeta(t *testing.T) {
 		t.Fatalf("calls find=%d detail=%d, want 2 and 1", findCalls.Load(), detailCalls.Load())
 	}
 }
+
+func newTMDBResolver(base, token string) *tmdbResolver {
+	return (config{TMDBBaseURL: base, TMDBToken: token}).tmdbResolver()
+}

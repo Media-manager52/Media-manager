@@ -27,9 +27,7 @@ func (r *tmdbResolver) getJSON(ctx context.Context, endpoint string, into any) e
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Authorization", "Bearer "+r.token)
-	req.Header.Set("Accept", "application/json")
-	response, err := r.client.Do(req)
+	response, err := r.do(req)
 	if err != nil {
 		return fmt.Errorf("TMDB metadata is unreachable: %w", err)
 	}
