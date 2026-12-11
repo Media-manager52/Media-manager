@@ -126,7 +126,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: 1.27.4
+          go-version: 1.27.5
           cache: false
       # Restore only: go-cache.yml writes this cache from main (see there).
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -181,7 +181,7 @@ jobs:
         run: bash scripts/ci/size-test-postgres.sh
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: 1.27.4
+          go-version: 1.27.5
           cache: false
       # Restore only: go-cache.yml writes this cache from main (see there).
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -240,7 +240,7 @@ jobs:
         run: bash scripts/ci/size-test-postgres.sh
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: 1.27.4
+          go-version: 1.27.5
           cache: false
       # Restore only: go-cache.yml writes this cache from main (see there).
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
