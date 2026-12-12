@@ -323,7 +323,7 @@ func (server *Server) servarrAddMovie(writer http.ResponseWriter, request *http.
 
 func (server *Server) servarrUpdateMovie(writer http.ResponseWriter, request *http.Request) {
 	var body map[string]any
-	if err := decodeServarrJSON(request, &body, 256<<10); err != nil {
+	if err := decodeServarrJSON(request, &body, 256<<10); err != nil || body == nil {
 		writeError(writer, http.StatusBadRequest, "invalid_request", "movie body is invalid")
 		return
 	}
@@ -465,7 +465,7 @@ func (server *Server) servarrAddSeries(writer http.ResponseWriter, request *http
 
 func (server *Server) servarrUpdateSeries(writer http.ResponseWriter, request *http.Request) {
 	var body map[string]any
-	if err := decodeServarrJSON(request, &body, 256<<10); err != nil {
+	if err := decodeServarrJSON(request, &body, 256<<10); err != nil || body == nil {
 		writeError(writer, http.StatusBadRequest, "invalid_request", "series body is invalid")
 		return
 	}

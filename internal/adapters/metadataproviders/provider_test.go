@@ -136,6 +136,16 @@ func TestProviderClientsRejectAutomaticRedirectsAndUnsafeConfiguration(t *testin
 	if !errors.Is(err, ErrProviderUnavailable) {
 		t.Fatalf("cross-origin Simkl redirect was accepted: %v", err)
 	}
+	malformedSimkl := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		writer.Header().Set("Location", "://bad-location")
+		writer.WriteHeader(http.StatusMovedPermanently)
+	}))
+	defer malformedSimkl.Close()
+	badSimkl, _ := NewSimkl(SimklConfig{ClientID: "client", BaseURL: malformedSimkl.URL, AllowHTTP: true}, malformedSimkl.Client().Transport)
+	_, err = badSimkl.Lookup(context.Background(), catalog.KindMovie, []catalog.ExternalIdentity{verified("tmdb", "42")}, time.Now())
+	if !errors.Is(err, ErrProviderUnavailable) {
+		t.Fatalf("malformed Simkl redirect was accepted: %v", err)
+	}
 }
 
 type roundTripFunc func(*http.Request) (*http.Response, error)

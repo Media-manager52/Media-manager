@@ -57,6 +57,9 @@ func (store *Store) UpdateIntegrationConnection(ctx context.Context, id uuid.UUI
 	if err := json.Unmarshal([]byte(configText), &config); err != nil {
 		return Integration{}, err
 	}
+	if config == nil {
+		config = map[string]any{}
+	}
 	changed := false
 	if patch.Name != nil {
 		trimmed := strings.TrimSpace(*patch.Name)

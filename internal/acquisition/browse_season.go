@@ -11,7 +11,7 @@ import (
 
 func seasonHasEpisode(observations []releases.Observation, media catalog.MediaItem, in BrowseInput) bool {
 	for _, observation := range observations {
-		if browseMatches(releases.InferTitleFacts(observation, time.Now().UTC()), media, in) {
+		if browseMatches(releases.InferTitleFacts(cloneObservation(observation), time.Now().UTC()), media, in) {
 			return true
 		}
 	}
@@ -37,7 +37,7 @@ func (s *BrowseService) storeSeasonCache(key string, observations []releases.Obs
 			}
 		}
 	}
-	s.seasonCache[key] = seasonBrowseCache{observations: append([]releases.Observation(nil), observations...), until: now.Add(seasonCacheTTL)}
+	s.seasonCache[key] = seasonBrowseCache{observations: cloneObservations(observations), until: now.Add(seasonCacheTTL)}
 }
 
 func (s *BrowseService) mergeSeasonCache(key string, observations []releases.Observation, now time.Time) {
@@ -46,15 +46,18 @@ func (s *BrowseService) mergeSeasonCache(key string, observations []releases.Obs
 	if entry.until.IsZero() || now.After(entry.until) {
 		entry = seasonBrowseCache{until: now.Add(seasonCacheTTL)}
 	}
+	merged := cloneObservations(entry.observations)
 	seen := map[string]bool{}
-	for _, observation := range entry.observations {
+	for _, observation := range merged {
 		seen[observation.NativeGUID] = true
 	}
 	for _, observation := range observations {
 		if !seen[observation.NativeGUID] {
-			entry.observations = append(entry.observations, observation)
+			seen[observation.NativeGUID] = true
+			merged = append(merged, cloneObservation(observation))
 		}
 	}
+	entry.observations = merged
 	s.seasonCache[key] = entry
 	s.mu.Unlock()
 }

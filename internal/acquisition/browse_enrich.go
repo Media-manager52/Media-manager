@@ -71,6 +71,19 @@ func cloneObservation(o releases.Observation) releases.Observation {
 	return o
 }
 
+// cloneObservations deep-copies each cached observation so concurrent callers
+// inferring title facts in place cannot race on shared Fact slices.
+func cloneObservations(observations []releases.Observation) []releases.Observation {
+	if observations == nil {
+		return nil
+	}
+	copied := make([]releases.Observation, len(observations))
+	for i, o := range observations {
+		copied[i] = cloneObservation(o)
+	}
+	return copied
+}
+
 // enrichObservation caches optional details/NFO lookups by provider release.
 // The same release is otherwise inspected again for every episode that hits
 // the provider's search result.
@@ -84,7 +97,7 @@ func (s *BrowseService) enrichObservation(ctx context.Context, client *newznab.C
 	cached, ok := s.detailCache[key]
 	s.mu.Unlock()
 	if ok && now.Before(cached.until) {
-		return cached.observation
+		return cloneObservation(cached.observation)
 	}
 	enriched, err := client.InspectMedia(ctx, observation)
 	if waitBrowsePacing(ctx, err) {
@@ -105,7 +118,7 @@ func (s *BrowseService) enrichObservation(ctx context.Context, client *newznab.C
 	s.mu.Lock()
 	s.storeDetail(key, observation, now.Add(24*time.Hour))
 	s.mu.Unlock()
-	return observation
+	return cloneObservation(observation)
 }
 
 // storeDetail caches one enriched release; the caller holds s.mu.
@@ -127,7 +140,7 @@ func (s *BrowseService) storeDetail(key string, observation releases.Observation
 			}
 		}
 	}
-	s.detailCache[key] = detailBrowseCache{observation: observation, until: until}
+	s.detailCache[key] = detailBrowseCache{observation: cloneObservation(observation), until: until}
 }
 
 func hasProviderSubtitles(o releases.Observation) bool {

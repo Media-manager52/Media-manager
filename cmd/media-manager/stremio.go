@@ -74,9 +74,9 @@ func (recorder *responseRecorder) Write(data []byte) (int, error) {
 // startStremioAddon runs the built-in addon on its own listener when
 // STREMIO_ADDON_TOKEN is set. It has its own server because playback streams
 // for hours, longer than the API's write timeout allows.
-func startStremioAddon(ctx context.Context, api http.Handler, ownerToken, playerToken string, secrets stremio.Secrets, info *httpapi.StremioAddon) (*stremio.Server, error) {
+func startStremioAddon(ctx context.Context, api http.Handler, ownerToken, playerToken string, secrets stremio.Secrets, info *httpapi.StremioAddon) (*stremio.Server, func(), error) {
 	if !stremio.Enabled() {
-		return nil, nil
+		return nil, func() {}, nil
 	}
 	token := playerToken
 	if token == "" {
@@ -84,7 +84,7 @@ func startStremioAddon(ctx context.Context, api http.Handler, ownerToken, player
 	}
 	addon, err := stremio.NewServer(ctx, stremio.Options{Transport: handlerTransport{handler: api}, Token: token, Secrets: secrets})
 	if err != nil {
-		return nil, err
+		return nil, func() {}, err
 	}
 	server, links := addon.HTTP, addon.Links
 	*info = httpapi.StremioAddon{Enabled: true, Version: links.Version, ManifestURL: links.ManifestURL, ConfigureURL: links.ConfigureURL, KidsManifestURL: links.KidsManifestURL, KidsConfigureURL: links.KidsConfigureURL}
@@ -93,12 +93,14 @@ func startStremioAddon(ctx context.Context, api http.Handler, ownerToken, player
 			slog.Error("the Stremio addon stopped", "error", err)
 		}
 	}()
+	done := make(chan struct{})
 	go func() {
+		defer close(done)
 		<-ctx.Done()
 		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		_ = server.Shutdown(shutdown)
 		addon.FlushPlayback()
 	}()
-	return addon, nil
+	return addon, func() { <-done }, nil
 }

@@ -148,7 +148,10 @@ func (client *SimklClient) resolve(ctx context.Context, kind catalog.MediaKind, 
 		return "", "", "", ErrProviderUnavailable
 	}
 	location, err := url.Parse(response.Header.Get("Location"))
-	if err == nil && location.Scheme == "" && location.Host != "" {
+	if err != nil || location == nil {
+		return "", "", "", ErrProviderUnavailable
+	}
+	if location.Scheme == "" && location.Host != "" {
 		// Simkl's documented redirect endpoint currently returns a network-path
 		// reference. Pin its scheme to HTTPS before applying the normal strict
 		// origin and path checks; path-only relative redirects remain rejected.
@@ -159,7 +162,7 @@ func (client *SimklClient) resolve(ctx context.Context, kind catalog.MediaKind, 
 	// query parameter before validating or persisting the public item link.
 	location.RawQuery = ""
 	location.ForceQuery = false
-	if err != nil || location.Scheme != "https" || location.User != nil || location.Fragment != "" || location.Port() != "" && location.Port() != "443" || !strings.EqualFold(location.Hostname(), "simkl.com") {
+	if location.Scheme != "https" || location.User != nil || location.Fragment != "" || location.Port() != "" && location.Port() != "443" || !strings.EqualFold(location.Hostname(), "simkl.com") {
 		return "", "", "", ErrProviderUnavailable
 	}
 	match := simklPath.FindStringSubmatch(location.EscapedPath())

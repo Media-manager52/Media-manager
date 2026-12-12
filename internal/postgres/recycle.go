@@ -466,6 +466,9 @@ func (store *Store) PlanDueRecyclePurges(ctx context.Context, now time.Time, lim
 		ids = append(ids, value)
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
 	for _, id := range ids {
 		if _, err := transaction.Exec(ctx, `UPDATE recycle_entries SET state='purge_planned' WHERE id=$1`, id); err != nil {
 			return 0, err

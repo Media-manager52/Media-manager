@@ -207,10 +207,11 @@ func serveHTTP(api *httpapi.Server, ownerToken, playerToken string, secrets stre
 	}
 	server := &http.Server{Addr: address, Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 60 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 1 << 20}
 	addonContext, stopAddon := context.WithCancel(context.Background())
-	defer stopAddon()
+	waitAddon := func() {}
 	// The built-in Stremio/Nuvio addon calls the API handler in-process.
-	if addon, err := startStremioAddon(addonContext, api.Handler(), ownerToken, playerToken, secrets, stremioInfo); addon != nil {
+	if addon, wait, err := startStremioAddon(addonContext, api.Handler(), ownerToken, playerToken, secrets, stremioInfo); addon != nil {
 		api.SetStremio(addon)
+		waitAddon = wait
 	} else if err != nil {
 		// A broken addon setting must not stop Media Manager; the website
 		// shows why the addon is off.
@@ -219,17 +220,30 @@ func serveHTTP(api *httpapi.Server, ownerToken, playerToken string, secrets stre
 	}
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
+	defer signal.Stop(stop)
+	exiting := make(chan struct{})
+	shutdownDone := make(chan struct{})
 	go func() {
-		<-stop
-		stopAddon()
-		stopWorker()
-		shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 20*time.Second)
-		defer shutdownCancel()
-		_ = server.Shutdown(shutdownCtx)
+		defer close(shutdownDone)
+		select {
+		case <-stop:
+			stopAddon()
+			stopWorker()
+			shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer shutdownCancel()
+			_ = server.Shutdown(shutdownCtx)
+			waitAddon()
+		case <-exiting:
+			stopAddon()
+			waitAddon()
+		}
 	}()
 	slog.Info("media manager API listening", "address", address, "version", version)
-	if err := server.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
-		return err
+	serveErr := server.ListenAndServe()
+	close(exiting)
+	<-shutdownDone
+	if !errors.Is(serveErr, http.ErrServerClosed) {
+		return serveErr
 	}
 	return nil
 }

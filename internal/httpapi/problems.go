@@ -194,11 +194,16 @@ func redactSupportText(value string) string {
 		// keeps every offset valid in the original line (strings.ToLower can
 		// change byte lengths and cut too far, leaking part of the secret).
 		lower := asciiLower(line)
+		earliestCut := -1
 		for _, marker := range []string{"authorization:", "cookie:", "x-plex-token:", "x-plex-token=", "x-api-key:", "api-key:", "api_key=", "apikey=", "apikey:", "token=", "token:", "secret=", "secret:", "password=", "password:", "passphrase=", "bearer "} {
 			if position := strings.Index(lower, marker); position >= 0 {
-				lines[index] = line[:position+len(marker)] + " [redacted]"
-				break
+				if cut := position + len(marker); earliestCut < 0 || cut < earliestCut {
+					earliestCut = cut
+				}
 			}
+		}
+		if earliestCut >= 0 {
+			lines[index] = line[:earliestCut] + " [redacted]"
 		}
 	}
 	return strings.Join(lines, "\n")

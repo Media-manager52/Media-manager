@@ -72,7 +72,8 @@ func (store *Store) CreateIntegration(ctx context.Context, integration Integrati
 		integration.ID = uuid.NewV7()
 	}
 	integration.Kind, integration.Name, integration.SecretRef = strings.ToLower(strings.TrimSpace(integration.Kind)), strings.TrimSpace(integration.Name), strings.TrimSpace(integration.SecretRef)
-	if integration.Name == "" || !allowedIntegration(integration.Kind) || !json.Valid(integration.Config) {
+	var configObject map[string]any
+	if integration.Name == "" || !allowedIntegration(integration.Kind) || json.Unmarshal(integration.Config, &configObject) != nil || configObject == nil {
 		return Integration{}, errors.New("invalid integration")
 	}
 	// A sealed secret belongs to the integration it was saved for; it is set
