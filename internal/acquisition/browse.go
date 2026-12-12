@@ -558,10 +558,14 @@ func (s *BrowseService) browseNewznab(ctx context.Context, client *newznab.Clien
 	now := time.Now()
 	s.mu.Lock()
 	cached, hasCache := s.seasonCache[key]
+	var cachedObservations []releases.Observation
+	if hasCache && now.Before(cached.until) {
+		cachedObservations = cloneObservations(cached.observations)
+	}
 	s.mu.Unlock()
 	if hasCache && now.Before(cached.until) {
-		if seasonHasEpisode(cached.observations, media, in) {
-			return append([]releases.Observation(nil), cached.observations...), nil
+		if seasonHasEpisode(cachedObservations, media, in) {
+			return cachedObservations, nil
 		}
 		// The cached season may only contain packs or a different episode.
 		// Ask for the exact episode, then merge it into the season cache.

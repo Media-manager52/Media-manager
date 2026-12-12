@@ -78,7 +78,7 @@ func (s *BrowseService) oldBoysBrowseObservations(ctx context.Context, client *o
 	key := integrationID + "|" + request.Name + "|" + strconv.Itoa(request.Category)
 	s.mu.Lock()
 	if cached, ok := s.oldBoysCache[key]; ok && time.Now().Before(cached.until) {
-		observations := append([]releases.Observation(nil), cached.observations...)
+		observations := cloneObservations(cached.observations)
 		s.mu.Unlock()
 		return observations, cached.partial, nil
 	}
@@ -105,12 +105,12 @@ func (s *BrowseService) oldBoysBrowseObservations(ctx context.Context, client *o
 		}
 		s.storeOldBoysBrowse(key, observations, more, lifetime)
 		if more {
-			go s.finishOldBoysBrowse(client, request, key, observations, in)
+			go s.finishOldBoysBrowse(client, request, key, cloneObservations(observations), in)
 		} else {
 			// A list that gave up waiting must not keep hiding this page.
 			s.dropBrowseLists(in)
 		}
-		return firstPage{observations: observations, partial: more}, nil
+		return firstPage{observations: cloneObservations(observations), partial: more}, nil
 	})
 	wait := time.NewTimer(oldBoysBrowseFirstPageWait)
 	defer wait.Stop()
@@ -120,7 +120,7 @@ func (s *BrowseService) oldBoysBrowseObservations(ctx context.Context, client *o
 			return nil, false, result.Err
 		}
 		page := result.Val.(firstPage)
-		return append([]releases.Observation(nil), page.observations...), page.partial, nil
+		return cloneObservations(page.observations), page.partial, nil
 	case <-wait.C:
 		return nil, true, nil
 	case <-ctx.Done():
@@ -185,5 +185,5 @@ func (s *BrowseService) storeOldBoysBrowse(key string, observations []releases.O
 			}
 		}
 	}
-	s.oldBoysCache[key] = oldBoysBrowseCache{observations: append([]releases.Observation(nil), observations...), until: now.Add(lifetime), partial: partial}
+	s.oldBoysCache[key] = oldBoysBrowseCache{observations: cloneObservations(observations), until: now.Add(lifetime), partial: partial}
 }

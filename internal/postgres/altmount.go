@@ -389,6 +389,9 @@ func (store *Store) PersistAltMountInventory(ctx context.Context, job AltMountJo
 			existingAssets = append(existingAssets, packs.ObservedAsset{ID: assetID, RelativePath: path, Size: size})
 		}
 		rows.Close()
+		if err := rows.Err(); err != nil {
+			return uuid.UUID{}, nil, err
+		}
 		if commitErr := transaction.Commit(ctx); commitErr != nil {
 			return uuid.UUID{}, nil, commitErr
 		}
@@ -426,6 +429,9 @@ func (store *Store) PersistAltMountInventory(ctx context.Context, job AltMountJo
 			existing = append(existing, packs.ObservedAsset{ID: assetID, RelativePath: path, Size: size})
 		}
 		rows.Close()
+		if err := rows.Err(); err != nil {
+			return uuid.UUID{}, nil, err
+		}
 		if err := transaction.Commit(ctx); err != nil {
 			return uuid.UUID{}, nil, err
 		}

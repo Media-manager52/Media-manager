@@ -71,3 +71,14 @@ func TestRedactSupportTextKeepsOffsetsWithUnicode(t *testing.T) {
 		}
 	}
 }
+
+func TestRedactSupportTextCutsAtEarliestMarker(t *testing.T) {
+	line := "GET https://example.test/api?token=SECRET_ONE authorization: Bearer SECRET_TWO"
+	got := redactSupportText(line)
+	if strings.Contains(got, "SECRET_ONE") || strings.Contains(got, "SECRET_TWO") {
+		t.Fatalf("earlier secret survived redaction: %q", got)
+	}
+	if !strings.HasSuffix(got, "token= [redacted]") {
+		t.Fatalf("redacted line = %q, want cut at earliest marker", got)
+	}
+}

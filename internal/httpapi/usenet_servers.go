@@ -132,13 +132,13 @@ func (server *Server) createUsenetServer(writer http.ResponseWriter, request *ht
 	if !ok {
 		return
 	}
+	defer client.Logout(ctx)
 	unlock, err := server.store.LockUsenetServerChanges(ctx, integration.ID)
 	if err != nil {
 		writeDatabaseError(writer, err, "could not lock Usenet server settings")
 		return
 	}
 	defer unlock()
-	defer client.Logout(ctx)
 	defer server.forgetUsenetStep()
 	created, err := client.CreateProvider(ctx, input)
 	if err != nil {
@@ -167,13 +167,13 @@ func (server *Server) updateUsenetServer(writer http.ResponseWriter, request *ht
 	if !ok {
 		return
 	}
+	defer client.Logout(ctx)
 	unlock, err := server.store.LockUsenetServerChanges(ctx, integration.ID)
 	if err != nil {
 		writeDatabaseError(writer, err, "could not lock Usenet server settings")
 		return
 	}
 	defer unlock()
-	defer client.Logout(ctx)
 	if input.Enabled != nil && !*input.Enabled {
 		if !server.keepsAnActiveUsenetServer(ctx, writer, client, id) {
 			return
@@ -198,13 +198,13 @@ func (server *Server) deleteUsenetServer(writer http.ResponseWriter, request *ht
 	if !ok {
 		return
 	}
+	defer client.Logout(ctx)
 	unlock, err := server.store.LockUsenetServerChanges(ctx, integration.ID)
 	if err != nil {
 		writeDatabaseError(writer, err, "could not lock Usenet server settings")
 		return
 	}
 	defer unlock()
-	defer client.Logout(ctx)
 	servers, err := client.ListProviders(ctx)
 	if err != nil {
 		writeUsenetServerError(writer, err)
@@ -254,13 +254,13 @@ func (server *Server) reorderUsenetServers(writer http.ResponseWriter, request *
 	if !ok {
 		return
 	}
+	defer client.Logout(ctx)
 	unlock, err := server.store.LockUsenetServerChanges(ctx, integration.ID)
 	if err != nil {
 		writeDatabaseError(writer, err, "could not lock Usenet server settings")
 		return
 	}
 	defer unlock()
-	defer client.Logout(ctx)
 	defer server.forgetUsenetStep()
 	if err := client.ReorderProviders(ctx, input.IDs); err != nil {
 		writeUsenetServerError(writer, err)

@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/media-manager/media-manager/internal/postgres"
 	"uuid"
@@ -82,5 +84,21 @@ func TestCheckPlexSeesAltMountComparesPlexWithTheDrive(t *testing.T) {
 	// Without one enabled AltMount connection there is nothing to check.
 	if views := CheckPlexSeesAltMount(context.Background(), integrations[1:], roots, local, list(nil, nil)); len(views) != 0 {
 		t.Fatalf("views without AltMount = %+v", views)
+	}
+}
+
+func TestLocalFoldersTimesOutWhenMountHangs(t *testing.T) {
+	prevTimeout, prevRead := localFoldersTimeout, readLocalDir
+	t.Cleanup(func() { localFoldersTimeout, readLocalDir = prevTimeout, prevRead })
+
+	unblock := make(chan struct{})
+	defer close(unblock)
+	localFoldersTimeout = 25 * time.Millisecond
+	readLocalDir = func(string) ([]os.DirEntry, error) {
+		<-unblock
+		return nil, nil
+	}
+	if _, err := LocalFolders("/mnt/altmount"); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("err = %v, want context.DeadlineExceeded", err)
 	}
 }

@@ -3,10 +3,12 @@ package acquisition
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/media-manager/media-manager/internal/postgres"
 	"uuid"
@@ -48,19 +50,41 @@ func PlexFolders(resolveSecret SecretResolver) PlexFolderLister {
 	}
 }
 
-// LocalFolders lists the folder names directly inside root.
+var (
+	localFoldersTimeout = 5 * time.Second
+	readLocalDir        = os.ReadDir
+)
+
+// LocalFolders lists the folder names directly inside root with a bounded wait
+// so a hung FUSE mount cannot wedge the health check indefinitely.
 func LocalFolders(root string) ([]string, error) {
-	entries, err := os.ReadDir(root)
-	if err != nil {
-		return nil, err
+	type result struct {
+		entries []os.DirEntry
+		err     error
 	}
-	names := make([]string, 0, len(entries))
-	for _, entry := range entries {
-		if entry.IsDir() {
-			names = append(names, entry.Name())
+	readDir := readLocalDir
+	done := make(chan result, 1)
+	go func() {
+		entries, err := readDir(root)
+		done <- result{entries: entries, err: err}
+	}()
+	timer := time.NewTimer(localFoldersTimeout)
+	defer timer.Stop()
+	select {
+	case outcome := <-done:
+		if outcome.err != nil {
+			return nil, outcome.err
 		}
+		names := make([]string, 0, len(outcome.entries))
+		for _, entry := range outcome.entries {
+			if entry.IsDir() {
+				names = append(names, entry.Name())
+			}
+		}
+		return names, nil
+	case <-timer.C:
+		return nil, fmt.Errorf("reading %s timed out after %s: %w", root, localFoldersTimeout, context.DeadlineExceeded)
 	}
-	return names, nil
 }
 
 // CheckPlexSeesAltMount compares the top folders of AltMount's drive, as

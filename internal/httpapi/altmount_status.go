@@ -67,12 +67,13 @@ type altMountStreamView struct {
 var uploadJobPattern = regexp.MustCompile(`--mm-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})`)
 
 func (server *Server) getAltMountStatus(writer http.ResponseWriter, request *http.Request) {
-	integration, client, ok := server.usenetAltMount(writer, request)
+	ctx, cancel := context.WithTimeout(request.Context(), 15*time.Second)
+	defer cancel()
+	integration, client, ok := server.usenetAltMount(writer, request.WithContext(ctx))
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(request.Context(), 15*time.Second)
-	defer cancel()
+	defer client.Logout(ctx)
 	status := altMountStatus{Servers: []altMountServerView{}, Streams: []altMountStreamView{}, Unavailable: []string{}, CheckedAt: time.Now().UTC()}
 	status.AltMount.ID, status.AltMount.Name = integration.ID, integration.Name
 
