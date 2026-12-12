@@ -6,7 +6,7 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ### Changed
 
-- Nuvio ready-first playback now offers up to four distinct choices and can show a ready library file or saved episode while the original search finishes. Reopening the list reveals additional results. Existing addon identities, catalog schedules and viewer links are preserved.
+- Addon 3.14.0 for Nuvio in ready-first mode now offers up to four distinct choices and can show a ready library file or saved episode while the original search finishes. Reopening the list reveals additional results. Existing addon identities, catalog schedules and viewer links are preserved.
 - Saved season packs reuse track measurements from the same upload and season, preferring the requested episode and then episode one. Inherited languages are labelled. A measured exception overrides the season sample.
 
 ### Fixed

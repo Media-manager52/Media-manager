@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-const addonVersion = "3.13.2"
+const addonVersion = "3.14.0"
 
 // loadProfileConfigs keeps standalone KIDS_MODE compatible while allowing one
 // process to host both private addon identities and their existing URLs.
