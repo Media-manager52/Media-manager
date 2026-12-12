@@ -27,7 +27,7 @@ func (a *addon) previewStreams(ctx context.Context, t target, key string, load *
 			if !a.cacheStreams(key, load, streamCacheEntry{streams: ready, until: time.Now().Add(45 * time.Second)}) {
 				return
 			}
-			a.libraryDanish.Store(t.Kind+":"+t.stremioID(), filesHaveDanishSpeech(files))
+			a.recordLibraryDanish(t, filesHaveDanishSpeech(files))
 			// Wake callers already waiting for this list. Keep the load registered
 			// until the complete list arrives, even if the preview is invalidated.
 			a.streamsMu.Lock()

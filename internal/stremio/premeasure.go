@@ -275,6 +275,21 @@ func filesHaveDanishSpeech(files []managedFile) bool {
 	return false
 }
 
+func (a *addon) recordLibraryDanish(t target, danish bool) {
+	if !a.cfg.KidsMode {
+		return
+	}
+	a.streamsMu.Lock()
+	if a.libraryDanish == nil {
+		a.libraryDanish = make(map[string]bool)
+	}
+	if len(a.libraryDanish) >= streamCacheLimit {
+		clear(a.libraryDanish)
+	}
+	a.libraryDanish[t.Kind+":"+t.stremioID()] = danish
+	a.streamsMu.Unlock()
+}
+
 // noteKidsList records a kids movie list a viewer was shown: how often a
 // child's first list has a ready Danish upload. A list that failed or whose
 // viewer left before it came is not a list the viewer saw.
@@ -282,8 +297,9 @@ func (a *addon) noteKidsList(ctx context.Context, t target, streams []map[string
 	if err != nil || ctx.Err() != nil || !a.cfg.KidsMode || a.usenet == nil {
 		return
 	}
-	library, _ := a.libraryDanish.Load(t.Kind + ":" + t.stremioID())
-	danish, _ := library.(bool)
+	a.streamsMu.Lock()
+	danish := a.libraryDanish[t.Kind+":"+t.stremioID()]
+	a.streamsMu.Unlock()
 	// Reading the mount and writing the record happen after the answer.
 	go a.usenet.noteList(ctx, t, streams, danish)()
 }

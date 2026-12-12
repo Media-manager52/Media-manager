@@ -107,12 +107,38 @@ func (u *usenetService) coveredPack(t target) (savedPack, bool) {
 	film := u.premeasured.films[t.IMDb]
 	u.premeasured.mu.Unlock()
 	p := film.Pack
-	if p == nil || p.Kind != t.Kind || p.IMDb != t.IMDb || p.Season != t.Season || p.Release != film.Release ||
+	if p == nil || p.Kind != t.Kind || p.IMDb != t.IMDb || (!p.CompleteSeries && p.Season != t.Season) || p.Release != film.Release ||
 		p.URL != p.Path || p.Path != film.Path || !p.Measured || !measuredUpload(p.MeasuredPath, p.Path, true) ||
 		time.Since(p.PreparedAt) > 30*24*time.Hour {
 		return savedPack{}, false
 	}
 	return *p, true
+}
+
+func (u *usenetService) rememberCoveredPackMeasurement(info choiceInfo) {
+	if !u.a.cfg.KidsMode || info.target.IMDb == "" {
+		return
+	}
+	u.premeasured.mu.Lock()
+	film, ok := u.premeasured.films[info.target.IMDb]
+	if !ok || film.Pack == nil {
+		u.premeasured.mu.Unlock()
+		return
+	}
+	prev := *film.Pack
+	if prev.Kind != info.target.Kind || prev.IMDb != info.target.IMDb || (!prev.CompleteSeries && prev.Season != info.target.Season) ||
+		normalizeReleaseTitle(prev.Release) != normalizeReleaseTitle(info.title) || !measuredUpload(info.measuredPath, prev.Path, true) {
+		u.premeasured.mu.Unlock()
+		return
+	}
+	updated := prev
+	updated.Measured, updated.MeasuredPath, updated.MeasuredSeason = true, info.measuredPath, info.target.Season
+	updated.AudioLanguages, updated.SubtitleLanguages = info.audio, info.subtitles
+	updated.keepTracks(prev)
+	film.Pack = &updated
+	u.premeasured.films[info.target.IMDb] = film
+	u.premeasured.mu.Unlock()
+	u.saveCovered()
 }
 
 func (u *usenetService) rememberPremeasured(t target, release string) {
@@ -123,7 +149,8 @@ func (u *usenetService) rememberPremeasured(t target, release string) {
 	}
 	film := premeasuredFilm{Release: release, Path: raw, CoveredAt: time.Now().UTC()}
 	if t.Kind == "series" {
-		if p, ok := u.packFor(t, release); ok && p.Path == raw && p.Measured && p.Release == release {
+		if p, ok := u.packFor(t, release); ok && p.Measured && measuredUpload(p.Path, raw, true) && normalizeReleaseTitle(p.Release) == normalizeReleaseTitle(release) {
+			p.URL, p.Path, p.Episode, p.Release = raw, raw, t.Episode, release
 			film.Pack = &p
 		}
 	}
