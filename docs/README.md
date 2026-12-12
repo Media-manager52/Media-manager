@@ -54,6 +54,7 @@ The [changelog](../CHANGELOG.md) summarizes changes; the
 
 | Release record | Changes |
 | --- | --- |
+| [releases/v0.1.0-beta.73.md](releases/v0.1.0-beta.73.md) | Seventy-third public beta (2026-12-12): Ready-first Nuvio playback, season track reuse and targeted recovery |
 | [releases/v0.1.0-beta.72.md](releases/v0.1.0-beta.72.md) | Seventy-second public beta (2026-12-12): Use the saved TMDB connection for addon stream lookups |
 | [releases/v0.1.0-beta.71.md](releases/v0.1.0-beta.71.md) | Seventy-first public beta (2026-12-11): Leave continue-watching rows to the player |
 | [releases/v0.1.0-beta.70.md](releases/v0.1.0-beta.70.md) | Seventieth public beta (2026-12-11): Curated addon catalogs on the owner website |
