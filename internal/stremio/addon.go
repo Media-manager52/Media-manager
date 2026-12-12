@@ -51,8 +51,8 @@ type addon struct {
 	streamsMu    sync.Mutex
 	streamsCache map[string]streamCacheEntry
 	streamLoads  map[string]*streamLoad
-	// libraryDanish: per title, a library file has Danish speech (premeasure.go).
-	libraryDanish sync.Map
+	// libraryDanish: per title in kids mode, a library file has Danish speech (premeasure.go).
+	libraryDanish map[string]bool
 
 	requestLocks sync.Map // request key -> *sync.Mutex
 
@@ -575,7 +575,7 @@ func (a *addon) loadStreams(ctx context.Context, t target, load *streamLoad, pre
 	for _, file := range status.Files {
 		streams = append(streams, a.fileStream(file))
 	}
-	a.libraryDanish.Store(t.Kind+":"+t.stremioID(), filesHaveDanishSpeech(status.Files))
+	a.recordLibraryDanish(t, filesHaveDanishSpeech(status.Files))
 	if len(streams) > 0 {
 		return append(streams, extra...), nil
 	}

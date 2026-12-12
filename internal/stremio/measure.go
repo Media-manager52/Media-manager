@@ -212,6 +212,7 @@ func (u *usenetService) forgetMeasurement(t target, release usenetRelease, ready
 	info, ok := u.choices[release.ID]
 	if ok {
 		info.measured, info.measuredPath = false, ""
+		info.needsDolbyVision, info.audio, info.subtitles = false, nil, nil
 		info.evidence, info.danishAudio = release.subtitleLabel(), hasDanishAudio(release)
 		u.choices[release.ID] = info
 	}

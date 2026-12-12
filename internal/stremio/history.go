@@ -236,7 +236,7 @@ func (u *usenetService) rememberPack(info choiceInfo, raw string) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	for i, existing := range u.history.Packs {
-		if existing.Kind == pack.Kind && existing.IMDb == pack.IMDb && existing.Season == pack.Season && existing.CompleteSeries == pack.CompleteSeries && normalizeReleaseTitle(existing.Release) == normalizeReleaseTitle(pack.Release) {
+		if existing.Kind == pack.Kind && existing.IMDb == pack.IMDb && existing.CompleteSeries == pack.CompleteSeries && (existing.CompleteSeries || existing.Season == pack.Season) && normalizeReleaseTitle(existing.Release) == normalizeReleaseTitle(pack.Release) {
 			// Only the same prepared upload keeps what was known about the
 			// saved one: a same-named copy from another NZB may differ.
 			if measuredUpload(existing.Path, pack.Path, true) {
@@ -271,7 +271,6 @@ func (u *usenetService) rememberPackMeasurement(info choiceInfo) {
 		return
 	}
 	u.mu.Lock()
-	defer u.mu.Unlock()
 	changed := false
 	for i, pack := range u.history.Packs {
 		if pack.Kind != info.target.Kind || pack.IMDb != info.target.IMDb || (!pack.CompleteSeries && pack.Season != info.target.Season) ||
@@ -290,6 +289,8 @@ func (u *usenetService) rememberPackMeasurement(info choiceInfo) {
 	if changed {
 		u.saveWatchHistoryLocked()
 	}
+	u.mu.Unlock()
+	u.rememberCoveredPackMeasurement(info)
 }
 
 // A more recent copy in watch history takes precedence over catalogue state.

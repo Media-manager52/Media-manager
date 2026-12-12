@@ -217,13 +217,20 @@ func (u *usenetService) evictPreparedByPath(raw string) {
 		}
 	}
 	for key, path := range u.preparedTitles {
-		if path == raw {
+		if path == prepared || path == raw {
 			delete(u.preparedTitles, key)
 			changed = append(changed, key)
 		}
 	}
 	u.mu.Unlock()
-	u.forgetPremeasured("", raw)
+	u.premeasured.mu.Lock()
+	for _, film := range u.premeasured.films {
+		if film.Release != "" && measuredUpload(film.Path, prepared, true) {
+			changed = append(changed, film.Release)
+		}
+	}
+	u.premeasured.mu.Unlock()
+	u.forgetPremeasured("", prepared)
 	if u.a != nil {
 		for _, title := range changed {
 			u.a.invalidateRelease(title)
@@ -232,12 +239,15 @@ func (u *usenetService) evictPreparedByPath(raw string) {
 }
 
 func (u *usenetService) hideUnhealthyFile(raw string, info choiceInfo) {
+	u.evictPreparedByPath(raw)
 	if !info.seasonPack {
 		u.evictPrepared(info.title)
 	}
-	u.evictPreparedByPath(raw)
 	if info.seasonPack && u.a != nil {
 		u.a.dropStreams(info.target)
+	}
+	if info.healthKey == "" && info.title != "" && u.a != nil {
+		u.a.invalidateRelease(info.title)
 	}
 	u.blockRelease(info.healthKey, info.indexer, info.title)
 }

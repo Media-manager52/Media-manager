@@ -100,6 +100,7 @@ type usenetService struct {
 	client     *http.Client
 	reports    map[target]sourceReport
 	history    watchHistory
+	lastPrune  time.Time
 }
 type streamEntry struct {
 	release        usenetRelease
@@ -170,7 +171,18 @@ func (u *usenetService) loadPreparedTitles() {
 			continue
 		}
 		var p preparedStream
-		if json.Unmarshal(raw, &p) != nil || p.URL == "" {
+		if json.Unmarshal(raw, &p) != nil {
+			continue
+		}
+		// Expired completed or failed per-choice records are pruned from disk
+		// on startup; interrupted-preparation markers (URL=="" && Error=="")
+		// stay intact so a restart cannot repeat an interrupted grab.
+		nameID := strings.TrimSuffix(entry.Name(), ".json")
+		if releaseIDPattern.MatchString(nameID) && (p.URL != "" || p.Error != "") && time.Since(p.At) > 24*time.Hour {
+			_ = os.Remove(filepath.Join(u.a.cfg.UsenetStateDir, entry.Name()))
+			continue
+		}
+		if p.URL == "" || p.Error != "" {
 			continue
 		}
 		prepared, ok := preparedPath(p.URL)
@@ -187,14 +199,6 @@ func (u *usenetService) loadPreparedTitles() {
 					_ = os.Rename(target+".tmp", target)
 				}
 			}
-		}
-		// Expired per-choice records are pruned from disk on startup.
-		nameID := strings.TrimSuffix(entry.Name(), ".json")
-		if p.Error != "" || time.Since(p.At) > 24*time.Hour {
-			if releaseIDPattern.MatchString(nameID) {
-				_ = os.Remove(filepath.Join(u.a.cfg.UsenetStateDir, entry.Name()))
-			}
-			continue
 		}
 		if p.Choice != nil && (p.Choice.SeasonPack || isSeasonPack(p.Choice.Release)) {
 			continue
@@ -740,6 +744,7 @@ func (u *usenetService) prepare(ctx context.Context, id string) (string, error) 
 			select {
 			case <-cached.done:
 				delete(u.streams, key)
+				_ = os.Remove(u.recordPath(key))
 			default:
 			}
 		}

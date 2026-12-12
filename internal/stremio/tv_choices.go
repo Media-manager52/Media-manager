@@ -44,6 +44,18 @@ func (a *addon) tvChoices(streams []map[string]any) []map[string]any {
 	prefix := a.baseURL() + "/usenet/"
 	u.mu.Lock()
 	defer u.mu.Unlock()
+	searchListID := ""
+	for _, card := range streams {
+		address, _ := card["url"].(string)
+		id, ok := strings.CutPrefix(address, prefix)
+		if !ok {
+			continue
+		}
+		if info, ok := u.choices[id]; ok && info.listID != "" {
+			searchListID = info.listID
+			break
+		}
+	}
 	for i, card := range cards {
 		address, _ := card["url"].(string)
 		id, ok := strings.CutPrefix(address, prefix)
@@ -51,8 +63,14 @@ func (a *addon) tvChoices(streams []map[string]any) []map[string]any {
 			continue
 		}
 		info, ok := u.choices[id]
-		if !ok || info.listID == "" {
+		if !ok {
 			continue
+		}
+		if info.listID == "" {
+			if searchListID == "" {
+				continue
+			}
+			info.listID = searchListID
 		}
 		info.rank = i + 1
 		u.choices[id] = info
