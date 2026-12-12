@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Activity, Clock, Film, Gauge, Link2Off, Pause, Play, Radio, Trash2, Tv, Users } from "lucide-react"
+import { Activity, Clock, Film, Gauge, Link2Off, Pause, Play, Radio, Trash2, Tv, Users, X } from "lucide-react"
 import { useState, type ReactNode } from "react"
 import { Link } from "react-router"
 
@@ -184,8 +184,8 @@ function LiveSessionCard({ session }: { session: APIPlaybackSession }) {
               <div className="flex items-center gap-1.5">
                 <span className="truncate font-semibold">{viewer}</span>
               </div>
-              <div className="truncate text-xs text-text-3">
-                {[session.device, session.address, `startede ${formatRelative(session.started_at)}`].filter(Boolean).join(" · ")}
+              <div className="truncate text-xs text-text-3" title={session.address || undefined}>
+                {[session.device, `startede ${formatRelative(session.started_at)}`].filter(Boolean).join(" · ")}
               </div>
             </div>
           </div>
@@ -420,6 +420,17 @@ export function PlaybackSection() {
           description={person ? `Viser afspilninger for ${person}.` : "Afsluttede afspilninger, nyeste først."}
           action={(
             <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+              {person ? (
+                <button
+                  type="button"
+                  aria-label="Fjern personfilter"
+                  onClick={() => setPerson("")}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-accent/30 bg-accent-soft px-2.5 text-xs font-medium text-accent-strong hover:bg-accent-soft/80"
+                >
+                  {person}
+                  <X aria-hidden className="size-3.5" />
+                </button>
+              ) : null}
               <SearchField value={search} onChange={setSearch} placeholder="Søg efter titel eller person…" label="Søg i afspilninger" />
             </div>
           )}
@@ -506,7 +517,7 @@ export function NowPlayingCard() {
         description="I Stremio og Nuvio."
         action={<Link to="/afspilning" className="text-sm font-medium text-accent-strong hover:underline">Afspilning</Link>}
       />
-      <ul className="grid gap-3 px-5 pb-5 md:grid-cols-2">
+      <ul className="grid gap-3 p-5 md:grid-cols-2">
         {live.slice(0, 4).map((session) => {
           const viewer = viewerLabel(session)
           return (

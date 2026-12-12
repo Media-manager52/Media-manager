@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Download, FolderInput, Plus, Trash2 } from "lucide-react"
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 import { useNavigate } from "react-router"
 
 import { ApiError, createMediaWorkflow, loadDiscoveryMetadata, loadLibraryRoots, seasonWorkflowInput, loadQualityProfiles, recycleMedia, relocateMedia, type APILibraryRoot, type APIMediaDetail, type APIQualityProfile } from "@/api/client"
@@ -35,7 +35,7 @@ function currentRoots(detail: APIMediaDetail): { ids: Set<string>; editions: Set
   return { ids, editions }
 }
 
-export function TitleActions({ detail }: { detail: APIMediaDetail }) {
+export function TitleActions({ detail, extra }: { detail: APIMediaDetail; extra?: ReactNode }) {
   const [dialog, setDialog] = useState<"get" | "move" | "delete" | null>(null)
   const series = detail.media.kind === "series"
   const inPlex = detail.files.some((file) => file.state === "current")
@@ -49,7 +49,8 @@ export function TitleActions({ detail }: { detail: APIMediaDetail }) {
         <Button variant={series || inPlex ? "secondary" : "primary"} className="h-10 text-xs sm:h-8" onClick={() => setDialog("get")}>{series ? <Plus aria-hidden className="size-3.5" /> : <Download aria-hidden className="size-3.5" />}{getLabel}</Button>
       )}
       <Button variant="secondary" className="h-10 text-xs sm:h-8" onClick={() => setDialog("move")}><FolderInput aria-hidden className="size-3.5" />Flyt</Button>
-      <Button variant="ghost" className="h-10 text-xs text-bad sm:h-8" onClick={() => setDialog("delete")}><Trash2 aria-hidden className="size-3.5" />Slet</Button>
+      {extra}
+      <Button variant="ghost" className="h-10 text-xs text-bad sm:ml-auto sm:h-8" onClick={() => setDialog("delete")}><Trash2 aria-hidden className="size-3.5" />Slet</Button>
       {dialog === "get" ? <GetDialog detail={detail} onClose={() => setDialog(null)} /> : null}
       {dialog === "move" ? <MoveDialog detail={detail} onClose={() => setDialog(null)} /> : null}
       {dialog === "delete" ? <DeleteDialog detail={detail} onClose={() => setDialog(null)} /> : null}

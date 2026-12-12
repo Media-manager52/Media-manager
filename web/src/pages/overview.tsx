@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
-import { CheckCircle2, ChevronRight, Plus, SearchCheck } from "lucide-react"
+import { CheckCircle2, ChevronDown, ChevronRight, Plus, SearchCheck } from "lucide-react"
+import { useState } from "react"
 import { Link } from "react-router"
 
 import { loadAttentionWorkflows, loadCalendar, loadDashboard, loadRecentAdditions, loadSetupStatus, loadSystemHealth, type APIWorkflow } from "@/api/client"
@@ -78,18 +79,30 @@ function RecentlyAdded() {
     <Card className="mt-6">
       <CardHeader title="Senest tilføjet" description="De nyeste film og afsnit, der er hentet, kontrolleret og lagt i biblioteket." action={<Link to="/bibliotek?sort=senest-tilfoejet" className="text-sm font-medium text-accent-strong hover:underline">Se alle</Link>} />
       {query.error ? <div className="p-4"><ErrorBox error={query.error} retry={() => query.refetch()} /></div> : null}
-      {query.isPending ? <div className="flex gap-3 overflow-hidden px-5 py-4">{Array.from({ length: 6 }, (_, index) => <Skeleton key={index} className="aspect-[2/3] w-28 shrink-0 rounded-xl" />)}</div> : null}
+      {query.isPending ? <div className="flex gap-3.5 overflow-hidden px-5 py-4">{Array.from({ length: 4 }, (_, index) => <Skeleton key={index} className="aspect-video w-60 shrink-0 rounded-xl" />)}</div> : null}
       {!query.isPending && !query.error && items.length === 0 ? <Empty title="Intet er hentet endnu">Når en film eller et afsnit er lagt i biblioteket, vises det her.</Empty> : null}
       {items.length > 0 ? (
-        <ul aria-label="Senest tilføjet" className="flex gap-3.5 overflow-x-auto px-5 py-4">
+        <ul aria-label="Senest tilføjet" className="flex snap-x snap-mandatory gap-3.5 overflow-x-auto px-5 py-4">
           {items.map((item) => {
             const wide = sizedArtwork(item.backdrop_url, "w780")
+            const poster = sizedArtwork(item.poster_url, "w185")
             return (
-              <li key={item.media_id} className={wide ? "w-60 shrink-0" : "w-28 shrink-0"}>
+              <li key={item.media_id} className="w-60 shrink-0 snap-start">
                 <Link to={titleHref(item.media_id)} className="group block">
-                  {wide
-                    ? <img src={wide} alt="" loading="lazy" className="aspect-video w-full rounded-xl bg-surface-3 object-cover shadow-card" />
-                    : <Poster src={sizedArtwork(item.poster_url, "w185")} title={item.title} kind={item.media_kind} />}
+                  <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-surface-3 shadow-card ring-1 ring-line/60">
+                    {wide ? (
+                      <img src={wide} alt="" loading="lazy" className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" />
+                    ) : poster ? (
+                      <>
+                        <img src={poster} alt="" aria-hidden loading="lazy" className="size-full scale-110 object-cover opacity-35 blur-md" />
+                        <div className="absolute inset-0 flex items-center justify-center p-2">
+                          <img src={poster} alt="" loading="lazy" className="h-full rounded-md object-contain shadow-md transition-transform duration-300 group-hover:scale-[1.04]" />
+                        </div>
+                      </>
+                    ) : (
+                      <div className="flex size-full items-center justify-center p-4 text-center text-xs font-medium text-text-2">{item.title}</div>
+                    )}
+                  </div>
                   <div className="mt-2 truncate text-sm font-semibold group-hover:underline">{item.title}</div>
                   <div className="truncate text-xs text-text-2">{describeVariant(item)} · {formatRelative(item.added_at)}</div>
                 </Link>
@@ -160,27 +173,47 @@ function RecentWork({ workflows, loading }: { workflows?: APIWorkflow[]; loading
 
 function HealthCard() {
   const query = useQuery({ queryKey: ["health"], queryFn: ({ signal }) => loadSystemHealth(signal), refetchInterval: 60_000 })
+  const [expanded, setExpanded] = useState(false)
   const health = query.data
   const failing = (health?.components ?? []).filter((component) => component.enabled && component.consecutive_failure > 0)
   const mountsDown = (health?.mounts ?? []).filter((mount) => mount.state !== "available")
   const databaseOk = health ? health.database_state === "ready" && health.schema_version === health.expected_schema : undefined
   const plexView = plexAltMountSummary(health?.plex_altmount)
+  const allOk = Boolean(health && databaseOk && mountsDown.length === 0 && (!plexView || plexView.ok) && failing.length === 0 && health.outbox.retrying === 0)
+  const showRows = !allOk || expanded
   return (
     <Card>
       <CardHeader title="Systemstatus" action={<Link to="/system" className="text-sm font-medium text-accent-strong hover:underline">Detaljer</Link>} />
       <div className="space-y-3 px-5 py-4 text-sm">
         {query.error ? <ErrorBox error={query.error} /> : null}
         {!health && !query.error ? <Skeleton className="h-20" /> : null}
-        {health ? (
-          <>
+        {health && allOk ? (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <CheckCircle2 aria-hidden className="size-4 shrink-0 text-good" />
+              <span className="font-medium">Alt fungerer normalt</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setExpanded((value) => !value)}
+              aria-expanded={expanded}
+              className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium text-text-2 hover:bg-surface-2 hover:text-text"
+            >
+              {expanded ? "Skjul detaljer" : "Vis tekniske detaljer"}
+              <ChevronDown aria-hidden className={`size-3.5 transition-transform ${expanded ? "rotate-180" : ""}`} />
+            </button>
+          </div>
+        ) : null}
+        {health && showRows ? (
+          <div className={allOk ? "space-y-2.5 border-t border-line pt-3" : "space-y-3"}>
             <HealthRow ok={databaseOk ?? false} label="Database" detail={databaseOk ? `Klar · ${health.database_latency_ms} ms` : `Skema ${health.schema_version} af ${health.expected_schema}`} />
             <HealthRow ok={mountsDown.length === 0} label="AltMount-drev" detail={mountsDown.length === 0 ? `${health.mounts?.length ?? 0} ${(health.mounts?.length ?? 0) === 1 ? "tilgængeligt" : "tilgængelige"}` : mountsDown.map((mount) => mount.name).join(", ") + (mountsDown.length === 1 ? " er utilgængeligt" : " er utilgængelige")} />
             {plexView ? <HealthRow ok={plexView.ok} label="Plex ser AltMount" detail={plexView.detail} /> : null}
             <HealthRow ok={failing.length === 0} label="Forbindelser" detail={failing.length === 0 ? "Ingen fejl" : failing.map((component) => component.name).join(", ")} />
             <HealthRow ok={health.outbox.retrying === 0} label="Baggrundskø" detail={`${formatNumber(health.outbox.due)} klar · ${formatNumber(health.outbox.retrying)} prøver igen`} />
-            <div className="pt-1 text-xs text-text-3">Tjekket {formatDateTime(health.checked_at)}</div>
-          </>
+          </div>
         ) : null}
+        {health ? <div className="pt-0.5 text-xs text-text-3">Tjekket {formatDateTime(health.checked_at)}</div> : null}
       </div>
     </Card>
   )
@@ -218,13 +251,16 @@ function UpcomingCard() {
       {!query.isPending && !query.error && upcoming.length === 0 ? <Empty title="Ingen nye afsnit i den kommende uge" /> : null}
       <ul className="divide-y divide-line">
         {upcoming.slice(0, 8).map((entry) => (
-          <li key={`${entry.workflow_id}-${entry.season}-${entry.episode}`} className="flex items-center gap-3 px-5 py-3">
-            <Poster compact src={sizedArtwork(entry.poster_url, "w185")} title={entry.media_title} kind={entry.media_kind} className="w-9 shrink-0 rounded-md" />
-            <div className="min-w-0 flex-1">
-              <div className="truncate font-medium">{entry.media_title}</div>
-              <div className="truncate text-sm text-text-2">S{String(entry.season).padStart(2, "0")}E{String(entry.episode).padStart(2, "0")}{entry.episode_title ? ` · ${entry.episode_title}` : ""}</div>
-            </div>
-            <span className="shrink-0 text-sm text-text-2">{formatWeekday(entry.air_date)}</span>
+          <li key={`${entry.workflow_id}-${entry.season}-${entry.episode}`}>
+            <Link to={titleHref(entry.media_id)} className="flex items-center gap-3 px-5 py-3 hover:bg-surface-2">
+              <Poster compact src={sizedArtwork(entry.poster_url, "w185")} title={entry.media_title} kind={entry.media_kind} className="w-9 shrink-0 rounded-md" />
+              <div className="min-w-0 flex-1">
+                <div className="truncate font-medium">{entry.media_title}</div>
+                <div className="truncate text-sm text-text-2">S{String(entry.season).padStart(2, "0")}E{String(entry.episode).padStart(2, "0")}{entry.episode_title ? ` · ${entry.episode_title}` : ""}</div>
+              </div>
+              <span className="shrink-0 text-sm text-text-2">{formatWeekday(entry.air_date)}</span>
+              <ChevronRight aria-hidden className="size-4 shrink-0 text-text-3" />
+            </Link>
           </li>
         ))}
       </ul>

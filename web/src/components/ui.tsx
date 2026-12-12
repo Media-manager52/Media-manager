@@ -158,18 +158,30 @@ export function Empty({ title, children, icon }: { title: string; children?: Rea
 
 export function SearchField({ value, onChange, placeholder, label }: { value: string; onChange: (value: string) => void; placeholder: string; label: string }) {
   const id = useId()
+  const inputRef = useRef<HTMLInputElement>(null)
   return (
     <div className="relative w-full sm:w-72 sm:flex-none">
       <label htmlFor={id} className="sr-only">{label}</label>
       <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-3" />
       <input
+        ref={inputRef}
         id={id}
         type="search"
         value={value}
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
-        className="h-9 w-full rounded-lg border border-line bg-surface pl-9 pr-3 text-sm placeholder:text-text-3"
+        className={cx("h-9 w-full rounded-lg border border-line bg-surface pl-9 text-sm placeholder:text-text-3", value ? "pr-8" : "pr-3")}
       />
+      {value ? (
+        <button
+          type="button"
+          aria-label="Ryd søgning"
+          onClick={() => { onChange(""); inputRef.current?.focus() }}
+          className="absolute right-1.5 top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded-md text-text-3 hover:bg-surface-2 hover:text-text"
+        >
+          <X aria-hidden className="size-3.5" />
+        </button>
+      ) : null}
     </div>
   )
 }

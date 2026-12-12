@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Pencil, Trash2 } from "lucide-react"
-import { useState, type FormEvent } from "react"
+import { Check, Copy, ExternalLink, Eye, EyeOff, Pencil, Share2, Trash2 } from "lucide-react"
+import { useEffect, useRef, useState, type FormEvent } from "react"
 
 import { createStremioViewer, deleteStremioViewer, loadStremioAddon, loadStremioViewers, renameStremioViewer, setStremioViewerDolbyVision, updateStremioSettings, type APIStremioViewer } from "@/api/client"
 import { chipColor, initials } from "@/components/icon-chip"
@@ -159,12 +159,27 @@ function ViewersCard({ kids }: { kids: boolean }) {
     },
     onError: (error) => toast("bad", errorMessage(error)),
   })
+  const [copiedName, setCopiedName] = useState<string | null>(null)
+  const [revealedName, setRevealedName] = useState<string | null>(null)
+  const copyTimer = useRef<number | undefined>(undefined)
+  useEffect(() => () => { if (copyTimer.current) window.clearTimeout(copyTimer.current) }, [])
+  const canShare = typeof navigator !== "undefined" && typeof navigator.share === "function"
   const copy = async (viewer: APIStremioViewer) => {
     try {
       await navigator.clipboard.writeText(viewer.manifest_url)
+      setCopiedName(viewer.name)
+      if (copyTimer.current) window.clearTimeout(copyTimer.current)
+      copyTimer.current = window.setTimeout(() => setCopiedName(null), 2000)
       toast("good", `${viewer.name}s adresse er kopieret.`)
     } catch {
       toast("bad", "Browseren tillod ikke kopiering.")
+    }
+  }
+  const share = async (viewer: APIStremioViewer) => {
+    try {
+      await navigator.share({ title: `Media Manager · ${viewer.name}`, url: viewer.manifest_url })
+    } catch {
+      // Cancelled by the user.
     }
   }
   const submit = (event: FormEvent) => {
@@ -180,35 +195,77 @@ function ViewersCard({ kids }: { kids: boolean }) {
     <Card>
       <CardHeader title="Personer" description="Giv hver person sin egen adresse, så Afspilning viser præcis hvem der ser hvad. Installér adressen i personens Nuvio-profil i stedet for den fælles adresse." />
       {viewers.error ? <div className="px-5 pb-3 pt-3"><ErrorBox error={viewers.error} retry={() => viewers.refetch()} /></div> : null}
+      {(viewers.data ?? []).length > 0 ? (
+        <p className="border-b border-line bg-surface-2/50 px-5 py-2.5 text-xs text-text-2">
+          <strong className="font-medium text-text">Dolby Vision-tv:</strong> Vælg <em>Nej</em> for ældre tv, der viser forkerte farver — så skjules filer, som kun virker på Dolby Vision-tv.
+        </p>
+      ) : null}
       <ul className="divide-y divide-line">
-        {(viewers.data ?? []).map((viewer) => (
-          <li key={viewer.name} className="flex flex-wrap items-center gap-3 px-5 py-2.5">
-            <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white" style={{ background: chipColor(viewer.name) }}>{initials(viewer.name)}</span>
-            <div className="min-w-0 flex-1">
-              <div className="truncate font-medium">{viewer.name}</div>
-              <div className="text-xs text-text-3">{viewer.profile === "kids" ? "Børneprofil" : "Voksenprofil"}</div>
-            </div>
-            <label className="text-xs text-text-3">
-              Dolby Vision-tv
-              <select
-                aria-label={`Kan ${viewer.name}s tv vise Dolby Vision?`}
-                value={viewer.dolby_vision ?? ""}
-                disabled={dolbyVision.isPending}
-                onChange={(event) => dolbyVision.mutate({ viewer, choice: event.target.value as "yes" | "no" | "" })}
-                className="ml-2 rounded-lg border border-line bg-surface px-2 py-1 text-sm text-text"
-              >
-                <option value="">Ved ikke</option>
-                <option value="yes">Ja</option>
-                <option value="no">Nej</option>
-              </select>
-            </label>
-            <div className="flex items-center gap-1">
-              <Button onClick={() => void copy(viewer)}>Kopiér adresse</Button>
-              <button type="button" aria-label={`Omdøb ${viewer.name}`} onClick={() => { setRenaming(viewer); setRenameText(viewer.name) }} className="rounded-lg p-2 text-text-3 hover:bg-surface-2 hover:text-text"><Pencil className="size-4" /></button>
-              <button type="button" aria-label={`Slet ${viewer.name}`} onClick={() => setRemoving(viewer)} className="rounded-lg p-2 text-text-3 hover:bg-surface-2 hover:text-bad"><Trash2 className="size-4" /></button>
-            </div>
-          </li>
-        ))}
+        {(viewers.data ?? []).map((viewer) => {
+          const isCopied = copiedName === viewer.name
+          const isRevealed = revealedName === viewer.name
+          return (
+            <li key={viewer.name} className="px-5 py-3">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                <div className="flex min-w-0 flex-1 items-center gap-3">
+                  <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white" style={{ background: chipColor(viewer.name) }}>{initials(viewer.name)}</span>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate font-medium">{viewer.name}</div>
+                    <div className="text-xs text-text-3">{viewer.profile === "kids" ? "Børneprofil" : "Voksenprofil"}</div>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+                  <label className="text-xs text-text-3">
+                    Dolby Vision-tv
+                    <select
+                      aria-label={`Kan ${viewer.name}s tv vise Dolby Vision?`}
+                      value={viewer.dolby_vision ?? ""}
+                      disabled={dolbyVision.isPending}
+                      onChange={(event) => dolbyVision.mutate({ viewer, choice: event.target.value as "yes" | "no" | "" })}
+                      className="ml-2 h-8 rounded-lg border border-line bg-surface px-2 text-sm text-text"
+                    >
+                      <option value="">Ved ikke</option>
+                      <option value="yes">Ja</option>
+                      <option value="no">Nej</option>
+                    </select>
+                  </label>
+                  <div className="flex flex-wrap items-center gap-1">
+                    <Button className="h-8 text-xs" onClick={() => void copy(viewer)}>
+                      {isCopied ? <Check aria-hidden className="size-3.5 text-good" /> : <Copy aria-hidden className="size-3.5" />}
+                      {isCopied ? "Kopieret" : "Kopiér adresse"}
+                    </Button>
+                    <a
+                      href={stremioAppLink(viewer.manifest_url)}
+                      aria-label={`Åbn ${viewer.name}s adresse i Stremio`}
+                      title="Åbn i Stremio"
+                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-line bg-surface px-2.5 text-xs font-medium text-text hover:bg-surface-2"
+                    >
+                      <ExternalLink aria-hidden className="size-3.5" />
+                      <span className="hidden xl:inline">Stremio</span>
+                    </a>
+                    {canShare ? (
+                      <button type="button" aria-label={`Del ${viewer.name}s adresse`} title="Del adresse" onClick={() => void share(viewer)} className="rounded-lg p-2 text-text-3 hover:bg-surface-2 hover:text-text"><Share2 className="size-4" /></button>
+                    ) : null}
+                    <button type="button" aria-label={isRevealed ? `Skjul ${viewer.name}s adresse` : `Vis ${viewer.name}s adresse`} aria-expanded={isRevealed} title={isRevealed ? "Skjul adresse" : "Vis adresse"} onClick={() => setRevealedName(isRevealed ? null : viewer.name)} className="rounded-lg p-2 text-text-3 hover:bg-surface-2 hover:text-text">
+                      {isRevealed ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                    </button>
+                    <button type="button" aria-label={`Omdøb ${viewer.name}`} onClick={() => { setRenaming(viewer); setRenameText(viewer.name) }} className="rounded-lg p-2 text-text-3 hover:bg-surface-2 hover:text-text"><Pencil className="size-4" /></button>
+                    <button type="button" aria-label={`Slet ${viewer.name}`} onClick={() => setRemoving(viewer)} className="rounded-lg p-2 text-text-3 hover:bg-surface-2 hover:text-bad"><Trash2 className="size-4" /></button>
+                  </div>
+                </div>
+              </div>
+              {isRevealed ? (
+                <input
+                  readOnly
+                  aria-label={`${viewer.name}s personlige adresse`}
+                  value={viewer.manifest_url}
+                  onFocus={(event) => event.currentTarget.select()}
+                  className="mt-2.5 h-9 w-full rounded-lg border border-line bg-surface-2 px-3 font-mono text-xs text-text-2"
+                />
+              ) : null}
+            </li>
+          )
+        })}
       </ul>
       <form onSubmit={submit} className="flex flex-wrap items-end gap-3 border-t border-line px-5 py-4">
         <label className="min-w-40 flex-1 text-sm font-medium">Navn<input value={name} onChange={(event) => setName(event.target.value)} maxLength={40} placeholder="Fx Mor eller Liv" className={fieldClass} /></label>
