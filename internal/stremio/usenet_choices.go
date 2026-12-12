@@ -78,7 +78,14 @@ func (u *usenetService) capChoicesLocked(background bool) {
 func (u *usenetService) rememberRanks(entries []streamEntry) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	if len(entries) > 0 {
+	// TV keeps separate orderings for simultaneously open lists. Reserve
+	// the first positions for cards that survive filtering and merging.
+	var listID string
+	offset := 0
+	if len(entries) > 0 && u.a.cfg.ReadyFirst {
+		listID = entries[0].release.ID
+		offset = tvChoiceLimit
+	} else if len(entries) > 0 {
 		if first, ok := u.choices[entries[0].release.ID]; ok {
 			// Earlier lists of the same title no longer count.
 			for id, info := range u.choices {
@@ -91,7 +98,8 @@ func (u *usenetService) rememberRanks(entries []streamEntry) {
 	}
 	for i, entry := range entries {
 		if info, ok := u.choices[entry.release.ID]; ok {
-			info.rank = i + 1
+			info.rank = offset + i + 1
+			info.listID = listID
 			u.choices[entry.release.ID] = info
 		}
 	}

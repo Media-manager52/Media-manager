@@ -2,6 +2,8 @@ package stremio
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/url"
@@ -85,11 +87,18 @@ func (a *addon) sampleSource(r *http.Request, raw string) {
 // Fails open on errors or unknown status so playback is never blocked when the
 // health check cannot run.
 func (u *usenetService) sourceUnhealthy(ctx context.Context, raw string) bool {
-	if u == nil || u.a == nil || u.a.mm == nil {
+	if u == nil || u.a == nil {
 		return false
 	}
 	prepared, ok := preparedPath(raw)
 	if !ok {
+		return false
+	}
+	// A confirmed fault also applies to an older link to this exact file.
+	if u.isBlocked(fileHealthKey(prepared)) {
+		return true
+	}
+	if u.a.mm == nil {
 		return false
 	}
 	work, cancel := context.WithTimeout(ctx, 2*time.Second)
@@ -122,9 +131,7 @@ func (u *usenetService) markUnhealthyChoice(id, raw string, info choiceInfo) {
 	if u == nil {
 		return
 	}
-	u.evictPrepared(info.title)
-	u.evictPreparedByPath(raw)
-	u.blockRelease(info.healthKey, info.indexer, info.title)
+	u.hideUnhealthyFile(raw, info)
 	if !releaseIDPattern.MatchString(id) {
 		return
 	}
@@ -172,23 +179,65 @@ func (u *usenetService) markUnhealthyChoice(id, raw string, info choiceInfo) {
 	}
 }
 
+// A saved pack link has no provider health key. Quarantine the exact file
+// for the ordinary temporary block period, including across restarts.
+// Use a separate namespace and never store a mount path in release health.
+const fileHealthPrefix = "file-sha256:"
+
+func fileHealthKey(prepared string) string {
+	digest := sha256.Sum256([]byte(prepared))
+	return fileHealthPrefix + hex.EncodeToString(digest[:])
+}
+
 // evictPreparedByPath removes cached ready-file entries pointing at raw and
-// clears the stream cache so degraded files stop showing as ready.
+// clears matching lists so degraded files stop showing as ready.
 func (u *usenetService) evictPreparedByPath(raw string) {
 	if u == nil || raw == "" {
 		return
 	}
-	changed := false
+	prepared, ok := preparedPath(raw)
+	if !ok {
+		return
+	}
+	var changed []string
 	u.mu.Lock()
+	if u.blocked == nil {
+		u.blocked = make(map[string]time.Time)
+	}
+	key := fileHealthKey(prepared)
+	if !u.blockedLocked(key) {
+		u.blocked[key] = time.Now()
+		if u.healthPath != "" {
+			u.saveHealthLocked()
+		}
+	}
+	for _, pack := range u.history.Packs {
+		if measuredUpload(pack.URL, prepared, true) && pack.Release != "" {
+			changed = append(changed, pack.Release)
+		}
+	}
 	for key, path := range u.preparedTitles {
 		if path == raw {
 			delete(u.preparedTitles, key)
-			changed = true
+			changed = append(changed, key)
 		}
 	}
 	u.mu.Unlock()
 	u.forgetPremeasured("", raw)
-	if changed && u.a != nil {
-		u.a.invalidateStreams()
+	if u.a != nil {
+		for _, title := range changed {
+			u.a.invalidateRelease(title)
+		}
 	}
+}
+
+func (u *usenetService) hideUnhealthyFile(raw string, info choiceInfo) {
+	if !info.seasonPack {
+		u.evictPrepared(info.title)
+	}
+	u.evictPreparedByPath(raw)
+	if info.seasonPack && u.a != nil {
+		u.a.dropStreams(info.target)
+	}
+	u.blockRelease(info.healthKey, info.indexer, info.title)
 }

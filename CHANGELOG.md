@@ -4,6 +4,16 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Changed
+
+- Nuvio ready-first playback now offers up to four distinct choices and can show a ready library file or saved episode while the original search finishes. Reopening the list reveals additional results. Existing addon identities, catalog schedules and viewer links are preserved.
+- Saved season packs reuse track measurements from the same upload and season, preferring the requested episode and then episode one. Inherited languages are labelled. A measured exception overrides the season sample.
+
+### Fixed
+
+- Concurrent list requests share work. A damaged release invalidates affected lists, and confirmed damaged episode files stay out of ready packs across restarts for two hours.
+- Transient preparation failures no longer condemn an upload. Fallback choices respect the original list, playback target and subtitle evidence. Next-episode preparation shares a cooldown across search results.
+
 ## [0.1.0-beta.72] - 2026-12-12
 
 ### Fixed

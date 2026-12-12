@@ -14,6 +14,10 @@ func (u *usenetService) persistReadyChoice(id, raw string, t target, info ...cho
 	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
+	// A concurrent playback check may have rejected the file since lookup.
+	if u.blockedLocked(fileHealthKey(prepared)) {
+		return errors.New("unhealthy ready stream")
+	}
 	old := u.streams[id]
 	if old != nil {
 		select {

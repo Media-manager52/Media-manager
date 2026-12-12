@@ -19,9 +19,10 @@ import (
 
 // premeasuredFilm is a covered film's prepared upload.
 type premeasuredFilm struct {
-	Release   string    `json:"release"`
-	Path      string    `json:"path"`
-	CoveredAt time.Time `json:"covered_at"`
+	Pack      *savedPack `json:"pack,omitempty"`
+	Release   string     `json:"release"`
+	Path      string     `json:"path"`
+	CoveredAt time.Time  `json:"covered_at"`
 }
 
 type premeasureStore struct {
@@ -95,17 +96,42 @@ func (u *usenetService) loadPremeasured() {
 	}
 }
 
+// Catalogue coverage outlives the 50 recently played packs. Keep only the
+// measured upload for this title. Callers still resolve the requested episode
+// through episodeFromPack, including its containment and existence checks.
+func (u *usenetService) coveredPack(t target) (savedPack, bool) {
+	if !u.a.cfg.KidsMode || t.Kind != "series" || t.IMDb == "" {
+		return savedPack{}, false
+	}
+	u.premeasured.mu.Lock()
+	film := u.premeasured.films[t.IMDb]
+	u.premeasured.mu.Unlock()
+	p := film.Pack
+	if p == nil || p.Kind != t.Kind || p.IMDb != t.IMDb || p.Season != t.Season || p.Release != film.Release ||
+		p.URL != p.Path || p.Path != film.Path || !p.Measured || !measuredUpload(p.MeasuredPath, p.Path, true) ||
+		time.Since(p.PreparedAt) > 30*24*time.Hour {
+		return savedPack{}, false
+	}
+	return *p, true
+}
+
 func (u *usenetService) rememberPremeasured(t target, release string) {
 	imdb := t.IMDb
 	raw := u.readyPathFor(t, usenetRelease{Title: release})
 	if raw == "" {
 		return
 	}
+	film := premeasuredFilm{Release: release, Path: raw, CoveredAt: time.Now().UTC()}
+	if t.Kind == "series" {
+		if p, ok := u.packFor(t, release); ok && p.Path == raw && p.Measured && p.Release == release {
+			film.Pack = &p
+		}
+	}
 	u.premeasured.mu.Lock()
 	if u.premeasured.films == nil {
 		u.premeasured.films = map[string]premeasuredFilm{}
 	}
-	u.premeasured.films[imdb] = premeasuredFilm{Release: release, Path: raw, CoveredAt: time.Now().UTC()}
+	u.premeasured.films[imdb] = film
 	u.premeasured.mu.Unlock()
 	u.saveCovered()
 }

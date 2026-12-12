@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -42,6 +41,7 @@ type preparedStream struct {
 	Choice          *storedChoiceInfo `json:"choice,omitempty"`
 	FallbackAttempt string            `json:"fallback_attempt,omitempty"`
 	FallbackSafe    bool              `json:"fallback_safe,omitempty"`
+	SkipBlock       bool              `json:"skip_block,omitempty"`
 	done            chan struct{}
 }
 type choiceInfo struct {
@@ -65,6 +65,7 @@ type choiceInfo struct {
 	// showed this release (0 = not shown). The automatic fallback after a dead
 	// release follows the same order the viewer saw.
 	rank   int
+	listID string // first random choice token of this TV search
 	seenAt time.Time
 	// background: only a background search (pre-measuring) listed it.
 	background bool
@@ -81,7 +82,7 @@ type usenetService struct {
 	measures       measureState
 	premeasured    premeasureStore
 	reserve        premeasureReserve
-	limited        map[string]bool
+	limited        map[string]providerLimit
 	mu             sync.Mutex
 	streams        map[string]*preparedStream
 	choices        map[string]choiceInfo
@@ -206,8 +207,9 @@ func (u *usenetService) loadPreparedTitles() {
 
 // rememberChoice registers a release a list may show. A background search
 // (pre-measuring) marks its new choices, so they are forgotten before any a
-// viewer was shown.
-func (u *usenetService) rememberChoice(release usenetRelease, t target, displayTitle string, year int, background bool) {
+// viewer was shown. Return the lookup result so ranking does not walk
+// the same season directory a second time for each indexer.
+func (u *usenetService) rememberChoice(release usenetRelease, t target, displayTitle string, year int, background bool) streamEntry {
 	size, _ := strconv.ParseInt(release.value("size"), 10, 64)
 	u.mu.Lock()
 	previous, known := u.choices[release.ID]
@@ -240,6 +242,7 @@ func (u *usenetService) rememberChoice(release usenetRelease, t target, displayT
 			logf("Could not persist reused stream selection")
 		}
 	}
+	return streamEntry{release: release, ready: ready, size: size, completeSeries: multiSeasonTag.MatchString(release.Title)}
 }
 func healthKey(indexer, title, size, group string) string {
 	return normalizeReleaseTitle(strings.TrimSuffix(indexer, "{DK}")) + "|" + normalizeReleaseTitle(title) + "|" + size + "|" + normalizeReleaseTitle(group)
@@ -267,7 +270,7 @@ func (u *usenetService) loadHealth() {
 			for key, at := range data.Blocked {
 				// Old health files used indexer|title. The current key includes
 				// size and group so one bad duplicate does not hide a good copy.
-				if strings.Count(key, "|") >= 3 && time.Since(at) < blockedReleaseTTL {
+				if (strings.Count(key, "|") >= 3 || strings.HasPrefix(key, fileHealthPrefix)) && time.Since(at) < blockedReleaseTTL {
 					u.blocked[key] = at
 				}
 			}
@@ -345,7 +348,7 @@ func (u *usenetService) markReleaseDead(key, indexer, title string) {
 	u.saveHealthLocked()
 	u.mu.Unlock()
 	if u.a != nil {
-		u.a.invalidateStreams()
+		u.a.invalidateRelease(title)
 	}
 	logf("Hiding dead release %s from %s for %s", title, indexer, deadReleaseTTL)
 }
@@ -394,7 +397,7 @@ func (u *usenetService) blockRelease(key, indexer, title string) {
 	u.saveHealthLocked()
 	u.mu.Unlock()
 	if u.a != nil {
-		u.a.invalidateStreams()
+		u.a.invalidateRelease(title)
 	}
 	logf("Hiding unavailable release %s from %s", title, indexer)
 }
@@ -415,6 +418,10 @@ var errDeadRelease = errors.New("dele af filen mangler på Usenet")
 
 func blockablePrepareError(err error) bool {
 	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return false
+	}
+	var failure *prepareFailure
+	if errors.As(err, &failure) && failure.skipBlock {
 		return false
 	}
 	message := err.Error()
@@ -652,38 +659,28 @@ func (u *usenetService) searchEntries(ctx context.Context, t target) ([]streamEn
 		return nil, err
 	}
 	usable := make([]usenetRelease, 0, len(result.Releases))
+	entries := make([]streamEntry, 0, len(result.Releases))
 	for _, release := range result.Releases {
 		key := releaseHealthKey(release)
 		if u.isBlocked(key) {
 			continue
 		}
-		u.rememberChoice(release, t, title, year, ctx.Value(backgroundSearch{}) != nil)
+		entries = append(entries, u.rememberChoice(release, t, title, year, ctx.Value(backgroundSearch{}) != nil))
 		u.rememberPackMeasurement(u.choice(release.ID))
 		usable = append(usable, release)
 	}
 	u.rememberSourceReport(t, title, result, usable)
 	u.noteCompleteness(t, result.Providers)
-	entries := make([]streamEntry, 0, len(usable))
-	for _, release := range usable {
-		key := releaseHealthKey(release)
-		if u.isBlocked(key) {
-			continue
-		}
-		size, _ := strconv.ParseInt(release.value("size"), 10, 64)
-		ready := false
-		if release.value("release_scope") == "season_pack" || isSeasonPack(release.Title) {
-			_, ready = u.packedEpisode(choiceInfo{title: release.Title, target: t, seasonPack: true})
-		} else {
-			ready = u.isPrepared(release.Title)
-		}
-		verified := u.recentlyProbed(key)
-		entries = append(entries, streamEntry{release: release, ready: ready, verified: verified, size: size, completeSeries: multiSeasonTag.MatchString(release.Title)})
-	}
 	// The same file is often on several indexers: show it once, from the
 	// copy with the best Danish subtitle evidence and the most metadata.
 	groups := map[string][]streamEntry{}
 	order := []string{}
 	for _, entry := range entries {
+		health := releaseHealthKey(entry.release)
+		if u.isBlocked(health) {
+			continue
+		}
+		entry.verified = u.recentlyProbed(health)
 		key := normalizeReleaseTitle(entry.release.Title)
 		if _, ok := groups[key]; !ok {
 			order = append(order, key)
@@ -782,7 +779,7 @@ func (u *usenetService) prepare(ctx context.Context, id string) (string, error) 
 			go func() {
 				work, cancel := context.WithTimeout(context.Background(), 125*time.Second)
 				defer cancel()
-				play, e := u.prepareUpstream(work, id)
+				play, e := u.prepareUnlessDead(work, id)
 				u.recordPrepareOutcome(id, e)
 				u.mu.Lock()
 				defer u.mu.Unlock()
@@ -790,6 +787,7 @@ func (u *usenetService) prepare(ctx context.Context, id string) (string, error) 
 				if e != nil {
 					p.Error = e.Error()
 					p.FallbackSafe = safePreparationFailure(e)
+					p.SkipBlock = !blockablePrepareError(e)
 				}
 				if e = u.save(id, p); e != nil {
 					p.URL = ""
@@ -807,7 +805,7 @@ func (u *usenetService) prepare(ctx context.Context, id string) (string, error) 
 	case <-p.done:
 	}
 	if p.Error != "" {
-		return "", &prepareFailure{message: p.Error, safe: p.FallbackSafe}
+		return "", &prepareFailure{message: p.Error, safe: p.FallbackSafe, skipBlock: p.SkipBlock}
 	}
 	if time.Since(p.At) > 24*time.Hour {
 		return "", errors.New("Kilden er udløbet. Åbn listen med kilder igen.")
@@ -826,21 +824,8 @@ func (u *usenetService) prepareUpstream(ctx context.Context, id string) (string,
 		return "", errors.New("Klargøringen blev afbrudt. Åbn listen med kilder igen og prøv igen.")
 	}
 	defer response.Body.Close()
-	switch response.StatusCode {
-	case http.StatusOK:
-	case http.StatusServiceUnavailable:
-		if mmErrorCode(response) == "streaming_retrieval_unavailable" {
-			return "", &prepareFailure{message: "Indexeren kunne ikke levere udgivelsen. Vælg en anden kilde.", safe: true}
-		}
-		return "", errors.New("Media Manager kan ikke klargøre lige nu; klargøringen blev afbrudt.")
-	case http.StatusGone:
-		return "", errors.New("Valget er udløbet. Åbn listen med kilder igen.")
-	case http.StatusUnprocessableEntity:
-		return "", fmt.Errorf("Udgivelsen kan ikke afspilles: %w", errDeadRelease)
-	case http.StatusGatewayTimeout:
-		return "", errors.New("Klargøringen blev ikke færdig i tide. Vælg en anden kilde.")
-	default:
-		return "", errors.New("Udgivelsen kunne ikke klargøres. Vælg en anden kilde.")
+	if response.StatusCode != http.StatusOK {
+		return "", preparationHTTPError(response)
 	}
 	var result struct {
 		Data struct {

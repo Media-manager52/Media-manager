@@ -69,7 +69,7 @@ var (
 
 type prewarmState struct {
 	mu        sync.Mutex
-	targets   map[target]time.Time // list prewarm per title, for the cooldown
+	targets   map[target]time.Time // shared cooldown for speculative work on a title or episode
 	checked   map[string]time.Time // playback id -> last progress check
 	nextFired map[string]bool      // playback id -> next episode handled
 }
@@ -116,16 +116,13 @@ func (u *usenetService) prewarmList(t target, streams []map[string]any) string {
 	if info.target != t || multiSeasonTag.MatchString(info.title) || fightPart(info.title) > 1 || u.isPrepared(info.title) {
 		return ""
 	}
-	now := time.Now()
-	if !u.pre.claimTarget(t, now) {
-		return ""
-	}
 	select {
 	case prewarmSlot <- struct{}{}:
 	default:
 		return ""
 	}
-	if !listPrewarms.take(now) {
+	now := time.Now()
+	if !u.pre.claimTarget(t, now) || !listPrewarms.take(now) {
 		<-prewarmSlot
 		return ""
 	}
@@ -239,6 +236,9 @@ func (u *usenetService) prewarmNextEpisode(current choiceInfo) {
 			return
 		}
 	}
+	if u.a.listIncomplete(next) {
+		return
+	}
 	id := u.pickNextEpisodeChoice(streams, releaseBingeGroup(usenetRelease{Title: current.title}))
 	if id == "" {
 		return
@@ -252,7 +252,17 @@ func (u *usenetService) prewarmNextEpisode(current choiceInfo) {
 		return
 	}
 	defer func() { <-prewarmSlot }()
-	if !nextEpisodePrewarms.take(time.Now()) {
+	// Another viewer or a list opener may have prepared this episode
+	// while we waited. Choice IDs change across searches.
+	info := u.choice(id)
+	if ctx.Err() != nil || info.target != next || u.isPrepared(info.title) || multiSeasonTag.MatchString(info.title) {
+		return
+	}
+	if _, ready := u.savedPackStreams(next); ready {
+		return
+	}
+	now := time.Now()
+	if !u.pre.claimTarget(next, now) || !nextEpisodePrewarms.take(now) {
 		return
 	}
 	u.prewarm(id, "next episode")

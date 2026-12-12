@@ -137,7 +137,14 @@ func TestNextAiredEpisodeCrossesSeasonAndStopsAtUnaired(t *testing.T) {
 }
 
 func TestProgressPastTwoThirdsPreparesNextEpisodeOnce(t *testing.T) {
+	for _, readyFirst := range []bool{false, true} {
+		t.Run(fmt.Sprintf("ReadyFirst=%t", readyFirst), func(t *testing.T) { checkNextEpisodeProgress(t, readyFirst) })
+	}
+}
+
+func checkNextEpisodeProgress(t *testing.T, readyFirst bool) {
 	a, _ := prewarmAddon(t)
+	a.cfg.ReadyFirst = readyFirst
 	episode := target{Kind: "series", IMDb: "tt1", Season: 1, Episode: 1}
 	a.usenet.choices[choiceID] = choiceInfo{target: episode, year: 2020, indexer: "A", title: "Show.S01E01.1080p.WEB-DL"}
 	tracker := newPlaybackTracker("")
@@ -203,5 +210,37 @@ func TestNextEpisodePrefersASeasonPack(t *testing.T) {
 	// Outside the group a season pack beats a single episode.
 	if got := u.pickNextEpisodeChoice([]map[string]any{card(single, "x"), card(other, "y")}, "g"); got != other {
 		t.Fatalf("picked %q, want the season pack", got)
+	}
+}
+
+func TestNextEpisodeSharesCooldownAcrossChoices(t *testing.T) {
+	a, calls := prewarmAddon(t)
+	a.cfg.ReadyFirst = true
+	current := choiceInfo{target: target{Kind: "series", IMDb: "tt1", Season: 1, Episode: 1}, title: "Show.S01E01"}
+	next := current.target
+	next.Episode = 2
+	a.metaCache.put("series:tt1", []byte(`{"meta":{"videos":[{"season":1,"episode":1,"released":"2020-01-01T00:00:00Z"},{"season":1,"episode":2,"released":"2020-01-02T00:00:00Z"}]}}`), time.Hour)
+	for i, id := range []string{choiceID, "44444444-4444-4444-8444-444444444444"} {
+		a.usenet.choices[id] = choiceInfo{target: next, indexer: "A", year: 2020, title: fmt.Sprintf("Show.S01E02.1080p.WEB-DL-G%d", i)}
+		key := "series:" + next.stremioID()
+		a.streamsMu.Lock()
+		a.streamsCache[key] = streamCacheEntry{until: time.Now().Add(time.Hour), streams: []map[string]any{{"name": "1080p", "url": "https://x/" + testToken + "/usenet/" + id}}}
+		a.streamsMu.Unlock()
+		a.usenet.prewarmNextEpisode(current)
+		if calls.Load() != 1 {
+			t.Fatalf("after search %d: %d preparations", i+1, calls.Load())
+		}
+	}
+}
+
+func TestBusySlotDoesNotSuppressLaterList(t *testing.T) {
+	a, _ := prewarmAddon(t)
+	movie := target{Kind: "movie", IMDb: "tt0133093"}
+	a.usenet.choices[choiceID] = choiceInfo{target: movie, title: "Top.1999.1080p.WEB-DL"}
+	prewarmSlot <- struct{}{}
+	defer func() { <-prewarmSlot }()
+	a.usenet.prewarmList(movie, []map[string]any{{"url": "https://x/" + testToken + "/usenet/" + choiceID}})
+	if !a.usenet.pre.claimTarget(movie, time.Now()) {
+		t.Fatal("busy slot consumed target cooldown")
 	}
 }
