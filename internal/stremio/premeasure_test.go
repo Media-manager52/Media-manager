@@ -690,13 +690,12 @@ func TestPremeasureCoversASeriesWithASeasonPackMeasuredOnce(t *testing.T) {
 	if result.Outcome != premeasureCovered || strings.Join(m.prepares, ",") != idDanish {
 		t.Fatalf("result %+v, prepared %v: want the season pack", result, m.prepares)
 	}
-	// The saved pack shows the measured languages for another episode too:
-	// one measured episode is every episode's (upload rules).
+	// One probe covers sibling episodes in the same season upload.
 	if err := os.WriteFile(filepath.Join(m.root, "nuvio", idDanish, "Show.S01E02.1080p.mkv"), []byte("0123456789"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	cards, ok := a.usenet.savedPackStreams(target{Kind: "series", IMDb: "tt0000001", Season: 1, Episode: 2})
-	if !ok || len(cards) != 1 || !strings.Contains(cards[0]["name"].(string)+cards[0]["title"].(string), "Dansk tale") {
+	if !ok || len(cards) != 1 || !strings.Contains(cards[0]["name"].(string), danishAudioBadge) || !strings.Contains(cards[0]["title"].(string), "Sprog fra sæsonpakken") {
 		t.Fatalf("episode 2 card = %v", cards)
 	}
 	if again := a.premeasureOne(context.Background(), films[0]); again.Outcome != premeasureReady || len(m.prepares) != 1 {

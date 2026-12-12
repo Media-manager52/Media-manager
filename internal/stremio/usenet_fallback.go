@@ -33,8 +33,9 @@ func (saved storedChoiceInfo) choice(t target) choiceInfo {
 }
 
 type prepareFailure struct {
-	message string
-	safe    bool
+	skipBlock bool
+	message   string
+	safe      bool
 }
 
 func (e *prepareFailure) Error() string { return e.message }
@@ -71,7 +72,7 @@ func (u *usenetService) alternateChoice(id string, otherReleases bool) (string, 
 		if !candidate.seenAt.IsZero() && time.Since(candidate.seenAt) > choiceFreshFor {
 			continue
 		}
-		if danishSubtitleEvidence(selected.evidence) && !danishSubtitleEvidence(candidate.evidence) {
+		if subtitleEvidenceRank(candidate.evidence) < subtitleEvidenceRank(selected.evidence) {
 			continue
 		}
 		ids = append(ids, candidateID)
@@ -102,7 +103,7 @@ func (u *usenetService) nextReleasesLocked(id string, selected choiceInfo) []str
 	wantPart := fightPart(selected.title)
 	var ids []string
 	for candidateID, candidate := range u.choices {
-		if candidateID == id || candidate.rank == 0 || !samePlaybackTarget(selected, candidate) || u.blockedLocked(candidate.healthKey) {
+		if candidateID == id || candidate.listID != selected.listID || candidate.rank == 0 || !samePlaybackTarget(selected, candidate) || u.blockedLocked(candidate.healthKey) {
 			continue
 		}
 		// Only cards of the list the viewer is looking at (Media Manager's
@@ -162,9 +163,7 @@ func (u *usenetService) tryFallback(ctx context.Context, id string, primaryErr e
 		}
 		if u.sourceUnhealthy(ctx, raw) {
 			logf("Skipping unhealthy prepared fallback %s from %s", info.title, info.indexer)
-			u.evictPrepared(info.title)
-			u.evictPreparedByPath(raw)
-			u.blockRelease(info.healthKey, info.indexer, info.title)
+			u.hideUnhealthyFile(raw, info)
 			continue
 		}
 		if u.bindReadyChoice(id, raw, info) == nil {
@@ -204,9 +203,7 @@ func (u *usenetService) tryFallback(ctx context.Context, id string, primaryErr e
 	}
 	if u.sourceUnhealthy(ctx, raw) {
 		logf("Fallback release %s from %s is unhealthy; not serving it", info.title, info.indexer)
-		u.evictPrepared(info.title)
-		u.evictPreparedByPath(raw)
-		u.blockRelease(info.healthKey, info.indexer, info.title)
+		u.hideUnhealthyFile(raw, info)
 		return "", choiceInfo{}, false
 	}
 	if info.seasonPack {

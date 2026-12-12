@@ -379,6 +379,9 @@ func (a *addon) dropStreams(t target) {
 	a.streamsMu.Lock()
 	for _, suffix := range dolbyVisionCacheSuffixes {
 		delete(a.streamsCache, key+suffix)
+		if load := a.streamLoads[key+suffix]; load != nil {
+			load.stale = true
+		}
 	}
 	a.streamsMu.Unlock()
 }

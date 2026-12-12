@@ -50,7 +50,7 @@ type addon struct {
 
 	streamsMu    sync.Mutex
 	streamsCache map[string]streamCacheEntry
-	streamLocks  sync.Map
+	streamLoads  map[string]*streamLoad
 	// libraryDanish: per title, a library file has Danish speech (premeasure.go).
 	libraryDanish sync.Map
 
@@ -500,69 +500,10 @@ func (a *addon) listIncomplete(t target) bool {
 	return a.usenet.wasIncomplete(t.Kind + ":" + t.stremioID())
 }
 
-func (a *addon) streamsFor(ctx context.Context, t target) ([]map[string]any, error) {
-	key := t.Kind + ":" + t.stremioID()
-	// Lists differ by the viewer's Dolby Vision choice (viewer_dolby_vision.go).
-	cacheKey := key + dolbyVisionCacheSuffix(ctx)
-	a.streamsMu.Lock()
-	cached, ok := a.streamsCache[cacheKey]
-	a.streamsMu.Unlock()
-	if ok && time.Now().Before(cached.until) {
-		return cached.streams, nil
-	}
-	lock, _ := a.streamLocks.LoadOrStore(cacheKey, &sync.Mutex{})
-	mu := lock.(*sync.Mutex)
-	mu.Lock()
-	defer mu.Unlock()
-	// A concurrent request for the same title may have filled the cache while
-	// this one waited for the lock.
-	a.streamsMu.Lock()
-	cached, ok = a.streamsCache[cacheKey]
-	a.streamsMu.Unlock()
-	if ok && time.Now().Before(cached.until) {
-		return cached.streams, nil
-	}
-	streams, err := a.loadStreams(ctx, t)
-	streams = a.withoutDolbyVisionOnly(ctx, streams)
-	if ctx.Err() != nil {
-		// Never poison the cache with a truncated or empty list when the
-		// viewer disconnected mid-search.
-		return streams, ctx.Err()
-	}
-	a.orderProfileStreams(streams)
-	if err != nil {
-		return streams, err
-	}
-	ttl := 5 * time.Minute
-	if len(streams) == 0 || a.usenet.wasIncomplete(key) {
-		// A provider such as OldBoys was still loading: reopening the title
-		// soon should show its releases instead of this list for 5 minutes.
-		ttl = 30 * time.Second
-	}
-	a.streamsMu.Lock()
-	if len(a.streamsCache) >= 512 {
-		a.streamsCache = map[string]streamCacheEntry{}
-	}
-	a.streamsCache[cacheKey] = streamCacheEntry{streams: streams, until: time.Now().Add(ttl)}
-	a.streamsMu.Unlock()
-	// An incomplete list may still be missing the Danish releases of a slow
-	// provider; preparing its top card could be the wrong file.
-	if a.usenet != nil && ctx.Value(noListPrewarm{}) == nil && !a.usenet.wasIncomplete(key) {
-		claimed := a.usenet.prewarmList(t, streams)
-		a.usenet.measureList(t, streams, claimed)
-	}
-	return streams, nil
-}
-
-func (a *addon) invalidateStreams() {
-	a.streamsMu.Lock()
-	a.streamsCache = map[string]streamCacheEntry{}
-	a.streamsMu.Unlock()
-}
-
-func (a *addon) loadStreams(ctx context.Context, t target) ([]map[string]any, error) {
+func (a *addon) loadStreams(ctx context.Context, t target, load *streamLoad, preview func([]managedFile)) ([]map[string]any, error) {
 	// Search alongside local lookups even when a file is already ready. Ready
 	// files lead the combined list without hiding alternative releases.
+	deadline := time.Now().Add(300 * time.Millisecond)
 	usenet := make(chan []map[string]any, 1)
 	go func() {
 		if a.usenet == nil {
@@ -571,6 +512,7 @@ func (a *addon) loadStreams(ctx context.Context, t target) ([]map[string]any, er
 		}
 		choices, e := a.usenet.search(ctx, t)
 		if e != nil {
+			load.searchFailed = true
 			logf("Usenet search unavailable for %s", t.stremioID())
 		}
 		usenet <- choices
@@ -597,7 +539,24 @@ func (a *addon) loadStreams(ctx context.Context, t target) ([]map[string]any, er
 	streams := []map[string]any{}
 	status, err := a.status(ctx, t)
 	// Saved packs after the search, which may just have measured one.
-	found, savedPacks := <-usenet, []map[string]any(nil)
+	var found, savedPacks []map[string]any
+	if preview != nil && (t.Kind == "series" || err == nil && len(status.Files) > 0) {
+		select {
+		case found = <-usenet:
+		case <-time.After(time.Until(deadline)):
+			if err != nil {
+				preview(nil)
+			} else {
+				preview(status.Files)
+			}
+			found = <-usenet
+		}
+	} else {
+		found = <-usenet
+	}
+	if err != nil {
+		load.searchFailed = true
+	}
 	if a.usenet != nil {
 		if saved, ok := a.usenet.savedPackStreams(t); ok {
 			savedPacks = saved
@@ -982,18 +941,4 @@ func (a *addon) snapshotCatalog(w http.ResponseWriter, r *http.Request, catalogI
 		metas = append(metas, meta)
 	}
 	writeJSON(w, http.StatusOK, 300, map[string]any{"metas": metas})
-}
-
-// snapshotMeta returns the title/year used to search indexers without another
-// Cinemeta lookup. Catalog titles already carry this metadata.
-func (a *addon) snapshotMeta(kind, imdb string) (string, int, bool) {
-	item, ok := a.currentSnapshot().Lookup(imdb)
-	if !ok || item.Name == "" || (item.Type != "" && item.Type != kind) {
-		return "", 0, false
-	}
-	year, _ := strconv.Atoi(item.ReleaseInfo)
-	if year < 1880 {
-		return "", 0, false
-	}
-	return item.Name, year, true
 }

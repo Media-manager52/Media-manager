@@ -134,15 +134,20 @@ ends.
 ### Nuvio release picker
 
 Set `STREMIO_PLAYBACK_READY_FIRST=true` to rank prepared releases first and find library
-files with an exact identity lookup. Current library files and saved season packs
-remain visible alongside the indexer alternatives. Library lookups and indexer
-searches run concurrently; listing sources does not start a library
-acquisition. A release is prepared when the viewer selects it, and also in the
-background where configured: the next episode, measuring the audio of a few
-cards when a kids list opens, and nightly pre-measuring of the kids catalog
-(see "Kids addon").
-Source lists are cached briefly to avoid repeating searches. No quality, language,
-identity or playback checks are relaxed.
+files with an exact identity lookup. With Usenet enabled this mode shows up to four
+distinct choices. If the library has answered and search is still running after
+300 ms, a ready file or saved episode can appear first. Reopen the title to
+see alternatives after the same search finishes. A kids preview requires
+measured Danish speech, which can come from the same season in the same upload.
+The requested episode's own measurement wins, followed by episode one and then
+another measured episode in that season. Inherited tracks say “Sprog fra sæsonpakken”.
+
+Ready-first lists skip speculative preparation when a file is already ready.
+When no file is ready, preparation on list opening follows the profile's
+`STREMIO_MEASURE_ON_OPEN` or `STREMIO_KIDS_MEASURE_ON_OPEN` setting. Scheduled
+catalog jobs and next-episode preparation continue separately. A confirmed
+damaged file is excluded from saved packs for two hours, even after restart.
+Reusing exactly the same path for a repaired file can delay its reappearance.
 
 Set `STREMIO_USENET_ENABLED=true` in the private `.env.stremio` and create `state`
 owned by the addon UID before starting Compose. The addon holds **no AltMount
@@ -188,7 +193,7 @@ Danish speech or Danish subtitles (at 720p or better), then the best resolution;
 1080p WEB/Blu-ray copy at most 60 % of the recommended size, with Danish text
 if the recommended file has it. After those, at most 3 4K, 3 1080p and 2
 other files follow, and files that would look identical on screen appear
-once; 6 cards in all, so the list stays short. Every other release stays
+once; ready-first mode then keeps up to four distinct choices. Every other release stays
 registered behind them: when the chosen one turns out dead, the next release
 of the same movie or episode in list order is tried automatically. Kids keeps
 Danish speech first.

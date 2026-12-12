@@ -39,23 +39,23 @@ type watchEntry struct {
 }
 
 type savedPack struct {
-	Kind           string    `json:"kind"`
-	IMDb           string    `json:"imdb"`
-	Title          string    `json:"title"`
-	Year           int       `json:"year,omitempty"`
-	Season         int       `json:"season"`
-	CompleteSeries bool      `json:"complete_series,omitempty"`
-	Release        string    `json:"release"`
-	Indexer        string    `json:"indexer"`
-	URL            string    `json:"url"`
-	Path           string    `json:"path"`
-	Episode        int       `json:"episode"`
-	PreparedAt     time.Time `json:"prepared_at"`
-	Evidence       string    `json:"evidence,omitempty"`
-	DanishAudio    bool      `json:"danish_audio,omitempty"`
-	Size           int64     `json:"size,omitempty"`
-	// Measured: one episode file of this upload was read; by the upload
-	// rules its spoken and subtitle languages are every episode's.
+	Kind           string       `json:"kind"`
+	IMDb           string       `json:"imdb"`
+	Title          string       `json:"title"`
+	Year           int          `json:"year,omitempty"`
+	Season         int          `json:"season"`
+	CompleteSeries bool         `json:"complete_series,omitempty"`
+	Release        string       `json:"release"`
+	Indexer        string       `json:"indexer"`
+	URL            string       `json:"url"`
+	Path           string       `json:"path"`
+	Episode        int          `json:"episode"`
+	PreparedAt     time.Time    `json:"prepared_at"`
+	Evidence       string       `json:"evidence,omitempty"`
+	DanishAudio    bool         `json:"danish_audio,omitempty"`
+	Size           int64        `json:"size,omitempty"`
+	OtherTracks    []packTracks `json:"other_tracks,omitempty"`
+	// The latest measurement belongs to MeasuredPath.
 	Measured     bool   `json:"measured,omitempty"`
 	MeasuredPath string `json:"measured_path,omitempty"`
 	// MeasuredSeason: a whole-series pack's measurement holds only for the
@@ -229,8 +229,7 @@ func (u *usenetService) rememberPack(info choiceInfo, raw string) {
 		pack.Evidence, pack.DanishAudio = "", false
 	}
 	if info.measured && measuredUpload(info.measuredPath, packPath, true) {
-		// One measured episode gives every episode's languages (upload
-		// rules).
+		// Preserve the measured file separately from the playback path.
 		pack.Measured, pack.MeasuredPath, pack.MeasuredSeason = true, info.measuredPath, season
 		pack.AudioLanguages, pack.SubtitleLanguages = info.audio, info.subtitles
 	}
@@ -250,10 +249,7 @@ func (u *usenetService) rememberPack(info choiceInfo, raw string) {
 				if pack.Size == 0 {
 					pack.Size = existing.Size
 				}
-				if !pack.Measured && existing.Measured {
-					pack.Measured, pack.MeasuredPath, pack.MeasuredSeason = true, existing.MeasuredPath, existing.MeasuredSeason
-					pack.AudioLanguages, pack.SubtitleLanguages = existing.AudioLanguages, existing.SubtitleLanguages
-				}
+				pack.keepTracks(existing)
 			}
 			pack.PreparedAt = time.Now().UTC()
 			u.history.Packs[i] = pack
@@ -282,11 +278,12 @@ func (u *usenetService) rememberPackMeasurement(info choiceInfo) {
 			normalizeReleaseTitle(pack.Release) != normalizeReleaseTitle(info.title) || !measuredUpload(info.measuredPath, pack.Path, true) {
 			continue
 		}
-		if pack.Measured && pack.MeasuredSeason == info.target.Season && slices.Equal(pack.AudioLanguages, info.audio) && slices.Equal(pack.SubtitleLanguages, info.subtitles) {
+		if pack.Measured && measuredUpload(pack.MeasuredPath, info.measuredPath, false) && pack.MeasuredSeason == info.target.Season && slices.Equal(pack.AudioLanguages, info.audio) && slices.Equal(pack.SubtitleLanguages, info.subtitles) {
 			continue
 		}
 		pack.Measured, pack.MeasuredPath, pack.MeasuredSeason = true, info.measuredPath, info.target.Season
 		pack.AudioLanguages, pack.SubtitleLanguages = info.audio, info.subtitles
+		pack.keepTracks(u.history.Packs[i])
 		u.history.Packs[i] = pack
 		changed = true
 	}
@@ -295,20 +292,26 @@ func (u *usenetService) rememberPackMeasurement(info choiceInfo) {
 	}
 }
 
+// A more recent copy in watch history takes precedence over catalogue state.
+func (u *usenetService) packFor(t target, title string) (savedPack, bool) {
+	name := normalizeReleaseTitle(title)
+	u.mu.Lock()
+	for _, p := range u.history.Packs {
+		if p.Kind == t.Kind && p.IMDb == t.IMDb && (p.CompleteSeries || p.Season == t.Season) && normalizeReleaseTitle(p.Release) == name {
+			u.mu.Unlock()
+			return p, true
+		}
+	}
+	u.mu.Unlock()
+	p, ok := u.coveredPack(t)
+	return p, ok && normalizeReleaseTitle(p.Release) == name
+}
+
 func (u *usenetService) packedEpisode(info choiceInfo) (string, bool) {
 	if !info.seasonPack || info.target.Kind != "series" || info.target.IMDb == "" {
 		return "", false
 	}
-	u.mu.Lock()
-	var pack savedPack
-	found := false
-	for _, candidate := range u.history.Packs {
-		if candidate.Kind == info.target.Kind && candidate.IMDb == info.target.IMDb && (candidate.CompleteSeries || candidate.Season == info.target.Season) && normalizeReleaseTitle(candidate.Release) == normalizeReleaseTitle(info.title) {
-			pack, found = candidate, true
-			break
-		}
-	}
-	u.mu.Unlock()
+	pack, found := u.packFor(info.target, info.title)
 	if !found {
 		return "", false
 	}
@@ -454,12 +457,21 @@ func readyChoiceID(t target, prepared string) string {
 // any provider search starts. This is the fast path for "next episode" after a
 // pack has been prepared.
 func (u *usenetService) savedPackStreams(t target) ([]map[string]any, bool) {
+	return u.savedPackCards(t, false)
+}
+
+func (u *usenetService) savedPackCards(t target, requireDanishSpeech bool) ([]map[string]any, bool) {
 	if t.Kind != "series" || t.IMDb == "" || t.Season < 1 || t.Episode < 1 {
 		return nil, false
 	}
 	u.mu.Lock()
 	packs := append([]savedPack(nil), u.history.Packs...)
 	u.mu.Unlock()
+	if covered, ok := u.coveredPack(t); ok && !slices.ContainsFunc(packs, func(p savedPack) bool {
+		return p.IMDb == t.IMDb && (p.CompleteSeries || p.Season == t.Season) && normalizeReleaseTitle(p.Release) == normalizeReleaseTitle(covered.Release)
+	}) {
+		packs = append(packs, covered)
+	}
 	sort.SliceStable(packs, func(i, j int) bool { return packs[i].PreparedAt.After(packs[j].PreparedAt) })
 	for _, pack := range packs {
 		if pack.Kind != t.Kind || pack.IMDb != t.IMDb || (!pack.CompleteSeries && pack.Season != t.Season) {
@@ -470,7 +482,10 @@ func (u *usenetService) savedPackStreams(t target) ([]map[string]any, bool) {
 			continue
 		}
 		id := readyChoiceID(t, prepared)
-		release := savedPackRelease(pack, t.Season)
+		release, inherited := pack.episodeRelease(t.Season, prepared)
+		if requireDanishSpeech && (!isMeasured(release) || !hasDanishAudio(release)) {
+			continue
+		}
 		info := choiceInfo{media: t.Kind + ":" + t.IMDb, indexer: pack.Indexer, title: pack.Release, displayTitle: pack.Title, evidence: release.subtitleLabel(), size: pack.Size, year: pack.Year, target: t, seasonPack: true,
 			danishAudio: hasDanishAudio(release), measured: isMeasured(release), measuredPath: measuredPath(release), audio: release.values("audio_languages"), subtitles: release.values("subtitle_languages")}
 		// Save before exposing the URL: the player can make its first request
@@ -486,6 +501,9 @@ func (u *usenetService) savedPackStreams(t target) ([]map[string]any, bool) {
 		packLabel := "Hele serien i én pakke"
 		if !pack.CompleteSeries {
 			packLabel = fmt.Sprintf("Hele sæson %d i én pakke", pack.Season)
+		}
+		if inherited {
+			packLabel += " · Sprog fra sæsonpakken"
 		}
 		card := streamCard{release: release, role: cardReady, ready: true, kids: u.a.cfg.KidsMode, size: pack.Size, pack: packLabel}
 		hints := map[string]any{"notWebReady": true, "filename": pack.Release + ".mkv"}
@@ -517,6 +535,9 @@ func (u *usenetService) episodeFromPack(pack savedPack, season, episode int) (st
 		return "", false
 	}
 	if pack.Season == season && pack.Episode == episode {
+		if u.isBlocked(fileHealthKey(prepared)) {
+			return "", false
+		}
 		return prepared, true
 	}
 	// Search from the release root: AltMount puts each prepared NZB in its own
@@ -572,7 +593,7 @@ func (u *usenetService) episodeFromPack(pack savedPack, season, episode int) (st
 		return "", false
 	}
 	next := "/" + strings.TrimPrefix(path.Join(packRel, filepath.ToSlash(relativeToRoot)), "/")
-	if u.validPrepared(next) {
+	if u.validPrepared(next) && !u.isBlocked(fileHealthKey(next)) {
 		return next, true
 	}
 	return "", false

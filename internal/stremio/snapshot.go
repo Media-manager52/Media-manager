@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strconv"
 )
 
 // catalogSnapshot is a prebuilt, provider-independent catalog dataset. It is
@@ -84,4 +85,18 @@ func (s *catalogSnapshot) Lookup(id string) (catalogSnapshotItem, bool) {
 	}
 	item, ok := s.byID[id]
 	return item, ok
+}
+
+// snapshotMeta returns the title/year used to search indexers without another
+// Cinemeta lookup. Catalog titles already carry this metadata.
+func (a *addon) snapshotMeta(kind, imdb string) (string, int, bool) {
+	item, ok := a.currentSnapshot().Lookup(imdb)
+	if !ok || item.Name == "" || (item.Type != "" && item.Type != kind) {
+		return "", 0, false
+	}
+	year, _ := strconv.Atoi(item.ReleaseInfo)
+	if year < 1880 {
+		return "", 0, false
+	}
+	return item.Name, year, true
 }
