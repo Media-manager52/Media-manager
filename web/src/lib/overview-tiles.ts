@@ -24,14 +24,20 @@ export type Tile = {
  * two episodes are coming. One tile per title, so a show airing twice this
  * week does not take both places.
  */
+function localDateKey(date: Date): string {
+  const y = date.getFullYear()
+  const m = String(date.getMonth() + 1).padStart(2, "0")
+  const d = String(date.getDate()).padStart(2, "0")
+  return `${y}-${m}-${d}`
+}
+
 export function wideTiles(calendar: APICalendarEntry[], recent: APIRecentAddition[], today: Date, describe: (entry: APICalendarEntry) => string, describeRecent: (item: APIRecentAddition) => string, titleHref: (mediaID: string) => string): Tile[] {
-  const start = new Date(today)
-  start.setHours(0, 0, 0, 0)
+  const todayKey = localDateKey(today)
   const tiles: Tile[] = []
   const seen = new Set<string>()
   const upcoming = calendar
-    .filter((entry) => new Date(entry.air_date).getTime() >= start.getTime())
-    .sort((a, b) => new Date(a.air_date).getTime() - new Date(b.air_date).getTime())
+    .filter((entry) => entry.air_date.slice(0, 10) >= todayKey)
+    .sort((a, b) => a.air_date.localeCompare(b.air_date))
   for (const entry of upcoming) {
     if (tiles.length === 2) break
     if (seen.has(entry.media_id)) continue

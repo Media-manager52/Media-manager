@@ -14,6 +14,7 @@ read_setting() {
   local key="$1"
   local value
 
+  [[ -r "${environment_file}" ]] || return 0
   value="$(awk -v key="${key}" '
     index($0, key "=") == 1 { value = substr($0, length(key) + 2) }
     END { print value }

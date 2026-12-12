@@ -147,11 +147,12 @@ function SupportFile() {
   const download = useMutation({
     mutationFn: loadSupportBundle,
     onSuccess: (text) => {
+      const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }))
       const link = document.createElement("a")
-      link.href = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }))
+      link.href = url
       link.download = "media-manager-support.txt"
       link.click()
-      URL.revokeObjectURL(link.href)
+      window.setTimeout(() => URL.revokeObjectURL(url), 1_000)
     },
     onError: (error) => toast("bad", errorMessage(error)),
   })

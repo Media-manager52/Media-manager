@@ -42,6 +42,7 @@ const blocked = [
   /^\/api\/v1\/backups\/[^/]+\/download$/,
   /^\/api\/v1\/backups\/[^/]+\/offsite$/,
   /^\/api\/v1\/settings\/notifications(?:\/|$)/,
+  /^\/api\/v1\/settings\/stremio(?:\/|$)/,
   /^\/api\/v1\/integrations\/seerr\/webhook$/,
 ]
 

@@ -3,7 +3,7 @@ import { CheckCircle2, XCircle } from "lucide-react"
 import { useState, type ReactNode } from "react"
 
 import {
-  applyQualityProfilePreset, checkIntegration, commissionIntegration, configureSeerrWebhook, createIntegration, deleteIntegration, createLibraryRoot, createNotificationDestination, createQualityProfile,
+  applyQualityProfilePreset, checkIntegration, commissionIntegration, commissionOldBoys, configureSeerrWebhook, createIntegration, deleteIntegration, createLibraryRoot, createNotificationDestination, createQualityProfile,
   loadIntegrations, loadLibraryRoots, loadPlexLibraries, loadQualityProfilePresets, loadQualityProfiles, loadSeerrWebhook, loadSetupStatus,
   saveIntegrationSecret, updateIntegrationConnection, updateQualityProfile,
   type APIConnectionCheck, type APIConnectionPatch, type APIIntegration, type APIQualityProfile,
@@ -744,9 +744,9 @@ export function EditProfileDialog({ profile, onClose }: { profile: APIQualityPro
           </select>
         </Field>
         <Check checked={upgrades} onChange={setUpgrades}>Opgrader, når en bedre udgivelse dukker op</Check>
-        <Check checked={isDefault} onChange={setIsDefault} disabled={profile.is_default}>Brug som standard for {profile.media_kind === "movie" ? "film" : "serier"}</Check>
+        <Check checked={isDefault} onChange={(checked) => { setIsDefault(checked); if (checked) setEnabled(true) }} disabled={profile.is_default}>Brug som standard for {profile.media_kind === "movie" ? "film" : "serier"}</Check>
         {profile.is_default ? <p className="text-xs text-text-3">Gør en anden profil til standard for at ændre dette.</p> : null}
-        <Check checked={enabled} onChange={setEnabled} disabled={profile.is_default}>Profilen er slået til</Check>
+        <Check checked={enabled} onChange={setEnabled} disabled={profile.is_default || isDefault}>Profilen er slået til</Check>
         <p className="text-xs text-text-3">Ændringer gælder nye søgninger. Opgaver, der allerede venter, beholder deres regler, indtil du vælger Brug på ventende.</p>
       </div>
     </Dialog>
@@ -782,13 +782,16 @@ export function AddProfileDialog({ onClose, copyFrom }: { onClose: () => void; c
     setPreferredSubs(languages.preferredSubs)
     setUpgrades(source.upgrades_enabled)
   }
+  const sourceProfile = start.startsWith("profile:")
+    ? sameKind.find((profile) => `profile:${profile.id}` === start) ?? (copyFrom && `profile:${copyFrom.id}` === start ? copyFrom : undefined)
+    : undefined
   const mutation = useMutation({
     mutationFn: () => {
       const languages = { required_subtitle_languages: requiredSubs, preferred_subtitle_languages: preferredSubs, required_audio_languages: requiredAudio }
       let policy: Record<string, unknown>
       if (start.startsWith("profile:")) {
-        const source = sameKind.find((profile) => `profile:${profile.id}` === start) as APIQualityProfile
-        policy = { ...source.policy, ...languages }
+        if (!sourceProfile) throw new Error("Kildeprofilen er ikke indlæst endnu.")
+        policy = { ...sourceProfile.policy, ...languages }
       } else {
         const preset = (presets.data ?? []).find((entry) => `preset:${entry.preset}` === start)
         policy = { rules: preset?.rules ?? [], ...languages }
@@ -798,7 +801,7 @@ export function AddProfileDialog({ onClose, copyFrom }: { onClose: () => void; c
     onSuccess: async () => { toast("good", `${name.trim()} er oprettet.`); await refresh(); onClose() },
     onError: (error) => toast("bad", errorText(error)),
   })
-  const ready = name.trim() && (start.startsWith("profile:") || presets.isSuccess)
+  const ready = name.trim() && (start.startsWith("profile:") ? Boolean(sourceProfile) : presets.isSuccess)
   return (
     <Dialog open onClose={onClose} title="Ny kvalitetsprofil" footer={<><Button variant="ghost" onClick={onClose}>Fortryd</Button><Button variant="primary" busy={mutation.isPending} disabled={!ready} onClick={() => mutation.mutate()}>Opret profil</Button></>}>
       <div className="space-y-3">
@@ -862,15 +865,16 @@ export function IndexerSetupActions({ integration, commissioned }: { integration
   const refresh = useRefreshSetup()
   const [keying, setKeying] = useState(false)
   const commission = useMutation({
-    mutationFn: () => commissionIntegration(integration.id),
+    mutationFn: () => integration.kind === "oldboys" ? commissionOldBoys() : commissionIntegration(integration.id),
     onSuccess: async () => { toast("good", `${integration.name} er godkendt og bruges nu i søgninger.`); await refresh() },
     onError: (error) => toast("bad", `${integration.name} kunne ikke godkendes: ${errorText(error)}`),
   })
-  if (integration.kind !== "newznab") return null
+  if (integration.kind !== "newznab" && integration.kind !== "oldboys") return null
+  if (integration.kind === "oldboys" && commissioned) return null
   return (
     <>
       {!commissioned ? <Button className="h-8 text-xs" busy={commission.isPending} onClick={() => commission.mutate()}>Godkend</Button> : null}
-      <Button variant="ghost" className="h-8 text-xs" onClick={() => setKeying(true)}>Nøgle</Button>
+      {integration.kind === "newznab" ? <Button variant="ghost" className="h-8 text-xs" onClick={() => setKeying(true)}>Nøgle</Button> : null}
       {keying ? <SecretDialog integration={integration} onClose={() => setKeying(false)} /> : null}
     </>
   )

@@ -483,7 +483,7 @@ export function PlaybackSection() {
           </>
         )}
       >
-        Dette fjerner {shared.historyCount} afsluttede afspilninger, der blev set via det gamle fælles link. Alle personers egne afspilninger beholdes.
+        Dette fjerner alle gemte afsluttede afspilninger via det gamle fælles link på tværs af alle perioder (heraf {shared.historyCount} i den valgte periode). Alle personers egne afspilninger beholdes.
       </Dialog>
     </div>
   )

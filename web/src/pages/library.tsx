@@ -72,7 +72,7 @@ function LibraryView() {
         title={heading}
         eyebrow={kind === "alle" ? undefined : <Link to="/bibliotek" className="hover:text-text hover:underline">Bibliotek</Link>}
         description={catalog.data ? `${formatNumber(total)} ${kind === "film" ? "film" : kind === "serier" ? (total === 1 ? "serie" : "serier") : "film og serier"}, som Media Manager kender.` : "Alle film og serier, som Media Manager kender."}
-        actions={<><Link to="/bibliotek/mangler"><Button><SearchCheck aria-hidden className="size-4" />Find manglende</Button></Link><Link to="/tilfoej" className="inline-flex h-9 items-center gap-2 rounded-lg bg-text px-3.5 text-sm font-semibold text-bg hover:opacity-90"><Plus aria-hidden className="size-4" />Tilføj titel</Link></>}
+        actions={<><Link to="/bibliotek/mangler" className="inline-flex h-9 items-center gap-2 rounded-lg border border-line bg-surface-2 px-3.5 text-sm font-medium text-text hover:border-line-strong hover:bg-surface-3"><SearchCheck aria-hidden className="size-4" />Find manglende</Link><Link to="/tilfoej" className="inline-flex h-9 items-center gap-2 rounded-lg bg-text px-3.5 text-sm font-semibold text-bg hover:opacity-90"><Plus aria-hidden className="size-4" />Tilføj titel</Link></>}
       />
       <div className="mb-4 flex flex-wrap items-center gap-2.5">
         <div className="lg:hidden">

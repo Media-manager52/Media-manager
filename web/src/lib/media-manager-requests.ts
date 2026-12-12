@@ -3,9 +3,9 @@ import type { Tone } from "@/lib/tone"
 
 export type RequestFilter = "all" | "active" | "completed" | "attention" | "movie" | "series"
 
-const requestAttentionStates = new Set(["needs_attention", "held", "blocked", "quarantined", "transport_unknown", "not_approved", "failed"])
+const requestAttentionStates = new Set(["needs_attention", "held", "blocked", "quarantined", "transport_unknown", "not_approved", "pending", "failed"])
 const requestCompletedStates = new Set(["plex_confirmed", "available"])
-const requestActiveStates = new Set(["approved_in_seerr", "monitored", "waiting", "searching", "candidate_selected", "submitting", "queued", "streaming_ready", "import_complete", "verifying", "publishing", "plex_scanning"])
+const requestActiveStates = new Set(["approved_in_seerr", "monitored", "waiting", "searching", "candidate_selected", "submitting", "queued", "downloading", "streaming_ready", "import_complete", "verifying", "publishing", "plex_scanning"])
 
 export function requestLifecycleTone(lifecycle: string): Tone {
   if (lifecycle === "plex_confirmed" || lifecycle === "available") return "good"

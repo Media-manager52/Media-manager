@@ -28,6 +28,7 @@ const stateLabels: Record<string, string> = {
   failed: "Fejlet",
   available: "Tilgængelig",
   not_approved: "Afventer godkendelse",
+  pending: "Afventer godkendelse",
   approved_in_seerr: "Godkendt i Seerr",
   declined: "Afvist",
   deleted: "Slettet i Seerr",
@@ -57,6 +58,7 @@ export function stateTone(state: string | undefined | null): Tone {
     case "quarantined":
     case "transport_unknown":
     case "not_approved":
+    case "pending":
       return "warn"
     case "failed":
     case "declined":
@@ -99,6 +101,7 @@ const attentionLabels: Record<string, string> = {
   subtitle_requirements_unverified: "Danske undertekster kunne ikke bekræftes",
   release_movie_year_conflict: "Udgivelsens år passer ikke",
   season_expectation_missing: "Sæsonens afsnit kendes ikke",
+  quality_policy_changed: "Kvalitetsprofilen blev ændret",
 }
 
 export function attentionLabel(code: string | undefined | null): string {
@@ -437,6 +440,19 @@ const errorCodes: Record<string, string> = {
   usenet_server_last_active: "Det er den eneste aktive Usenet-server, og uden den kan intet hentes. Tilføj eller slå en anden server til først.",
   invalid_usenet_server: "Tjek felterne: adressen (fx news.eksempel.dk uden http://), porten (1-65535), brugernavn og adgangskode.",
   policy_application_failed: "Opgaverne ændrede sig imens, så intet blev flyttet over på profilen. Prøv igen.",
+  commission_required: "Indexeren skal godkendes igen, før den kan slås til.",
+  duplicate_indexer_url: "Der findes allerede en indexer med denne adresse.",
+  commission_failed: "Indexeren kunne ikke godkendes. Tjek adresse og nøgle.",
+  commissioning_unavailable: "Godkendelse af indexere er ikke tilgængelig lige nu.",
+  backup_in_progress: "Der kører allerede en sikkerhedskopi. Vent, til den er færdig.",
+  backup_not_configured: "Sikkerhedskopiering er ikke sat op på serveren.",
+  backup_failed: "Sikkerhedskopien mislykkedes. Prøv igen eller se fejlloggen.",
+  offsite_not_configured: "Ekstern sikkerhedskopi er ikke sat op endnu.",
+  backup_not_verified: "Sikkerhedskopien er endnu ikke bekræftet og kan ikke gendannes.",
+  not_pending: "Handlingen afventer ikke længere bekræftelse.",
+  restore_failed: "Gendannelsen mislykkedes. Se fejlloggen for detaljer.",
+  viewer_not_saved: "Brugeren kunne ikke gemmes. Prøv igen.",
+  settings_not_saved: "Indstillingerne kunne ikke gemmes. Prøv igen.",
 }
 
 /** A replacement request is an acquisition attempt, never proof of a new file. */
