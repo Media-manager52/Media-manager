@@ -141,8 +141,10 @@ function Review({ batch, reopened, onDecided }: { batch: APIAdoptionBatch; reope
   return (
     <Card>
       <CardHeader title="2. Gennemgå filerne" description={`Vælg titel og nyt navn for hver fil. Højst ${adoptionBatchLimit} filer ad gangen: ${batch.approved_items} godkendt indtil nu.`} action={remaining.length > 1 ? <Button className="h-8 text-xs" busy={skipRest.isPending} onClick={() => skipRest.mutate()}>Spring resten over</Button> : undefined} />
+      {roots.error ? <div className="p-4"><ErrorBox error={roots.error} retry={() => roots.refetch()} /></div> : null}
       {catalog.error ? <div className="p-4"><ErrorBox error={catalog.error} retry={() => catalog.refetch()} /></div> : null}
       {catalog.data?.truncated ? <p className="px-5 pt-3 text-sm text-warn">Biblioteket er større end det, listen kan vise, så nogle titler mangler i valget.</p> : null}
+      {roots.isPending ? <div className="p-4"><ListSkeleton rows={3} /></div> : null}
       {pending.length === 0 ? <Empty title="Alle filer er gennemgået" /> : null}
       <ul className="divide-y divide-line">
         {libraryRoot === undefined ? null : pending.slice(0, visible).map((item) => <ReviewItem key={item.id} batch={batch} item={item} media={media} full={full} libraryRoot={libraryRoot} onDecided={onDecided} />)}

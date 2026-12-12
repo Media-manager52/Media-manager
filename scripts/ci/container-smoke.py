@@ -105,10 +105,12 @@ def main():
             assert (root / "test.dump").stat().st_size > 0
             print("PASS: isolated API/UI health, authentication, configured limits and database dump")
         finally:
-            subprocess.run(command + ["down", "--volumes", "--remove-orphans"], cwd=repo, check=True)
-            if network_created:
-                subprocess.run(["docker", "network", "rm", project], check=True)
-            integration_file.unlink()
+            try:
+                subprocess.run(command + ["down", "--volumes", "--remove-orphans"], cwd=repo, check=False)
+            finally:
+                if network_created:
+                    subprocess.run(["docker", "network", "rm", project], check=False)
+                integration_file.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

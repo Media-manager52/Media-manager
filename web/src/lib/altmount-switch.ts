@@ -36,6 +36,8 @@ export function altMountSwitchErrorText(code: string | undefined, message: strin
       return "Forbind AltMount under Indstillinger → Forbindelser først."
     case "altmount_switch_unavailable":
       return "Skiftet er ikke tilgængeligt på denne server."
+    case "self_unknown":
+      return "Media Manager kunne ikke finde sin egen container i Cosmos."
     default:
       return message
   }

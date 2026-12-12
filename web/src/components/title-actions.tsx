@@ -221,7 +221,7 @@ function GetDialog({ detail, onClose }: { detail: APIMediaDetail; onClose: () =>
     },
     onSettled: async () => { await queryClient.invalidateQueries({ queryKey: ["media", media.id] }) },
   })
-  const ready = Boolean(rootId && profileId) && (series ? picked.length > 0 : !movieBusy)
+  const ready = Boolean(rootId && profileId) && (series ? tmdb > 0 && picked.length > 0 : !movieBusy)
   const toggle = (number: number) => setPicked((current) => current.includes(number) ? current.filter((value) => value !== number) : [...current, number])
   return (
     <Dialog
@@ -241,7 +241,7 @@ function GetDialog({ detail, onClose }: { detail: APIMediaDetail; onClose: () =>
               {Array.from({ length: seasonCount }, (_, index) => index + 1).map((number) => {
                 const busy = busyVariant(seasonVariant(number))
                 const done = seasonInPlex(detail.seasons.find((entry) => entry.number === number), detail.files, edition, roots.data ?? [])
-                const blocked = busy || done
+                const blocked = tmdb === 0 || busy || done
                 return (
                   <button key={number} type="button" disabled={blocked} aria-pressed={picked.includes(number)} onClick={() => toggle(number)} title={busy ? "Allerede i gang" : done ? "Ligger allerede i Plex" : undefined}
                     className={cx("h-9 min-w-12 rounded-lg border px-3 text-sm font-medium", picked.includes(number) ? "border-accent bg-accent-soft text-text" : "border-line bg-surface text-text-2", blocked && "cursor-default opacity-50")}>

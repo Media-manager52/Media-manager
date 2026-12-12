@@ -86,6 +86,13 @@ describe("playback dashboard", () => {
     // A rewatch shows where the live play is, not the earlier finished one.
     const [again] = watchSummaries([rows[0], { ...rows[1], position_bytes: 980 }])
     expect(watchedTitleText(again.titles[0])).toBe("Nået til 41 %")
+    // A live session ordered after a stopped session with a newer timestamp keeps its live progress.
+    const [liveAfterNewerStopped] = watchSummaries([
+      session({ viewer: "Far", title: "Film", imdb: "tt1", state: "stopped", ended_at: "2026-12-10T21:00:00Z", position_bytes: 950, size_bytes: 1000 }),
+      session({ viewer: "Far", title: "Film", imdb: "tt1", state: "playing", last_activity: "2026-12-10T20:55:00Z", position_bytes: 410, size_bytes: 1000 }),
+    ])
+    expect(liveAfterNewerStopped.titles[0].live).toBe(true)
+    expect(liveAfterNewerStopped.titles[0].livePercent).toBe(41)
     // A TMDB film and series with the same number stay apart.
     const [mixed] = watchSummaries([
       session({ viewer: "Far", title: "Film", imdb: "tmdb:500", state: "stopped" }),

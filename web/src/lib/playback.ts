@@ -217,12 +217,14 @@ export function watchSummaries(history: APIPlaybackSession[]): PersonWatchSummar
     }
     entry.plays++
     entry.seconds += seconds
+    const wasLive = entry.live
+    const prevLastAt = entry.lastAt
     entry.live ||= live
     entry.lastAt = later(lastAt, entry.lastAt)
     entry.poster ||= session.poster
     entry.year ||= session.year
     const percent = progressPercent(session)
-    if (live && (!entry.live || Date.parse(lastAt) >= Date.parse(entry.lastAt))) {
+    if (live && (!wasLive || Date.parse(lastAt) >= Date.parse(prevLastAt))) {
       entry.livePercent = percent
       entry.liveEpisode = session.season || session.episode ? { season: session.season ?? 0, episode: session.episode ?? 0 } : undefined
     }

@@ -46,11 +46,12 @@ export function ErrorLogPage() {
     }
   }
   const download = () => {
+    const url = URL.createObjectURL(new Blob([errorLogText(entries, data?.total ?? 0, scopeOf)], { type: "text/plain;charset=utf-8" }))
     const link = document.createElement("a")
-    link.href = URL.createObjectURL(new Blob([errorLogText(entries, data?.total ?? 0, scopeOf)], { type: "text/plain;charset=utf-8" }))
+    link.href = url
     link.download = "media-manager-fejllog.txt"
     link.click()
-    URL.revokeObjectURL(link.href)
+    window.setTimeout(() => URL.revokeObjectURL(url), 1_000)
   }
   const { shown, remaining, showMore } = useShowMore(entries, 50)
   const allCount = Object.values(data?.areas ?? {}).reduce((sum, count) => sum + count, 0)

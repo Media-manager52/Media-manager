@@ -14,6 +14,7 @@ describe("altMountSwitchErrorText", () => {
   it("explains a rollback and a newer AltMount in Danish", () => {
     expect(altMountSwitchErrorText("altmount_switch_rolled_back", "x")).toContain("gamle AltMount er sat tilbage")
     expect(altMountSwitchErrorText("altmount_version_newer", "x")).toContain("nyere")
+    expect(altMountSwitchErrorText("self_unknown", "x")).toContain("container")
     expect(altMountSwitchErrorText(undefined, "raw")).toBe("raw")
   })
 })

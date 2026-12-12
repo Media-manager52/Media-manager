@@ -19,6 +19,8 @@ describe("Ret Plex", () => {
 
   it("explains errors", () => {
     expect(plexAccessErrorText("cosmos_unauthorized", "x")).toContain("Read Only")
+    expect(plexAccessErrorText("plex_folder_refused", "x")).toContain("SELinux")
+    expect(plexAccessErrorText("self_unknown", "x")).toContain("container")
     expect(plexAccessErrorText("other", "the message")).toBe("the message")
   })
 })

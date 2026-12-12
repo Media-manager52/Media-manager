@@ -25,6 +25,7 @@ export function MissingPage() {
   const [filter, setFilter] = useState("")
   const [added, setAdded] = useState<Added>({})
   const [bulk, setBulk] = useState(false)
+  const [bulkRunning, setBulkRunning] = useState(false)
   const gaps = useQuery({ queryKey: ["media", "gaps"], queryFn: ({ signal }) => loadLibraryGaps(signal) })
   const roots = useQuery({ queryKey: ["settings", "roots"], queryFn: ({ signal }) => loadLibraryRoots(signal) })
   const profiles = useQuery({ queryKey: ["settings", "profiles"], queryFn: ({ signal }) => loadQualityProfiles(signal) })
@@ -40,47 +41,60 @@ export function MissingPage() {
     const list: Array<APISeriesGap | APIMovieGap> = view === "film" ? movies : view === "nye" ? newSeries : olderSeries
     return list.filter((gap) => matchesTitle(gap.title, filter))
   }, [view, movies, newSeries, olderSeries, filter])
-  const pending = shown.filter((gap) => added[gap.media_id] === undefined)
+  const rowKey = (mediaId: string, targetView: View = view) => `${targetView}:${mediaId}`
+  const pending = shown.filter((gap) => added[rowKey(gap.media_id)] === undefined)
   const ready = Boolean(roots.data && profiles.data)
 
-  const seasonsFor = (gap: APISeriesGap) => view === "aeldre" ? gap.older_seasons : gap.new_seasons
+  const seasonsFor = (gap: APISeriesGap, targetView: View = view) => targetView === "aeldre" ? gap.older_seasons : gap.new_seasons
 
   /** Adds the gap's seasons (or fetches the film) the way the title page does. */
-  async function add(gap: APISeriesGap | APIMovieGap): Promise<boolean> {
+  async function add(gap: APISeriesGap | APIMovieGap, targetView: View = view): Promise<boolean> {
+    const key = rowKey(gap.media_id, targetView)
     const isSeries = "season_count" in gap
     const choice = gapChoice(gap, isSeries ? "series" : "movie", roots.data ?? [], profiles.data ?? [])
     if (!choice.rootId || !choice.profileId) {
-      setAdded((current) => ({ ...current, [gap.media_id]: "Vælg en standardmappe og en standardprofil under Indstillinger først." }))
+      setAdded((current) => ({ ...current, [key]: "Vælg en standardmappe og en standardprofil under Indstillinger først." }))
       return false
     }
-    setAdded((current) => ({ ...current, [gap.media_id]: "busy" }))
+    setAdded((current) => ({ ...current, [key]: "busy" }))
     const base = { root_id: choice.rootId, quality_profile_id: choice.profileId, search_immediately: true }
     try {
       if (isSeries) {
         const tmdb = Number(gap.tmdb_id ?? 0)
         if (!tmdb) throw new Error("Serien har intet TMDB-id. Åbn titlen og brug Opdatér oplysninger.")
-        for (const number of [...seasonsFor(gap)].sort((a, b) => a - b)) {
+        for (const number of [...seasonsFor(gap, targetView)].sort((a, b) => a - b)) {
           await createMediaWorkflow(gap.media_id, await seasonWorkflowInput(tmdb, number, base))
         }
       } else {
         await createMediaWorkflow(gap.media_id, base)
       }
-      setAdded((current) => ({ ...current, [gap.media_id]: "done" }))
+      setAdded((current) => ({ ...current, [key]: "done" }))
       return true
     } catch (error) {
-      setAdded((current) => ({ ...current, [gap.media_id]: startWorkError(error, isSeries) }))
+      setAdded((current) => ({ ...current, [key]: startWorkError(error, isSeries) }))
       return false
     }
   }
 
   async function addMany() {
+    if (bulkRunning) return
+    const targetView = view
+    const batch = pending.slice(0, bulkLimit)
     setBulk(false)
-    let done = 0
-    for (const gap of pending.slice(0, bulkLimit)) {
-      if (await add(gap)) done++
+    setBulkRunning(true)
+    try {
+      let done = 0
+      for (const gap of batch) {
+        if (await add(gap, targetView)) done++
+      }
+      toast(done > 0 ? "good" : "bad", done > 0 ? `${formatNumber(done)} ${targetView === "film" ? "film er sat i gang" : done === 1 ? "serie fik sine sæsoner tilføjet" : "serier fik deres sæsoner tilføjet"}. Søgningen starter nu.` : "Intet blev tilføjet. Se beskeden ved hver titel.")
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["media"] }),
+        queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
+      ])
+    } finally {
+      setBulkRunning(false)
     }
-    toast(done > 0 ? "good" : "bad", done > 0 ? `${formatNumber(done)} ${view === "film" ? "film er sat i gang" : done === 1 ? "serie fik sine sæsoner tilføjet" : "serier fik deres sæsoner tilføjet"}. Søgningen starter nu.` : "Intet blev tilføjet. Se beskeden ved hver titel.")
-    await queryClient.invalidateQueries({ queryKey: ["media"] })
   }
 
   const latestMetadata = series.map((gap) => gap.metadata_at).filter(Boolean).sort().at(-1)
@@ -105,7 +119,7 @@ export function MissingPage() {
         />
         <SearchField value={filter} onChange={setFilter} placeholder="Filtrér titler" label="Filtrér titler" />
         {view !== "aeldre" && pending.length > 0 ? (
-          <Button variant="primary" className="sm:ml-auto" disabled={!ready} onClick={() => setBulk(true)}>
+          <Button variant="primary" className="sm:ml-auto" busy={bulkRunning} disabled={!ready || bulkRunning} onClick={() => setBulk(true)}>
             <Plus aria-hidden className="size-4" />
             {view === "film" ? `Hent ${pending.length > bulkLimit ? `de første ${bulkLimit}` : `alle ${formatNumber(pending.length)}`}` : `Tilføj ${pending.length > bulkLimit ? `de første ${bulkLimit}` : `alle ${formatNumber(pending.length)}`}`}
           </Button>
@@ -121,7 +135,7 @@ export function MissingPage() {
         <Card as="div">
           <ul className="divide-y divide-line">
             {shown.map((gap) => (
-              <GapRow key={gap.media_id} gap={gap} seasons={"season_count" in gap ? seasonsFor(gap) : undefined} state={added[gap.media_id]} onAdd={() => void add(gap).then(async (ok) => { if (ok) await Promise.all([queryClient.invalidateQueries({ queryKey: ["media"] }), queryClient.invalidateQueries({ queryKey: ["dashboard"] })]) })} ready={ready} roots={roots.data ?? []} profiles={profiles.data ?? []} />
+              <GapRow key={rowKey(gap.media_id)} gap={gap} seasons={"season_count" in gap ? seasonsFor(gap) : undefined} state={added[rowKey(gap.media_id)]} onAdd={() => void add(gap).then(async (ok) => { if (ok) await Promise.all([queryClient.invalidateQueries({ queryKey: ["media"] }), queryClient.invalidateQueries({ queryKey: ["dashboard"] })]) })} ready={ready} roots={roots.data ?? []} profiles={profiles.data ?? []} />
             ))}
           </ul>
         </Card>

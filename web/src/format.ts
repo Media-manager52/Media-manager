@@ -18,7 +18,8 @@ export function formatDateTime(value: string | undefined | null): string {
 }
 
 export function formatWeekday(value: string): string {
-  const date = new Date(value)
+  const normalized = /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T12:00:00` : value
+  const date = new Date(normalized)
   return Number.isNaN(date.getTime()) ? value : weekdayFormat.format(date)
 }
 

@@ -31,6 +31,7 @@ elif [[ "$part" != all && "$part" != other ]]; then
 fi
 
 log_dir="$(mktemp -d "${RUNNER_TEMP:-/tmp}/backend-tests.XXXXXX")"
+trap 'rm -rf -- "$log_dir"' EXIT
 pids=()
 names=()
 test_names=()
@@ -41,7 +42,7 @@ if [[ "$part" != postgres:* ]]; then
 fi
 if [[ "${#packages[@]}" -gt 0 ]]; then
   names+=("other-packages")
-  (go test -count=1 -race -timeout 20m "${packages[@]}" >"$log_dir/other-packages.log" 2>&1; echo $? >"$log_dir/other-packages.status") &
+  (rc=0; go test -count=1 -race -timeout 20m "${packages[@]}" >"$log_dir/other-packages.log" 2>&1 || rc=$?; echo "$rc" >"$log_dir/other-packages.status"; exit "$rc") &
   pids+=("$!")
 fi
 
@@ -78,7 +79,7 @@ for shard in $(seq 0 $((shards - 1))); do
   done
   [[ -z "$pattern" ]] && continue
   names+=("postgres-$shard")
-  (cd internal/postgres && "$postgres_test" -test.paniconexit0 -test.timeout 20m -test.run "^(${pattern})$" >"$log_dir/postgres-${shard}.log" 2>&1; echo $? >"$log_dir/postgres-${shard}.status") &
+  (rc=0; (cd internal/postgres && "$postgres_test" -test.paniconexit0 -test.timeout 20m -test.run "^(${pattern})$") >"$log_dir/postgres-${shard}.log" 2>&1 || rc=$?; echo "$rc" >"$log_dir/postgres-${shard}.status"; exit "$rc") &
   pids+=("$!")
 done
 

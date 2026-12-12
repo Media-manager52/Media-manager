@@ -37,6 +37,7 @@ export function PlexAccessFix({ onDone }: { onDone?: () => void }) {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["setup"] }),
         queryClient.invalidateQueries({ queryKey: ["system"] }),
+        queryClient.invalidateQueries({ queryKey: ["health"] }),
         queryClient.invalidateQueries({ queryKey: ["settings"] }),
       ])
       onDone?.()

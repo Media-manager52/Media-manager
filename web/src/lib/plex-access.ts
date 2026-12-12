@@ -44,6 +44,12 @@ export function plexAccessErrorText(code: string | undefined, message: string): 
       return "Log ind med Plex først."
     case "plex_access_unavailable":
       return "\"Ret Plex\" er ikke tilgængelig på denne server."
+    case "plex_folder_refused":
+      return "En af Plex' mapper har en indstilling (SELinux z/Z), som Cosmos ikke kan beholde, så Plex blev ikke ændret."
+    case "plex_access_failed":
+      return `Plex kunne ikke opdateres: ${message}`
+    case "self_unknown":
+      return "Media Manager kunne ikke finde sin egen container i Cosmos."
     default:
       return message
   }

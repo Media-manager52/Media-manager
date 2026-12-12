@@ -19,6 +19,7 @@ export function GlobalSearch({ onNavigate, autoFocus = false, shortcut = false }
   useEffect(() => {
     if (!shortcut) return
     const jump = (event: KeyboardEvent) => {
+      if (!input.current?.offsetParent) return
       const target = event.target as HTMLElement | null
       const typing = target !== null && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))
       if (((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") || (event.key === "/" && !typing)) {
