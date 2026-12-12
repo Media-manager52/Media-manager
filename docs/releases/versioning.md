@@ -1,9 +1,9 @@
 # Versioning and image identity
 
 This document defines the contract every Media Manager release follows. The
-current release, `v0.1.0-beta.72`, was published on 2026-12-12; see
-[`v0.1.0-beta.72.md`](v0.1.0-beta.72.md) and its
-[GitHub release](https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.72).
+current release, `v0.1.0-beta.73`, was published on 2026-12-12; see
+[`v0.1.0-beta.73.md`](v0.1.0-beta.73.md) and its
+[GitHub release](https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.73).
 Earlier releases: [`v0.1.0-beta.11`](v0.1.0-beta.11.md), [`v0.1.0-beta.10`](v0.1.0-beta.10.md), [`v0.1.0-beta.9`](v0.1.0-beta.9.md), [`v0.1.0-beta.8`](v0.1.0-beta.8.md), [`v0.1.0-beta.7`](v0.1.0-beta.7.md), [`v0.1.0-beta.6`](v0.1.0-beta.6.md), [`v0.1.0-beta.5`](v0.1.0-beta.5.md), [`v0.1.0-beta.4`](v0.1.0-beta.4.md), [`v0.1.0-beta.3`](v0.1.0-beta.3.md), [`v0.1.0-beta.2`](v0.1.0-beta.2.md) and
 [`v0.1.0-beta.1`](v0.1.0-beta.1.md).
 
@@ -48,6 +48,15 @@ under `/usr/share/doc/media-manager/`, and carries the
 `org.opencontainers.image.licenses="AGPL-3.0-only"` label. The corresponding
 source is <https://github.com/Media-manager52/Media-manager>. Release checks must
 verify the label and both files in the published image.
+
+Released images (`v0.1.0-beta.73`, commit `cf898524549bfca366f95ff811c570f93802c51f`):
+
+```text
+api index         sha256:b969168b0af2cdc3b71a2279e1fc0da0b30a8a908dc6de7d52cbaba1a00707c8
+api linux/amd64   sha256:cd7f23e844b2e982e0e168f626b2e7b9ee3cf3444f7760f57242b8b3bebeb785
+ui  index         sha256:88917c12be8630ed4053b76bf201bc5038fbfd2bbdff9a028e2eea894846a90e
+ui  linux/amd64   sha256:eecc00aebd4507de38afdd8c4ff65a2e7c8ed5fed480bde862b047b412540b77
+```
 
 Released images (`v0.1.0-beta.72`, commit `afaba947aa8d6a8669739d71f24572b53a40f95e`):
 
