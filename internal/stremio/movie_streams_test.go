@@ -80,7 +80,7 @@ func TestMovieSearchLifetime(t *testing.T) {
 		t.Run(tc.state, func(t *testing.T) {
 			a, movie := readyTestAddon(t, func(w http.ResponseWriter, r *http.Request) {
 				if tc.state == "failed" {
-					http.Error(w, "offline", 503)
+					http.Error(w, "offline", http.StatusServiceUnavailable)
 					return
 				}
 				fmt.Fprintf(w, `{"data":{"releases":[],"providers":[{"name":"Fixture","state":%q}]}}`, tc.state)
