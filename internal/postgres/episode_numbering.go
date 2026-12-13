@@ -2,9 +2,33 @@ package postgres
 
 import (
 	"context"
-	"github.com/media-manager/media-manager/internal/packs"
+	"errors"
 	"uuid"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/media-manager/media-manager/internal/packs"
+	"github.com/media-manager/media-manager/internal/workflows"
 )
+
+// BrowseEpisodeNumbering uses the same frozen expectation as the season
+// workflow. Browsing an unsaved season never creates a workflow.
+func (store *Store) BrowseEpisodeNumbering(ctx context.Context, mediaID uuid.UUID, season uint16) (packs.EpisodeNumbering, error) {
+	var id string
+	err := store.Pool.QueryRow(ctx, `SELECT id::text FROM workflows
+ WHERE media_id=$1 AND variant=$2 AND state <> 'cancelled'
+ ORDER BY (terminal_at IS NULL) DESC,updated_at DESC,id DESC LIMIT 1`, mediaID.String(), workflows.SeasonVariant(season)).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return packs.EpisodeNumbering{}, nil
+	}
+	if err != nil {
+		return packs.EpisodeNumbering{}, err
+	}
+	workflowID, err := uuid.Parse(id)
+	if err != nil {
+		return packs.EpisodeNumbering{}, err
+	}
+	return store.WorkflowEpisodeNumbering(ctx, workflowID)
+}
 
 // WorkflowEpisodeNumbering maps a date/year-named release only from the
 // selected season's frozen snapshot. It no longer requires every catalog

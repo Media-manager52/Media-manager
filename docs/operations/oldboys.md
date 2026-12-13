@@ -34,7 +34,7 @@ are unchanged, the change is audited as `oldboys.budget_set` with
 recommissioning keeps an owner-stated budget. Native page rotation is anchored
 on `commissioned_at`, so a budget edit does not send workflows back to page one.
 
-Only catalogue movies/series with original language `da` use this provider;
+For scheduled acquisition, only catalogue movies/series with original language `da` use this provider;
 release titles must also contain a standalone `DANiSH` token. OldBoys serves films and TV series only; stream lists of sports events never
 ask it. Stream lists search a film by title and year and accept NORDiC, DANiSH, DANSK, NorTekst-style and DK tags; MultiSubs
 alone is not Danish. Each scheduled
@@ -89,3 +89,32 @@ values under a new key replaces them. A database dump alone does not reveal
 their values. Existing encrypted database backups also contain this table;
 the deployment broker separately backs up `.env.integrations`. Off-server
 backup and access controls remain the owner's operational responsibility.
+
+## Series searches in Nuvio and Stremio
+
+A series with many recent uploads can fill all four ordinary pages before
+an older season appears. The first request still searches by title. When
+that page is full and does not cover the requested episode, Media Manager
+tries the season name (such as `S20`). If that page also fills without a
+match, it tries the exact episode (`S20E01`). A season pack can match even
+when the exact episode search would have returned nothing.
+
+The search can try one more saved catalogue title and use a frozen season
+snapshot to look for year or date labels. Calendar matches require a
+verified series and one unambiguous episode. Media Manager never calculates
+a season by subtracting the premiere year. A spin-off needs its own matching
+title, including when a viewer reopens a choice saved before an upgrade.
+
+If necessary, the remaining three ordinary title pages can still find other
+spellings. Searches stop at the first page with matches or on a provider
+error. The existing scheduler applies rolling limits and pacing to every
+request. Simultaneous viewers share page lookups. Each query has its own
+cache for up to 30 minutes (five minutes for empty pages). A slow search
+can finish after the stream list opens. Reopen the episode after 30 seconds
+to include late results.
+
+The API log entry `OldBoys series search` records the season, episode, query
+steps with page numbers and parsed row counts, shared or cached pages,
+matches and rejection counts. It omits search text, release names, links
+and credentials. A match describes a candidate. File availability and the
+contents of a season pack still need verification during playback.

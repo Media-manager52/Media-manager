@@ -53,6 +53,17 @@ func TestOldBoysWrongMovieChoiceIsRejectedBeforeGrabAfterRestart(t *testing.T) {
 			t.Fatalf("wrong movie choice was not rejected: %v", err)
 		}
 	}
+	wrongSeries := old
+	wrongSeries.input = BrowseInput{Kind: catalog.KindSeries, IMDb: "tt0299375", Title: "Robinson Ekspeditionen", Year: 1998, Season: 1, Episode: 1}
+	wrongSeries.observation.Title = "Robinson.Ekspeditionen.Planken.Ud.S01.DANISH.1080p.WEB"
+	token := uuid.NewV4().String()
+	service.choices = map[string]browseChoice{token: wrongSeries}
+	service.persistChoices(ctx, service.choices)
+	for _, current := range []*BrowseService{service, {Search: search}} {
+		if _, _, _, err := current.Download(ctx, token); !errors.Is(err, ErrBrowseExpired) {
+			t.Fatalf("spin-off choice was not rejected: %v", err)
+		}
+	}
 	if calls != 0 {
 		t.Fatalf("wrong movie reached provider %d times", calls)
 	}
