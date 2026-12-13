@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useMemo, useState, type ReactNode } from "react"
-import { HardDriveDownload, Inbox, Play, Radar } from "lucide-react"
+import { ChevronRight, HardDriveDownload, Inbox, Play, Radar, Trash2 } from "lucide-react"
 import { Link, useParams } from "react-router"
 
 import { createBackup, loadActivity, loadBackups, loadQueue, loadRecycle, loadRepairs, loadSupportBundle, loadSystemHealth, loadSystemInfo, restoreRecycle, retryBackupOffsite, type APIRecycleEntry } from "@/api/client"
@@ -71,17 +71,21 @@ function Status() {
         <ul className="divide-y divide-line">
           {[...h.components].sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name, "da")).map((component) => {
             const tone = !component.enabled ? "neutral" : component.consecutive_failure > 0 ? "bad" : component.configuration_state === "awaiting_commission" ? "warn" : "good"
+            const target = component.kind === "newznab" || component.kind === "oldboys" ? "/kilder" : "/indstillinger/forbindelser"
             return (
-              <li key={component.id} className="flex items-center gap-3 px-5 py-3 text-sm">
-                <IconChip color={kindChip[component.kind]?.color ?? chipColor(component.name)} className="size-8 rounded-lg">{kindChip[component.kind]?.icon ?? initials(component.name)}</IconChip>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{component.name.replace(/\s*\{DK\}\s*/i, "")}</span>
-                  <span className="block text-xs text-text-3">{componentKindLabel(component.kind)}</span>
-                </span>
-                <Dot tone={tone} />
-                <span className="shrink-0 text-right text-text-2">
-                  {!component.enabled ? "Slået fra" : component.consecutive_failure > 0 ? `${component.consecutive_failure} fejl i træk` : component.last_outcome ? componentOutcomeLabel(component.last_outcome) : "OK"}
-                </span>
+              <li key={component.id}>
+                <Link to={target} className="flex items-center gap-3 px-5 py-3 text-sm transition-colors hover:bg-surface-2">
+                  <IconChip color={kindChip[component.kind]?.color ?? chipColor(component.name)} className="size-8 rounded-lg">{kindChip[component.kind]?.icon ?? initials(component.name)}</IconChip>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium">{component.name.replace(/\s*\{DK\}\s*/i, "")}</span>
+                    <span className="block text-xs text-text-3">{componentKindLabel(component.kind)}</span>
+                  </span>
+                  <Dot tone={tone} />
+                  <span className="shrink-0 text-right text-text-2">
+                    {!component.enabled ? "Slået fra" : component.consecutive_failure > 0 ? `${component.consecutive_failure} fejl i træk` : component.last_outcome ? componentOutcomeLabel(component.last_outcome) : "OK"}
+                  </span>
+                  <ChevronRight aria-hidden className="size-4 shrink-0 text-text-3" />
+                </Link>
               </li>
             )
           })}
@@ -89,7 +93,7 @@ function Status() {
       </Card>
       <div className="flex flex-col gap-6">
         <Card>
-          <CardHeader title="Drev og database" />
+          <CardHeader title="Drev og database" action={(h.mounts ?? []).length > 0 ? <Link to="/system/altmount" className="text-sm font-medium text-accent-strong hover:underline">Se AltMount</Link> : undefined} />
           <ul className="divide-y divide-line text-sm">
             <li className="flex items-center gap-3 px-5 py-3">
               <Dot tone={h.database_state === "ready" && h.schema_version === h.expected_schema ? "good" : "bad"} />
@@ -165,7 +169,7 @@ function SupportFile() {
 
 function Queue() {
   const query = useQuery({ queryKey: ["system", "queue"], queryFn: ({ signal }) => loadQueue(signal), refetchInterval: 15_000 })
-  if (query.error) return <ErrorBox error={query.error} />
+  if (query.error) return <ErrorBox error={query.error} retry={() => query.refetch()} />
   if (!query.data) return <Card><ListSkeleton /></Card>
   const q = query.data
   return (
@@ -226,7 +230,7 @@ function Backups() {
     onSuccess: async () => { toast("good", "Ekstern kopiering er sat i kø igen."); await queryClient.invalidateQueries({ queryKey: ["backups"] }) },
     onError: (error) => toast("bad", errorMessage(error)),
   })
-  if (query.error) return <ErrorBox error={query.error} />
+  if (query.error) return <ErrorBox error={query.error} retry={() => query.refetch()} />
   if (!query.data) return <Card><ListSkeleton /></Card>
   const b = query.data
   const copiedAt = latestExternalCopy(b.records)
@@ -306,7 +310,7 @@ function Repairs() {
   // Cases still being worked on first; the API already orders each part newest first.
   const repairs = useMemo(() => [...(query.data ?? [])].sort((a, b) => Number(repairDone.has(a.state)) - Number(repairDone.has(b.state))), [query.data])
   const { shown, remaining, showMore } = useShowMore(repairs, 50)
-  if (query.error) return <ErrorBox error={query.error} />
+  if (query.error) return <ErrorBox error={query.error} retry={() => query.refetch()} />
   if (!query.data) return <Card><ListSkeleton /></Card>
   return (
     <Card>
@@ -316,7 +320,14 @@ function Repairs() {
         {shown.map((repair) => (
           <li key={repair.id} className="px-5 py-3 text-sm">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{repair.title || repair.altmount_file_path.split("/").pop()}{repair.title && scopeLabel(repair.variant) ? <span className="font-normal text-text-3"> · {scopeLabel(repair.variant)}</span> : null}</span>
+              <span className="min-w-0 font-medium [overflow-wrap:anywhere]">
+                {repair.media_id ? (
+                  <Link to={titleHref(repair.media_id)} className="hover:underline">{repair.title || repair.altmount_file_path.split("/").pop()}</Link>
+                ) : (
+                  repair.title || repair.altmount_file_path.split("/").pop()
+                )}
+                {repair.title && scopeLabel(repair.variant) ? <span className="font-normal text-text-3"> · {scopeLabel(repair.variant)}</span> : null}
+              </span>
               <Badge tone={repairTone(repair.state)}>{repairState[repair.state] ?? humanize(repair.state)}</Badge>
               <Badge>{repairReasonLabel(repair.reason)}</Badge>
               {repair.repair_workflow_id ? <Link to={workflowHref({ id: repair.repair_workflow_id })} className="ml-auto font-medium text-accent-strong hover:underline">Arbejde</Link> : null}
@@ -356,7 +367,7 @@ function RecycleBin() {
   return (
     <Card>
       <CardHeader title="Papirkurv" description="Slettede titler. De kan gendannes i 30 dage; derefter fjernes linkene for altid. Selve filerne i AltMount bliver aldrig slettet." />
-      {groups.length === 0 ? <Empty title="Papirkurven er tom" /> : null}
+      {groups.length === 0 ? <Empty title="Papirkurven er tom" icon={<Trash2 className="size-8" />} /> : null}
       <ul className="divide-y divide-line">
         {groups.map((entries) => {
           const first = entries[0]
@@ -369,7 +380,7 @@ function RecycleBin() {
                 <div className="text-xs text-text-3">Slettet {formatRelative(first.created_at)} · {pluralize(entries.length, "fil", "filer")} · gemmes til {formatDateTime(first.purge_after)}</div>
               </div>
               <Badge tone={first.state === "failed" ? "bad" : "neutral"}>{state}</Badge>
-              {restorable ? <Button className="h-8 text-xs" busy={restore.isPending && restore.variables?.cycle_id === first.cycle_id} onClick={() => restore.mutate(first)}>Gendan</Button> : null}
+              {restorable ? <Button className="h-10 text-xs sm:h-8" busy={restore.isPending && restore.variables?.cycle_id === first.cycle_id} onClick={() => restore.mutate(first)}>Gendan</Button> : null}
             </li>
           )
         })}
@@ -381,7 +392,7 @@ function RecycleBin() {
 function ActivityLog() {
   const query = useQuery({ queryKey: ["activity"], queryFn: ({ signal }) => loadActivity(signal), refetchInterval: 30_000 })
   const { shown, remaining, showMore } = useShowMore(query.data ?? [], 50)
-  if (query.error) return <ErrorBox error={query.error} />
+  if (query.error) return <ErrorBox error={query.error} retry={() => query.refetch()} />
   if (!query.data) return <Card><ListSkeleton /></Card>
   return (
     <Card>
@@ -389,7 +400,7 @@ function ActivityLog() {
       {query.data.length === 0 ? <Empty title="Ingen aktivitet endnu" /> : null}
       <ul className="divide-y divide-line">
         {shown.map((entry) => (
-          <li key={entry.id} className="flex items-start gap-3 px-5 py-2.5 text-sm">
+          <li key={entry.id} className="flex items-start gap-3 px-5 py-2.5 text-sm transition-colors hover:bg-surface-2">
             <div className="min-w-0 flex-1">
               <div className="[overflow-wrap:anywhere]">
                 <span title={entry.action}>{activityLabel(entry.action)}</span>

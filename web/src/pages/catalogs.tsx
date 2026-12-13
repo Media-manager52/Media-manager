@@ -1,9 +1,11 @@
 import { useMutation, useQuery } from "@tanstack/react-query"
+import { ChevronDown, Clapperboard } from "lucide-react"
 import { useState } from "react"
 import { buildCatalog, loadCatalogs, type CatalogProfile } from "@/api/client"
 import { Poster, sizedArtwork } from "@/components/poster"
-import { Badge, Button, Card, CardHeader, Dialog, Empty, ErrorBox, KeyValue, ListSkeleton, PageHeader } from "@/components/ui"
-import { catalogLabel } from "@/i18n"
+import { useToast } from "@/components/toast"
+import { Badge, Button, Card, CardHeader, cx, Dialog, Empty, ErrorBox, KeyValue, ListSkeleton, PageHeader } from "@/components/ui"
+import { catalogLabel, errorMessage } from "@/i18n"
 
 const dk = new Intl.DateTimeFormat("da-DK", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Copenhagen" })
 function date(value: string) {
@@ -11,45 +13,115 @@ function date(value: string) {
   return Number.isFinite(ms) ? dk.format(ms) : "Ukendt"
 }
 
+function outcomeTone(p: CatalogProfile): "info" | "good" | "warn" | "bad" | "neutral" {
+  if (p.running) return "info"
+  if (!p.outcome) return "neutral"
+  const lower = p.outcome.toLowerCase()
+  if (lower.includes("ok") || lower.includes("success") || lower.includes("updated") || lower.includes("complete")) return "good"
+  if (lower.includes("fail") || lower.includes("error")) return "bad"
+  return "warn"
+}
+
 function CatalogRows({ profile }: { profile: CatalogProfile }) {
   const [expanded, setExpanded] = useState("")
-  return <div className="divide-y divide-line">{profile.rows.map(row => (
-    <div key={row.id} className="px-5 py-2">
-      <button type="button" aria-expanded={expanded === row.id} onClick={() => setExpanded(expanded === row.id ? "" : row.id)} className="flex w-full flex-wrap items-center justify-between gap-2 py-2 text-left">
-        <span><span className="block text-xs text-text-2">{row.library}</span><strong>{row.name}</strong></span>
-        <span>{row.titles.length} titler {profile.snapshot_at && !row.titles.length && <Badge tone="warn">Tom række</Badge>}</span>
-      </button>
-      {profile.shrunk[row.id] && <p className="text-sm text-warn">Færre titler ved seneste byggeri · {profile.shrunk[row.id]}</p>}
-      {expanded === row.id && (row.titles.length ? <ul className="grid grid-cols-3 gap-3 py-3 sm:grid-cols-5 lg:grid-cols-8">
-        {row.titles.map((title, i) => <li key={i}><Poster src={sizedArtwork(title.poster, "w185")} title={title.name} compact /><strong className="block break-words text-sm">{title.name}</strong><span className="text-xs text-text-2">{title.year || "År ukendt"}</span></li>)}
-      </ul> : <p className="pb-2 text-text-2">Ingen titler i rækken.</p>)}
+  return (
+    <div className="divide-y divide-line">
+      {profile.rows.map((row) => {
+        const isOpen = expanded === row.id
+        return (
+          <div key={row.id}>
+            <button
+              type="button"
+              aria-expanded={isOpen}
+              onClick={() => setExpanded(isOpen ? "" : row.id)}
+              className="flex min-h-11 w-full flex-wrap items-center justify-between gap-2 px-5 py-3 text-left transition-colors hover:bg-surface-2"
+            >
+              <span className="min-w-0">
+                <span className="block text-xs text-text-3">{row.library}</span>
+                <strong className="font-semibold">{row.name}</strong>
+              </span>
+              <span className="flex items-center gap-2 text-sm text-text-2">
+                <span className="tabular">{row.titles.length} titler</span>
+                {profile.snapshot_at && !row.titles.length ? <Badge tone="warn">Tom række</Badge> : null}
+                <ChevronDown aria-hidden className={cx("size-4 shrink-0 text-text-3 transition-transform", isOpen && "rotate-180")} />
+              </span>
+            </button>
+            {profile.shrunk[row.id] ? (
+              <p className="px-5 pb-2.5 text-xs text-warn">Færre titler ved seneste byggeri · {profile.shrunk[row.id]}</p>
+            ) : null}
+            {isOpen ? (
+              row.titles.length ? (
+                <ul className="grid grid-cols-3 gap-3.5 border-t border-line/60 bg-surface-2/40 px-5 py-4 sm:grid-cols-5 lg:grid-cols-8">
+                  {row.titles.map((title, i) => (
+                    <li key={i}>
+                      <Poster src={sizedArtwork(title.poster, "w185")} title={title.name} compact />
+                      <strong className="mt-1.5 line-clamp-2 block break-words text-xs font-semibold leading-snug">{title.name}</strong>
+                      <span className="text-[11px] text-text-3">{title.year || "År ukendt"}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="border-t border-line/60 bg-surface-2/40 px-5 py-3 text-sm text-text-2">Ingen titler i rækken.</p>
+              )
+            ) : null}
+          </div>
+        )
+      })}
     </div>
-  ))}</div>
+  )
 }
 
 export function CatalogsPage() {
   const [confirm, setConfirm] = useState("")
-  const query = useQuery({ queryKey: ["catalogs"], queryFn: ({ signal }) => loadCatalogs(signal), refetchInterval: q => q.state.data?.some(p => p.running) ? 5000 : 30000 })
-  const build = useMutation({ mutationFn: buildCatalog, onSettled: () => query.refetch() })
-  const busy = query.data?.some(p => p.running) || build.isPending
-  return <>
-    <PageHeader title="Kataloger" description="Katalogrækker i Stremio og Nuvio. Alle tider vises i dansk tid." />
-    {query.isPending && <ListSkeleton />}
-    {query.error && <ErrorBox error={query.error} retry={() => void query.refetch()} />}
-    {build.error && <ErrorBox error={build.error} />}
-    {query.data?.map(p => <Card key={p.profile} className="mb-5">
-      <CardHeader title={catalogLabel(p.profile)} action={<Button disabled={busy || !p.next_night} onClick={() => setConfirm(p.profile)}>Byg nu</Button>} />
-      <div className="border-b border-line p-5"><KeyValue items={[
-        ["Aktivt katalog", p.snapshot_at ? date(p.snapshot_at) : "Intet byggetidspunkt registreret"],
-        ["Seneste forsøg", p.last_attempt ? date(p.last_attempt) + " · " + (p.running ? "Byggeri i gang" : catalogLabel(p.outcome)) : p.running ? "Byggeri i gang" : "Intet forsøg registreret"],
-        ["Næste natbyggeri", p.next_night ? date(p.next_night) : "Slået fra"],
-        ["MDBList-nøgle", p.mdblist ? "Sat" : p.profile === "kids" ? "Mangler · børnerækkerne bruger kun TMDB’s aldersmærker" : "Mangler"],
-      ]} /></div>
-      {p.rows.length ? <CatalogRows profile={p} /> : <Empty title="Ingen katalogrækker" />}
-      <details className="border-t border-line p-5"><summary className="cursor-pointer">Byggelog · seneste 50 linjer</summary><pre className="mt-3 whitespace-pre-wrap break-all text-xs">{p.log.join("\n") || "Ingen log endnu."}</pre></details>
-    </Card>)}
-    <Dialog open={!!confirm} onClose={() => setConfirm("")} title="Byg kataloget nu?" footer={<><Button onClick={() => setConfirm("")}>Annuller</Button><Button variant="primary" disabled={busy} onClick={() => { build.mutate(confirm); setConfirm("") }}>Start byggeri</Button></>}>
-      {confirm && <>Start det natlige katalogbyggeri for {catalogLabel(confirm).toLocaleLowerCase("da-DK")}en.</>}
-    </Dialog>
-  </>
+  const toast = useToast()
+  const query = useQuery({ queryKey: ["catalogs"], queryFn: ({ signal }) => loadCatalogs(signal), refetchInterval: (q) => (q.state.data?.some((p) => p.running) ? 5000 : 30000) })
+  const build = useMutation({
+    mutationFn: buildCatalog,
+    onSuccess: () => toast("good", "Katalogbyggeri er sat i gang."),
+    onError: (err) => toast("bad", errorMessage(err)),
+    onSettled: () => void query.refetch(),
+  })
+  const busy = query.data?.some((p) => p.running) || build.isPending
+  return (
+    <>
+      <PageHeader title="Kataloger" description="Katalogrækker i Stremio og Nuvio. Alle tider vises i dansk tid." />
+      {query.isPending ? <Card><ListSkeleton rows={6} /></Card> : null}
+      {query.error ? <ErrorBox error={query.error} retry={() => void query.refetch()} /> : null}
+      {build.error ? <div className="mb-4"><ErrorBox error={build.error} /></div> : null}
+      {!query.isPending && !query.error && query.data?.length === 0 ? (
+        <Card><Empty title="Ingen kataloger endnu" icon={<Clapperboard className="size-8" />}>Når Nuvio/Stremio-tilføjelsen er slået til, vises katalogrækkerne her.</Empty></Card>
+      ) : null}
+      {query.data?.map((p) => (
+        <Card key={p.profile} className="mb-5">
+          <CardHeader
+            title={catalogLabel(p.profile)}
+            action={(
+              <div className="flex flex-wrap items-center gap-2">
+                {p.running || p.outcome ? (
+                  <Badge tone={outcomeTone(p)}>{p.running ? "Byggeri i gang" : catalogLabel(p.outcome)}</Badge>
+                ) : null}
+                <Button busy={p.running || (build.isPending && build.variables === p.profile)} disabled={busy || !p.next_night} onClick={() => setConfirm(p.profile)}>Byg nu</Button>
+              </div>
+            )}
+          />
+          <div className="border-b border-line p-5">
+            <KeyValue items={[
+              ["Aktivt katalog", p.snapshot_at ? date(p.snapshot_at) : "Intet byggetidspunkt registreret"],
+              ["Seneste forsøg", p.last_attempt ? date(p.last_attempt) + " · " + (p.running ? "Byggeri i gang" : catalogLabel(p.outcome)) : p.running ? "Byggeri i gang" : "Intet forsøg registreret"],
+              ["Næste natbyggeri", p.next_night ? date(p.next_night) : "Slået fra"],
+              ["MDBList-nøgle", p.mdblist ? "Sat" : p.profile === "kids" ? "Mangler · børnerækkerne bruger kun TMDB’s aldersmærker" : "Mangler"],
+            ]} />
+          </div>
+          {p.rows.length ? <CatalogRows profile={p} /> : <Empty title="Ingen katalogrækker" />}
+          <details className="border-t border-line px-5 py-3.5">
+            <summary className="cursor-pointer py-1 text-sm font-medium text-text-2 hover:text-text">Byggelog · seneste 50 linjer</summary>
+            <pre className="mt-3 max-h-72 overflow-y-auto whitespace-pre-wrap break-all rounded-xl bg-surface-2 p-3.5 font-mono text-xs text-text-2">{p.log.join("\n") || "Ingen log endnu."}</pre>
+          </details>
+        </Card>
+      ))}
+      <Dialog open={!!confirm} onClose={() => setConfirm("")} title="Byg kataloget nu?" footer={<><Button onClick={() => setConfirm("")}>Annuller</Button><Button variant="primary" disabled={busy} onClick={() => { build.mutate(confirm); setConfirm("") }}>Start byggeri</Button></>}>
+        {confirm ? <>Start det natlige katalogbyggeri for {catalogLabel(confirm).toLocaleLowerCase("da-DK")}en.</> : null}
+      </Dialog>
+    </>
+  )
 }

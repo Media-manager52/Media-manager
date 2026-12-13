@@ -13,12 +13,22 @@ export function SourcesPage() {
   const query = useQuery({ queryKey: ["indexers"], queryFn: ({ signal }) => loadIndexers(signal), refetchInterval: 60_000 })
   const items = [...(query.data ?? [])].sort((a, b) => Number(b.enabled) - Number(a.enabled) || a.name.localeCompare(b.name, "da"))
   const [adding, setAdding] = useState(false)
+  const activeCount = items.filter((item) => item.enabled).length
+  const issueCount = items.filter((item) => item.enabled && (item.pacing.consecutive_failures > 0 || isFuture(item.pacing.cooldown_until) || item.effective_budget?.queries.blocked || item.effective_budget?.grabs.blocked)).length
+  const remainingQueries = items.filter((item) => item.enabled).reduce((sum, item) => sum + (item.effective_budget?.queries.remaining ?? item.usage.queries_remaining), 0)
   return (
     <>
       <PageHeader title="Kilder" description="Indexerne, Media Manager søger hos, hvor meget af dagens grænse der er brugt, og hvor mange downloads fra hver der blev godkendt. Grænserne gælder et rullende døgn." actions={<Button variant="primary" onClick={() => setAdding(true)}>Tilføj indexer</Button>} />
       {adding ? <AddIndexerDialog onClose={() => setAdding(false)} /> : null}
       {query.error ? <ErrorBox error={query.error} retry={() => query.refetch()} /> : null}
       {query.isPending ? <Card><ListSkeleton rows={6} /></Card> : null}
+      {items.length > 1 ? (
+        <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-2xl border border-line bg-surface-2 px-4 py-2.5 text-xs text-text-2">
+          <span><strong className="font-semibold text-text">{formatNumber(activeCount)}</strong> aktive</span>
+          {issueCount > 0 ? <span className="text-warn"><strong className="font-semibold">{formatNumber(issueCount)}</strong> på pause eller med fejl</span> : null}
+          <span className="tabular"><strong className="font-semibold text-text">{formatNumber(remainingQueries)}</strong> søgninger tilbage i dag</span>
+        </div>
+      ) : null}
       {!query.isPending && !query.error && items.length === 0 ? <Card className="mb-4"><Empty title="Ingen indexere endnu">Tryk "Tilføj indexer" for at vælge en fra listen. Media Manager søger kun hos indexere, der er sat op her.</Empty></Card> : null}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {items.map((indexer) => <IndexerCard key={indexer.id} indexer={indexer} />)}
@@ -48,7 +58,7 @@ function IndexerCard({ indexer }: { indexer: APIIndexerUsage }) {
   const newUploads = indexer.enabled ? indexer.new_uploads : undefined
   const newUploadsFailed = newUploads?.last_outcome != null && newUploads.last_outcome !== "ok" && newUploads.last_outcome !== "deferred"
   return (
-    <Card>
+    <Card className={!indexer.enabled ? "bg-surface-2/60" : undefined}>
       <div className="flex flex-wrap items-start justify-between gap-3 px-5 pt-4">
         <div className="flex min-w-0 items-start gap-3">
           <IconChip color={chipColor(indexer.name)}>{initials(indexer.name)}</IconChip>
@@ -63,8 +73,8 @@ function IndexerCard({ indexer }: { indexer: APIIndexerUsage }) {
         </div>
         <div className="flex flex-wrap gap-2">
           <IndexerSetupActions integration={indexer} commissioned={indexer.commissioned} />
-          <Button variant="ghost" className="h-8 text-xs" onClick={() => setEditing(true)}>Rediger</Button>
-          {!indexer.enabled ? <Button variant="ghost" className="h-8 text-xs" aria-label={`Slet ${shownName}`} onClick={() => setDeleting(true)}>Slet</Button> : null}
+          <Button variant="ghost" className="h-10 text-xs sm:h-8" onClick={() => setEditing(true)}>Rediger</Button>
+          {!indexer.enabled ? <Button variant="ghost" className="h-10 text-xs sm:h-8" aria-label={`Slet ${shownName}`} onClick={() => setDeleting(true)}>Slet</Button> : null}
         </div>
         {deleting ? (
           <DeleteSettingDialog title={`Slet indexeren ${shownName}?`} confirm="Slet indexer" done={`${shownName} er slettet.`} action={() => deleteIntegration(indexer.id)} onClose={() => setDeleting(false)}>
@@ -83,8 +93,8 @@ function IndexerCard({ indexer }: { indexer: APIIndexerUsage }) {
         </div>
         {indexer.effective_budget ? <p className="text-xs text-text-3">Tilbage nu: {formatNumber(queries.remaining)} søgninger · {formatNumber(grabs.remaining)} hentninger. Egne reservationer: {formatNumber(usage.queries_used)} søgninger · {formatNumber(usage.grabs_used)} hentninger.</p> : null}
         {([ ["Søgninger", indexer.provider_counters?.queries], ["Hentninger", indexer.provider_counters?.grabs] ] as const).map(([label, counter]) => counter ? <p key={label} className="text-xs text-text-3">{label} hos kilden: {counter.used == null ? "forbrug ikke oplyst" : formatNumber(counter.used)} / {formatNumber(counter.count_maximum ?? counter.maximum)}{counter.observed_at ? ` · aflæst ${formatRelative(counter.observed_at)}` : ` · grænse aflæst ${formatRelative(counter.maximum_observed_at)}`}{counter.observed_at && counter.observed_at !== counter.maximum_observed_at ? ` · seneste grænse ${formatNumber(counter.maximum)} aflæst ${formatRelative(counter.maximum_observed_at)}` : ""}</p> : null)}
-        {queries.blocked ? <p className="text-xs text-warn">Søgninger venter på ledig kvote{queries.retry_at ? ` · prøver tidligst ${formatDateTime(queries.retry_at)}` : ""}.</p> : null}
-        {grabs.blocked ? <p className="text-xs text-warn">Hentninger venter på ledig kvote{grabs.retry_at ? ` · prøver tidligst ${formatDateTime(grabs.retry_at)}` : ""}.</p> : null}
+        {queries.blocked ? <p className="rounded-xl border border-warn/30 bg-warn-soft px-3 py-2 text-xs text-warn">Søgninger venter på ledig kvote{queries.retry_at ? ` · prøver tidligst ${formatDateTime(queries.retry_at)}` : ""}.</p> : null}
+        {grabs.blocked ? <p className="rounded-xl border border-warn/30 bg-warn-soft px-3 py-2 text-xs text-warn">Hentninger venter på ledig kvote{grabs.retry_at ? ` · prøver tidligst ${formatDateTime(grabs.retry_at)}` : ""}.</p> : null}
         {downloads ? (
           <div>
             <div className="mb-1 flex justify-between gap-3"><span className="text-text-2" title="Godkendt betyder, at filen blev hentet og bestod kontrollen af sprog og kvalitet.">Godkendte, 30 dage</span><span className="tabular whitespace-nowrap">{downloads.finished ? `${formatNumber(downloads.verified)} af ${formatNumber(downloads.finished)} (${formatNumber(Math.round((downloads.verified / downloads.finished) * 100))} %)` : "Ingen downloads"}</span></div>
@@ -93,11 +103,11 @@ function IndexerCard({ indexer }: { indexer: APIIndexerUsage }) {
         ) : null}
         <div className="grid gap-x-4 gap-y-1 border-t border-line pt-3 text-xs text-text-3 sm:grid-cols-2">
           <span>Automatiske søgninger tilbage: {formatNumber(usage.background_queries_remaining)}</span>
-          {outcomes.length ? <span className="sm:col-span-2">Sidste døgn: {formatNumber(succeeded)} svar · {formatNumber(deferred)} udsat (grænse/pause){failed ? ` · ${formatNumber(failed)} fejl` : ""}</span> : null}
+          {outcomes.length ? <span className="sm:col-span-2">Sidste døgn: {formatNumber(succeeded)} svar · {formatNumber(deferred)} udsat (grænse/pause){failed ? <> · <span className="font-medium text-bad">{formatNumber(failed)} fejl</span></> : ""}</span> : null}
           {pacing.last_outcome_at ? <span>Seneste svar {formatRelative(pacing.last_outcome_at)}</span> : null}
           {cooling ? <span>Pause til {formatDateTime(pacing.cooldown_until)}</span> : null}
           {newUploads ? (
-            <span className="sm:col-span-2" title="Media Manager læser listen over indexerens nyeste uploads. Passer en upload til en titel, der venter, søges titlen med det samme.">
+            <span className={newUploadsFailed ? "text-warn sm:col-span-2" : "sm:col-span-2"} title="Media Manager læser listen over indexerens nyeste uploads. Passer en upload til en titel, der venter, søges titlen med det samme.">
               {newUploadsFailed ? `Nye uploads kunne ikke læses${newUploads.next_read_at ? ` (prøver igen ${formatRelative(newUploads.next_read_at)})` : ""}` : `Nye uploads læst ${newUploads.last_read_at ? formatRelative(newUploads.last_read_at) : "snart"}`}
               {newUploads.matches_24h ? ` · ${formatNumber(newUploads.matches_24h)} passede til ventende titler sidste døgn` : ""}
               {newUploads.gap_reads ? ` · ${formatNumber(newUploads.gap_reads)} af ${formatNumber(newUploads.reads ?? 0)} læsninger nåede ikke tilbage til forrige læsning` : ""}

@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { ExternalLink } from "lucide-react"
+import { ChevronDown, ExternalLink } from "lucide-react"
 import { useState } from "react"
 import { Link } from "react-router"
 
 import { ApiError, createMDBList, deleteImportList, loadImportListEntries, loadImportLists, loadLibraryRoots, loadQualityProfiles, syncImportList, updateImportList, type APIImportList, type MDBListInput } from "@/api/client"
 import { OptionPicker } from "@/components/option-picker"
 import { useToast } from "@/components/toast"
-import { Badge, Button, Card, Dialog, Empty, ErrorBox, PageHeader, ListSkeleton } from "@/components/ui"
+import { Badge, Button, Card, cx, Dialog, Empty, ErrorBox, PageHeader, Segmented, ListSkeleton } from "@/components/ui"
 import { formatNumber, formatRelative } from "@/format"
 import { errorMessage, listEntryDetail, listEntryLabel, listEntryTone, listSyncDetail } from "@/i18n"
 import { titleHref } from "@/lib/links"
@@ -75,7 +75,7 @@ function ListCard({ list }: { list: APIImportList }) {
     counts.removed_earlier ? `${formatNumber(counts.removed_earlier)} fjernet af dig før` : "",
   ].filter(Boolean).join(" · ")
   return (
-    <Card>
+    <Card className={!list.enabled ? "bg-surface-2/60" : undefined}>
       <div className="flex flex-wrap items-start justify-between gap-3 px-5 pt-4">
         <div className="min-w-0">
           <h2 className="font-semibold break-words">{list.name}</h2>
@@ -85,21 +85,26 @@ function ListCard({ list }: { list: APIImportList }) {
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          {list.enabled ? <Button variant="ghost" className="h-8 text-xs" busy={sync.isPending} onClick={() => sync.mutate()}>Læs nu</Button> : null}
-          <Button variant="ghost" className="h-8 text-xs" onClick={() => setEditing((value) => !value)}>Rediger</Button>
-          <Button variant="ghost" className="h-8 text-xs" aria-label={`Slet ${list.name}`} onClick={() => setDeleting(true)}>Slet</Button>
+          {list.enabled ? <Button variant="ghost" className="h-10 text-xs sm:h-8" busy={sync.isPending} onClick={() => sync.mutate()}>Læs nu</Button> : null}
+          <Button variant="ghost" className="h-10 text-xs sm:h-8" onClick={() => setEditing((value) => !value)}>Rediger</Button>
+          <Button variant="ghost" className="h-10 text-xs sm:h-8" aria-label={`Slet ${list.name}`} onClick={() => setDeleting(true)}>Slet</Button>
         </div>
       </div>
       <div className="space-y-2 px-5 py-4 text-sm">
         <p className="text-text-2">{counts.total ? `${formatNumber(counts.total)} titler på listen${tally ? `: ${tally}` : ""}.` : "Listen er ikke læst endnu."}</p>
-        {problem ? <p role="alert" className="text-warn">{problem}</p> : null}
+        {problem ? <p role="alert" className="rounded-xl border border-warn/30 bg-warn-soft px-3.5 py-2.5 text-sm text-warn">{problem}</p> : null}
         <div className="grid gap-x-4 gap-y-1 text-xs text-text-3 sm:grid-cols-2">
           <span>Film: {folder(list.movie_root_name, list.movie_quality_profile)}</span>
           <span>Serier: {folder(list.series_root_name, list.series_quality_profile)}</span>
           {list.last_synced_at ? <span>Læst {formatRelative(list.last_synced_at)}</span> : null}
           {list.enabled && list.next_sync_at ? <span>Næste læsning {isFuture(list.next_sync_at) ? formatRelative(list.next_sync_at) : "snart"}</span> : null}
         </div>
-        {counts.total ? <Button variant="ghost" className="h-8 px-0 text-xs" aria-expanded={showTitles} onClick={() => setShowTitles((value) => !value)}>{showTitles ? "Skjul titler" : "Vis titler"}</Button> : null}
+        {counts.total ? (
+          <Button variant="ghost" className="h-10 px-2.5 text-xs sm:h-8" aria-expanded={showTitles} onClick={() => setShowTitles((value) => !value)}>
+            <ChevronDown aria-hidden className={cx("size-3.5 transition-transform", showTitles && "rotate-180")} />
+            {showTitles ? "Skjul titler" : "Vis titler"}
+          </Button>
+        ) : null}
       </div>
       {showTitles ? <ListTitles list={list} /> : null}
       {editing ? <ListForm list={list} onDone={() => setEditing(false)} /> : null}
@@ -116,22 +121,44 @@ function ListCard({ list }: { list: APIImportList }) {
 }
 
 function ListTitles({ list }: { list: APIImportList }) {
+  const [stateFilter, setStateFilter] = useState("all")
   const entries = useQuery({ queryKey: ["import-lists", list.id, "entries"], queryFn: ({ signal }) => loadImportListEntries(list.id, signal) })
   if (entries.error) return <div className="px-5 pb-4"><ErrorBox error={entries.error} retry={() => entries.refetch()} /></div>
   if (!entries.data) return <ListSkeleton rows={4} />
+  if (entries.data.length === 0) return <div className="border-t border-line"><Empty title="Ingen titler på listen" /></div>
+  const stateCounts = new Map<string, number>()
+  for (const entry of entries.data) stateCounts.set(entry.state, (stateCounts.get(entry.state) ?? 0) + 1)
+  const states = [...stateCounts.entries()]
+  const activeState = stateFilter === "all" || stateCounts.has(stateFilter) ? stateFilter : "all"
+  const shown = activeState === "all" ? entries.data : entries.data.filter((entry) => entry.state === activeState)
   return (
-    <ul className="divide-y divide-line border-t border-line text-sm">
-      {entries.data.map((entry) => (
-        <li key={`${entry.media_kind}-${entry.tmdb_id}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-2">
-          <span className="min-w-0 flex-1 break-words">
-            {entry.media_id ? <Link to={titleHref(entry.media_id)} className="font-medium hover:underline">{entry.title}</Link> : <span className="font-medium">{entry.title}</span>}
-            <span className="text-text-3">{entry.year ? ` (${entry.year})` : ""} · {entry.media_kind === "movie" ? "Film" : "Serie"}</span>
-            {(entry.state === "failed" || entry.detail === "in_plex") && entry.detail ? <span className="block text-xs text-text-3">{listEntryDetail(entry.detail)}</span> : null}
-          </span>
-          <Badge tone={listEntryTone(entry.state)}>{listEntryLabel(entry.state)}</Badge>
-        </li>
-      ))}
-    </ul>
+    <div className="border-t border-line">
+      {entries.data.length > 5 && states.length > 1 ? (
+        <div className="border-b border-line px-5 py-2.5">
+          <Segmented
+            label="Filtrér listetitler"
+            value={activeState}
+            onChange={setStateFilter}
+            options={[
+              { value: "all", label: "Alle", count: entries.data.length },
+              ...states.map(([state, count]) => ({ value: state, label: listEntryLabel(state), count })),
+            ]}
+          />
+        </div>
+      ) : null}
+      <ul className="divide-y divide-line text-sm">
+        {shown.map((entry) => (
+          <li key={`${entry.media_kind}-${entry.tmdb_id}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-2 transition-colors hover:bg-surface-2">
+            <span className="min-w-0 flex-1 break-words">
+              {entry.media_id ? <Link to={titleHref(entry.media_id)} className="font-medium hover:underline">{entry.title}</Link> : <span className="font-medium">{entry.title}</span>}
+              <span className="text-text-3">{entry.year ? ` (${entry.year})` : ""} · {entry.media_kind === "movie" ? "Film" : "Serie"}</span>
+              {(entry.state === "failed" || entry.detail === "in_plex") && entry.detail ? <span className="block text-xs text-text-3">{listEntryDetail(entry.detail)}</span> : null}
+            </span>
+            <Badge tone={listEntryTone(entry.state)}>{listEntryLabel(entry.state)}</Badge>
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }
 

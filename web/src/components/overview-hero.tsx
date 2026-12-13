@@ -37,8 +37,8 @@ export function OverviewHero({ counts }: { counts?: APIDashboard["counts"] }) {
         </>
       ) : (
         <>
-          {tiles[0] ? <WideTile tile={tiles[0]} large /> : <QuietTile />}
-          {tiles[1] ? <WideTile tile={tiles[1]} className="lg:row-start-2" /> : null}
+          {tiles[0] ? <WideTile tile={tiles[0]} large className={cx(!tiles[1] && "lg:row-span-2", !newest && "lg:col-span-2")} /> : <QuietTile className={!newest ? "lg:col-span-2" : undefined} />}
+          {tiles[1] ? <WideTile tile={tiles[1]} className={cx("lg:row-start-2", !newest && "lg:col-span-2")} /> : null}
           {newest ? <NewestTile item={newest} /> : null}
         </>
       )}
@@ -63,7 +63,7 @@ function Pill({ children }: { children: ReactNode }) {
 function WideTile({ tile, large = false, className }: { tile: Tile; large?: boolean; className?: string }) {
   const image = sizedArtwork(tile.image, "w780")
   return (
-    <Link to={tile.href} className={cx("group relative block h-44 overflow-hidden rounded-2xl bg-[#1d1d1f] shadow-card lg:h-auto", className)}>
+    <Link to={tile.href} className={cx("group relative block h-44 overflow-hidden rounded-2xl bg-[#1d1d1f] shadow-card transition-shadow hover:shadow-lift lg:h-auto", className)}>
       {image ? <img src={image} alt="" loading="lazy" className="absolute inset-0 size-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" /> : null}
       <Scrim />
       <Pill>{tile.label === "Næste afsnit" ? <CalendarClock aria-hidden className="size-3" /> : <Sparkles aria-hidden className="size-3" />}{tile.label}</Pill>
@@ -78,7 +78,7 @@ function WideTile({ tile, large = false, className }: { tile: Tile; large?: bool
 function NewestTile({ item }: { item: APIRecentAddition }) {
   const image = sizedArtwork(item.poster_url ?? item.backdrop_url, "w780")
   return (
-    <Link to={titleHref(item.media_id)} className="group relative hidden overflow-hidden rounded-2xl bg-[#1d1d1f] shadow-card lg:row-span-2 lg:block">
+    <Link to={titleHref(item.media_id)} className="group relative hidden overflow-hidden rounded-2xl bg-[#1d1d1f] shadow-card transition-shadow hover:shadow-lift lg:row-span-2 lg:block">
       {image ? <img src={image} alt="" loading="lazy" className="absolute inset-0 size-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" /> : null}
       <Scrim />
       <Pill><CheckCircle2 aria-hidden className="size-3" />Kom i biblioteket</Pill>
@@ -91,9 +91,9 @@ function NewestTile({ item }: { item: APIRecentAddition }) {
 }
 
 /** Shown in place of the picture tiles while nothing airs and nothing has arrived yet. */
-function QuietTile() {
+function QuietTile({ className }: { className?: string }) {
   return (
-    <div className="flex h-44 flex-col justify-end rounded-2xl border border-line bg-surface-2 p-5 lg:row-span-2 lg:h-auto">
+    <div className={cx("flex h-44 flex-col justify-end rounded-2xl border border-line bg-surface-2 p-5 lg:row-span-2 lg:h-auto", className)}>
       <div className="text-lg font-semibold">Stille lige nu</div>
       <div className="text-sm text-text-2">Ingen afsnit på vej i den kommende uge, og intet nyt er kommet i biblioteket endnu.</div>
     </div>
@@ -102,7 +102,7 @@ function QuietTile() {
 
 function CountCard({ to, label, icon, chip, value, hint, emphasise = false }: { to: string; label: string; icon: ReactNode; chip: string; value?: number; hint?: string; emphasise?: boolean }) {
   return (
-    <Link to={to} className="group flex min-w-0 flex-col gap-3 rounded-2xl border border-line bg-surface p-3.5 shadow-card transition-shadow hover:shadow-lift">
+    <Link to={to} className={cx("group flex min-w-0 flex-col gap-3 rounded-2xl border border-line bg-surface p-3.5 shadow-card transition-shadow hover:shadow-lift", emphasise && "border-bad/40")}>
       <span className="flex items-center justify-between">
         <span aria-hidden className={cx("flex size-7 shrink-0 items-center justify-center rounded-lg text-white", chip)}>{icon}</span>
         <ChevronRight aria-hidden className="size-4 shrink-0 text-text-3 transition-transform group-hover:translate-x-0.5" />

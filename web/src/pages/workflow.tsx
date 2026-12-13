@@ -1,11 +1,11 @@
 import { useQuery } from "@tanstack/react-query"
 import { Check, ChevronRight } from "lucide-react"
-import { useEffect } from "react"
+import { useEffect, useState } from "react"
 import { Link, useParams } from "react-router"
 
 import { isNotFound, loadWorkflow, loadWorkflowCandidates, loadWorkflowDryRun, loadWorkflowSearches, loadWorkflowVerifications, type APIDryRunResult, type APIWorkflow, type APIWorkflowCandidate } from "@/api/client"
 import { sizedArtwork } from "@/components/poster"
-import { Badge, Button, Card, CardHeader, cx, Dot, Empty, ErrorBox, KeyValue, Progress, Skeleton, ListSkeleton } from "@/components/ui"
+import { Badge, Button, Card, CardHeader, cx, Dot, Empty, ErrorBox, KeyValue, Progress, Segmented, Skeleton, ListSkeleton } from "@/components/ui"
 import { WorkflowActions } from "@/components/workflow-actions"
 import { formatBytes, formatDateTime, formatNumber, formatRelative, pluralize } from "@/format"
 import { attentionLabel, humanize, stateLabel, stateTone, translateDetail, workflowDisplayState } from "@/i18n"
@@ -22,7 +22,17 @@ export function WorkflowPage() {
   const workflow = useQuery({ queryKey: ["workflow", id], queryFn: ({ signal }) => loadWorkflow(id, signal), refetchInterval: 20_000 })
   if (isNotFound(workflow.error)) return <Card><Empty title="Dette arbejde findes ikke længere">Det kan være afsluttet og ryddet op, eller linket kan være gammelt. <Link to="/arbejde" className="font-medium text-accent-strong hover:underline">Se alt arbejde</Link></Empty></Card>
   if (workflow.error) return <ErrorBox error={workflow.error} retry={() => workflow.refetch()} />
-  if (!workflow.data) return <Skeleton className="h-64" />
+  if (!workflow.data) {
+    return (
+      <div className="space-y-6">
+        <Skeleton className="h-44 rounded-2xl" />
+        <div className="grid gap-6 xl:grid-cols-2">
+          <Card><ListSkeleton rows={4} /></Card>
+          <Card><ListSkeleton rows={4} /></Card>
+        </div>
+      </div>
+    )
+  }
   const item = workflow.data
   return (
     <>
@@ -187,11 +197,14 @@ function SearchHistory({ id }: { id: string }) {
               <span className="text-text-2">{pluralize(run.new_candidates, "ny udgivelse", "nye udgivelser")}</span>
             </div>
             <div className="mt-2 flex flex-wrap gap-1.5">
-              {run.indexers.map((indexer) => (
-                <Badge key={indexer.indexer_id} tone={indexerTone(indexer.state)} className="font-normal">
-                  <span title={indexer.detail}>{indexer.indexer_name.replace(/\s*\{DK\}\s*/i, "")}</span>
-                </Badge>
-              ))}
+              {run.indexers.map((indexer) => {
+                const suffix = indexerStatusNote(indexer.state)
+                return (
+                  <Badge key={indexer.indexer_id} tone={indexerTone(indexer.state)} className="font-normal">
+                    <span title={indexer.detail}>{indexer.indexer_name.replace(/\s*\{DK\}\s*/i, "")}{suffix ? ` · ${suffix}` : ""}</span>
+                  </Badge>
+                )
+              })}
             </div>
           </li>
         ))}
@@ -211,23 +224,60 @@ function indexerTone(state: string): Tone {
   return "neutral"
 }
 
+function indexerStatusNote(state: string): string {
+  if (state === "failed" || state === "error") return "fejlede"
+  if (state === "deferred" || state === "budget_deferred" || state === "skipped") return "udsat"
+  return ""
+}
+
+type CandidateFilter = "all" | "eligible" | "rejected" | "excluded"
+
+function candidateBucket(c: APIWorkflowCandidate): Exclude<CandidateFilter, "all"> {
+  if (c.exclusion) return "excluded"
+  if (c.selected || c.decision?.verdict === "eligible") return "eligible"
+  return "rejected"
+}
+
 function Candidates({ id }: { id: string }) {
+  const [filter, setFilter] = useState<CandidateFilter>("all")
   const query = useQuery({ queryKey: ["workflow", id, "candidates"], queryFn: ({ signal }) => loadWorkflowCandidates(id, signal) })
   // Read-only: replays the stored releases against the profile, only on request.
   const dryRun = useQuery({ queryKey: ["workflow", id, "dry-run"], queryFn: ({ signal }) => loadWorkflowDryRun(id, signal), enabled: false, retry: false })
   const items = [...(query.data ?? [])].sort(candidateOrder)
+  const counts = {
+    eligible: items.filter((c) => candidateBucket(c) === "eligible").length,
+    rejected: items.filter((c) => candidateBucket(c) === "rejected").length,
+    excluded: items.filter((c) => candidateBucket(c) === "excluded").length,
+  }
+  const activeBuckets = [counts.eligible, counts.rejected, counts.excluded].filter((n) => n > 0).length
+  const filtered = filter === "all" ? items : items.filter((c) => candidateBucket(c) === filter)
   return (
     <Card>
-      <CardHeader title="Fundne udgivelser" description="Hvad søgningerne fandt, og hvad Media Manager besluttede om hver." action={items.length > 0 ? <Button className="h-8 text-xs" busy={dryRun.isFetching} onClick={() => void dryRun.refetch()}>Vurder igen</Button> : undefined} />
+      <CardHeader title="Fundne udgivelser" description="Hvad søgningerne fandt, og hvad Media Manager besluttede om hver." action={items.length > 0 ? <Button className="h-10 text-xs sm:h-8" busy={dryRun.isFetching} onClick={() => void dryRun.refetch()}>Vurder igen</Button> : undefined} />
       {dryRun.data ? <p role="status" className="border-b border-line px-5 py-3 text-sm">{dryRunText(dryRun.data)}</p> : null}
       {dryRun.error ? <div className="p-4"><ErrorBox error={dryRun.error} retry={() => void dryRun.refetch()} /></div> : null}
+      {items.length > 5 && activeBuckets > 1 ? (
+        <div className="border-b border-line px-5 py-3">
+          <Segmented
+            label="Filtrér udgivelser"
+            value={filter}
+            onChange={setFilter}
+            options={[
+              { value: "all", label: "Alle", count: items.length },
+              ...(counts.eligible > 0 ? [{ value: "eligible" as const, label: "Egnede", count: counts.eligible }] : []),
+              ...(counts.rejected > 0 ? [{ value: "rejected" as const, label: "Afviste", count: counts.rejected }] : []),
+              ...(counts.excluded > 0 ? [{ value: "excluded" as const, label: "Udelukkede", count: counts.excluded }] : []),
+            ]}
+          />
+        </div>
+      ) : null}
       {query.isPending ? <ListSkeleton rows={3} /> : null}
       {query.error ? <div className="p-4"><ErrorBox error={query.error} retry={() => query.refetch()} /></div> : null}
       {!query.isPending && !query.error && items.length === 0 ? <Empty title="Ingen udgivelser fundet endnu" /> : null}
       <ul className="divide-y divide-line">
-        {items.slice(0, 60).map((candidate) => <CandidateRow key={candidate.id} candidate={candidate} />)}
+        {filtered.slice(0, 60).map((candidate) => <CandidateRow key={candidate.id} candidate={candidate} />)}
       </ul>
-      {items.length > 60 ? <p className="border-t border-line px-5 py-3 text-xs text-text-3">Viser de 60 bedste af {items.length} udgivelser.</p> : null}
+      {filtered.length > 60 ? <p className="border-t border-line px-5 py-3 text-xs text-text-3">Viser de 60 bedste af {filtered.length} udgivelser.</p> : null}
     </Card>
   )
 }
@@ -238,7 +288,7 @@ function CandidateRow({ candidate: c }: { candidate: APIWorkflowCandidate }) {
   const label = c.selected ? "Valgt" : c.exclusion ? "Udelukket" : ({ eligible: "Egnet", rejected: "Afvist", held: "Holdt tilbage" } as Record<string, string>)[verdict] ?? humanize(verdict)
   const reasons = reasonText(c)
   return (
-    <li className="px-5 py-3">
+    <li className={cx("px-5 py-3", c.selected && "bg-info-soft/40")}>
       <div className="flex flex-wrap items-start gap-2">
         <span className="min-w-0 flex-1 break-all text-sm font-medium">{c.title}</span>
         <Badge tone={tone}>{label}</Badge>

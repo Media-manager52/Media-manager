@@ -1,23 +1,44 @@
 import { useQuery } from "@tanstack/react-query"
-import { CheckCircle2 } from "lucide-react"
+import { CheckCircle2, ChevronRight } from "lucide-react"
 import { useMemo, useState } from "react"
 import { Link } from "react-router"
 
-import { loadAttentionWorkflows, loadProblems, type APIWorkflow } from "@/api/client"
+import { loadAttentionWorkflows, loadProblems, type APIProblem, type APIWorkflow } from "@/api/client"
 import { BulkActions } from "@/components/bulk-actions"
 import { CardGridSkeleton, cornerClass, MediaCard } from "@/components/media-card"
-import { Badge, Button, Card, CardHeader, Empty, ErrorBox, PageHeader, SearchField } from "@/components/ui"
+import { Badge, Button, Card, CardHeader, Empty, ErrorBox, PageHeader, SearchField, Segmented } from "@/components/ui"
 import { WorkflowActions } from "@/components/workflow-actions"
 import { formatRelative, pluralize } from "@/format"
 import { attentionLabel, repairReasonLabel, stateLabel, translateDetail } from "@/i18n"
 import { describeVariant, titleHref, workflowHref } from "@/lib/links"
 import { useShowMore } from "@/lib/show-more"
 
+function problemHref(problem: APIProblem): string {
+  switch (problem.area) {
+    case "repairs":
+      return "/system/reparationer"
+    case "outbox":
+    case "worker":
+      return "/system/koe"
+    case "indexers":
+      return "/kilder"
+    case "backups":
+      return "/system/backup"
+    case "altmount":
+      return "/system/altmount"
+    default:
+      return "/system"
+  }
+}
+
 export function AttentionPage() {
   const workflows = useQuery({ queryKey: ["workflows", "attention"], queryFn: ({ signal }) => loadAttentionWorkflows(signal), refetchInterval: 60_000 })
   const problems = useQuery({ queryKey: ["problems"], queryFn: ({ signal }) => loadProblems(signal), refetchInterval: 120_000 })
   const [query, setQuery] = useState("")
+  const [reasonFilter, setReasonFilter] = useState("all")
   const groups = useMemo(() => groupByReason(filterByTitle(workflows.data ?? [], query)), [workflows.data, query])
+  const activeReason = reasonFilter !== "all" && groups.some(([reason]) => reason === reasonFilter) ? reasonFilter : "all"
+  const visibleGroups = activeReason === "all" ? groups : groups.filter(([reason]) => reason === activeReason)
   const systemProblems = (problems.data?.problems ?? []).filter((problem) => problem.area !== "workflows")
   const total = workflows.data?.length ?? 0
   return (
@@ -34,17 +55,33 @@ export function AttentionPage() {
           <CardHeader title="Systemet" description="Problemer, der ikke hører til én bestemt titel." />
           <ul className="divide-y divide-line">
             {systemProblems.map((problem) => (
-              <li key={problem.code} className="flex flex-wrap items-start gap-3 px-5 py-3">
-                <Badge tone={problem.level === "error" ? "bad" : "warn"}>{problem.count}</Badge>
-                <div className="min-w-0 flex-1">
-                  <div className="font-medium">{problemTitle(problem.title)}</div>
-                  {problemDetail(problem.detail) ? <div className="text-sm text-text-2">{problemDetail(problem.detail)}</div> : null}
-                </div>
-                {problem.latest_at ? <span className="text-xs text-text-3">{formatRelative(problem.latest_at)}</span> : null}
+              <li key={problem.code}>
+                <Link to={problemHref(problem)} className="flex flex-wrap items-center gap-3 px-5 py-3 transition-colors hover:bg-surface-2">
+                  <Badge tone={problem.level === "error" ? "bad" : "warn"}>{problem.count}</Badge>
+                  <div className="min-w-0 flex-1">
+                    <div className="font-medium">{problemTitle(problem.title)}</div>
+                    {problemDetail(problem.detail) ? <div className="text-sm text-text-2">{problemDetail(problem.detail)}</div> : null}
+                  </div>
+                  {problem.latest_at ? <span className="text-xs text-text-3">{formatRelative(problem.latest_at)}</span> : null}
+                  <ChevronRight aria-hidden className="size-4 shrink-0 text-text-3" />
+                </Link>
               </li>
             ))}
           </ul>
         </Card>
+      ) : null}
+      {groups.length > 1 ? (
+        <div className="mb-5">
+          <Segmented
+            label="Filtrér efter årsag"
+            value={activeReason}
+            onChange={setReasonFilter}
+            options={[
+              { value: "all", label: "Alle", count: groups.reduce((sum, [, items]) => sum + items.length, 0) },
+              ...groups.map(([reason, items]) => ({ value: reason, label: reason, count: items.length })),
+            ]}
+          />
+        </div>
       ) : null}
       {workflows.isPending ? <CardGridSkeleton /> : null}
       {!workflows.isPending && total === 0 && !workflows.error ? (
@@ -52,9 +89,15 @@ export function AttentionPage() {
           ? <Card><Empty title="Ingen titler kræver dig">Alt arbejde kører eller venter helt normalt. Se systemets problemer ovenfor.</Empty></Card>
           : <Card><Empty title="Intet kræver dig" icon={<CheckCircle2 className="size-8 text-good" />}>Alt arbejde kører eller venter helt normalt på nye udgivelser.</Empty></Card>
       ) : null}
-      {total > 0 && groups.length === 0 ? <Card><Empty title="Ingen sager passer til søgningen" /></Card> : null}
+      {total > 0 && groups.length === 0 ? (
+        <Card>
+          <Empty title="Ingen sager passer til søgningen">
+            <div className="mt-3"><Button onClick={() => setQuery("")}>Nulstil søgning</Button></div>
+          </Empty>
+        </Card>
+      ) : null}
       <div className="flex flex-col gap-10">
-        {groups.map(([reason, items]) => <AttentionGroup key={reason} reason={reason} items={items} />)}
+        {visibleGroups.map(([reason, items]) => <AttentionGroup key={reason} reason={reason} items={items} />)}
       </div>
     </>
   )
@@ -89,6 +132,11 @@ function AttentionItem({ workflow }: { workflow: APIWorkflow }) {
       subtitle={`${describeVariant(workflow)} · ${stateLabel(workflow.state)} · ændret ${formatRelative(workflow.updated_at)}`}
       corner={<Link to={workflowHref(workflow)} className={cornerClass}>Detaljer</Link>}
     >
+      {workflow.ready_release_title ? (
+        <div className="flex items-center gap-2">
+          <Badge tone="good">Ny udgivelse klar</Badge>
+        </div>
+      ) : null}
       {detail ? <p title={detail} className="line-clamp-4 break-words text-sm text-text-2">{detail}</p> : null}
       <div className="mt-auto">
         <WorkflowActions workflow={workflow} compact />

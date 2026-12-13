@@ -3,7 +3,7 @@ import { Link } from "react-router"
 
 import { loadAltMountStatus, type APIAltMountServerStatus, type APIAltMountStream } from "@/api/client"
 import { AltMountSwitch } from "@/components/altmount-switch"
-import { Badge, Card, CardHeader, Dot, Empty, ErrorBox, Progress, Stat, ListSkeleton } from "@/components/ui"
+import { Badge, Card, CardHeader, cx, Dot, Empty, ErrorBox, Progress, Stat, ListSkeleton } from "@/components/ui"
 import { formatBytes, formatDateTime, formatRelative } from "@/format"
 import { altMountBuildText } from "@/lib/altmount-switch"
 import { quotaPercent, serverState, streamProgress, streamStatusLabel } from "@/lib/altmount-status"
@@ -26,7 +26,10 @@ export function AltMountStatusSection() {
           AltMount svarede ikke om {status.unavailable.map((part) => unavailableLabels[part] ?? part).join(" og ")}. Resten er vist.
         </div>
       ) : null}
-      <p className="text-sm text-text-2">Udgave: {altMountBuildText(status)}</p>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-text-2">
+        <p>Udgave: {altMountBuildText(status)}</p>
+        <span className="text-xs text-text-3">Opdateres automatisk hvert 10. sek.</span>
+      </div>
       {status.can_switch ? <AltMountSwitch version={status.version} /> : null}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Stat label="Drev" tone={!drive ? "neutral" : drive.healthy ? "good" : "bad"} value={!drive ? "Ukendt" : drive.healthy ? "Kører" : "Fejler"} hint={drive?.path} />
@@ -62,7 +65,7 @@ function ServerRow({ server }: { server: APIAltMountServerStatus }) {
   const live = server.live
   const quota = quotaPercent(server)
   return (
-    <li className="flex flex-col gap-2 px-5 py-3 text-sm">
+    <li className={cx("flex flex-col gap-2 px-5 py-3 text-sm", !server.enabled && "bg-surface-2/60")}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <Dot tone={state.tone} />
         <span className="min-w-0 flex-1 basis-40 font-medium [overflow-wrap:anywhere]">{server.name || server.host}</span>
@@ -73,6 +76,7 @@ function ServerRow({ server }: { server: APIAltMountServerStatus }) {
         <div className="flex flex-wrap gap-x-4 gap-y-1 pl-5 text-xs text-text-3">
           {server.name ? <span className="[overflow-wrap:anywhere]">{server.host}</span> : null}
           <span>{live.used_connections} af {live.max_connections} forbindelser</span>
+          {live.current_speed_bytes_per_sec > 0 ? <span className="tabular font-medium text-text-2">{formatBytes(live.current_speed_bytes_per_sec)}/s</span> : null}
           <span>{formatBytes(live.byte_count_24h)} det seneste døgn</span>
           {live.ping_ms > 0 ? <span>{live.ping_ms} ms</span> : null}
           {live.failure_reason ? <span className="text-bad">{live.failure_reason}</span> : null}

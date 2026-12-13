@@ -1,10 +1,12 @@
 import { useQuery } from "@tanstack/react-query"
+import { CalendarDays } from "lucide-react"
+import { useState } from "react"
 import { Link } from "react-router"
 
 import { loadCalendar, type APICalendarEntry } from "@/api/client"
 import { CardGridSkeleton } from "@/components/media-card"
 import { sizedArtwork } from "@/components/poster"
-import { Badge, Card, Dot, Empty, ErrorBox, PageHeader } from "@/components/ui"
+import { Badge, Button, Card, Dot, Empty, ErrorBox, PageHeader, SearchField, Segmented } from "@/components/ui"
 import { formatWeekday, pluralize } from "@/format"
 import { stateLabel, stateTone } from "@/i18n"
 import { groupCalendarDay, type CalendarGroup } from "@/lib/calendar-groups"
@@ -14,28 +16,72 @@ function localDay(value: string): string {
   return value.slice(0, 10)
 }
 
+type CalendarView = "alle" | "kommer" | "seneste"
+
 export function CalendarPage() {
   const query = useQuery({ queryKey: ["calendar"], queryFn: ({ signal }) => loadCalendar(signal) })
+  const [view, setView] = useState<CalendarView>("alle")
+  const [search, setSearch] = useState("")
   const today = new Date()
   const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`
+  const yesterdayKey = shiftDay(todayKey, -1)
+  const tomorrowKey = shiftDay(todayKey, 1)
+  const minDay = shiftDay(todayKey, -7)
+  const inWindow = [...(query.data ?? [])]
+    .filter((entry) => localDay(entry.air_date) >= minDay)
+    .sort((a, b) => a.air_date.localeCompare(b.air_date))
+  const upcomingCount = inWindow.filter((entry) => localDay(entry.air_date) >= todayKey).length
+  const recentCount = inWindow.filter((entry) => localDay(entry.air_date) < todayKey).length
+  const needle = search.trim().toLocaleLowerCase("da")
   const groups = new Map<string, APICalendarEntry[]>()
-  for (const entry of [...(query.data ?? [])].sort((a, b) => a.air_date.localeCompare(b.air_date))) {
+  for (const entry of inWindow) {
     const key = localDay(entry.air_date)
-    if (key < shiftDay(todayKey, -7)) continue
+    if (view === "kommer" && key < todayKey) continue
+    if (view === "seneste" && key >= todayKey) continue
+    if (needle && !entry.media_title.toLocaleLowerCase("da").includes(needle) && !(entry.episode_title ?? "").toLocaleLowerCase("da").includes(needle)) continue
     groups.set(key, [...(groups.get(key) ?? []), entry])
   }
+  const hasFilters = view !== "alle" || needle.length > 0
   return (
     <>
-      <PageHeader title="Kalender" description="Afsnit fra den seneste uge og dem, der kommer. Media Manager søger automatisk, når de er sendt." />
+      <PageHeader
+        title="Kalender"
+        description="Afsnit fra den seneste uge og dem, der kommer. Media Manager søger automatisk, når de er sendt."
+        actions={inWindow.length > 0 ? <SearchField value={search} onChange={setSearch} placeholder="Søg i serier" label="Søg i kalenderen" /> : undefined}
+      />
+      {inWindow.length > 0 ? (
+        <div className="mb-5 flex flex-wrap items-center gap-3">
+          <Segmented
+            label="Vis afsnit"
+            value={view}
+            onChange={setView}
+            options={[
+              { value: "alle", label: "Alle", count: inWindow.length },
+              { value: "kommer", label: "Kommer", count: upcomingCount },
+              { value: "seneste", label: "Seneste uge", count: recentCount },
+            ]}
+          />
+        </div>
+      ) : null}
       {query.error ? <ErrorBox error={query.error} retry={() => query.refetch()} /> : null}
       {query.isPending ? <CardGridSkeleton /> : null}
-      {!query.isPending && groups.size === 0 && !query.error ? <Card><Empty title="Ingen afsnit i kalenderen" /></Card> : null}
+      {!query.isPending && inWindow.length === 0 && !query.error ? (
+        <Card><Empty title="Ingen afsnit i kalenderen" icon={<CalendarDays className="size-8" />}>Når du følger serier med kommende eller nylige afsnit, vises de her.</Empty></Card>
+      ) : null}
+      {!query.isPending && inWindow.length > 0 && groups.size === 0 && !query.error ? (
+        <Card>
+          <Empty title="Ingen afsnit passer til filteret" icon={<CalendarDays className="size-8" />}>
+            <p>Prøv et andet søgeord eller vis alle dage.</p>
+            {hasFilters ? <div className="mt-3"><Button onClick={() => { setView("alle"); setSearch("") }}>Vis alle</Button></div> : null}
+          </Empty>
+        </Card>
+      ) : null}
       <div className="flex flex-col gap-9">
         {[...groups.entries()].map(([day, entries]) => (
           <section key={day} aria-label={formatWeekday(`${day}T12:00:00`)}>
             <div className="mb-3 flex items-center gap-2">
-              <h2 className={day < todayKey ? "text-lg font-semibold tracking-tight text-text-2 first-letter:uppercase" : "text-lg font-semibold tracking-tight first-letter:uppercase"}>{formatWeekday(`${day}T12:00:00`)}</h2>
-              {day === todayKey ? <Badge tone="info">I dag</Badge> : null}
+              <h2 className={day === todayKey ? "text-lg font-semibold tracking-tight text-accent-strong first-letter:uppercase" : day < todayKey ? "text-lg font-semibold tracking-tight text-text-2 first-letter:uppercase" : "text-lg font-semibold tracking-tight first-letter:uppercase"}>{formatWeekday(`${day}T12:00:00`)}</h2>
+              {day === todayKey ? <Badge tone="info">I dag</Badge> : day === tomorrowKey ? <Badge>I morgen</Badge> : day === yesterdayKey ? <Badge>I går</Badge> : null}
               <span className="ml-auto text-sm text-text-3">{pluralize(entries.length, "afsnit", "afsnit")}</span>
             </div>
             <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
