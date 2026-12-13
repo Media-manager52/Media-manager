@@ -3,6 +3,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 
@@ -17,6 +18,27 @@ def title(id_, language, genre, *, kind="movie", rating=7):
 
 
 class NuvioCatalogSnapshotTests(unittest.TestCase):
+    def test_generated_title_keeps_tmdb_and_imdb_identity_together(self):
+        generator = load_generator()
+        generator.tmdb_token = lambda: "test"
+        generator.mdblist_key = lambda: "test"
+        generator.discover = lambda *_: [{"id": 123}]
+        generator.tmdb_details = lambda kind, number: {
+            "id": number, "external_ids": {"imdb_id": "tt1234567"},
+            "title": "Kysten", "release_date": "2021-06-03",
+        }
+        generator.enrich_mdblist = lambda *_: None
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config.json"
+            result = Path(directory) / "snapshot.json"
+            config.write_text(json.dumps({"libraries": [
+                {"id": "films", "type": "movie", "rows": [{"id": "popular"}]}
+            ]}))
+            with patch.object(sys, "argv", ["generator", "--config", str(config), "--out", str(result)]):
+                self.assertEqual(generator.main(), 0)
+            card = json.loads(result.read_text())["catalogs"]["popular"][0]
+            self.assertEqual((card["id"], card["tmdb_id"]), ("tt1234567", 123))
+
     def test_expands_genre_rows_from_an_existing_snapshot(self):
         seed = title("seed", "en", "Action", rating=5)
         extra = title("extra", "en", "Action", rating=9)

@@ -57,6 +57,8 @@ type tmdbDanishEpisode struct {
 	Still    string
 }
 
+var errTMDBNotFound = errors.New("TMDB metadata returned HTTP 404")
+
 func (r *tmdbResolver) getJSON(ctx context.Context, endpoint string, into any) error {
 	if r == nil {
 		return errors.New("TMDB is not configured")
@@ -70,6 +72,9 @@ func (r *tmdbResolver) getJSON(ctx context.Context, endpoint string, into any) e
 		return fmt.Errorf("TMDB metadata is unreachable: %w", err)
 	}
 	defer response.Body.Close()
+	if response.StatusCode == http.StatusNotFound {
+		return errTMDBNotFound
+	}
 	if response.StatusCode != http.StatusOK {
 		return fmt.Errorf("TMDB metadata returned HTTP %d", response.StatusCode)
 	}
@@ -95,6 +100,10 @@ type tmdbDanishMeta struct {
 // movie/tv details with language=da-DK) for overlaying onto Cinemeta title
 // pages. Results are cached under a separate "da:" key so Meta stays English.
 func (r *tmdbResolver) DanishMeta(ctx context.Context, kind, imdb string) (tmdbDanishMeta, error) {
+	return r.danishMeta(ctx, kind, imdb, 0)
+}
+
+func (r *tmdbResolver) danishMeta(ctx context.Context, kind, imdb string, hint int) (tmdbDanishMeta, error) {
 	if r == nil {
 		return tmdbDanishMeta{}, errors.New("TMDB is not configured")
 	}
@@ -106,9 +115,8 @@ func (r *tmdbResolver) DanishMeta(ctx context.Context, kind, imdb string) (tmdbD
 		return cached.danish, nil
 	}
 
-	section := "movie"
-	if kind == "series" {
-		section = "tv"
+	if hint > 0 {
+		return r.danishDetails(ctx, kind, imdb, hint, "", "", true)
 	}
 	var matches struct {
 		Movies []struct {
@@ -149,7 +157,21 @@ func (r *tmdbResolver) DanishMeta(ctx context.Context, kind, imdb string) (tmdbD
 		return overlay, nil
 	}
 
+	return r.danishDetails(ctx, kind, imdb, tmdbID, findOriginal, findLanguage, false)
+}
+
+// A catalog id saves the /find round trip only when TMDB confirms the
+// requested IMDb identity. A stale snapshot never changes the title key.
+func (r *tmdbResolver) danishDetails(ctx context.Context, kind, imdb string, tmdbID int, findOriginal, findLanguage string, verify bool) (tmdbDanishMeta, error) {
+	section := "movie"
+	if kind == "series" {
+		section = "tv"
+	}
 	var detail struct {
+		ID       int `json:"id"`
+		External struct {
+			IMDb string `json:"imdb_id"`
+		} `json:"external_ids"`
 		Title            string `json:"title"`
 		Name             string `json:"name"`
 		OriginalTitle    string `json:"original_title"`
@@ -170,8 +192,17 @@ func (r *tmdbResolver) DanishMeta(ctx context.Context, kind, imdb string) (tmdbD
 		"append_to_response":     {"images"},
 		"include_image_language": {"da,en,null"},
 	}
+	if verify {
+		detailQuery.Set("append_to_response", "images,external_ids")
+	}
 	if err := r.getJSON(ctx, "/"+section+"/"+strconv.Itoa(tmdbID)+"?"+detailQuery.Encode(), &detail); err != nil {
+		if verify && errors.Is(err, errTMDBNotFound) {
+			return r.DanishMeta(ctx, kind, imdb)
+		}
 		return tmdbDanishMeta{}, err
+	}
+	if verify && (detail.ID != tmdbID || detail.External.IMDb != imdb) {
+		return r.DanishMeta(ctx, kind, imdb)
 	}
 	localized, original := strings.TrimSpace(detail.Title), strings.TrimSpace(detail.OriginalTitle)
 	if kind == "series" {
@@ -206,15 +237,18 @@ func (r *tmdbResolver) DanishMeta(ctx context.Context, kind, imdb string) (tmdbD
 	if strings.HasPrefix(detail.Backdrop, "/") {
 		overlay.Background = tmdbImageBase + detail.Backdrop
 	}
-	r.cacheDanish(key, overlay, 24*time.Hour)
+	r.cacheDanish("da:"+kind+":"+imdb, overlay, 24*time.Hour)
 	return overlay, nil
 }
 
+const maxDanishSeasons = 25
+
 // DanishEpisodes fetches Danish episode titles, overviews and HD still images
 // for the requested seasons of a TMDB series, bounded and cached per season.
-func (r *tmdbResolver) DanishEpisodes(ctx context.Context, tmdbID int, seasons []int) map[seasonEpisodeKey]tmdbDanishEpisode {
+// The result is incomplete if a requested season lookup failed.
+func (r *tmdbResolver) DanishEpisodes(ctx context.Context, tmdbID int, seasons []int) (map[seasonEpisodeKey]tmdbDanishEpisode, bool) {
 	if r == nil || tmdbID <= 0 || len(seasons) == 0 {
-		return nil
+		return nil, true
 	}
 	unique := make([]int, 0, len(seasons))
 	seen := map[int]bool{}
@@ -225,8 +259,8 @@ func (r *tmdbResolver) DanishEpisodes(ctx context.Context, tmdbID int, seasons [
 		seen[s] = true
 		unique = append(unique, s)
 	}
-	if len(unique) == 0 || len(unique) > 25 {
-		return nil
+	if len(unique) == 0 || len(unique) > maxDanishSeasons {
+		return nil, true
 	}
 	out := map[seasonEpisodeKey]tmdbDanishEpisode{}
 	var missing []int
@@ -244,7 +278,7 @@ func (r *tmdbResolver) DanishEpisodes(ctx context.Context, tmdbID int, seasons [
 	}
 	r.mu.Unlock()
 	if len(missing) == 0 {
-		return out
+		return out, true
 	}
 
 	type seasonResult struct {
@@ -298,8 +332,10 @@ func (r *tmdbResolver) DanishEpisodes(ctx context.Context, tmdbID int, seasons [
 	if r.cache == nil || len(r.cache) >= 10000 {
 		r.cache = map[string]tmdbCacheEntry{}
 	}
+	complete := true
 	for _, res := range results {
 		if !res.ok {
+			complete = false
 			continue
 		}
 		key := fmt.Sprintf("da-season:%d:%d", tmdbID, res.season)
@@ -309,7 +345,7 @@ func (r *tmdbResolver) DanishEpisodes(ctx context.Context, tmdbID int, seasons [
 		}
 	}
 	r.mu.Unlock()
-	return out
+	return out, complete
 }
 
 func (r *tmdbResolver) cacheDanish(key string, overlay tmdbDanishMeta, ttl time.Duration) {

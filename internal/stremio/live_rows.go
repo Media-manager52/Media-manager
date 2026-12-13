@@ -94,6 +94,9 @@ func (a *addon) serveReadyCatalog(w http.ResponseWriter, r *http.Request, kind, 
 		}
 		metas = append(metas, meta)
 	}
+	if extraRaw == "" {
+		a.queueTitlePages(r.Context(), kind, metas)
+	}
 	writeJSON(w, http.StatusOK, 60, map[string]any{"metas": metas})
 }
 
@@ -213,6 +216,9 @@ func (a *addon) serveFamilyPopularCatalog(w http.ResponseWriter, r *http.Request
 			break
 		}
 		metas = append(metas, meta)
+	}
+	if extraRaw == "" {
+		a.queueTitlePages(r.Context(), kind, metas)
 	}
 	writeJSON(w, http.StatusOK, 60, map[string]any{"metas": metas})
 }

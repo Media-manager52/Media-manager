@@ -2,6 +2,7 @@ package stremio
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +15,9 @@ import (
 // <base>/<token>/uden-unge/manifest.json instead of <base>/<token>/manifest.json.
 // Everything else stays the same addon, with the same history and settings.
 const noTeenSegment = "uden-unge"
+
+// teenExclusions lets the metadata worker skip cards removed before display.
+type teenExclusions struct{}
 
 // teenFilter serves the kids addon without its teen libraries. It hides their
 // rows, search and collection tiles, drops titles that only the teen section
@@ -129,6 +133,7 @@ func (f *teenFilter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusOK, 0, map[string]any{"metas": []any{}})
 			return
 		}
+		r = r.WithContext(context.WithValue(r.Context(), teenExclusions{}, only))
 		f.rewrite(w, r, func(body map[string]any) {
 			body["metas"] = keep(body["metas"], func(meta map[string]any) bool {
 				id, _ := meta["id"].(string)

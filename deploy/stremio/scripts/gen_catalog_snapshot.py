@@ -1270,6 +1270,7 @@ def main() -> int:
         for item in filtered[:limit]:
             entry = {
                 "id": item["id"],
+                "tmdb_id": item["tmdb_id"],
                 "type": item["type"],
                 "name": item["name"],
                 "poster": item["poster"],
