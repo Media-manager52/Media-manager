@@ -5,6 +5,11 @@ import (
 	"time"
 )
 
+// readyPreviewCacheTTL keeps a ready-only preview short-lived so concurrent
+// first-open requests still get the instant preview while a viewer tapping
+// refresh a few seconds later receives the full alternative search instead.
+const readyPreviewCacheTTL = 3 * time.Second
+
 // A slow indexer need not delay playback of an existing file. A single
 // bounded search fills the same cache with alternatives for the next open.
 func (a *addon) previewStreams(ctx context.Context, t target, key string, load *streamLoad) ([]map[string]any, error) {
@@ -24,7 +29,7 @@ func (a *addon) previewStreams(ctx context.Context, t target, key string, load *
 			if len(ready) == 0 || ctx.Err() != nil || work.Err() != nil {
 				return
 			}
-			if !a.cacheStreams(key, load, streamCacheEntry{streams: ready, until: time.Now().Add(45 * time.Second)}) {
+			if !a.cacheStreams(key, load, streamCacheEntry{streams: ready, until: time.Now().Add(readyPreviewCacheTTL)}) {
 				return
 			}
 			a.recordLibraryDanish(t, filesHaveDanishSpeech(files))

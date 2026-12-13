@@ -506,10 +506,16 @@ func (a *addon) listIncomplete(t target) bool {
 	return a.usenet.wasIncomplete(t.Kind + ":" + t.stremioID())
 }
 
+// readyPreviewDelay is how long a title with an already-ready library or pack
+// file waits for the parallel Usenet search before returning a preview-only
+// list. Normal indexer searches (~0.5-1.1s) finish inside this window so the
+// viewer immediately sees both the ready file and lighter alternatives.
+const readyPreviewDelay = 1200 * time.Millisecond
+
 func (a *addon) loadStreams(ctx context.Context, t target, load *streamLoad, preview func([]managedFile)) ([]map[string]any, error) {
 	// Search alongside local lookups even when a file is already ready. Ready
 	// files lead the combined list without hiding alternative releases.
-	deadline := time.Now().Add(300 * time.Millisecond)
+	deadline := time.Now().Add(readyPreviewDelay)
 	usenet := make(chan []map[string]any, 1)
 	go func() {
 		if a.usenet == nil {

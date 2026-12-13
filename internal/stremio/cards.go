@@ -541,12 +541,15 @@ func recommendedKind(entries []streamEntry, series bool) int {
 }
 
 // smallerCopy finds the smallest WEB or Blu-ray 1080p file that is clearly
-// lighter than the recommended one. If the recommended file has Danish
-// text, so must the lighter one.
+// lighter than the recommended one. It prefers a copy with the same Danish
+// evidence as the recommended file, and when the recommended file is 4K it
+// falls back to the best lighter 1080p copy so devices that cannot play 4K
+// still get a playable option.
 func smallerCopy(entries []streamEntry, taken map[int]cardRole, pick int, kind string) (int, bool) {
 	rec := entries[pick]
+	recIs4K := qualityOrder(rec.release).resolution >= 6
 	// A season pack's size is the whole season's: no single file compares.
-	if rec.size <= 0 || len(entries) < 4 || isSeasonPackEntry(rec) {
+	if rec.size <= 0 || isSeasonPackEntry(rec) || (!recIs4K && len(entries) < 4) || len(entries) < 2 {
 		return 0, false
 	}
 	floor := int64(2 << 30)
@@ -554,20 +557,30 @@ func smallerCopy(entries []streamEntry, taken map[int]cardRole, pick int, kind s
 		floor = 400 << 20
 	}
 	want := danishScore(rec.release)
-	found, best := -1, int64(0)
-	for i, entry := range entries {
-		if _, ok := taken[i]; ok || entry.completeSeries || isSeasonPackEntry(entry) || entry.size < floor || float64(entry.size) > smallerShare*float64(rec.size) {
-			continue
+	pickWithMinDanish := func(minDanish int) (int, bool) {
+		found, bestScore, bestSize := -1, -1, int64(0)
+		for i, entry := range entries {
+			if _, ok := taken[i]; ok || entry.completeSeries || isSeasonPackEntry(entry) || entry.size < floor || float64(entry.size) > smallerShare*float64(rec.size) {
+				continue
+			}
+			q := qualityOrder(entry.release)
+			score := danishScore(entry.release)
+			if q.resolution != 4 || q.source < 3 || score < minDanish || fightPart(entry.release.Title) != 0 || needsDolbyVision(entry.release) {
+				continue
+			}
+			if found < 0 || score > bestScore || score == bestScore && entry.size < bestSize {
+				found, bestScore, bestSize = i, score, entry.size
+			}
 		}
-		q := qualityOrder(entry.release)
-		if q.resolution != 4 || q.source < 3 || danishScore(entry.release) < want || fightPart(entry.release.Title) != 0 || needsDolbyVision(entry.release) {
-			continue
-		}
-		if found < 0 || entry.size < best {
-			found, best = i, entry.size
-		}
+		return found, found >= 0
 	}
-	return found, found >= 0
+	if idx, ok := pickWithMinDanish(want); ok {
+		return idx, true
+	}
+	if recIs4K && want > 0 {
+		return pickWithMinDanish(0)
+	}
+	return 0, false
 }
 
 // Card limits per resolution, after the highlighted cards. The list is kept
