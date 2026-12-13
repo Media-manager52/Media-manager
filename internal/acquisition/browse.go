@@ -166,9 +166,7 @@ type BrowseService struct {
 	mu       sync.Mutex
 	choices  map[string]browseChoice
 	cache    map[BrowseInput]browseCache
-	// OldBoys is queried by title only, so its rows are shared by every
-	// episode in that season/title. Cache them separately from the exact
-	// Newznab episode searches.
+	// OldBoys rows are shared by query, before per-episode filtering.
 	oldBoysCache  map[string]oldBoysBrowseCache
 	seasonCache   map[string]seasonBrowseCache
 	detailCache   map[string]detailBrowseCache
@@ -192,8 +190,8 @@ type seasonBrowseCache struct {
 type oldBoysBrowseCache struct {
 	observations []releases.Observation
 	until        time.Time
-	// partial marks page one while the remaining pages are still being
-	// fetched in the background.
+	// A full page may omit results. Movie searches load the rest in the
+	// background. Series searches can narrow the query instead.
 	partial bool
 }
 
@@ -335,6 +333,9 @@ func (s *BrowseService) search(ctx context.Context, in BrowseInput, allowances m
 					native, clientErr := newOldBoysClient(ctx, s.Search.Store, s.Search.Scheduler, s.Search.OldBoysCredentials, i, s.Search.Transport)
 					if clientErr != nil {
 						e = clientErr
+					} else if in.Kind == catalog.KindSeries {
+						numbering := s.browseNumbering(ctx, media, in)
+						observations, e = s.oldBoysSeries(ctx, native, i, media, in, numbering)
 					} else {
 						observations, oldBoysPartial, e = s.oldBoysBrowseObservations(ctx, native, i.ID.String(), oldBoysBrowseInput(in, media))
 					}
@@ -402,7 +403,8 @@ func (s *BrowseService) search(ctx context.Context, in BrowseInput, allowances m
 				}
 				o = releases.InferTitleFacts(o, time.Now().UTC())
 				if i.Kind == "oldboys" {
-					if !oldBoysBrowseMatches(o, media, in) {
+					// oldBoysSeries has already checked each episode against the frozen mapping.
+					if in.Kind == catalog.KindMovie && !oldBoysBrowseMatches(o, media, in) {
 						continue
 					}
 				} else {
@@ -418,6 +420,9 @@ func (s *BrowseService) search(ctx context.Context, in BrowseInput, allowances m
 					choice:  browseChoice{input: in, integration: i, observation: o, locator: newznab.DownloadLocatorReference(o.DownloadURL, o.NativeGUID), expires: result.ExpiresAt},
 					release: BrowseRelease{Title: o.Title, Indexer: i.Name, Facts: o.Facts, ObservedAt: o.ObservedAt},
 				})
+			}
+			if in.Kind == catalog.KindSeries && i.Kind == "newznab" && len(local) == 0 {
+				slog.Debug("series search without eligible releases", "provider", i.Name, "season", in.Season, "episode", in.Episode, "returned", len(observations), "state", provider.State)
 			}
 			finish(i, provider, local, time.Since(providerStarted), true)
 		}(integration, cfg)
@@ -435,7 +440,7 @@ func (s *BrowseService) search(ctx context.Context, in BrowseInput, allowances m
 			return true
 		}
 		for _, kind := range pending {
-			if kind == "oldboys" {
+			if kind == "oldboys" && time.Since(started) < oldBoysBrowseFirstPageWait {
 				return true
 			}
 		}
@@ -615,10 +620,8 @@ func oldBoysBrowseRequest(in BrowseInput) oldboys.SearchRequest {
 	if in.Kind == catalog.KindSeries {
 		category = oldboys.SeriesCategory
 	}
-	// Ask for the title, not the exact episode: OldBoys' native filter is
-	// title-oriented and the scene scope is enforced after parsing. This also
-	// finds multi-episode uploads that cover the requested episode.
-	//
+	// Start with a title shared across episodes. A full series page can
+	// trigger a narrower query in oldBoysSeries.
 	// A film adds its year. OldBoys matches every word, so the year narrows a
 	// common title (all films named like it, over several pages) to that
 	// film's uploads, usually on one page. Nothing is lost: an OldBoys upload
@@ -656,33 +659,6 @@ func oldBoysSportsEvent(in BrowseInput, media catalog.MediaItem) bool {
 	return false
 }
 
-var oldBoysEpisodeTag = regexp.MustCompile(`(?i)\bS([0-9]{1,3})[ ._-]?E([0-9]{1,3})\b`)
-var oldBoysSeasonTag = regexp.MustCompile(`(?i)(?:^|[.\s_-])S([0-9]{1,2})(?:[.\s_-]|$)`)
-
-func oldBoysBrowseMatches(observation releases.Observation, media catalog.MediaItem, in BrowseInput) bool {
-	if observation.ParseVersion != "oldboys-v1" || !mediaTitleMatches(observation.Title, media) {
-		return false
-	}
-	if in.Kind == catalog.KindMovie {
-		return browseMatches(observation, media, in)
-	}
-	match := oldBoysEpisodeTag.FindStringSubmatch(observation.Title)
-	if len(match) == 3 {
-		season, seasonErr := strconv.Atoi(match[1])
-		episode, episodeErr := strconv.Atoi(match[2])
-		return seasonErr == nil && episodeErr == nil && season == int(in.Season) && episode == int(in.Episode)
-	}
-	// OldBoys often has a complete season pack instead of a single episode.
-	// The player can open the requested episode from the pack just as it does
-	// for a Newznab season pack.
-	pack := oldBoysSeasonTag.FindStringSubmatch(observation.Title)
-	if len(pack) != 2 {
-		return false
-	}
-	season, seasonErr := strconv.Atoi(pack[1])
-	return seasonErr == nil && season == int(in.Season)
-}
-
 func (s *BrowseService) client(i postgres.Integration, c indexerConfig) (*newznab.Client, error) {
 	if err := s.Search.Scheduler.Configure(i.ID.String(), indexers.NewznabBudget(c.MinimumIntervalMS, c.QueryLimit, c.GrabLimit, c.BudgetWindow)); err != nil {
 		return nil, err
@@ -710,16 +686,16 @@ func (s *BrowseService) Download(ctx context.Context, token string) ([]byte, str
 	if !ok || time.Now().After(choice.expires) {
 		return nil, "", BrowseInput{}, ErrBrowseExpired
 	}
-	// Old persisted choices predate the movie identity/year check. Recheck
-	// them before reserving a grab or asking the provider for any bytes.
-	if choice.integration.Kind == "oldboys" && choice.input.Kind == catalog.KindMovie {
+	// Recheck old choices, including spin-offs and changed calendar mappings,
+	// before reserving a grab or asking the provider for any bytes.
+	if choice.integration.Kind == "oldboys" {
 		media, err := s.browseMedia(ctx, choice.input)
 		if err != nil {
 			return nil, "", BrowseInput{}, err
 		}
 		observation := choice.observation
 		observation.ParseVersion = "oldboys-v1"
-		if !oldBoysBrowseMatches(observation, media, choice.input) {
+		if !oldBoysMatch(observation, media, choice.input, s.browseNumbering(ctx, media, choice.input)) {
 			return nil, "", BrowseInput{}, ErrBrowseExpired
 		}
 	}

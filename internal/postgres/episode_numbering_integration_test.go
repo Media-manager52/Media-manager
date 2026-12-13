@@ -22,6 +22,12 @@ func TestFrozenAnnualMappingUsesAvailableSeasonSnapshotsAndExactChild(t *testing
 	if n, err := store.WorkflowEpisodeNumbering(ctx, workflow); err != nil || n.Year != 2024 {
 		t.Fatalf("available season snapshot mapping=%+v err=%v", n, err)
 	}
+	if n, err := store.BrowseEpisodeNumbering(ctx, series.ID, 1); err != nil || n.Year != 2024 || n.Dates["2024-04-08"] != 2 {
+		t.Fatalf("browse mapping=%+v err=%v", n, err)
+	}
+	if n, err := store.BrowseEpisodeNumbering(ctx, series.ID, 2); err != nil || n.Year != 0 {
+		t.Fatalf("unsaved season mapping=%+v err=%v", n, err)
+	}
 	season := &ManualSeason{Number: 2, Monitored: true, PreferSeasonPack: true, Episodes: []ManualEpisode{{Number: 1, ProviderID: "tmdb:3", Title: "Three", AirDate: "2025-04-01"}}}
 	if _, err := store.CreateManualWorkflowForExisting(ctx, series, root, profile, client, season, false, "", "test", now); err != nil {
 		t.Fatal(err)
@@ -76,5 +82,8 @@ func TestFrozenAnnualMappingUsesAvailableSeasonSnapshotsAndExactChild(t *testing
 	}
 	if n, err = store.WorkflowEpisodeNumbering(ctx, workflow); err != nil || n.Year != 0 {
 		t.Fatalf("overlapping annual seasons accepted: %+v err=%v", n, err)
+	}
+	if n, err := store.BrowseEpisodeNumbering(ctx, series.ID, 1); err != nil || n.Year != 0 {
+		t.Fatalf("overlapping browse mapping=%+v err=%v", n, err)
 	}
 }

@@ -4,6 +4,10 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Fixed
+
+- Nuvio and Stremio can find older OldBoys seasons hidden behind newer uploads. Series searches share cached pages, narrow full results by season and episode, and reject spin-offs that only share the beginning of a title. See [OldBoys series searches](docs/operations/oldboys.md#series-searches-in-nuvio-and-stremio).
+
 ## [0.1.0-beta.79] - 2026-12-13
 
 ### Changed
