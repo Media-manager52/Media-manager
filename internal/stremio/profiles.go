@@ -83,6 +83,9 @@ func newProfileHandler(viewers *viewerStore, tracker *playbackTracker, profiles 
 	handlers := make([]http.Handler, len(profiles))
 	noTeen := make([]http.Handler, len(profiles))
 	for i, a := range profiles {
+		if tracker != nil {
+			a.playback = tracker
+		}
 		configs[i], tokens[i] = a.cfg, a.cfg.AddonToken
 		// A kids profile needs its catalog settings. Its snapshot may still
 		// be missing when Media Manager builds it (catalog_refresh.go):

@@ -97,7 +97,20 @@ body{background:transparent}
 .kids .wave{margin-top:26px;width:150px;height:22px}
 .logo.kids{font-family:FR}
 .logo.kids .k{font-family:FR;font-weight:600;letter-spacing:.2em;color:#fff;background:var(--c);border-radius:999px;padding:8px 22px;width:max-content;font-size:28px;text-shadow:none}
-.logo.kids h1{font-family:FR;font-weight:650;letter-spacing:0;text-shadow:0 6px 0 color-mix(in srgb,var(--c) 60%,#000),0 10px 30px rgba(0,0,0,.6)}`;
+.logo.kids h1{font-family:FR;font-weight:650;letter-spacing:0;text-shadow:0 6px 0 color-mix(in srgb,var(--c) 60%,#000),0 10px 30px rgba(0,0,0,.6)}
+/* Kids hub style: bright playful brand card with official logo. */
+.tile.kids-hub{font-family:FR;display:flex;flex-direction:column;align-items:center;justify-content:center;
+ background:radial-gradient(120% 140% at 15% 10%,color-mix(in srgb,var(--c) 68%,#fff) 0%,var(--c) 45%,color-mix(in srgb,var(--c) 42%,#000) 100%)}
+.tile.kids-hub::after{display:none}
+.kids-hub .kh-bg{position:absolute;inset:0;background-size:cover;background-position:center;filter:blur(22px) saturate(1.1);opacity:.22;transform:scale(1.1);z-index:0}
+.kids-hub .kh-brand{position:relative;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;padding:0 90px}
+.kids-hub .kh-img{max-width:740px;max-height:255px;min-height:190px;width:auto;height:auto;object-fit:contain;
+ filter:drop-shadow(0 12px 24px rgba(0,0,0,.38))}
+.kids-hub .kh-img.inv{filter:brightness(0) invert(1) drop-shadow(0 10px 22px rgba(0,0,0,.36))}
+.kids-hub .kh-img.rnd{border-radius:42px;box-shadow:0 18px 40px rgba(0,0,0,.36),0 0 0 8px rgba(255,255,255,.88)}
+.kids-hub .kh-sub{font-family:FR;font-size:32px;font-weight:600;letter-spacing:.04em;color:#fff;
+ background:rgba(0,0,0,.22);border:2px solid rgba(255,255,255,.28);border-radius:999px;padding:10px 32px;
+ text-shadow:0 2px 8px rgba(0,0,0,.35)}`;
 
 const fit = `<script>Promise.all([...document.fonts].map(f=>f.load().catch(()=>{}))).then(()=>document.fonts.ready).then(()=>{
 for(const h of document.querySelectorAll('.tile.kids h1')){let fs=108;h.style.whiteSpace='normal';h.style.width='480px';
@@ -153,8 +166,28 @@ const hubTile = t => {
 <div class="logo hub-logo" style="${vars}" data-file="${t.id}-logo.png">${logoMark}</div>`;
 };
 
+const kidsHubTile = t => {
+  const c = esc(t.color || '#2f8cff');
+  const bg = t.hero ? `<div class="kh-bg" style="background-image:url('${esc(t.hero)}')"></div>` : '';
+  const deco = [[70, 60, 130], [1080, 50, 110], [110, 540, 95], [1090, 560, 120]]
+    .map(([x, y, d]) => `<div class="dot" style="left:${x}px;top:${y}px;width:${d}px;height:${d}px;z-index:1"></div>`).join('')
+    + [[175, 115], [1120, 145], [150, 600], [1135, 585]].map(([x, y]) => `<div class="star" style="left:${x}px;top:${y}px;z-index:1">★</div>`).join('');
+  const cls = [t.invert ? 'inv' : '', t.rounded ? 'rnd' : ''].filter(Boolean).join(' ');
+  const imgCls = cls ? ' ' + cls : '';
+  const mark = t.logo_url
+    ? `<img class="kh-img${imgCls}" src="${esc(t.logo_url)}" alt="${esc(t.title)}">`
+    : `<div class="hub-fallback">${esc(t.title)}</div>`;
+  const logoMark = t.logo_url
+    ? `<img class="${cls}" src="${esc(t.logo_url)}" alt="${esc(t.title)}">`
+    : `<h1>${esc(t.title)}</h1>`;
+  return `<div class="tile kids kids-hub" style="--c:${c}" data-file="${t.id}.jpg">${bg}${deco}
+<div class="kh-brand">${mark}<div class="kh-sub">${esc(t.sub || t.title)}</div></div></div>
+<div class="logo hub-logo" data-file="${t.id}-logo.png">${logoMark}</div>`;
+};
+
 const body = tiles.map(t => {
   if (t.style === 'kids') return kidsTile(t);
+  if (t.style === 'kids-hub') return kidsHubTile(t);
   if (t.style === 'hub') return hubTile(t);
   const [c, l, r] = t.posters.map(u => `background-image:url('${esc(u)}')`);
   const vars = themeVars(t.theme);

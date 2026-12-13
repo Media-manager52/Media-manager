@@ -167,3 +167,62 @@ func TestNuvioStreamingCollectionMapsPlatformHubs(t *testing.T) {
 		t.Fatalf("kids mode should not expose streaming hub collection: %s", kidsBody)
 	}
 }
+
+func TestNuvioKidsHubsCollectionAndTeenFiltering(t *testing.T) {
+	dir := t.TempDir()
+	configPath := filepath.Join(dir, "catalogs-kids.json")
+	snapshotPath := filepath.Join(dir, "snapshot-kids.json")
+	if err := os.WriteFile(configPath, []byte(`{"libraries":[
+		{"id":"kids-kanaler","name":"Kanaler","type":"series","rows":[
+			{"id":"kids-kanaler-ramasjang","name":"DR Ramasjang"}
+		]},
+		{"id":"kids-studier","name":"Studier","type":"movie","rows":[
+			{"id":"kids-studier-disney","name":"Disney"}
+		]},
+		{"id":"unge-serier","name":"Serier for unge","type":"series","teen":true,"rows":[
+			{"id":"unge-serier-dr-ultra","name":"DR Ultra"}
+		]}
+	]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(snapshotPath, []byte(`{"source":"test","catalogs":{
+		"kids-kanaler-ramasjang":[{"id":"tt1","type":"series","name":"Børste"}],
+		"kids-studier-disney":[{"id":"tt2","type":"movie","name":"Frost"}],
+		"unge-serier-dr-ultra":[{"id":"tt3","type":"series","name":"Klassen"}]
+	}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := config{AddonToken: testToken, KidsMode: true, CatalogConfig: configPath, CatalogSnapshot: snapshotPath}
+	a := newAddon(cfg, nil, cinemeta{})
+	server := httptest.NewServer(a.routes())
+	defer server.Close()
+
+	// Full kids profile gets Ramasjang, Disney and DR Ultra.
+	_, body := get(t, server.URL+"/"+testToken+"/collections.json")
+	var cols []nuvioCollection
+	if err := json.Unmarshal([]byte(body), &cols); err != nil {
+		t.Fatalf("unmarshal: %v (%s)", err, body)
+	}
+	if len(cols) != 2 || cols[1].ID != nuvioKidsHubsCollectionID || cols[1].Title != "Kanaler & Studier" {
+		t.Fatalf("expected Børn + Kanaler & Studier, got %s", body)
+	}
+	if len(cols[1].Folders) != 3 || cols[1].Folders[0].ID != "mm-kidshub-ramasjang" || cols[1].Folders[1].ID != "mm-kidshub-disney" || cols[1].Folders[2].ID != "mm-kidshub-dr-ultra" {
+		t.Fatalf("unexpected kids hubs: %+v", cols[1].Folders)
+	}
+
+	// The /uden-unge variant must strip teen-only DR Ultra while keeping Ramasjang and Disney.
+	filtered := httptest.NewServer(newTeenFilter(a, a.routes()))
+	defer filtered.Close()
+	_, body = get(t, filtered.URL+"/"+testToken+"/collections.json")
+	var youngCols []nuvioCollection
+	if err := json.Unmarshal([]byte(body), &youngCols); err != nil {
+		t.Fatalf("unmarshal uden-unge: %v (%s)", err, body)
+	}
+	if len(youngCols) != 2 || len(youngCols[1].Folders) != 2 {
+		t.Fatalf("uden-unge should drop DR Ultra hub, got %s", body)
+	}
+	if strings.Contains(body, "mm-kidshub-dr-ultra") || strings.Contains(body, "unge-serier-dr-ultra") {
+		t.Fatalf("uden-unge leaked teen hub: %s", body)
+	}
+}

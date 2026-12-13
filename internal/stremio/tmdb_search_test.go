@@ -145,14 +145,14 @@ func TestTMDBFullMetaIsDanishWithArtworkFallback(t *testing.T) {
 	t.Cleanup(server.Close)
 	r := newTMDBResolver(server.URL, "token")
 	meta, err := r.FullMeta(context.Background(), "movie", "tmdb:1844141")
-	if err != nil || meta["description"] != "68-årige Susan anholdes" || meta["poster"] != "https://image.tmdb.org/t/p/w500/p.jpg" {
+	if err != nil || meta["description"] != "68-årige Susan anholdes" || meta["poster"] != "https://image.tmdb.org/t/p/w780/p.jpg" {
 		t.Fatalf("meta = %#v, %v", meta, err)
 	}
 	if _, ok := meta["background"]; ok {
 		t.Fatalf("no backdrop exists: %#v", meta)
 	}
 	meta, err = r.FullMeta(context.Background(), "movie", "tmdb:2")
-	if err != nil || meta["name"] != "Udenlandsk" || meta["description"] != "English text" || meta["poster"] != "https://image.tmdb.org/t/p/w500/own.jpg" || englishCalls.Load() != 1 {
+	if err != nil || meta["name"] != "Udenlandsk" || meta["description"] != "English text" || meta["poster"] != "https://image.tmdb.org/t/p/w780/own.jpg" || englishCalls.Load() != 1 {
 		t.Fatalf("meta = %#v, %v, english calls %d", meta, err, englishCalls.Load())
 	}
 }

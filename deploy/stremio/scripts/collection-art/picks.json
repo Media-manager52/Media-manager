@@ -144,6 +144,17 @@
     "mm-hub-paramount": {"network_id": 4330, "logo_path": "/fi83B1oztoS47xxcemFdPMhIzK.svg", "invert": true, "c1": "rgba(29,78,216,0.44)", "c2": "#071433", "glow": "rgba(96,165,250,0.52)", "accent": "#93c5fd", "sub": "Serier & drama"},
     "mm-hub-bbc": {"network_id": 4, "logo_path": "/mVn7xESaTNmjBUyUtGNvDQd3CT1.svg", "invert": true, "c1": "rgba(148,163,184,0.28)", "c2": "#12141a", "glow": "rgba(203,213,225,0.36)", "accent": "#cbd5e1", "sub": "Britisk drama & krimi"}
   },
+  "_kids_hubs": {
+    "mm-kidshub-ramasjang": {"network_id": 3279, "logo_path": "/umufIzcQu8rOaxtPfCNEAyhFsTg.png", "invert": false, "rounded": true, "color": "#ef4444", "sub": "Dansk børne-TV"},
+    "mm-kidshub-disney": {"logo_path": "/oLnOQIYqC9kefk0tnGwlhurexoO.svg", "invert": true, "color": "#2563eb", "sub": "Magiske eventyr"},
+    "mm-kidshub-pixar": {"logo_path": "/1TjvGVDMYsj6JBxOAkUHpPEwLf7.svg", "invert": true, "color": "#0284c7", "sub": "Tegnefilm & sjov"},
+    "mm-kidshub-dreamworks": {"logo_path": "/3BPX5VGBov8SDqTV7wC1L1xShAS.svg", "invert": true, "color": "#4338ca", "sub": "Shrek · Drager · Kung Fu"},
+    "mm-kidshub-illumination": {"logo_path": "/fOG2oY4m1YuYTQh4bMqqZkmgOAI.svg", "invert": true, "color": "#d97706", "sub": "Minions & skøre dyr"},
+    "mm-kidshub-ghibli": {"logo_path": "/uFuxPEZRUcBTEiYIxjHJq62Vr77.svg", "invert": true, "color": "#0f766e", "sub": "Eventyr & fantasi"},
+    "mm-kidshub-nickelodeon": {"network_id": 13, "logo_path": "/aYkLXz4dxHgOrFNH7Jv7Cpy56Ms.svg", "invert": true, "color": "#ea580c", "sub": "SvampeBob & PAW Patrol"},
+    "mm-kidshub-cartoon-network": {"network_id": 56, "logo_path": "/c5OC6oVCg6QP4eqzW6XIq17CQjI.svg", "invert": true, "color": "#db2777", "sub": "Tegnefilm & action"},
+    "mm-kidshub-dr-ultra": {"network_id": 2151, "logo_path": "/udkodZN7FY6iXsYQjPDJwj3ex7H.svg", "invert": false, "color": "#7c3aed", "sub": "Serier for unge"}
+  },
   "mm-unge-film": [
     "Harry Potter og de vises sten",
     "Spider-Man: No Way Home",

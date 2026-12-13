@@ -19,6 +19,7 @@ const (
 	nuvioCollectionID          = "media-manager-libraries"
 	nuvioStreamingCollectionID = "media-manager-streaming"
 	nuvioKidsCollectionID      = "media-manager-kids"
+	nuvioKidsHubsCollectionID  = "media-manager-kids-hubs"
 )
 
 func (a *addon) manifestID() string {
@@ -70,6 +71,9 @@ func (a *addon) collections(w http.ResponseWriter, r *http.Request) {
 		collections := []nuvioCollection{a.buildCollection(ctx)}
 		if streaming, ok := a.streamingCollection(); ok {
 			collections = append(collections, streaming)
+		}
+		if kidsHubs, ok := a.kidsHubsCollection(); ok {
+			collections = append(collections, kidsHubs)
 		}
 		if wrestling, ok := a.wrestlingCollection(ctx); ok {
 			collections = append(collections, wrestling)
@@ -149,9 +153,35 @@ func (a *addon) streamingCollection() (nuvioCollection, bool) {
 	if a.cfg.KidsMode || a.catalogs == nil {
 		return nuvioCollection{}, false
 	}
-	collection := nuvioCollection{ID: nuvioStreamingCollectionID, Title: "Streaming", PinToTop: false, FocusGlowEnabled: true, ViewMode: "TABBED_GRID", Folders: []nuvioFolder{}}
+	return a.hubCollection(nuvioStreamingCollectionID, "Streaming", streamingHubs)
+}
+
+var kidsHubs = []streamingHubSpec{
+	{id: "mm-kidshub-ramasjang", title: "DR Ramasjang", rows: []string{"kids-kanaler-ramasjang"}},
+	{id: "mm-kidshub-disney", title: "Disney", rows: []string{"kids-studier-disney", "kids-kanaler-disney-plus", "kids-kanaler-disney-junior", "kids-kanaler-disney-channel"}},
+	{id: "mm-kidshub-pixar", title: "Pixar", rows: []string{"kids-studier-pixar"}},
+	{id: "mm-kidshub-dreamworks", title: "DreamWorks", rows: []string{"kids-studier-dreamworks"}},
+	{id: "mm-kidshub-illumination", title: "Illumination", rows: []string{"kids-studier-illumination"}},
+	{id: "mm-kidshub-ghibli", title: "Studio Ghibli", rows: []string{"kids-studier-ghibli"}},
+	{id: "mm-kidshub-nickelodeon", title: "Nickelodeon", rows: []string{"kids-kanaler-nickelodeon"}},
+	{id: "mm-kidshub-cartoon-network", title: "Cartoon Network", rows: []string{"kids-kanaler-cartoon-network"}},
+	{id: "mm-kidshub-dr-ultra", title: "DR Ultra", rows: []string{"unge-serier-dr-ultra"}},
+}
+
+// kidsHubsCollection groups the kids channels and animation studios into a
+// visual logo hub row on the kids Nuvio home screen. On the /uden-unge
+// variant, teenFilter automatically strips teen-only hubs such as DR Ultra.
+func (a *addon) kidsHubsCollection() (nuvioCollection, bool) {
+	if !a.cfg.KidsMode || a.catalogs == nil {
+		return nuvioCollection{}, false
+	}
+	return a.hubCollection(nuvioKidsHubsCollectionID, "Kanaler & Studier", kidsHubs)
+}
+
+func (a *addon) hubCollection(id, title string, specs []streamingHubSpec) (nuvioCollection, bool) {
+	collection := nuvioCollection{ID: id, Title: title, PinToTop: false, FocusGlowEnabled: true, ViewMode: "TABBED_GRID", Folders: []nuvioFolder{}}
 	snap := a.currentSnapshot()
-	for _, hub := range streamingHubs {
+	for _, hub := range specs {
 		folder := nuvioFolder{ID: hub.id, Title: hub.title, TileShape: "LANDSCAPE", Sources: []nuvioSource{}}
 		for _, rowID := range hub.rows {
 			def, ok := a.catalogs.byID[rowID]

@@ -1367,7 +1367,11 @@
           "name": "Populære",
           "sort": "votes_desc",
           "limit": 40,
-          "home": true
+          "home": true,
+          "home_months": [
+            11,
+            12
+          ]
         },
         {
           "id": "kids-jul-tegnefilm",
@@ -1448,7 +1452,11 @@
           "name": "Alle",
           "sort": "year_desc",
           "limit": 40,
-          "home": true
+          "home": true,
+          "home_months": [
+            11,
+            12
+          ]
         },
         {
           "id": "kids-julekalendere-new-episodes",

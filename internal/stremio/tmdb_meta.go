@@ -16,7 +16,45 @@ import (
 )
 
 type tmdbImage struct {
-	Path string `json:"file_path"`
+	Path        string  `json:"file_path"`
+	Lang        string  `json:"iso_639_1"`
+	VoteAverage float64 `json:"vote_average"`
+	VoteCount   int     `json:"vote_count"`
+}
+
+func bestTMDBLogo(logos []tmdbImage) string {
+	for _, want := range []string{"da", "en", ""} {
+		var best tmdbImage
+		bestScore := -1.0
+		for _, img := range logos {
+			if !strings.HasPrefix(img.Path, "/") || img.Lang != want {
+				continue
+			}
+			// Prefer raster PNGs over SVGs for maximum compatibility across NuvioTV/Mobile image loaders.
+			if strings.HasSuffix(strings.ToLower(img.Path), ".svg") {
+				continue
+			}
+			score := img.VoteAverage*10 + float64(img.VoteCount)
+			if score > bestScore {
+				best, bestScore = img, score
+			}
+		}
+		if best.Path != "" {
+			return "https://image.tmdb.org/t/p/w500" + best.Path
+		}
+	}
+	return ""
+}
+
+type seasonEpisodeKey struct {
+	season  int
+	episode int
+}
+
+type tmdbDanishEpisode struct {
+	Name     string
+	Overview string
+	Still    string
 }
 
 func (r *tmdbResolver) getJSON(ctx context.Context, endpoint string, into any) error {
@@ -41,11 +79,13 @@ func (r *tmdbResolver) getJSON(ctx context.Context, endpoint string, into any) e
 // tmdbDanishMeta holds the Danish title-page fields TMDB provides for an IMDb
 // title, kept separate from English Meta so indexer searches stay unaffected.
 type tmdbDanishMeta struct {
+	TMDBID      int
 	Name        string
 	Description string
 	Genres      []string
 	Poster      string
 	Background  string
+	Logo        string
 	// matched is true when TMDB returned a detail record, allowing Cinemeta's
 	// English genres to be mapped when TMDB has none.
 	matched bool
@@ -121,8 +161,16 @@ func (r *tmdbResolver) DanishMeta(ctx context.Context, kind, imdb string) (tmdbD
 		Genres           []struct {
 			Name string `json:"name"`
 		} `json:"genres"`
+		Images struct {
+			Logos []tmdbImage `json:"logos"`
+		} `json:"images"`
 	}
-	if err := r.getJSON(ctx, "/"+section+"/"+strconv.Itoa(tmdbID)+"?language=da-DK", &detail); err != nil {
+	detailQuery := url.Values{
+		"language":               {"da-DK"},
+		"append_to_response":     {"images"},
+		"include_image_language": {"da,en,null"},
+	}
+	if err := r.getJSON(ctx, "/"+section+"/"+strconv.Itoa(tmdbID)+"?"+detailQuery.Encode(), &detail); err != nil {
 		return tmdbDanishMeta{}, err
 	}
 	localized, original := strings.TrimSpace(detail.Title), strings.TrimSpace(detail.OriginalTitle)
@@ -137,8 +185,10 @@ func (r *tmdbResolver) DanishMeta(ctx context.Context, kind, imdb string) (tmdbD
 		origLang = strings.TrimSpace(findLanguage)
 	}
 	overlay := tmdbDanishMeta{
+		TMDBID:      tmdbID,
 		Name:        searchName(localized, original, origLang),
 		Description: strings.TrimSpace(detail.Overview),
+		Logo:        bestTMDBLogo(detail.Images.Logos),
 		matched:     true,
 	}
 	if len(detail.Genres) > 0 {
@@ -158,6 +208,108 @@ func (r *tmdbResolver) DanishMeta(ctx context.Context, kind, imdb string) (tmdbD
 	}
 	r.cacheDanish(key, overlay, 24*time.Hour)
 	return overlay, nil
+}
+
+// DanishEpisodes fetches Danish episode titles, overviews and HD still images
+// for the requested seasons of a TMDB series, bounded and cached per season.
+func (r *tmdbResolver) DanishEpisodes(ctx context.Context, tmdbID int, seasons []int) map[seasonEpisodeKey]tmdbDanishEpisode {
+	if r == nil || tmdbID <= 0 || len(seasons) == 0 {
+		return nil
+	}
+	unique := make([]int, 0, len(seasons))
+	seen := map[int]bool{}
+	for _, s := range seasons {
+		if s < 1 || s > 100 || seen[s] {
+			continue
+		}
+		seen[s] = true
+		unique = append(unique, s)
+	}
+	if len(unique) == 0 || len(unique) > 25 {
+		return nil
+	}
+	out := map[seasonEpisodeKey]tmdbDanishEpisode{}
+	var missing []int
+	now := time.Now()
+	r.mu.Lock()
+	for _, s := range unique {
+		key := fmt.Sprintf("da-season:%d:%d", tmdbID, s)
+		if cached, ok := r.cache[key]; ok && now.Before(cached.until) {
+			for k, ep := range cached.episodes {
+				out[k] = ep
+			}
+			continue
+		}
+		missing = append(missing, s)
+	}
+	r.mu.Unlock()
+	if len(missing) == 0 {
+		return out
+	}
+
+	type seasonResult struct {
+		season int
+		eps    map[seasonEpisodeKey]tmdbDanishEpisode
+		ok     bool
+	}
+	results := make([]seasonResult, len(missing))
+	jobs := make(chan int)
+	var workers sync.WaitGroup
+	for range min(4, len(missing)) {
+		workers.Go(func() {
+			for i := range jobs {
+				s := missing[i]
+				var data struct {
+					Episodes []struct {
+						Number   int    `json:"episode_number"`
+						Name     string `json:"name"`
+						Overview string `json:"overview"`
+						Still    string `json:"still_path"`
+					} `json:"episodes"`
+				}
+				if err := r.getJSON(ctx, fmt.Sprintf("/tv/%d/season/%d?language=da-DK", tmdbID, s), &data); err != nil {
+					continue
+				}
+				eps := make(map[seasonEpisodeKey]tmdbDanishEpisode, len(data.Episodes))
+				for _, ep := range data.Episodes {
+					if ep.Number < 1 || ep.Number > 9999 {
+						continue
+					}
+					item := tmdbDanishEpisode{
+						Name:     strings.TrimSpace(ep.Name),
+						Overview: strings.TrimSpace(ep.Overview),
+					}
+					if strings.HasPrefix(ep.Still, "/") {
+						item.Still = "https://image.tmdb.org/t/p/w780" + ep.Still
+					}
+					eps[seasonEpisodeKey{season: s, episode: ep.Number}] = item
+				}
+				results[i] = seasonResult{season: s, eps: eps, ok: true}
+			}
+		})
+	}
+	for i := range missing {
+		jobs <- i
+	}
+	close(jobs)
+	workers.Wait()
+
+	r.mu.Lock()
+	if r.cache == nil || len(r.cache) >= 10000 {
+		r.cache = map[string]tmdbCacheEntry{}
+	}
+	for _, res := range results {
+		if !res.ok {
+			continue
+		}
+		key := fmt.Sprintf("da-season:%d:%d", tmdbID, res.season)
+		r.cache[key] = tmdbCacheEntry{episodes: res.eps, until: time.Now().Add(24 * time.Hour)}
+		for k, ep := range res.eps {
+			out[k] = ep
+		}
+	}
+	r.mu.Unlock()
+	return out
 }
 
 func (r *tmdbResolver) cacheDanish(key string, overlay tmdbDanishMeta, ttl time.Duration) {
@@ -219,6 +371,7 @@ func (r *tmdbResolver) FullMeta(ctx context.Context, kind, id string) (map[strin
 		Images            struct {
 			Posters   []tmdbImage `json:"posters"`
 			Backdrops []tmdbImage `json:"backdrops"`
+			Logos     []tmdbImage `json:"logos"`
 		} `json:"images"`
 	}
 	// Danish text first. Brand-new titles can have artwork that TMDB has not
@@ -262,10 +415,13 @@ func (r *tmdbResolver) FullMeta(ctx context.Context, kind, id string) (map[strin
 		meta["released"] = date + "T00:00:00.000Z"
 	}
 	if strings.HasPrefix(detail.Poster, "/") {
-		meta["poster"] = "https://image.tmdb.org/t/p/w500" + detail.Poster
+		meta["poster"] = "https://image.tmdb.org/t/p/w780" + detail.Poster
 	}
 	if strings.HasPrefix(detail.Backdrop, "/") {
 		meta["background"] = tmdbImageBase + detail.Backdrop
+	}
+	if logo := bestTMDBLogo(detail.Images.Logos); logo != "" {
+		meta["logo"] = logo
 	}
 	if detail.Runtime > 0 {
 		meta["runtime"] = fmt.Sprintf("%d min", detail.Runtime)
@@ -315,7 +471,7 @@ func (r *tmdbResolver) FullMeta(ctx context.Context, kind, id string) (map[strin
 						video["released"] = ep.Date + "T00:00:00.000Z"
 					}
 					if strings.HasPrefix(ep.Still, "/") {
-						video["thumbnail"] = "https://image.tmdb.org/t/p/w500" + ep.Still
+						video["thumbnail"] = "https://image.tmdb.org/t/p/w780" + ep.Still
 					}
 					results[i] = append(results[i], video)
 				}
