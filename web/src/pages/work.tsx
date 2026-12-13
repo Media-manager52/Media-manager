@@ -3,12 +3,13 @@ import { CheckCircle2, ChevronRight, Clock, Download, Search, XCircle } from "lu
 import { useState, type ReactNode } from "react"
 import { Link, useSearchParams } from "react-router"
 
-import { loadAttentionWorkflows, loadWorkflowsByState, type APIWorkflow } from "@/api/client"
+import { loadAttentionWorkflows, loadDashboard, loadWorkflowsByState, type APIWorkflow } from "@/api/client"
 import { Poster, sizedArtwork } from "@/components/poster"
 import { Button, Card, Dot, Empty, ErrorBox, PageHeader, Progress, SearchField, Segmented, ListSkeleton } from "@/components/ui"
 import { formatRelative } from "@/format"
 import { attentionLabel, stateLabel, stateTone, workflowDisplayState } from "@/i18n"
 import { describeVariant, workflowHref } from "@/lib/links"
+import { workflowStep } from "@/lib/workflow-presentation"
 
 type Tab = "henter" | "handling" | "venter" | "afventer" | "faerdig" | "annulleret"
 const tabs: Array<{ value: Tab; label: string }> = [
@@ -51,18 +52,24 @@ export function WorkPage() {
   const [page, setPage] = useState(0)
   const [search, setSearch] = useState("")
   const paged = tab !== "handling"
+  const dashboard = useQuery({ queryKey: ["dashboard"], queryFn: ({ signal }) => loadDashboard(signal), refetchInterval: 60_000 })
   const query = useQuery({
     queryKey: ["workflows", "tab", tab, page],
     queryFn: ({ signal }) => loadTab(tab, page * pageSize, signal),
     refetchInterval: tab === "henter" ? 15_000 : 60_000,
   })
+  const tabOptions = tabs.map((entry) => ({
+    ...entry,
+    count: entry.value === "handling" ? (dashboard.data?.counts.needs_attention || undefined) : undefined,
+  }))
   const needle = search.trim().toLocaleLowerCase("da")
   const items = (query.data ?? []).filter((item) => !needle || item.title.toLocaleLowerCase("da").includes(needle))
+  const showPagination = paged && (page > 0 || (query.data?.length ?? 0) >= pageSize)
   return (
     <>
       <PageHeader title="Arbejde" description="Alt, Media Manager arbejder på: søgninger, hentninger, kontrol og udgivelse til Plex." />
       <div className="mb-5 flex flex-wrap items-center gap-3">
-        <Segmented label="Vis" value={tab} options={tabs} onChange={(value) => { setParams(value === "henter" ? {} : { vis: value }, { replace: true }); setPage(0) }} />
+        <Segmented label="Vis" value={tab} options={tabOptions} onChange={(value) => { setParams(value === "henter" ? {} : { vis: value }, { replace: true }); setPage(0) }} />
         <SearchField value={search} onChange={setSearch} placeholder={paged ? "Filtrér denne side" : "Filtrér titler"} label="Filtrér arbejde" />
       </div>
       {query.error ? <ErrorBox error={query.error} retry={() => query.refetch()} /> : null}
@@ -87,7 +94,7 @@ export function WorkPage() {
           {items.map((workflow) => <WorkRow key={workflow.id} workflow={workflow} tab={tab} />)}
         </ul>
       </Card>
-      {paged ? (
+      {showPagination ? (
         <div className="mt-4 flex items-center justify-between">
           <Button disabled={page === 0} onClick={() => setPage((value) => value - 1)}>Forrige</Button>
           <span className="text-sm text-text-3">Side {page + 1}</span>
@@ -104,7 +111,7 @@ function WorkRow({ workflow, tab }: { workflow: APIWorkflow; tab: Tab }) {
   const progress = workProgress(workflow, tab)
   return (
     <li>
-      <Link to={workflowHref(workflow)} className="grid grid-cols-[2.25rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-2.5 hover:bg-surface-2 md:grid-cols-[2.25rem_minmax(0,1fr)_10rem_9rem_9rem_1rem] md:gap-x-4">
+      <Link to={workflowHref(workflow)} className="grid grid-cols-[2.25rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-2.5 transition-colors hover:bg-surface-2 md:grid-cols-[2.25rem_minmax(0,1fr)_10rem_9rem_9rem_1rem] md:gap-x-4">
         <Poster compact src={sizedArtwork(workflow.poster_url, "w185")} title={workflow.title} kind={workflow.media_kind} className="w-9 rounded-md" />
         <div className="min-w-0">
           <div className="truncate text-sm font-medium">{workflow.title}{workflow.year ? <span className="font-normal text-text-3"> ({workflow.year})</span> : null}</div>
@@ -137,5 +144,16 @@ function workProgress(workflow: APIWorkflow, tab: Tab): ReactNode {
   }
   if (workflow.attention_code) return <span title={attentionLabel(workflow.attention_code)} className="block truncate text-xs text-warn">{attentionLabel(workflow.attention_code)}</span>
   if (workflow.next_rescan_at && tab === "venter") return <span className="block truncate text-xs text-text-3">Ny søgning {formatRelative(workflow.next_rescan_at)}</span>
+  if (tab === "henter") {
+    const step = workflowStep(workflowDisplayState(workflow))
+    if (step.current >= 0) {
+      return (
+        <div className="flex items-center gap-2">
+          <Progress value={step.current + 1} max={8} tone="info" label={`Trin ${step.current + 1} af 8`} />
+          <span className="tabular shrink-0 text-xs text-text-3">{step.current + 1}/8</span>
+        </div>
+      )
+    }
+  }
   return null
 }

@@ -21,7 +21,7 @@ export function MediaCard({ backdrop, poster, title, subtitle, corner, children,
   const wide = sizedArtwork(backdrop, "w780")
   const tall = sizedArtwork(poster, "w342")
   return (
-    <Tag className={cx("flex min-w-0 flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-card", className)}>
+    <Tag className={cx("flex min-w-0 flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-card transition-shadow hover:shadow-lift", className)}>
       <div className="relative h-36 shrink-0 overflow-hidden bg-[#1d1d1f] sm:h-40">
         {wide ? <img src={wide} alt="" loading="lazy" className="absolute inset-0 size-full object-cover" /> : tall ? <img src={tall} alt="" loading="lazy" className="absolute inset-0 size-full scale-110 object-cover opacity-70 blur-xl" /> : null}
         <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-black/0" />
@@ -37,7 +37,7 @@ export function MediaCard({ backdrop, poster, title, subtitle, corner, children,
 }
 
 /** A small frosted link or label for the card's top corner. */
-export const cornerClass = "inline-flex items-center gap-1 rounded-full bg-black/55 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur hover:bg-black/70"
+export const cornerClass = "inline-flex items-center gap-1 rounded-full bg-black/55 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur transition-colors hover:bg-black/70"
 
 /** Placeholder cards while a card list loads. */
 export function CardGridSkeleton({ count = 6 }: { count?: number }) {
