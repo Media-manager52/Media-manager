@@ -54,6 +54,7 @@ The [changelog](../CHANGELOG.md) summarizes changes; the
 
 | Release record | Changes |
 | --- | --- |
+| [releases/v0.1.0-beta.80.md](releases/v0.1.0-beta.80.md) | Eightieth public beta (2026-12-13) improves OldBoys season discovery and series matching. |
 | [releases/v0.1.0-beta.79.md](releases/v0.1.0-beta.79.md) | Seventy-ninth public beta (2026-12-13) speeds up movie and series details in Nuvio and Stremio. |
 | [releases/v0.1.0-beta.78.md](releases/v0.1.0-beta.78.md) | Seventy-eighth public beta (2026-12-13) fixes repeated HTTP 503 responses during Stremio and Nuvio fallback. |
 | [releases/v0.1.0-beta.77.md](releases/v0.1.0-beta.77.md) | Seventy-seventh public beta (2026-12-13): Kids Kanaler & Studier hubs with official TMDB logos, Danish TMDB title logos and episode localization, live ready/family-popular rows and seasonal Christmas home gating |
