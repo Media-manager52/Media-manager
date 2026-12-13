@@ -134,14 +134,14 @@ type streamingHubSpec struct {
 }
 
 var streamingHubs = []streamingHubSpec{
-	{id: "mm-hub-dr", title: "DR", rows: []string{"danish-series-nyt-pa-drtv", "streaming-nyt-pa-drtv", "danish-series-dr", "streaming-dr"}},
-	{id: "mm-hub-tv2", title: "TV 2", rows: []string{"danish-series-nyt-pa-tv-2-play", "streaming-nyt-pa-tv-2-play", "danish-series-tv-2", "streaming-tv-2"}},
-	{id: "mm-hub-netflix", title: "Netflix", rows: []string{"streaming-nyt-pa-netflix", "streaming-netflix", "studier-netflix", "danish-series-nyt-pa-netflix"}},
+	{id: "mm-hub-dr", title: "DR", rows: []string{"streaming-nyt-pa-drtv", "streaming-dr"}},
+	{id: "mm-hub-tv2", title: "TV 2", rows: []string{"streaming-nyt-pa-tv-2-play", "streaming-tv-2"}},
+	{id: "mm-hub-netflix", title: "Netflix", rows: []string{"streaming-nyt-pa-netflix", "streaming-netflix", "studier-netflix"}},
 	{id: "mm-hub-disney", title: "Disney+", rows: []string{"streaming-nyt-pa-disney", "streaming-disney", "studier-disney", "studier-pixar", "studier-marvel", "studier-lucasfilm"}},
 	{id: "mm-hub-hbo-max", title: "HBO Max", rows: []string{"streaming-nyt-pa-hbo-max", "streaming-hbo-max", "studier-warner-bros"}},
 	{id: "mm-hub-apple-tv", title: "Apple TV+", rows: []string{"streaming-apple-tv", "studier-apple"}},
 	{id: "mm-hub-prime", title: "Prime Video", rows: []string{"streaming-prime-video", "studier-amazon"}},
-	{id: "mm-hub-viaplay", title: "Viaplay", rows: []string{"streaming-nyt-pa-viaplay", "streaming-viaplay", "danish-series-nyt-pa-viaplay", "danish-series-viaplay"}},
+	{id: "mm-hub-viaplay", title: "Viaplay", rows: []string{"streaming-nyt-pa-viaplay", "streaming-viaplay"}},
 	{id: "mm-hub-paramount", title: "Paramount+", rows: []string{"streaming-paramount"}},
 	{id: "mm-hub-bbc", title: "BBC", rows: []string{"streaming-bbc"}},
 }
@@ -183,6 +183,7 @@ func (a *addon) hubCollection(id, title string, specs []streamingHubSpec) (nuvio
 	snap := a.currentSnapshot()
 	for _, hub := range specs {
 		folder := nuvioFolder{ID: hub.id, Title: hub.title, TileShape: "LANDSCAPE", Sources: []nuvioSource{}}
+		seenTabs := map[string]bool{}
 		for _, rowID := range hub.rows {
 			def, ok := a.catalogs.byID[rowID]
 			if !ok {
@@ -190,6 +191,13 @@ func (a *addon) hubCollection(id, title string, specs []streamingHubSpec) (nuvio
 			}
 			if snap != nil && !snap.Has(rowID) && !a.episodeRowServed(rowID) {
 				continue
+			}
+			tabKey := strings.ToLower(hubTabLabel(def))
+			if tabKey != "" && seenTabs[tabKey] {
+				continue
+			}
+			if tabKey != "" {
+				seenTabs[tabKey] = true
 			}
 			kind := def.Shelf
 			if kind == "" {
@@ -206,6 +214,13 @@ func (a *addon) hubCollection(id, title string, specs []streamingHubSpec) (nuvio
 		collection.Folders = append(collection.Folders, folder)
 	}
 	return collection, len(collection.Folders) > 0
+}
+
+func hubTabLabel(def catalogDefinition) string {
+	if s := strings.TrimSpace(def.ShortName); s != "" {
+		return s
+	}
+	return strings.TrimSpace(def.Name)
 }
 
 // libraryBackdrop uses the backdrop of a title from the library's first rows,

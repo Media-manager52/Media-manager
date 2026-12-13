@@ -4,6 +4,10 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Fixed
+
+- Nuvio streaming hubs (DR, TV 2, Viaplay, Netflix) no longer show duplicate tab labels (`Nyt på DRTV`, `DR`, `Nyt på TV 2 Play`, `TV 2`, `Viaplay`): redundant `danish-series-*` rows were removed from `streamingHubs` in favor of the complete `streaming-*` rows, and `hubCollection` now deduplicates tabs with identical display names.
+
 ## [0.1.0-beta.80] - 2026-12-13
 
 ### Fixed
