@@ -448,10 +448,10 @@ func applyDanishMeta(meta map[string]any, overlay tmdbDanishMeta) {
 			meta["genres"] = translated
 		}
 	}
-	if overlay.Poster != "" && emptyMetaString(meta["poster"]) {
+	if overlay.Poster != "" && upgradeableMetaArt(meta["poster"]) {
 		meta["poster"] = overlay.Poster
 	}
-	if overlay.Background != "" && emptyMetaString(meta["background"]) {
+	if overlay.Background != "" && upgradeableMetaArt(meta["background"]) {
 		meta["background"] = overlay.Background
 	}
 }
@@ -459,6 +459,17 @@ func applyDanishMeta(meta map[string]any, overlay tmdbDanishMeta) {
 func emptyMetaString(value any) bool {
 	s, ok := value.(string)
 	return !ok || strings.TrimSpace(s) == ""
+}
+
+// upgradeableMetaArt reports whether an artwork field is missing or still uses
+// Cinemeta's low-resolution Metahub thumbnail, so TMDB's w780/w1280 artwork
+// can upgrade it without clobbering bespoke non-Metahub artwork.
+func upgradeableMetaArt(value any) bool {
+	if emptyMetaString(value) {
+		return true
+	}
+	s, _ := value.(string)
+	return strings.Contains(strings.ToLower(s), "metahub.space/")
 }
 
 var danishGenreNames = map[string]string{

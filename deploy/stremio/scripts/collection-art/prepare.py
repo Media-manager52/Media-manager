@@ -1,11 +1,7 @@
 #!/usr/bin/env python3
-"""Pick the posters and hero backdrop for every Nuvio collection tile.
+"""Pick the posters, official network logos and hero backdrops for Nuvio collection tiles.
 
 Usage: prepare.py <addon base url incl. token> <tmdb token file> <out.json>
-Library tiles (and the kids profile's "Børn" tiles, drawn in the colourful
-kids style with the folder colours in picks.json "_colors") use the titles in picks.json (TMDB posters, Danish first, and a
-textless TMDB backdrop for the hero); other tiles (fight sports) use the
-newest posters from their own rows and keep their own hero backdrop.
 """
 import json, os, sys, urllib.parse, urllib.request
 
@@ -54,9 +50,35 @@ def tmdb_art(meta):
             TMDB_IMG + "w1280" + backdrop if backdrop else None)
 
 
+def tmdb_network_logo(hub):
+    # Official vector SVG from TMDB (highest possible sharpness at any size).
+    logo_path = hub.get("logo_path") or ""
+    if logo_path:
+        return TMDB_IMG + "original" + logo_path
+    nid = hub.get("network_id")
+    if not nid:
+        return ""
+    try:
+        imgs = tmdb(f"/network/{nid}/images").get("logos") or []
+        svgs = [i for i in imgs if i.get("file_type") == ".svg"]
+        pick = (svgs or imgs)[0] if (svgs or imgs) else None
+        if pick and pick.get("file_path"):
+            fp = pick["file_path"]
+            if pick.get("file_type") == ".svg" and fp.endswith(".png"):
+                fp = fp[:-4] + ".svg"
+            return TMDB_IMG + "original" + fp
+    except Exception as err:
+        print(f"network {nid}: logo lookup failed ({err})", file=sys.stderr)
+    return ""
+
+
+themes = picks.get("_themes") or {}
+hubs = picks.get("_hubs") or {}
+
 tiles = []
 for collection in fetch(addon + "/collections.json"):
     kids = collection["id"] == "media-manager-kids"
+    streaming_hub = collection["id"] == "media-manager-streaming"
     library = kids or collection["id"] == "media-manager-libraries"
     kicker = "Børn" if kids else "Bibliotek" if library else collection["title"]
     for folder in collection["folders"]:
@@ -71,6 +93,37 @@ for collection in fetch(addon + "/collections.json"):
                 if m.get("poster") and m["id"] not in seen:
                     seen.add(m["id"])
                     metas.append(m)
+        if streaming_hub:
+            hub = hubs.get(folder["id"]) or {}
+            hero = None
+            for m in metas[:3]:
+                _, backdrop = tmdb_art(m)
+                if backdrop:
+                    hero = backdrop
+                    break
+            logo_url = tmdb_network_logo(hub)
+            logo_svg = ""
+            if logo_url and hub.get("white_ink") and logo_url.endswith(".svg"):
+                try:
+                    with urllib.request.urlopen(logo_url, timeout=20) as r:
+                        logo_svg = r.read().decode("utf-8", "ignore")
+                except Exception as err:
+                    print(f"{folder['id']}: svg inline failed ({err})", file=sys.stderr)
+            tiles.append({
+                "id": folder["id"],
+                "title": folder["title"],
+                "kicker": "Streaming",
+                "sub": hub.get("sub") or "Serier & film",
+                "style": "hub",
+                "logo_url": logo_url,
+                "logo_svg": logo_svg,
+                "invert": bool(hub.get("invert", True)),
+                "rounded": bool(hub.get("rounded", False)),
+                "hero": hero,
+                "theme": {k: hub[k] for k in ("c1", "c2", "glow", "accent") if k in hub},
+            })
+            print(f"{folder['id']}: hub logo={'yes' if logo_url else 'no'} hero={'yes' if hero else 'no'}")
+            continue
         if library:
             by_name = {m["name"]: m for m in metas}
             chosen = [by_name[n] for n in picks.get(folder["id"], []) if n in by_name]
@@ -87,9 +140,18 @@ for collection in fetch(addon + "/collections.json"):
             posters.append(poster or m["poster"])
             if i == 0 and library:
                 hero = backdrop
-        # The teen section on the kids profile says so on its tiles.
-        tile_kicker = "Unge" if kids and folder["id"].startswith("mm-unge-") else kicker
-        tiles.append({"id": folder["id"], "title": folder["title"], "tile_title": picks.get("_titles", {}).get(folder["id"], folder["title"]), "kicker": tile_kicker, "posters": posters, "hero": hero,
-                      "style": "kids" if kids else "", "color": picks.get("_colors", {}).get(folder["id"], "")})
+        theme = themes.get(folder["id"]) or {}
+        tile_kicker = "Unge" if kids and folder["id"].startswith("mm-unge-") else (theme.get("kicker") or kicker)
+        tiles.append({
+            "id": folder["id"],
+            "title": folder["title"],
+            "tile_title": picks.get("_titles", {}).get(folder["id"], folder["title"]),
+            "kicker": tile_kicker,
+            "posters": posters,
+            "hero": hero,
+            "style": "kids" if kids else "",
+            "color": picks.get("_colors", {}).get(folder["id"], ""),
+            "theme": {k: theme[k] for k in ("c1", "c2", "glow", "accent") if k in theme},
+        })
         print(f"{folder['id']}: {', '.join(m['name'] for m in chosen)}")
 json.dump(tiles, open(out_path, "w"), ensure_ascii=False, indent=1)

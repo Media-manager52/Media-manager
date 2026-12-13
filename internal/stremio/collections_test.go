@@ -94,3 +94,76 @@ func TestNuvioCollectionHasOneTilePerLibrary(t *testing.T) {
 		t.Fatalf("wrong type served: %s", body)
 	}
 }
+
+func TestNuvioStreamingCollectionMapsPlatformHubs(t *testing.T) {
+	dir := t.TempDir()
+	configPath := filepath.Join(dir, "catalogs.json")
+	snapshotPath := filepath.Join(dir, "snapshot.json")
+	if err := os.WriteFile(configPath, []byte(`{"libraries":[
+		{"id":"danish-series","name":"Danske serier","type":"series","rows":[
+			{"id":"danish-series-nyt-pa-drtv","name":"Nyt på DRTV"},
+			{"id":"danish-series-dr","name":"DR"},
+			{"id":"danish-series-tv-2","name":"TV 2"}
+		]},
+		{"id":"streaming","name":"Streaming","type":"series","rows":[
+			{"id":"streaming-nyt-pa-netflix","name":"Nyt på Netflix"},
+			{"id":"streaming-netflix","name":"Netflix"},
+			{"id":"streaming-bbc","name":"BBC"}
+		]}
+	]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(snapshotPath, []byte(`{"source":"test","catalogs":{
+		"danish-series-nyt-pa-drtv":[{"id":"tt1","type":"series","name":"Borgen"}],
+		"danish-series-dr":[{"id":"tt1","type":"series","name":"Borgen"}],
+		"danish-series-tv-2":[{"id":"tt2","type":"series","name":"Badehotellet"}],
+		"streaming-netflix":[{"id":"tt3","type":"series","name":"Stranger Things"}]
+	}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := config{AddonToken: testToken, CatalogConfig: configPath, CatalogSnapshot: snapshotPath}
+	a := newAddon(cfg, nil, cinemeta{})
+	server := httptest.NewServer(a.routes())
+	defer server.Close()
+
+	response, body := get(t, server.URL+"/"+testToken+"/collections.json")
+	if response.StatusCode != 200 {
+		t.Fatalf("collections: %d %s", response.StatusCode, body)
+	}
+	var collections []nuvioCollection
+	if err := json.Unmarshal([]byte(body), &collections); err != nil {
+		t.Fatalf("unmarshal: %v (%s)", err, body)
+	}
+	if len(collections) != 2 || collections[1].ID != nuvioStreamingCollectionID || collections[1].Title != "Streaming" {
+		t.Fatalf("expected Biblioteker + Streaming collections, got %s", body)
+	}
+	streaming := collections[1]
+	if streaming.PinToTop || !streaming.FocusGlowEnabled || streaming.ViewMode != "TABBED_GRID" {
+		t.Fatalf("streaming collection metadata=%+v", streaming)
+	}
+	// DR, TV 2, Netflix have populated rows; BBC is empty in snapshot so it must be omitted.
+	if len(streaming.Folders) != 3 {
+		t.Fatalf("expected 3 hubs, got %+v", streaming.Folders)
+	}
+	if streaming.Folders[0].ID != "mm-hub-dr" || len(streaming.Folders[0].Sources) != 2 || streaming.Folders[0].Sources[0].Type != "Danske serier" {
+		t.Fatalf("DR hub=%+v", streaming.Folders[0])
+	}
+	if streaming.Folders[1].ID != "mm-hub-tv2" || len(streaming.Folders[1].Sources) != 1 {
+		t.Fatalf("TV 2 hub=%+v", streaming.Folders[1])
+	}
+	if streaming.Folders[2].ID != "mm-hub-netflix" || len(streaming.Folders[2].Sources) != 1 || streaming.Folders[2].Sources[0].CatalogID != "streaming-netflix" {
+		t.Fatalf("Netflix hub=%+v", streaming.Folders[2])
+	}
+
+	// Kids profile must never emit the adult Streaming hub collection.
+	kidsCfg := cfg
+	kidsCfg.KidsMode = true
+	kids := newAddon(kidsCfg, nil, cinemeta{})
+	kidsServer := httptest.NewServer(kids.routes())
+	defer kidsServer.Close()
+	_, kidsBody := get(t, kidsServer.URL+"/"+testToken+"/collections.json")
+	if strings.Contains(kidsBody, nuvioStreamingCollectionID) {
+		t.Fatalf("kids mode should not expose streaming hub collection: %s", kidsBody)
+	}
+}

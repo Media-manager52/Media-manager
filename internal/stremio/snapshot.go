@@ -25,6 +25,7 @@ type catalogSnapshotItem struct {
 	Type        string   `json:"type"`
 	Name        string   `json:"name"`
 	Poster      string   `json:"poster"`
+	Background  string   `json:"background,omitempty"`
 	ReleaseInfo string   `json:"releaseInfo"`
 	IMDbRating  *float64 `json:"imdbRating"`
 	Genres      []string `json:"genres"`

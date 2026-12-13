@@ -452,7 +452,7 @@ func TestMetaDanishOverlayPreservesVideosAndFallbacks(t *testing.T) {
 	if !reflect.DeepEqual(meta["genres"], wantGenres) {
 		t.Fatalf("genres=%#v, want %#v", meta["genres"], wantGenres)
 	}
-	if meta["poster"] != "https://image.tmdb.org/t/p/w500/got.jpg" || meta["background"] != tmdbImageBase+"/got-bg.jpg" {
+	if meta["poster"] != "https://image.tmdb.org/t/p/w780/got.jpg" || meta["background"] != tmdbImageBase+"/got-bg.jpg" {
 		t.Fatalf("missing Cinemeta artwork should be filled from TMDB: poster=%v background=%v", meta["poster"], meta["background"])
 	}
 	wantVideos := []any{
@@ -579,5 +579,39 @@ func TestMetaDanishOverlayDoesNotPolluteEnglishTMDBCache(t *testing.T) {
 	danish, err := a.tmdb.DanishMeta(context.Background(), "movie", "tt2294629")
 	if err != nil || danish.Name != "Frost" || detailCalls.Load() != 1 {
 		t.Fatalf("DanishMeta = %#v, err=%v, detailCalls=%d", danish, err, detailCalls.Load())
+	}
+}
+
+func TestMetaUpgradesLowResMetahubArtworkToTMDB(t *testing.T) {
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/meta/movie/tt2294629.json":
+			_, _ = io.WriteString(w, `{"meta":{
+				"id":"tt2294629","type":"movie","name":"Frozen",
+				"poster":"https://images.metahub.space/poster/small/tt2294629/img",
+				"background":"https://images.metahub.space/background/medium/tt2294629/img"
+			}}`)
+		case "/find/tt2294629":
+			_, _ = io.WriteString(w, `{"movie_results":[{"id":109445,"title":"Frozen","original_title":"Frozen","original_language":"en"}]}`)
+		case "/movie/109445":
+			_, _ = io.WriteString(w, `{"title":"Frost","original_title":"Frozen","original_language":"en","poster_path":"/hd-poster.jpg","backdrop_path":"/hd-backdrop.jpg"}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer provider.Close()
+
+	a := newAddon(config{AddonToken: testToken, TMDBBaseURL: provider.URL, TMDBToken: "test-token"}, nil, cinemeta{base: provider.URL, client: provider.Client()})
+	w := httptest.NewRecorder()
+	a.routes().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/"+testToken+"/meta/movie/tt2294629.json", nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+	}
+	meta := decodeMetaResponse(t, w)
+	if meta["poster"] != "https://image.tmdb.org/t/p/w780/hd-poster.jpg" {
+		t.Fatalf("metahub poster was not upgraded to TMDB w780: %v", meta["poster"])
+	}
+	if meta["background"] != tmdbImageBase+"/hd-backdrop.jpg" {
+		t.Fatalf("metahub background was not upgraded to TMDB w1280: %v", meta["background"])
 	}
 }

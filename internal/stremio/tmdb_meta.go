@@ -151,7 +151,7 @@ func (r *tmdbResolver) DanishMeta(ctx context.Context, kind, imdb string) (tmdbD
 		overlay.Genres = genres
 	}
 	if strings.HasPrefix(detail.Poster, "/") {
-		overlay.Poster = "https://image.tmdb.org/t/p/w500" + detail.Poster
+		overlay.Poster = "https://image.tmdb.org/t/p/w780" + detail.Poster
 	}
 	if strings.HasPrefix(detail.Backdrop, "/") {
 		overlay.Background = tmdbImageBase + detail.Backdrop

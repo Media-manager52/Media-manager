@@ -4,6 +4,17 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Added
+
+- Dedicated **Streaming** Nuvio collection (`media-manager-streaming`) on the adult profile with 10 platform hubs (DR, TV 2, Netflix, Disney+, HBO Max, Apple TV+, Prime Video, Viaplay, Paramount+, BBC) rendered with official TMDB vector/HD brand logos and matching ambient backdrops.
+- Three new Nuvio stream badges (`BIBLIOTEK`, `SÆSONPAKKE`, `MINDRE FIL`) in `badges.json` and `internal/stremio/assets/badges/`.
+
+### Changed
+
+- Redesigned adult Nuvio collection tiles with per-library dark-cinema colour palettes, bespoke kickers, and matching transparent title logos (`collection-art/picks.json`, `prepare.py`, `render.mjs`).
+- Upgraded Nuvio stream choice cards to a cleaner 2-line scannable layout (language/subtitles/HDR on line 1, audio/source/size on line 2) and refreshed all 14 PNG stream badges with sleek glass/cinema gradients.
+- Upgraded TMDB artwork resolution (`w780` posters, `w1280` hero backdrops) across catalog snapshots and title metadata, upgrading low-resolution `metahub.space` artwork automatically, and added Danish descriptions and Danish genres to adult catalog responses.
+
 ## [0.1.0-beta.75] - 2026-12-13
 
 ### Added

@@ -249,7 +249,7 @@ func TestUsenetReleasePresentationIsCompact(t *testing.T) {
 	}}
 	stream := a.usenet.releaseStream(r, cardPlain)
 	title := stream["title"].(string)
-	want := "Danske undertekster · Dolby Atmos · Blu-ray · 4,7 GB"
+	want := "Danske undertekster\nDolby Atmos · Blu-ray · 4,7 GB"
 	if title != want {
 		t.Fatalf("stream title:\n%s\nwant:\n%s", title, want)
 	}
@@ -257,7 +257,7 @@ func TestUsenetReleasePresentationIsCompact(t *testing.T) {
 	if hints["filename"] != r.Title+".mkv" || hints["videoSize"] != int64(5000000000) || stream["url"] != a.baseURL()+"/usenet/"+choiceID || hints["bingeGroup"] != "media-manager-1080p" {
 		t.Fatal("compact cards changed the original filename, size or playback target")
 	}
-	for _, noise := range []string{"Prepare on play", "sources", "Unknown", "Media Manager", "NZBFinder", "Indekser", "HEVC", "\n"} {
+	for _, noise := range []string{"Prepare on play", "sources", "Unknown", "Media Manager", "NZBFinder", "Indekser", "HEVC"} {
 		if strings.Contains(title+stream["name"].(string), noise) {
 			t.Fatalf("stream card still shows %q: %s", noise, title)
 		}
@@ -615,7 +615,7 @@ func TestStreamCardPresentation(t *testing.T) {
 			t.Errorf("role %d: name=%q want %q", role, name, want)
 		}
 	}
-	if text := a.usenet.releaseStream(usenetRelease{ID: "id", Title: "Movie.1080p.WEB-DL"}, cardSmaller)["title"]; text != "God hvis nettet driller · Streamingtjeneste" {
+	if text := a.usenet.releaseStream(usenetRelease{ID: "id", Title: "Movie.1080p.WEB-DL"}, cardSmaller)["title"]; text != "God hvis nettet driller\nStreamingtjeneste" {
 		t.Errorf("smaller text=%q", text)
 	}
 }
@@ -748,11 +748,11 @@ func TestDanishAudioStandsOut(t *testing.T) {
 		audio  string
 		danish bool
 	}{
-		{usenetRelease{ID: "a", Indexer: "X", Title: "Inside.Out.2.2024.DANiSH.HDR.2160p.WEB.H265-TOOSA", Facts: []releaseFact{{Name: "language", Values: []string{"da"}, State: "inferred"}}}, "4K HDR", "Dansk tale · Streamingtjeneste", true},
-		{usenetRelease{ID: "b", Indexer: "X", Title: "Movie.2024.1080p.WEB-DL.DKDUB.DDP5.1-GRP"}, "1080p", "Dansk tale · Dolby Digital+ 5.1 · Streamingtjeneste", true},
-		{usenetRelease{ID: "c", Indexer: "X", Title: "Movie.2024.1080p.MULTi.Dansk.Tale.AC3-GRP"}, "1080p", "Dansk tale · Dolby Digital", true},
-		{usenetRelease{ID: "d", Indexer: "X", Title: "Movie.2024.1080p.BluRay.AC3", Facts: []releaseFact{{Name: "audio_languages", Values: []string{"en", "de", "da", "fr"}, State: "observed"}}}, "1080p", "Dansk tale · Dolby Digital · Blu-ray", true},
-		{usenetRelease{ID: "e", Indexer: "X", Title: "Frozen.2013.NORDiC.ENG.2160p.BluRay.TrueHD.7.1.Atmos.x265-NorTekst"}, "4K", "Engelsk og måske dansk tale · Sandsynligvis danske undertekster · Dolby Atmos 7.1 · Blu-ray", false},
+		{usenetRelease{ID: "a", Indexer: "X", Title: "Inside.Out.2.2024.DANiSH.HDR.2160p.WEB.H265-TOOSA", Facts: []releaseFact{{Name: "language", Values: []string{"da"}, State: "inferred"}}}, "4K HDR", "Dansk tale\nStreamingtjeneste", true},
+		{usenetRelease{ID: "b", Indexer: "X", Title: "Movie.2024.1080p.WEB-DL.DKDUB.DDP5.1-GRP"}, "1080p", "Dansk tale\nDolby Digital+ 5.1 · Streamingtjeneste", true},
+		{usenetRelease{ID: "c", Indexer: "X", Title: "Movie.2024.1080p.MULTi.Dansk.Tale.AC3-GRP"}, "1080p", "Dansk tale\nDolby Digital", true},
+		{usenetRelease{ID: "d", Indexer: "X", Title: "Movie.2024.1080p.BluRay.AC3", Facts: []releaseFact{{Name: "audio_languages", Values: []string{"en", "de", "da", "fr"}, State: "observed"}}}, "1080p", "Dansk tale\nDolby Digital · Blu-ray", true},
+		{usenetRelease{ID: "e", Indexer: "X", Title: "Frozen.2013.NORDiC.ENG.2160p.BluRay.TrueHD.7.1.Atmos.x265-NorTekst"}, "4K", "Engelsk og måske dansk tale · Sandsynligvis danske undertekster\nDolby Atmos 7.1 · Blu-ray", false},
 		{usenetRelease{ID: "f", Indexer: "X", Title: "The.Danish.Girl.2015.1080p.BluRay.DTS-GRP"}, "1080p", "DTS · Blu-ray", false},
 	}
 	for _, tc := range cases {
