@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -160,10 +161,13 @@ func (c *tvdbClient) Episodes(ctx context.Context, imdb string) ([]tvdbEpisode, 
 	c.mu.Lock()
 	cached, ok := c.cache[imdb]
 	c.mu.Unlock()
-	if ok && time.Now().Before(cached.until) {
+	if ok && time.Now().Before(cached.until) && (cached.err != nil || time.Until(cached.until) > titleRefreshAhead) {
 		return cached.episodes, cached.err
 	}
 	episodes, err := c.fetchEpisodes(ctx, imdb)
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
 	if errors.Is(err, errNotOnTVDB) {
 		episodes, err = nil, nil
 	}
@@ -278,17 +282,6 @@ func (c cinemeta) RawMeta(ctx context.Context, kind, imdb string) (map[string]an
 	return envelope.Meta, nil
 }
 
-type seriesMetaEntry struct {
-	body  []byte
-	until time.Time
-}
-
-type seriesMetaCache struct {
-	mu      sync.Mutex
-	entries map[string]seriesMetaEntry
-	locks   sync.Map // imdb -> *sync.Mutex, one fetch per title at a time
-}
-
 func (a *addon) meta(w http.ResponseWriter, r *http.Request) {
 	kind := r.PathValue("type")
 	id := strings.TrimSuffix(r.PathValue("id"), ".json")
@@ -334,17 +327,10 @@ func (a *addon) meta(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *addon) contentMeta(ctx context.Context, kind, id string) ([]byte, error) {
-	key := kind + ":" + id
-	if body, ok := a.metaCache.get(key); ok {
-		return body, nil
-	}
-	lock, _ := a.metaCache.locks.LoadOrStore(key, &sync.Mutex{})
-	lock.(*sync.Mutex).Lock()
-	defer lock.(*sync.Mutex).Unlock()
-	if body, ok := a.metaCache.get(key); ok {
-		return body, nil
-	}
+	return a.loadTitlePage(ctx, kind, id, false)
+}
 
+func (a *addon) fetchTitlePage(ctx context.Context, kind, id string, background bool) ([]byte, error) {
 	providerCtx, cancel := context.WithTimeout(ctx, metaFetchTimeout)
 	defer cancel()
 	isIMDb := imdbIDPattern.MatchString(id)
@@ -368,7 +354,11 @@ func (a *addon) contentMeta(ctx context.Context, kind, id string) ([]byte, error
 	go func() {
 		defer close(danishDone)
 		if wantDanish {
-			danish, danishErr = a.tmdb.DanishMeta(danishCtx, kind, id)
+			var hint int
+			if item, ok := a.currentSnapshot().Lookup(id); ok && item.Type == kind {
+				hint = item.TMDBID
+			}
+			danish, danishErr = a.tmdb.danishMeta(danishCtx, kind, id, hint)
 		}
 	}()
 	var meta map[string]any
@@ -382,10 +372,12 @@ func (a *addon) contentMeta(ctx context.Context, kind, id string) ([]byte, error
 	if !fromCinemeta {
 		danishCancel()
 	}
-	<-tvdbDone
 	<-danishDone
 	ttl := metaCacheTTL
 	if !fromCinemeta {
+		if background {
+			return nil, err
+		}
 		fallbackCtx, fallbackCancel := context.WithTimeout(ctx, 25*time.Second)
 		defer fallbackCancel()
 		meta, err = a.tmdb.FullMeta(fallbackCtx, kind, id)
@@ -408,6 +400,28 @@ func (a *addon) contentMeta(ctx context.Context, kind, id string) ([]byte, error
 			applyDanishMeta(meta, danish)
 		}
 	}
+	// Cinemeta already identifies the seasons. Fetch their Danish text while
+	// TVDB checks for missing episodes, then request only newly added seasons.
+	localize := kind == "series" && fromCinemeta && wantDanish && danishErr == nil && danish.TMDBID > 0
+	var seasons []int
+	var localized map[seasonEpisodeKey]tmdbDanishEpisode
+	epBudget := 4 * time.Second
+	lookup := func(numbers []int) map[seasonEpisodeKey]tmdbDanishEpisode {
+		start := time.Now()
+		epCtx, stop := context.WithTimeout(ctx, epBudget)
+		defer stop()
+		eps, complete := a.tmdb.DanishEpisodes(epCtx, danish.TMDBID, numbers)
+		epBudget -= time.Since(start)
+		if !complete {
+			ttl = metaErrorCacheTTL
+		}
+		return eps
+	}
+	if localize {
+		seasons = videoSeasons(meta)
+		localized = lookup(seasons)
+	}
+	<-tvdbDone
 	added := 0
 	if tvdbErr != nil {
 		// Cinemeta alone is still a complete answer; serve it unextended.
@@ -418,12 +432,12 @@ func (a *addon) contentMeta(ctx context.Context, kind, id string) ([]byte, error
 	if added > 0 {
 		logf("meta %s: added %d episode(s) from TVDB", id, added)
 	}
-	if kind == "series" && fromCinemeta && wantDanish && danishErr == nil && danish.TMDBID > 0 {
-		if seasons := videoSeasons(meta); len(seasons) > 0 {
-			epCtx, epCancel := context.WithTimeout(ctx, 4*time.Second)
-			eps := a.tmdb.DanishEpisodes(epCtx, danish.TMDBID, seasons)
-			epCancel()
-			applyDanishEpisodes(meta, eps)
+	applyDanishEpisodes(meta, localized)
+	if added > 0 && localize {
+		all := videoSeasons(meta)
+		if len(all) > len(seasons) && len(all) <= maxDanishSeasons {
+			extra := slices.DeleteFunc(all, func(n int) bool { return slices.Contains(seasons, n) })
+			applyDanishEpisodes(meta, lookup(extra))
 		}
 	}
 	body, err := json.Marshal(map[string]any{"meta": meta})
@@ -433,7 +447,9 @@ func (a *addon) contentMeta(ctx context.Context, kind, id string) ([]byte, error
 	if tvdbErr != nil || (fromCinemeta && danishErr != nil) {
 		ttl = metaErrorCacheTTL
 	}
-	a.metaCache.put(key, body, ttl)
+	if ctx.Err() == nil && (!background || ttl == metaCacheTTL) {
+		a.metaCache.put(kind+":"+id, body, ttl)
+	}
 	return body, nil
 }
 
@@ -631,34 +647,6 @@ func translateDanishGenres(raw any) []string {
 		}
 	}
 	return translated
-}
-
-func (c *seriesMetaCache) get(imdb string) ([]byte, bool) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	entry, ok := c.entries[imdb]
-	if !ok || time.Now().After(entry.until) {
-		return nil, false
-	}
-	return entry.body, true
-}
-
-func (c *seriesMetaCache) put(imdb string, body []byte, ttl time.Duration) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.entries == nil {
-		c.entries = map[string]seriesMetaEntry{}
-	}
-	now := time.Now()
-	for key, entry := range c.entries {
-		if now.After(entry.until) {
-			delete(c.entries, key)
-		}
-	}
-	if len(c.entries) >= 2048 {
-		c.entries = map[string]seriesMetaEntry{}
-	}
-	c.entries[imdb] = seriesMetaEntry{body: body, until: now.Add(ttl)}
 }
 
 // addMissingEpisodes appends TVDB episodes that Cinemeta's list lacks and

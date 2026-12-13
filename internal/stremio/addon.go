@@ -56,8 +56,9 @@ type addon struct {
 
 	requestLocks sync.Map // request key -> *sync.Mutex
 
-	metaCache seriesMetaCache
-	episodes  *episodeSchedule // nil without episode rows
+	metaCache  titleCache
+	titleQueue *titleQueue
+	episodes   *episodeSchedule // nil without episode rows
 
 	collectionsMu    sync.Mutex
 	wrestling        wrestlingCache
@@ -951,6 +952,9 @@ func (a *addon) snapshotCatalog(w http.ResponseWriter, r *http.Request, catalogI
 			meta["description"] = item.Description
 		}
 		metas = append(metas, meta)
+	}
+	if !searchOnly && extraRaw == "" {
+		a.queueTitlePages(r.Context(), kind, metas)
 	}
 	writeJSON(w, http.StatusOK, 300, map[string]any{"metas": metas})
 }

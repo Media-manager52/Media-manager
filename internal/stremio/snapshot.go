@@ -21,6 +21,7 @@ type catalogSnapshot struct {
 }
 
 type catalogSnapshotItem struct {
+	TMDBID      int      `json:"tmdb_id,omitempty"`
 	ID          string   `json:"id"`
 	Type        string   `json:"type"`
 	Name        string   `json:"name"`

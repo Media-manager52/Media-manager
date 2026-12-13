@@ -4,6 +4,10 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Changed
+
+- Nuvio and Stremio can open title pages faster. Media Manager prepares details for the first cards in catalog rows, reuses verified TMDB identities and loads Danish episode details while TVDB checks for missing episodes. Recent complete pages survive restarts within their six-hour lifetime. See [title cache settings](docs/operations/manual-install.md#nuvio-and-stremio-title-details).
+
 ## [0.1.0-beta.78] - 2026-12-13
 
 ### Fixed

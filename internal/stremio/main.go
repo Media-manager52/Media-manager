@@ -430,6 +430,7 @@ func NewServer(ctx context.Context, options Options) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
+	startTitlePages(ctx, profiles)
 	for _, profile := range profiles {
 		go profile.watchCatalog(ctx)
 		go profile.runEpisodeSchedule(ctx)

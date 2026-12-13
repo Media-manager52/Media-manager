@@ -267,3 +267,27 @@ and a four-second deadline. Successful samples are reused for ten minutes;
 transient failures for thirty seconds. It never retrieves an NZB or uploads a
 release. `sampled` describes only these byte ranges, not complete-file integrity,
 video decoding or an exact playback timestamp. No AltMount credential is returned.
+
+### Nuvio and Stremio title details
+
+The addon prepares metadata for up to three visible cards when a client opens
+an unfiltered snapshot, ready or family popularity row. Search results and
+later pages do not trigger this work. The worker sends IMDb title IDs to the
+configured metadata services. It never requests streams, searches indexers
+or submits files to AltMount. Set `STREMIO_TITLE_PREFETCH=false` in the addon
+environment to disable speculative requests and early refresh.
+
+Both profiles share one worker with 24 queue slots. It waits two seconds
+between attempts and allows up to 240 title attempts per process per calendar
+day. A series can require several provider requests. Foreground lookups bypass
+the queue and can join a fetch already in progress. Existing catalogs work
+without a rebuild. New catalog snapshots include a TMDB ID so the addon can
+skip a lookup when TMDB confirms the IMDb ID.
+
+Each profile caches up to 2,048 responses and 32 MiB of response bodies in
+memory. A complete page lasts six hours. Opening a page in the last 30 minutes
+can trigger a background refresh. The addon periodically saves up to 8 MiB of
+recent complete responses to a private file in the profile state directory
+(`title-pages.json` or `title-pages-kids.json`). These files contain title IDs
+and public metadata, which can reveal browsing interests. Restarting preserves
+the original expiry. A missing or unreadable cache falls back to normal lookups.
