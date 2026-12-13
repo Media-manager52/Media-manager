@@ -211,6 +211,20 @@ func (u *usenetService) evictPreparedByPath(raw string) {
 			u.saveHealthLocked()
 		}
 	}
+	for id, stream := range u.streams {
+		if stream == nil || stream.Error != "" || stream.URL == "" {
+			continue
+		}
+		select {
+		case <-stream.done:
+		default:
+			continue
+		}
+		if streamPath, ok := preparedPath(stream.URL); ok && streamPath == prepared {
+			delete(u.streams, id)
+			_ = os.Remove(u.recordPath(id))
+		}
+	}
 	for _, pack := range u.history.Packs {
 		if measuredUpload(pack.URL, prepared, true) && pack.Release != "" {
 			changed = append(changed, pack.Release)
@@ -250,4 +264,30 @@ func (u *usenetService) hideUnhealthyFile(raw string, info choiceInfo) {
 		u.a.invalidateRelease(info.title)
 	}
 	u.blockRelease(info.healthKey, info.indexer, info.title)
+}
+
+// checkPreparedHealthy verifies that a prepared file about to be reused in a
+// stream list has not been marked degraded or corrupted by AltMount. Results
+// are memoized per path in checked so duplicate indexers share one lookup.
+func (u *usenetService) checkPreparedHealthy(ctx context.Context, raw string, info choiceInfo, checked map[string]bool) bool {
+	prepared, ok := preparedPath(raw)
+	if !ok {
+		return false
+	}
+	if unhealthy, seen := checked[prepared]; seen {
+		return !unhealthy
+	}
+	unhealthy := u.sourceUnhealthy(ctx, prepared)
+	if checked != nil {
+		checked[prepared] = unhealthy
+	}
+	if unhealthy {
+		logf("Evicting unhealthy prepared release %s before listing", info.title)
+		u.evictPreparedByPath(prepared)
+		if !info.seasonPack {
+			u.evictPrepared(info.title)
+		}
+		return false
+	}
+	return true
 }

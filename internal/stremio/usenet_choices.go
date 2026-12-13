@@ -134,7 +134,14 @@ func (u *usenetService) dropStalePrepared(id string) {
 			return
 		}
 	}
-	if p.URL == "" || p.Error != "" || time.Since(p.At) < stalePreparedAge || u.validPrepared(p.URL) {
+	if p.URL == "" || p.Error != "" {
+		return
+	}
+	quarantined := false
+	if prepared, ok := preparedPath(p.URL); ok && u.isBlocked(fileHealthKey(prepared)) {
+		quarantined = true
+	}
+	if !quarantined && (time.Since(p.At) < stalePreparedAge || u.validPrepared(p.URL)) {
 		return
 	}
 	u.mu.Lock()

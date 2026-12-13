@@ -4,6 +4,10 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Fixed
+
+- Stremio/Nuvio playback no longer loops on HTTP 503 when an already-prepared file has been marked `degraded` or `corrupted` by AltMount: `searchEntries` now verifies prepared-file health before binding ready choices, `evictPreparedByPath` and `dropStalePrepared` drop sibling cached choice records pointing at a quarantined file, `loadPreparedTitles` skips quarantined files across restarts, and `tryFallback` marks unhealthy fallback records dead instead of leaving zombie ready files behind.
+
 ## [0.1.0-beta.77] - 2026-12-13
 
 ### Added

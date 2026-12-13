@@ -87,6 +87,8 @@ func (f *fakeMM) handler(t *testing.T) http.Handler {
 				return
 			}
 			reply(404, nil)
+		case r.Method == http.MethodGet && path == "/api/v1/streaming/health":
+			reply(200, map[string]string{"status": "healthy"})
 		default:
 			t.Errorf("unexpected Media Manager call %s %s", r.Method, r.URL)
 			w.WriteHeader(http.StatusNotFound)

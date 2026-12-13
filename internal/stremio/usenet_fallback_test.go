@@ -294,3 +294,111 @@ func TestUsenetPlayEvictsDegradedReusedReleaseOnStartRangeOnly(t *testing.T) {
 		t.Fatalf("mid-stream seek response = %d %q, want 206 GRAD from open file", seekRec.Code, seekRec.Body.String())
 	}
 }
+
+func TestSearchSkipsAndEvictsDegradedPreparedFileAndFallbackDropsSiblingRecord(t *testing.T) {
+	mount := t.TempDir()
+	for _, rel := range []string{"nuvio/degraded/ep.mkv", "nuvio/healthy/ep.mkv"} {
+		full := filepath.Join(mount, rel)
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_ = os.WriteFile(filepath.Join(mount, "nuvio/degraded/ep.mkv"), []byte("BROKEN0000"), 0o600)
+	_ = os.WriteFile(filepath.Join(mount, "nuvio/healthy/ep.mkv"), []byte("HEALTHY123"), 0o600)
+	degradedPath := "/nuvio/degraded/ep.mkv"
+	healthyPath := "/nuvio/healthy/ep.mkv"
+
+	idA := "11111111-1111-4111-8111-111111111111"
+	idB := "22222222-2222-4222-8222-222222222222"
+	var prepareCalls atomic.Int32
+	mm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/api/v1/streaming/health":
+			status := "healthy"
+			if r.URL.Query().Get("path") == degradedPath {
+				status = "degraded"
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]string{"status": status}})
+		case r.URL.Path == "/api/v1/streaming/search":
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": usenetResults{
+				Releases: []usenetRelease{
+					{ID: idA, Title: "Tulsa.King.S04E09.2160p.DUAL-BiOMA", Indexer: "DrunkenSlug {DK}", Facts: []releaseFact{{Name: "subtitle_languages", Values: []string{"da"}, State: "observed"}}},
+					{ID: idB, Title: "Tulsa.King.S04E09.2160p.DUAL-BiOMA", Indexer: "altHUB {DK}", Facts: []releaseFact{{Name: "subtitle_languages", Values: []string{"da"}, State: "observed"}}},
+				},
+			}})
+		case strings.HasPrefix(r.URL.Path, "/api/v1/streaming/releases/") && strings.HasSuffix(r.URL.Path, "/prepare"):
+			prepareCalls.Add(1)
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]string{"path": healthyPath}})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer mm.Close()
+
+	// Part 1: search must detect the degraded prepared file on disk, evict it,
+	// and never persist ready choice files pointing at the broken file.
+	stateDir := t.TempDir()
+	a := newAddon(config{
+		AddonToken:     testToken,
+		PublicBaseURL:  "https://stremio.example.test",
+		MMBaseURL:      mm.URL,
+		MMOwnerToken:   "owner",
+		UsenetEnabled:  true,
+		UsenetStateDir: stateDir,
+		AltMountRoot:   mount,
+	}, newMediaManager(mm.URL, "player", mm.Client()), cinemeta{})
+	a.snapshot.Store(&catalogSnapshot{byID: map[string]catalogSnapshotItem{
+		"tt16358384": {ID: "tt16358384", Type: "series", Name: "Tulsa King", ReleaseInfo: "2022"},
+	}})
+	a.usenet.rememberPrepared(degradedPath, "Tulsa.King.S04E09.2160p.DUAL-BiOMA")
+	streams, err := a.usenet.search(context.Background(), target{Kind: "series", IMDb: "tt16358384", Season: 4, Episode: 9})
+	if err != nil || len(streams) == 0 {
+		t.Fatalf("search err=%v streams=%d", err, len(streams))
+	}
+	if _, stillReady := a.usenet.preparedFor("Tulsa.King.S04E09.2160p.DUAL-BiOMA"); stillReady {
+		t.Fatal("search left degraded prepared file in preparedTitles")
+	}
+	if _, err := os.Stat(filepath.Join(stateDir, idB+".json")); !os.IsNotExist(err) {
+		t.Fatalf("search persisted degraded ready file onto sibling choice %s", idB)
+	}
+
+	// Part 2: even if both sibling choices ALREADY had persisted ready files
+	// pointing at a file that later becomes degraded, evicting choice A drops
+	// choice B's stale record so fallback prepares B fresh instead of replaying
+	// the evicted degraded file in a 503 loop.
+	stateDir2 := t.TempDir()
+	a2 := newAddon(config{
+		AddonToken:     testToken,
+		PublicBaseURL:  "https://stremio.example.test",
+		MMBaseURL:      mm.URL,
+		MMOwnerToken:   "owner",
+		UsenetEnabled:  true,
+		UsenetStateDir: stateDir2,
+		AltMountRoot:   mount,
+	}, newMediaManager(mm.URL, "player", mm.Client()), cinemeta{})
+	tgt := target{Kind: "series", IMDb: "tt16358384", Season: 4, Episode: 9}
+	infoA := choiceInfo{indexer: "DrunkenSlug {DK}", title: "Tulsa.King.S04E09.2160p.DUAL-BiOMA", evidence: "Indexer reported", healthKey: "k-a", year: 2022, target: tgt, rank: 1}
+	infoB := choiceInfo{indexer: "altHUB {DK}", title: "Tulsa.King.S04E09.2160p.DUAL-BiOMA", evidence: "Indexer reported", healthKey: "k-b", year: 2022, target: tgt, rank: 1}
+	a2.usenet.mu.Lock()
+	a2.usenet.choices[idA] = infoA
+	a2.usenet.choices[idB] = infoB
+	a2.usenet.preparedTitles[normalizeReleaseTitle(infoA.title)] = degradedPath
+	a2.usenet.mu.Unlock()
+	if err := a2.usenet.persistReadyChoice(idA, degradedPath, tgt, infoA); err != nil {
+		t.Fatal(err)
+	}
+	if err := a2.usenet.persistReadyChoice(idB, degradedPath, tgt, infoB); err != nil {
+		t.Fatal(err)
+	}
+
+	req := httptest.NewRequest("GET", "/"+testToken+"/usenet/"+idA, nil)
+	req.Header.Set("Range", "bytes=0-6")
+	w := httptest.NewRecorder()
+	a2.routes().ServeHTTP(w, req)
+	if w.Code != http.StatusPartialContent || w.Body.String() != "HEALTHY" {
+		t.Fatalf("expected healthy fallback after evicting degraded sibling record, got status=%d body=%q", w.Code, w.Body.String())
+	}
+	if prepareCalls.Load() != 1 {
+		t.Fatalf("expected sibling fallback to prepare fresh once, got %d calls", prepareCalls.Load())
+	}
+}

@@ -186,7 +186,7 @@ func (u *usenetService) loadPreparedTitles() {
 			continue
 		}
 		prepared, ok := preparedPath(p.URL)
-		if !ok {
+		if !ok || u.isBlocked(fileHealthKey(prepared)) {
 			continue
 		}
 		if prepared != p.URL {
@@ -214,6 +214,10 @@ func (u *usenetService) loadPreparedTitles() {
 // viewer was shown. Return the lookup result so ranking does not walk
 // the same season directory a second time for each indexer.
 func (u *usenetService) rememberChoice(release usenetRelease, t target, displayTitle string, year int, background bool) streamEntry {
+	return u.rememberChoiceWithHealth(context.Background(), release, t, displayTitle, year, background, nil)
+}
+
+func (u *usenetService) rememberChoiceWithHealth(ctx context.Context, release usenetRelease, t target, displayTitle string, year int, background bool, healthChecked map[string]bool) streamEntry {
 	size, _ := strconv.ParseInt(release.value("size"), 10, 64)
 	u.mu.Lock()
 	previous, known := u.choices[release.ID]
@@ -238,6 +242,9 @@ func (u *usenetService) rememberChoice(release usenetRelease, t target, displayT
 		raw, ready = u.packedEpisode(info)
 	} else {
 		raw, ready = u.preparedFor(info.title)
+	}
+	if ready && !u.checkPreparedHealthy(ctx, raw, info, healthChecked) {
+		raw, ready = "", false
 	}
 	// A measured copy is only bound to the prepared file it was measured
 	// from: its card states that file's languages.
@@ -664,12 +671,13 @@ func (u *usenetService) searchEntries(ctx context.Context, t target) ([]streamEn
 	}
 	usable := make([]usenetRelease, 0, len(result.Releases))
 	entries := make([]streamEntry, 0, len(result.Releases))
+	healthChecked := map[string]bool{}
 	for _, release := range result.Releases {
 		key := releaseHealthKey(release)
 		if u.isBlocked(key) {
 			continue
 		}
-		entries = append(entries, u.rememberChoice(release, t, title, year, ctx.Value(backgroundSearch{}) != nil))
+		entries = append(entries, u.rememberChoiceWithHealth(ctx, release, t, title, year, ctx.Value(backgroundSearch{}) != nil, healthChecked))
 		u.rememberPackMeasurement(u.choice(release.ID))
 		usable = append(usable, release)
 	}
