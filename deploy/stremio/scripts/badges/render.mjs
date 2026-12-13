@@ -15,20 +15,23 @@ const fonts = path.join(here, '..', 'collection-art', 'fonts');
 const outDir = process.argv[2];
 fs.mkdirSync(outDir, { recursive: true });
 
-const check = '<svg viewBox="0 0 24 24" width="30" height="30"><path d="M4 12.5l5 5L20 6.5" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-const bolt = '<svg viewBox="0 0 24 24" width="30" height="30"><path d="M13.5 2L4 14h7l-1.5 8L20 10h-7z" fill="currentColor"/></svg>';
+const check = '<svg viewBox="0 0 24 24" width="28" height="28"><path d="M4 12.5l5 5L20 6.5" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const bolt = '<svg viewBox="0 0 24 24" width="28" height="28"><path d="M13.5 2L4 14h7l-1.5 8L20 10h-7z" fill="currentColor"/></svg>';
 const badges = {
-  'ready':        { text: `${bolt}KLAR`, bg: '#f2b632', fg: '#141414' },
-  '4k':           { text: '4K', bg: '#ececec', fg: '#0b0b0b' },
-  '1080p':        { text: '1080p', bg: '#cfd8cf', fg: '#0b0b0b' },
-  'dolby-vision': { text: 'DOLBY VISION', bg: 'linear-gradient(90deg,#161616,#303030)', fg: '#ffffff', border: '#7a7a7a' },
-  'hdr10plus':    { text: 'HDR10+', bg: '#262c26', fg: '#e8eee8', border: '#46524a' },
-  'hdr':          { text: 'HDR', bg: '#262c26', fg: '#e8eee8', border: '#46524a' },
-  'atmos':        { text: 'ATMOS', bg: '#262c26', fg: '#e8eee8', border: '#46524a' },
-  'remux':        { text: 'REMUX', bg: '#262c26', fg: '#e8eee8', border: '#46524a' },
-  'dansk-tale':   { text: 'DANSK TALE', bg: '#c8102e', fg: '#ffffff' },
-  'dansk-tekst':  { text: `DANSK TEKST${check}`, bg: '#1f8a4c', fg: '#ffffff' },
-  'dansk-tekst-maaske': { text: 'DANSK TEKST?', bg: '#3a423a', fg: '#d8e0d8', border: '#56625a' },
+  'ready':              { text: `${bolt}KLAR`, bg: 'linear-gradient(135deg,#fbbf24,#f59e0b)', fg: '#121212' },
+  'bibliotek':          { text: 'BIBLIOTEK', bg: 'linear-gradient(135deg,#38bdf8,#0284c7)', fg: '#ffffff' },
+  '4k':                 { text: '4K', bg: 'linear-gradient(180deg,#ffffff,#e2e8f0)', fg: '#0a0c10' },
+  '1080p':              { text: '1080p', bg: 'rgba(30,41,59,0.92)', fg: '#e2e8f0', border: '#64748b' },
+  'dolby-vision':       { text: 'DOLBY VISION', bg: 'linear-gradient(135deg,#1e1b4b,#312e81)', fg: '#e0e7ff', border: '#818cf8' },
+  'hdr10plus':          { text: 'HDR10+', bg: 'linear-gradient(135deg,#27272a,#18181b)', fg: '#fde68a', border: '#d97706' },
+  'hdr':                { text: 'HDR', bg: 'linear-gradient(135deg,#27272a,#18181b)', fg: '#f8fafc', border: '#71717a' },
+  'atmos':              { text: 'ATMOS', bg: 'linear-gradient(135deg,#0f172a,#1e293b)', fg: '#bae6fd', border: '#38bdf8' },
+  'remux':              { text: 'REMUX', bg: 'linear-gradient(135deg,#1c1917,#292524)', fg: '#fed7aa', border: '#ea580c' },
+  'dansk-tale':         { text: 'DANSK TALE', bg: 'linear-gradient(135deg,#e11d48,#9f1239)', fg: '#ffffff', border: '#fb7185' },
+  'dansk-tekst':        { text: `${check}DANSK TEKST`, bg: 'linear-gradient(135deg,#059669,#047857)', fg: '#ffffff', border: '#34d399' },
+  'dansk-tekst-maaske': { text: 'DANSK TEKST?', bg: 'rgba(39,39,42,0.92)', fg: '#d4d4d8', border: '#71717a' },
+  'saesonpakke':        { text: 'SÆSONPAKKE', bg: 'linear-gradient(135deg,#4c1d95,#6d28d9)', fg: '#ede9fe', border: '#a78bfa' },
+  'mindre-fil':         { text: 'MINDRE FIL', bg: 'rgba(30,41,59,0.92)', fg: '#cbd5e1', border: '#475569' },
 };
 
 // setContent pages cannot load file:// fonts; inline the font instead.
@@ -37,8 +40,8 @@ const css = `
 @font-face{font-family:IT;src:url(data:font/ttf;base64,${font});font-weight:100 900}
 *{box-sizing:border-box;margin:0;padding:0}
 body{background:transparent}
-.b{display:inline-flex;align-items:center;justify-content:center;gap:4px;height:64px;min-width:136px;max-width:368px;
-   padding:0 18px;border-radius:22px;font:800 35px/1 IT;letter-spacing:.6px;white-space:nowrap}
+.b{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:64px;min-width:136px;max-width:368px;
+   padding:0 20px;border-radius:18px;font:800 33px/1 IT;letter-spacing:.7px;white-space:nowrap}
 .b svg{flex:none}`;
 const browser = await chromium.launch();
 const page = await browser.newPage({ deviceScaleFactor: 1 });

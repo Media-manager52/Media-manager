@@ -926,6 +926,9 @@ func (a *addon) snapshotCatalog(w http.ResponseWriter, r *http.Request, catalogI
 			"name":   item.Name,
 			"poster": poster,
 		}
+		if item.Background != "" {
+			meta["background"] = item.Background
+		}
 		if item.ReleaseInfo != "" {
 			meta["releaseInfo"] = item.ReleaseInfo
 		}
@@ -933,7 +936,11 @@ func (a *addon) snapshotCatalog(w http.ResponseWriter, r *http.Request, catalogI
 			meta["imdbRating"] = fmt.Sprintf("%.1f", *item.IMDbRating)
 		}
 		if len(item.Genres) > 0 {
-			meta["genres"] = item.Genres
+			if translated := translateDanishGenres(item.Genres); len(translated) > 0 {
+				meta["genres"] = translated
+			} else {
+				meta["genres"] = item.Genres
+			}
 		}
 		if item.Description != "" {
 			meta["description"] = item.Description

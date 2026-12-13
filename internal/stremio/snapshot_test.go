@@ -13,7 +13,7 @@ import (
 func TestSnapshotCatalogServesMetas(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "snapshot.json")
 	items := []catalogSnapshotItem{
-		{ID: "tt0111161", Type: "movie", Name: "The Shawshank Redemption", Poster: "https://example.test/p.jpg", ReleaseInfo: "1994", Genres: []string{"Drama"}},
+		{ID: "tt0111161", Type: "movie", Name: "The Shawshank Redemption", Poster: "https://example.test/p.jpg", Background: "https://image.tmdb.org/t/p/w1280/bg.jpg", ReleaseInfo: "1994", Genres: []string{"Crime", "Drama"}},
 		{ID: "tt0068646", Type: "movie", Name: "The Godfather", ReleaseInfo: "1972"},
 	}
 	raw, err := json.Marshal(map[string]any{"source": "test", "catalogs": map[string][]catalogSnapshotItem{"test": items}})
@@ -44,6 +44,15 @@ func TestSnapshotCatalogServesMetas(t *testing.T) {
 	}
 	if len(body.Metas) != 2 || body.Metas[0]["id"] != "tt0111161" {
 		t.Fatalf("metas = %#v", body.Metas)
+	}
+	if body.Metas[0]["background"] != "https://image.tmdb.org/t/p/w1280/bg.jpg" {
+		t.Fatalf("expected catalog background, got %#v", body.Metas[0])
+	}
+	if _, has := body.Metas[1]["background"]; has {
+		t.Fatalf("empty background should be omitted: %#v", body.Metas[1])
+	}
+	if genres, _ := body.Metas[0]["genres"].([]any); len(genres) != 2 || genres[0] != "Krimi" || genres[1] != "Drama" {
+		t.Fatalf("expected Danish catalog genres [Krimi Drama], got %#v", body.Metas[0]["genres"])
 	}
 
 	response = httptest.NewRecorder()

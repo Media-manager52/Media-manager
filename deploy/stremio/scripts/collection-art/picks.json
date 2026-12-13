@@ -115,6 +115,35 @@
     "mm-kids-studier": "#0284c7",
     "mm-kids-kanaler": "#4f46e5"
   },
+  "_themes": {
+    "mm-danish-movies": {"c1": "rgba(225,29,72,0.38)", "c2": "#240a12", "glow": "rgba(244,63,94,0.48)", "accent": "#fb7185", "kicker": "Nordisk biograf"},
+    "mm-classic-danish-movies": {"c1": "rgba(217,119,6,0.38)", "c2": "#241408", "glow": "rgba(245,158,11,0.48)", "accent": "#fbbf24", "kicker": "Klassikere"},
+    "mm-christmas-movies": {"c1": "rgba(234,88,12,0.40)", "c2": "#280f0a", "glow": "rgba(251,191,36,0.52)", "accent": "#fcd34d", "kicker": "Vinter & hygge"},
+    "mm-kids-movies": {"c1": "rgba(14,165,233,0.40)", "c2": "#091c2b", "glow": "rgba(56,189,248,0.50)", "accent": "#38bdf8", "kicker": "For hele familien"},
+    "mm-english-movies": {"c1": "rgba(37,99,235,0.42)", "c2": "#09152b", "glow": "rgba(59,130,246,0.50)", "accent": "#60a5fa", "kicker": "Blockbuster"},
+    "mm-filmserier": {"c1": "rgba(139,92,246,0.42)", "c2": "#180c2d", "glow": "rgba(167,139,250,0.50)", "accent": "#c084fc", "kicker": "Universer"},
+    "mm-studier": {"c1": "rgba(202,138,4,0.36)", "c2": "#1c1609", "glow": "rgba(250,204,21,0.45)", "accent": "#facc15", "kicker": "Filmskabere"},
+    "mm-danish-series": {"c1": "rgba(16,185,129,0.36)", "c2": "#072018", "glow": "rgba(52,211,153,0.48)", "accent": "#34d399", "kicker": "Dansk drama"},
+    "mm-christmas-calendars": {"c1": "rgba(220,38,38,0.42)", "c2": "#290b0d", "glow": "rgba(248,113,113,0.52)", "accent": "#fca5a5", "kicker": "December"},
+    "mm-english-series": {"c1": "rgba(6,182,212,0.38)", "c2": "#071b24", "glow": "rgba(34,211,238,0.48)", "accent": "#22d3ee", "kicker": "Topserier"},
+    "mm-streaming": {"c1": "rgba(168,85,247,0.38)", "c2": "#1b0b29", "glow": "rgba(192,132,252,0.48)", "accent": "#d8b4fe", "kicker": "Alle kanaler"},
+    "mm-wrestling-wwe": {"c1": "rgba(220,38,38,0.42)", "c2": "#24080a", "glow": "rgba(239,68,68,0.52)", "accent": "#f87171", "kicker": "Kampsport"},
+    "mm-wrestling-aew": {"c1": "rgba(234,179,8,0.38)", "c2": "#1f1806", "glow": "rgba(250,204,21,0.48)", "accent": "#facc15", "kicker": "Kampsport"},
+    "mm-ufc": {"c1": "rgba(225,29,72,0.42)", "c2": "#24080d", "glow": "rgba(244,63,94,0.52)", "accent": "#fb7185", "kicker": "Kampsport"},
+    "mm-boxing": {"c1": "rgba(234,88,12,0.40)", "c2": "#241106", "glow": "rgba(251,146,60,0.50)", "accent": "#fb923c", "kicker": "Kampsport"}
+  },
+  "_hubs": {
+    "mm-hub-dr": {"network_id": 6880, "logo_path": "/xcZ4sq49LfbOMXd8YgFA7iCvUYD.png", "invert": false, "rounded": true, "c1": "rgba(239,68,68,0.34)", "c2": "#210a0d", "glow": "rgba(248,113,113,0.48)", "accent": "#fca5a5", "sub": "DRTV · Danske serier"},
+    "mm-hub-tv2": {"network_id": 125, "logo_path": "/wqh815CNiCUjHaNANsgG0pMxTt6.svg", "invert": true, "c1": "rgba(244,63,94,0.36)", "c2": "#220911", "glow": "rgba(244,63,94,0.48)", "accent": "#fda4af", "sub": "TV 2 Play · Dansk drama"},
+    "mm-hub-netflix": {"network_id": 213, "logo_path": "/wwemzKWzjKYJFfCeiB57q3r4Bcm.svg", "invert": false, "c1": "rgba(229,9,20,0.40)", "c2": "#220709", "glow": "rgba(229,9,20,0.52)", "accent": "#f87171", "sub": "Originals · Serier & film"},
+    "mm-hub-disney": {"network_id": 2739, "logo_path": "/1edZOYAfoyZyZ3rklNSiUpXX30Q.svg", "invert": true, "c1": "rgba(37,99,235,0.44)", "c2": "#071535", "glow": "rgba(56,189,248,0.52)", "accent": "#7dd3fc", "sub": "Pixar · Marvel · Star Wars"},
+    "mm-hub-hbo-max": {"network_id": 3186, "logo_path": "/nmU0UMDJB3dRRQSTUqawzF2Od1a.svg", "invert": true, "c1": "rgba(124,58,237,0.42)", "c2": "#140b2c", "glow": "rgba(139,92,246,0.52)", "accent": "#c4b5fd", "sub": "HBO · Warner Bros."},
+    "mm-hub-apple-tv": {"network_id": 2552, "logo_path": "/4KAy34EHvRM25Ih8wb82AuGU7zJ.svg", "invert": true, "c1": "rgba(148,163,184,0.28)", "c2": "#111318", "glow": "rgba(226,232,240,0.36)", "accent": "#e2e8f0", "sub": "Originals · Sci-Fi & drama"},
+    "mm-hub-prime": {"network_id": 1024, "logo_path": "/ifhbNuuVnlwYy5oXA5VIb2YR8AZ.svg", "invert": true, "c1": "rgba(0,168,225,0.38)", "c2": "#071a26", "glow": "rgba(56,189,248,0.48)", "accent": "#38bdf8", "sub": "Amazon Originals · Serier & film"},
+    "mm-hub-viaplay": {"network_id": 2869, "logo_path": "/zs2yhnfMzRLoRtZgGRf41mqrLL0.svg", "invert": false, "white_ink": true, "c1": "rgba(236,72,153,0.38)", "c2": "#24091a", "glow": "rgba(244,114,182,0.50)", "accent": "#f9a8d4", "sub": "Nordiske serier & film"},
+    "mm-hub-paramount": {"network_id": 4330, "logo_path": "/fi83B1oztoS47xxcemFdPMhIzK.svg", "invert": true, "c1": "rgba(29,78,216,0.44)", "c2": "#071433", "glow": "rgba(96,165,250,0.52)", "accent": "#93c5fd", "sub": "Serier & drama"},
+    "mm-hub-bbc": {"network_id": 4, "logo_path": "/mVn7xESaTNmjBUyUtGNvDQd3CT1.svg", "invert": true, "c1": "rgba(148,163,184,0.28)", "c2": "#12141a", "glow": "rgba(203,213,225,0.36)", "accent": "#cbd5e1", "sub": "Britisk drama & krimi"}
+  },
   "mm-unge-film": [
     "Harry Potter og de vises sten",
     "Spider-Man: No Way Home",

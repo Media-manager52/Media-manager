@@ -16,8 +16,9 @@ const (
 )
 
 const (
-	nuvioCollectionID     = "media-manager-libraries"
-	nuvioKidsCollectionID = "media-manager-kids"
+	nuvioCollectionID          = "media-manager-libraries"
+	nuvioStreamingCollectionID = "media-manager-streaming"
+	nuvioKidsCollectionID      = "media-manager-kids"
 )
 
 func (a *addon) manifestID() string {
@@ -67,6 +68,9 @@ func (a *addon) collections(w http.ResponseWriter, r *http.Request) {
 	if cached == nil || time.Now().After(until) {
 		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 		collections := []nuvioCollection{a.buildCollection(ctx)}
+		if streaming, ok := a.streamingCollection(); ok {
+			collections = append(collections, streaming)
+		}
 		if wrestling, ok := a.wrestlingCollection(ctx); ok {
 			collections = append(collections, wrestling)
 		}
@@ -117,6 +121,61 @@ func (a *addon) buildCollection(ctx context.Context) nuvioCollection {
 		collection.Folders = append(collection.Folders, folder)
 	}
 	return collection
+}
+
+type streamingHubSpec struct {
+	id    string
+	title string
+	rows  []string
+}
+
+var streamingHubs = []streamingHubSpec{
+	{id: "mm-hub-dr", title: "DR", rows: []string{"danish-series-nyt-pa-drtv", "streaming-nyt-pa-drtv", "danish-series-dr", "streaming-dr"}},
+	{id: "mm-hub-tv2", title: "TV 2", rows: []string{"danish-series-nyt-pa-tv-2-play", "streaming-nyt-pa-tv-2-play", "danish-series-tv-2", "streaming-tv-2"}},
+	{id: "mm-hub-netflix", title: "Netflix", rows: []string{"streaming-nyt-pa-netflix", "streaming-netflix", "studier-netflix", "danish-series-nyt-pa-netflix"}},
+	{id: "mm-hub-disney", title: "Disney+", rows: []string{"streaming-nyt-pa-disney", "streaming-disney", "studier-disney", "studier-pixar", "studier-marvel", "studier-lucasfilm"}},
+	{id: "mm-hub-hbo-max", title: "HBO Max", rows: []string{"streaming-nyt-pa-hbo-max", "streaming-hbo-max", "studier-warner-bros"}},
+	{id: "mm-hub-apple-tv", title: "Apple TV+", rows: []string{"streaming-apple-tv", "studier-apple"}},
+	{id: "mm-hub-prime", title: "Prime Video", rows: []string{"streaming-prime-video", "studier-amazon"}},
+	{id: "mm-hub-viaplay", title: "Viaplay", rows: []string{"streaming-nyt-pa-viaplay", "streaming-viaplay", "danish-series-nyt-pa-viaplay", "danish-series-viaplay"}},
+	{id: "mm-hub-paramount", title: "Paramount+", rows: []string{"streaming-paramount"}},
+	{id: "mm-hub-bbc", title: "BBC", rows: []string{"streaming-bbc"}},
+}
+
+// streamingCollection groups the major streaming services and Nordic channels
+// into one dedicated hub row on the adult Nuvio home screen. Each tile opens
+// that platform's new releases, series and films as tabs.
+func (a *addon) streamingCollection() (nuvioCollection, bool) {
+	if a.cfg.KidsMode || a.catalogs == nil {
+		return nuvioCollection{}, false
+	}
+	collection := nuvioCollection{ID: nuvioStreamingCollectionID, Title: "Streaming", PinToTop: false, FocusGlowEnabled: true, ViewMode: "TABBED_GRID", Folders: []nuvioFolder{}}
+	snap := a.currentSnapshot()
+	for _, hub := range streamingHubs {
+		folder := nuvioFolder{ID: hub.id, Title: hub.title, TileShape: "LANDSCAPE", Sources: []nuvioSource{}}
+		for _, rowID := range hub.rows {
+			def, ok := a.catalogs.byID[rowID]
+			if !ok {
+				continue
+			}
+			if snap != nil && !snap.Has(rowID) && !a.episodeRowServed(rowID) {
+				continue
+			}
+			kind := def.Shelf
+			if kind == "" {
+				kind = def.Type
+			}
+			folder.Sources = append(folder.Sources, nuvioSource{Provider: "addon", AddonID: a.manifestID(), Type: kind, CatalogID: rowID})
+		}
+		if len(folder.Sources) == 0 {
+			continue
+		}
+		if !a.artExists(folder.ID + ".jpg") {
+			folder.CoverEmoji = "📺"
+		}
+		collection.Folders = append(collection.Folders, folder)
+	}
+	return collection, len(collection.Folders) > 0
 }
 
 // libraryBackdrop uses the backdrop of a title from the library's first rows,

@@ -105,7 +105,9 @@ func (c streamCard) text() string {
 	if needsDolbyVision(r) {
 		dolbyVision = dolbyVisionOnlyLabel
 	}
-	return joinNonEmpty(" · ", lead, speech, subtitles, dolbyVision, friendlySound(r), friendlySource(r), pack, friendlySize(c.size))
+	line1 := joinNonEmpty(" · ", lead, speech, subtitles, dolbyVision)
+	line2 := joinNonEmpty(" · ", friendlySound(r), friendlySource(r), pack, friendlySize(c.size))
+	return joinNonEmpty("\n", line1, line2)
 }
 
 // friendlySize formats a file size in plain Danish style ("850 MB", "4,2 GB"

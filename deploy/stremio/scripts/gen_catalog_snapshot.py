@@ -197,7 +197,7 @@ def tmdb_details(kind: str, tmdb_id: int) -> dict:
     ratings = "content_ratings" if kind == "tv" else "release_dates"
     # Posters in Danish too: a Danish title shows its Danish poster
     # ("Sygeplejeskolen", not "The New Nurses"); see danish_poster().
-    extra = ",translations" if DANISH_TITLES else ""
+    extra = ",translations"
     # Where a film can be watched at home (JustWatch data); see availability_facts().
     if kind == "movie":
         extra += ",watch/providers"
@@ -519,8 +519,8 @@ def display_name(details: dict) -> str:
 DANISH_TITLES = False
 
 
-def danish_translation(details: dict) -> dict:
-    if not DANISH_TITLES:
+def danish_translation(details: dict, require_titles: bool = True) -> dict:
+    if require_titles and not DANISH_TITLES:
         return {}
     for translation in ((details.get("translations") or {}).get("translations")) or []:
         if translation.get("iso_639_1") == "da" and translation.get("iso_3166_1") == "DK":
@@ -554,6 +554,7 @@ def item_from_details(details: dict, kind: str) -> dict | None:
     if not title:
         return None
     poster = danish_poster(details) or details.get("poster_path") or ""
+    backdrop = details.get("backdrop_path") or ""
     return {
         "id": imdb,
         "type": "series" if kind == "tv" else "movie",
@@ -561,6 +562,7 @@ def item_from_details(details: dict, kind: str) -> dict | None:
         "year": year_of(details),
         "releaseInfo": str(year_of(details)) if year_of(details) else "",
         "poster": (IMAGE + poster) if poster else f"https://images.metahub.space/poster/medium/{imdb}/img",
+        "background": ("https://image.tmdb.org/t/p/w1280" + backdrop) if backdrop else "",
         "genres": list_names(details.get("genres")),
         "countries": [country_key(value) for value in details.get("origin_country") or []],
         "language": details.get("original_language") or "",
@@ -574,7 +576,7 @@ def item_from_details(details: dict, kind: str) -> dict | None:
         "votes": int(details.get("vote_count") or 0),
         "popularity": float(details.get("popularity") or 0),
         "release_date": details.get("release_date") or details.get("first_air_date") or "",
-        "overview": danish_translation(details).get("overview") or details.get("overview") or "",
+        "overview": danish_translation(details, require_titles=False).get("overview") or details.get("overview") or "",
         "imdb_rating": 0.0,
         "imdb_votes": 0,
         "age": age_of(details, kind),
@@ -1266,7 +1268,7 @@ def main() -> int:
         limit = int(row.get("limit") or 30)
         meta = []
         for item in filtered[:limit]:
-            meta.append({
+            entry = {
                 "id": item["id"],
                 "type": item["type"],
                 "name": item["name"],
@@ -1276,7 +1278,10 @@ def main() -> int:
                 "genres": item["genres"][:4],
                 "description": item["overview"][:500],
                 "language": item.get("language") or "",
-            })
+            }
+            if item.get("background"):
+                entry["background"] = item["background"]
+            meta.append(entry)
         if meta:
             snapshot[row["id"]] = meta
         print(f"  {row['id']}: {len(meta)}/{len(filtered)}", flush=True)

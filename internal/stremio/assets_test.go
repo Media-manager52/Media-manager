@@ -16,7 +16,17 @@ func TestAssetsArePublicAndBadgeImagesExist(t *testing.T) {
 	// The profile router in front of the routes, as in production.
 	server := httptest.NewServer(handler)
 	defer server.Close()
-	for path, want := range map[string]int{"/assets/logo.png": 200, "/assets/badges/dansk-tekst.png": 200, "/assets/": 404, "/assets/badges/": 404, "/assets/../addon.go": 404, "/assets/missing.png": 404} {
+	for path, want := range map[string]int{
+		"/assets/logo.png":               200,
+		"/assets/badges/dansk-tekst.png": 200,
+		"/assets/badges/bibliotek.png":   200,
+		"/assets/badges/saesonpakke.png": 200,
+		"/assets/badges/mindre-fil.png":  200,
+		"/assets/":                       404,
+		"/assets/badges/":                404,
+		"/assets/../addon.go":            404,
+		"/assets/missing.png":            404,
+	} {
 		if response, _ := get(t, server.URL+path); response.StatusCode != want {
 			t.Errorf("%s: %d want %d", path, response.StatusCode, want)
 		}
