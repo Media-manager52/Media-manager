@@ -36,3 +36,17 @@ func TestTVChoicesKeepDistinctLinksAndOriginalCards(t *testing.T) {
 		}
 	}
 }
+
+func TestTVChoicesReplacesPlayLabelWithoutDuplication(t *testing.T) {
+	cards := []map[string]any{
+		{"url": "https://lab.invalid/1", "name": "▶ Afspil · 1080p", "title": "Streamingtjeneste · 5,0 GB"},
+		{"url": "https://lab.invalid/2", "name": "1080p", "title": "Optaget fra streaming · 6,4 GB"},
+	}
+	got := tvChoices(cards)
+	if got[0]["name"] != "▶ Førstevalg · 1080p" {
+		t.Fatalf("first choice name = %q, want %q", got[0]["name"], "▶ Førstevalg · 1080p")
+	}
+	if got[1]["name"] != "1080p" {
+		t.Fatalf("second choice name = %q, want %q", got[1]["name"], "1080p")
+	}
+}

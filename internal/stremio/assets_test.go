@@ -17,15 +17,19 @@ func TestAssetsArePublicAndBadgeImagesExist(t *testing.T) {
 	server := httptest.NewServer(handler)
 	defer server.Close()
 	for path, want := range map[string]int{
-		"/assets/logo.png":               200,
-		"/assets/badges/dansk-tekst.png": 200,
-		"/assets/badges/bibliotek.png":   200,
-		"/assets/badges/saesonpakke.png": 200,
-		"/assets/badges/mindre-fil.png":  200,
-		"/assets/":                       404,
-		"/assets/badges/":                404,
-		"/assets/../addon.go":            404,
-		"/assets/missing.png":            404,
+		"/assets/logo.png":                200,
+		"/assets/badges/anbefalet.png":    200,
+		"/assets/badges/dansk-tekst.png":  200,
+		"/assets/badges/ddplus.png":       200,
+		"/assets/badges/webdl.png":        200,
+		"/assets/badges/engelsk-tale.png": 200,
+		"/assets/badges/bibliotek.png":    200,
+		"/assets/badges/saesonpakke.png":  200,
+		"/assets/badges/mindre-fil.png":   200,
+		"/assets/":                        404,
+		"/assets/badges/":                 404,
+		"/assets/../addon.go":             404,
+		"/assets/missing.png":             404,
 	} {
 		if response, _ := get(t, server.URL+path); response.StatusCode != want {
 			t.Errorf("%s: %d want %d", path, response.StatusCode, want)
@@ -43,7 +47,7 @@ func TestAssetsArePublicAndBadgeImagesExist(t *testing.T) {
 			t.Errorf("%s: image %s: %v", f.Name, f.ImageURL, err)
 		}
 	}
-	if _, body := get(t, server.URL+"/assets/badges/badges.json"); !strings.Contains(body, `"imageURL": "https://addon.example/assets/badges/dansk-tekst.png"`) {
+	if _, body := get(t, server.URL+"/assets/badges/badges.json"); !strings.Contains(body, `"imageURL": "https://addon.example/assets/badges/dansk-tekst.png?v=`+badgeAssetVersion+`"`) {
 		t.Fatalf("served rules: %s", body)
 	}
 	_, body := get(t, server.URL+"/"+testToken+"/manifest.json")

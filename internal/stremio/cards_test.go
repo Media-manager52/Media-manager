@@ -245,6 +245,37 @@ func TestBadgesJSONPatternsUnchangedWithFileSizes(t *testing.T) {
 			}
 		}
 	}
+
+	// Verify season pack, DD+, WEB-DL, WEBRip, Blu-ray vs Remux, and language badges trigger cleanly.
+	packCard := streamCard{
+		release: usenetRelease{
+			Title: "Blue.Skies.S01.1080p.AMZN.WEB-DL.DDP5.1.H.264-GRP",
+			Facts: []releaseFact{{Name: "audio_languages", Values: []string{"en"}, State: "observed"}},
+		},
+		role: cardRecommended,
+	}
+	gotPack := matchBadges(packCard)
+	for _, want := range []string{"mm-anbefalet", "mm-1080p", "mm-ddplus", "mm-webdl", "mm-engelsk-tale", "mm-saesonpakke"} {
+		if !strings.Contains(gotPack, want) {
+			t.Errorf("season pack card badges=%q missing %q (name=%q text=%q)", gotPack, want, packCard.name(), packCard.text())
+		}
+	}
+	remuxCard := streamCard{
+		release: usenetRelease{Title: "Movie.2024.2160p.BluRay.REMUX.TrueHD.7.1"},
+		role:    cardPlain,
+	}
+	gotRemux := matchBadges(remuxCard)
+	if !strings.Contains(gotRemux, "mm-remux") || strings.Contains(gotRemux, "mm-bluray") {
+		t.Errorf("remux card should match mm-remux and not mm-bluray: %q (text=%q)", gotRemux, remuxCard.text())
+	}
+	blurayCard := streamCard{
+		release: usenetRelease{Title: "Movie.2024.1080p.BluRay.DTS-HD.MA.5.1"},
+		role:    cardPlain,
+	}
+	gotBluray := matchBadges(blurayCard)
+	if !strings.Contains(gotBluray, "mm-bluray") || !strings.Contains(gotBluray, "mm-dts") || strings.Contains(gotBluray, "mm-remux") {
+		t.Errorf("bluray card badges=%q (text=%q)", gotBluray, blurayCard.text())
+	}
 }
 
 func TestLoadStreamsDeduplicatesSavedPackFromUsenetResults(t *testing.T) {
