@@ -4,6 +4,10 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Changed
+
+- Upgraded NuvioTV stream cards to the Cinema Badges set (23 retina PNG badges including `★ ANBEFALET`, `⚡ KLAR`, `4K UHD`, `1080p`, `720p`, `DD+`, `TRUEHD`, `DTS-HD`, `WEB-DL`, `WEBRIP`, `BLU-RAY`, `REMUX`, Danish/UK flag badges, and fixed `SÆSONPAKKE` matching for `"Hele sæsonen i én pakke"`), organized into semantic groups for NuvioTV's in-player badge HUD, with `?v=3` cache-busting on badge URLs and cleaner `▶ Førstevalg` titles without repeating `▶ Afspil`.
+
 ### Fixed
 
 - Nuvio streaming hubs (DR, TV 2, Viaplay, Netflix) no longer show duplicate tab labels (`Nyt på DRTV`, `DR`, `Nyt på TV 2 Play`, `TV 2`, `Viaplay`): redundant `danish-series-*` rows were removed from `streamingHubs` in favor of the complete `streaming-*` rows, and `hubCollection` now deduplicates tabs with identical display names.

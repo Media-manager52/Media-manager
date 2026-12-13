@@ -26,7 +26,15 @@ func tvChoices(streams []map[string]any) []map[string]any {
 		card = maps.Clone(card)
 		name, _ := card["name"].(string)
 		if len(out) == 0 {
-			card["name"] = "Førstevalg · " + strings.TrimSpace(name)
+			trimmed := strings.TrimSpace(name)
+			switch {
+			case trimmed == playLabel:
+				card["name"] = "▶ Førstevalg"
+			case strings.HasPrefix(trimmed, playLabel+" · "):
+				card["name"] = "▶ Førstevalg · " + strings.TrimPrefix(trimmed, playLabel+" · ")
+			default:
+				card["name"] = "▶ Førstevalg · " + trimmed
+			}
 		}
 		out = append(out, card)
 	}

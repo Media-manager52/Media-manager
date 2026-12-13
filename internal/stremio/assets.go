@@ -16,9 +16,13 @@ var assetFiles embed.FS
 
 var badgeFileName = regexp.MustCompile(`^[a-z0-9-]+\.(png|json)$`)
 
+// badgeAssetVersion busts NuvioTV's persistent Coil disk cache (keyed by full
+// imageURL) whenever badge PNG artwork changes.
+const badgeAssetVersion = "3"
+
 // assetFile serves /assets/logo.png and /assets/badges/<name>.png, and the
-// badge rules as /assets/badges/badges.json with absolute image URLs, which
-// Nuvio can import by URL (Settings > Layout > stream badges). Exact
+// badge rules as /assets/badges/badges.json with absolute versioned image URLs,
+// which Nuvio can import by URL (Settings > Layout > stream badges). Exact
 // patterns: a /assets/ prefix would clash with the /{token}/... routes.
 func (a *addon) assetFile(name string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -42,7 +46,9 @@ func (a *addon) assetFile(name string) http.HandlerFunc {
 		w.Header().Set("Content-Type", "image/png")
 		if strings.HasSuffix(path, ".json") {
 			w.Header().Set("Content-Type", "application/json")
-			raw = []byte(strings.ReplaceAll(string(raw), `"/assets/badges/`, `"`+a.cfg.PublicBaseURL+`/assets/badges/`))
+			rewritten := strings.ReplaceAll(string(raw), `"/assets/badges/`, `"`+a.cfg.PublicBaseURL+`/assets/badges/`)
+			rewritten = strings.ReplaceAll(rewritten, `.png"`, `.png?v=`+badgeAssetVersion+`"`)
+			raw = []byte(rewritten)
 		}
 		w.Header().Set("Cache-Control", "public, max-age=86400")
 		_, _ = w.Write(raw)
