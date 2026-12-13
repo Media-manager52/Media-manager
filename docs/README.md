@@ -54,6 +54,7 @@ The [changelog](../CHANGELOG.md) summarizes changes; the
 
 | Release record | Changes |
 | --- | --- |
+| [releases/v0.1.0-beta.78.md](releases/v0.1.0-beta.78.md) | Seventy-eighth public beta (2026-12-13) fixes repeated HTTP 503 responses during Stremio and Nuvio fallback. |
 | [releases/v0.1.0-beta.77.md](releases/v0.1.0-beta.77.md) | Seventy-seventh public beta (2026-12-13): Kids Kanaler & Studier hubs with official TMDB logos, Danish TMDB title logos and episode localization, live ready/family-popular rows and seasonal Christmas home gating |
 | [releases/v0.1.0-beta.76.md](releases/v0.1.0-beta.76.md) | Seventy-sixth public beta (2026-12-13): Nuvio visual upgrade with official streaming-platform hubs, themed collection tiles, 2-line stream cards, 14 redesigned badges and HD TMDB artwork |
 | [releases/v0.1.0-beta.75.md](releases/v0.1.0-beta.75.md) | Seventy-fifth public beta (2026-12-13): Main-profile Nuvio pre-measuring, higher prewarm limits, kids catalog fixes, disc-image filtering and playback session recovery |

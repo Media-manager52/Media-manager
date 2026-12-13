@@ -4,6 +4,8 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+## [0.1.0-beta.78] - 2026-12-13
+
 ### Fixed
 
 - Stremio/Nuvio playback no longer loops on HTTP 503 when an already-prepared file has been marked `degraded` or `corrupted` by AltMount: `searchEntries` now verifies prepared-file health before binding ready choices, `evictPreparedByPath` and `dropStalePrepared` drop sibling cached choice records pointing at a quarantined file, `loadPreparedTitles` skips quarantined files across restarts, and `tryFallback` marks unhealthy fallback records dead instead of leaving zombie ready files behind.
@@ -1160,6 +1162,7 @@ The first public beta: `main` at `0041902`, database schema 51. Everything Media
 - A subtitle-failed season output remained unpublished, undeleted, and visible for owner review as required.
 - The supported Docker stack, schema 30, production UI build, Go race suite, browser suite, and GitLab pipeline have passing evidence.
 
+[0.1.0-beta.78]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.78
 [0.1.0-beta.77]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.77
 [0.1.0-beta.76]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.76
 [0.1.0-beta.75]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.75
