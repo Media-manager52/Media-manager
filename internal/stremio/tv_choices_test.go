@@ -50,3 +50,34 @@ func TestTVChoicesReplacesPlayLabelWithoutDuplication(t *testing.T) {
 		t.Fatalf("second choice name = %q, want %q", got[1]["name"], "1080p")
 	}
 }
+
+func TestTVChoicesReservesNon4KSlotWhenTopFourAre4K(t *testing.T) {
+	cards := []map[string]any{
+		{"url": "https://lab.invalid/lib-4k", "name": "⚡ Starter med det samme · 4K", "title": "I dit bibliotek · 61 GB", "behaviorHints": map[string]any{"bingeGroup": "media-manager-2160p"}},
+		{"url": "https://lab.invalid/u-4k-1", "name": "▶ Afspil · 4K Dolby Vision", "title": "22 GB", "behaviorHints": map[string]any{"bingeGroup": "media-manager-2160p"}},
+		{"url": "https://lab.invalid/u-4k-2", "name": "4K HDR", "title": "18 GB", "behaviorHints": map[string]any{"bingeGroup": "media-manager-2160p"}},
+		{"url": "https://lab.invalid/u-4k-3", "name": "4K", "title": "15 GB", "behaviorHints": map[string]any{"bingeGroup": "media-manager-2160p"}},
+		{"url": "https://lab.invalid/u-720p", "name": "720p", "title": "2,5 GB", "behaviorHints": map[string]any{"bingeGroup": "media-manager-720p"}},
+		{"url": "https://lab.invalid/u-1080p", "name": "1080p", "title": "6,4 GB", "behaviorHints": map[string]any{"bingeGroup": "media-manager-1080p"}},
+	}
+	got := tvChoices(cards)
+	if len(got) != 4 {
+		t.Fatalf("len=%d want 4", len(got))
+	}
+	if got[0]["url"] != "https://lab.invalid/lib-4k" || got[3]["url"] != "https://lab.invalid/u-1080p" {
+		t.Fatalf("expected 1080p fallback in slot 4, got %v", got)
+	}
+
+	// Kids Danish-speech protection: an English 1080p must not displace a Danish-speech 4K card.
+	kidsCards := []map[string]any{
+		{"url": "https://lab.invalid/dk-4k-1", "name": "🇩🇰 Dansk tale · 4K"},
+		{"url": "https://lab.invalid/dk-4k-2", "name": "🇩🇰 Dansk tale · 4K"},
+		{"url": "https://lab.invalid/dk-4k-3", "name": "🇩🇰 Dansk tale · 4K"},
+		{"url": "https://lab.invalid/dk-4k-4", "name": "🇩🇰 Dansk tale · 4K"},
+		{"url": "https://lab.invalid/en-1080p", "name": "1080p", "title": "Engelsk tale"},
+	}
+	gotKids := tvChoices(kidsCards)
+	if gotKids[3]["url"] != "https://lab.invalid/dk-4k-4" {
+		t.Fatalf("English 1080p displaced Danish-speech 4K card: %v", gotKids[3])
+	}
+}

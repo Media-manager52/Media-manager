@@ -425,3 +425,20 @@ func TestSeasonPacksComeBeforeSingleEpisodes(t *testing.T) {
 		t.Fatal("film pick changed")
 	}
 }
+
+func TestSmallerCopyFallsBackTo1080pFor4KWithoutMatchingDanish(t *testing.T) {
+	const gb = 1 << 30
+	danish := []releaseFact{{Name: "subtitle_languages", Values: []string{"da"}, State: "observed"}}
+	entries := []streamEntry{
+		{release: usenetRelease{ID: "4k-da", Title: "Love.Actually.2003.2160p.BluRay.REMUX", Facts: danish}, size: 61 * gb},
+		{release: usenetRelease{ID: "4k-web", Title: "Love.Actually.2003.2160p.WEB-DL", Facts: danish}, size: 18 * gb},
+		{release: usenetRelease{ID: "1080p-en", Title: "Love.Actually.2003.1080p.WEB-DL"}, size: 6 * gb},
+	}
+	out, roles := highlight(entries, false, true, "movie")
+	if len(out) != 3 || out[0].release.ID != "4k-da" || roles[0] != cardRecommended {
+		t.Fatalf("unexpected recommendation: %v %v", out, roles)
+	}
+	if out[1].release.ID != "1080p-en" || roles[1] != cardSmaller {
+		t.Fatalf("expected 1080p fallback copy in slot 2 as cardSmaller, got id=%q role=%v", out[1].release.ID, roles[1])
+	}
+}

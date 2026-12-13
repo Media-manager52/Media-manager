@@ -10,6 +10,7 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ### Fixed
 
+- Titles with an already-ready 4K library or pack copy no longer trap non-4K devices without playable alternatives: the parallel Usenet search wait window increased from 300ms to 1.2s so normal searches return alternatives on the first open, preview-only lists expire after 3s instead of 45s so tapping Refresh fetches the full search immediately, `smallerCopy` falls back to the best lighter 1080p copy for 4K titles, and `tvChoices` reserves the last visible slot for a 1080p/720p copy whenever the top four choices would all be 4K.
 - Nuvio streaming hubs (DR, TV 2, Viaplay, Netflix) no longer show duplicate tab labels (`Nyt på DRTV`, `DR`, `Nyt på TV 2 Play`, `TV 2`, `Viaplay`): redundant `danish-series-*` rows were removed from `streamingHubs` in favor of the complete `streaming-*` rows, and `hubCollection` now deduplicates tabs with identical display names.
 
 ## [0.1.0-beta.80] - 2026-12-13
