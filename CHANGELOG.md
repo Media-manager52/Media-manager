@@ -4,6 +4,8 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+## [0.1.0-beta.74] - 2026-12-13
+
 ### Changed
 
 - Owner web UI polish across overview, global search, library, title detail, add title, Stremio/Nuvio viewer sharing, playback, Seerr requests, catalogs, calendar, work, attention, error log, sources, lists, and system/AltMount: keyboard navigation and clean clear buttons in search, mobile live indicator and desktop quick-add link, unified recent-additions cards, gap-free hero tiles, clickable upcoming episodes, calm healthy system summary, poster corner status badges with filter counts and one-click clear, season progress bars and smart auto-expand, in-library badges on add search, copy/open/share/reveal controls and Dolby Vision hint for family links, person-filter chip on playback history, pending-approval banner on requests, polished catalogs rows and framed build log, calendar filtering with relative day badges, active workflow step progress and candidate filters, clickable system-problem/repair links, open-error highlighting with inline copy, mobile-sized touch targets on sources/lists, and live per-server download speeds on AltMount.
@@ -1112,6 +1114,7 @@ The first public beta: `main` at `0041902`, database schema 51. Everything Media
 - A subtitle-failed season output remained unpublished, undeleted, and visible for owner review as required.
 - The supported Docker stack, schema 30, production UI build, Go race suite, browser suite, and GitLab pipeline have passing evidence.
 
+[0.1.0-beta.74]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.74
 [0.1.0-beta.73]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.73
 [0.1.0-beta.72]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.72
 [0.1.0-beta.71]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.71
