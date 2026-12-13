@@ -106,7 +106,20 @@ func (f *teenFilter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.rewriteList(w, r, func(collection map[string]any) {
 			collection["folders"] = keep(collection["folders"], func(folder map[string]any) bool {
 				id, _ := folder["id"].(string)
-				return !folders[id]
+				if folders[id] {
+					return false
+				}
+				if rawSources, ok := folder["sources"].([]any); ok && len(rawSources) > 0 {
+					kept := keep(rawSources, func(src map[string]any) bool {
+						catID, _ := src["catalogId"].(string)
+						return !rows[catID]
+					})
+					if len(kept) == 0 {
+						return false
+					}
+					folder["sources"] = kept
+				}
+				return true
 			})
 		})
 	case "catalog":

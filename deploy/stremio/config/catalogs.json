@@ -437,7 +437,11 @@
           },
           "sort": "created_desc",
           "limit": 100,
-          "home": true
+          "home": true,
+          "home_months": [
+            11,
+            12
+          ]
         },
         {
           "id": "christmas-movies-tegnefilm",

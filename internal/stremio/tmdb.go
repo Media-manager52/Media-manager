@@ -32,10 +32,11 @@ type tmdbResolver struct {
 }
 
 type tmdbCacheEntry struct {
-	meta   cinemetaMeta
-	danish tmdbDanishMeta // set for "da:" title-page overlays; separate from English meta
-	imdb   string         // set for TMDB-to-IMDb lookups; empty means TMDB has no link
-	until  time.Time
+	meta     cinemetaMeta
+	danish   tmdbDanishMeta                         // set for "da:" title-page overlays; separate from English meta
+	episodes map[seasonEpisodeKey]tmdbDanishEpisode // set for "da-season:" episode overlays
+	imdb     string                                 // set for TMDB-to-IMDb lookups; empty means TMDB has no link
+	until    time.Time
 }
 
 const officialTMDBBase = "https://api.themoviedb.org/3"

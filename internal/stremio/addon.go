@@ -67,6 +67,7 @@ type addon struct {
 	collectionsCache []byte
 	collectionsUntil time.Time
 	probes           playbackProbes
+	playback         *playbackTracker
 }
 
 type streamCacheEntry struct {
@@ -283,6 +284,7 @@ func (a *addon) manifest(w http.ResponseWriter, r *http.Request) {
 		)
 	}
 	catalogs = append(catalogs, a.episodeManifestRows()...)
+	catalogs = append(catalogs, a.liveManifestRows(r.Context())...)
 	catalogs = append(catalogs, a.tmdbSearchManifestRows()...)
 	catalogs = append(catalogs, a.wrestlingManifestRows()...)
 	catalogs = append(catalogs, a.ufcManifestRows()...)
@@ -361,6 +363,9 @@ func (a *addon) catalog(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if a.episodesCatalog(w, r, kind, catalogID, extraRaw) {
+		return
+	}
+	if a.liveCatalog(w, r, kind, catalogID, extraRaw) {
 		return
 	}
 	if a.currentSnapshot() != nil && a.currentSnapshot().Has(catalogID) {

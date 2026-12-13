@@ -4,6 +4,17 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Added
+
+- Dedicated **Kanaler & Studier** Nuvio collection (`media-manager-kids-hubs`) on the kids profile with 9 colourful channel and animation-studio hubs (DR Ramasjang, Disney, Pixar, DreamWorks, Illumination, Studio Ghibli, Nickelodeon, Cartoon Network, and DR Ultra on teen profiles) rendered with official TMDB logos.
+- Dynamic live catalog rows: `ready-movies` / `ready-series` (**Klar med det samme**) showing instant-ready library and pre-measured titles, plus `family-popular-movies` / `family-popular-series` (**Populært i familien**) on the adult profile, all supporting Danish genre filtering.
+- Seasonal `home_months` gating on catalog rows (`[11, 12]` on Christmas home rows in `catalogs.json` and `catalogs-kids.json`) so holiday rows automatically appear on the home screen in November–December and stay tucked inside their library folders the rest of the year.
+
+### Changed
+
+- Title metadata now prefers official Danish/HD TMDB PNG title logos (`logo`), localizes series episode titles and overviews to Danish via cached TMDB season lookups, and upgrades episode stills and TMDB fallback posters to `w780`.
+- Kids `/uden-unge` collection filtering now strips teen-only sources from hub folders and omits hubs left empty (such as DR Ultra on young-kids profiles).
+
 ## [0.1.0-beta.76] - 2026-12-13
 
 ### Added

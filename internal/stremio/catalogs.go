@@ -6,10 +6,14 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
+
+var catalogNow = time.Now
 
 // The curated catalog engine is deliberately data-driven. config/catalogs.json
 // mirrors the Plex gateway rows, but every filter is evaluated against the
@@ -33,15 +37,16 @@ type catalogLibrary struct {
 	Teen bool `json:"teen"`
 }
 type catalogRow struct {
-	ID      string        `json:"id"`
-	Name    string        `json:"name"`
-	Enabled *bool         `json:"enabled"`
-	Prefix  *bool         `json:"prefix"`
-	Match   catalogFilter `json:"match"`
-	Sort    string        `json:"sort"`
-	Limit   int           `json:"limit"`
-	Home    bool          `json:"home"`
-	Note    string        `json:"note"`
+	ID         string        `json:"id"`
+	Name       string        `json:"name"`
+	Enabled    *bool         `json:"enabled"`
+	Prefix     *bool         `json:"prefix"`
+	Match      catalogFilter `json:"match"`
+	Sort       string        `json:"sort"`
+	Limit      int           `json:"limit"`
+	Home       bool          `json:"home"`
+	HomeMonths []int         `json:"home_months,omitempty"`
+	Note       string        `json:"note"`
 	// Episodes makes a series row an episode row: "new" lists shows with an
 	// episode aired in the last Days, "upcoming" the next announced episode
 	// in the coming Days (see episodes.go).
@@ -82,7 +87,11 @@ type catalogDefinition struct {
 	ShortName string
 	// Home rows are the few a library puts on the front page (⌂ in the Plex
 	// plan); every other row lives only inside its library collection.
-	Home bool
+	// HomeMonths optionally restricts front-page placement to specific months
+	// (1-12, e.g. [11, 12] for Christmas rows) while keeping the row inside
+	// its library collection year-round.
+	Home       bool
+	HomeMonths []int
 	// Library is the id of the library the row belongs to.
 	Library string
 	// Search marks the one search-only catalog per library, so a search
@@ -97,6 +106,16 @@ type catalogDefinition struct {
 	// of every library's rows under "Film" or "Serie". The titles keep their
 	// real type (Type). Search catalogs have no shelf.
 	Shelf string
+}
+
+func (d catalogDefinition) showInHome(now time.Time) bool {
+	if !d.Home {
+		return false
+	}
+	if len(d.HomeMonths) == 0 {
+		return true
+	}
+	return slices.Contains(d.HomeMonths, int(now.Month()))
 }
 
 // servesType reports whether a catalog request's type addresses this row:
@@ -180,7 +199,7 @@ func loadCatalogSet(path string) (*catalogSet, error) {
 				logf("catalog config: skipping %q: episodes must be %q or %q on a series library", id, episodesNew, episodesUpcoming)
 				continue
 			}
-			set.defs = append(set.defs, catalogDefinition{ID: id, Type: library.Type, Name: name, Filter: filter, Sort: row.Sort, Limit: limit, ShortName: short, Home: row.Home, Library: info.ID, Episodes: episodes, Days: row.Days, Shelf: info.Name})
+			set.defs = append(set.defs, catalogDefinition{ID: id, Type: library.Type, Name: name, Filter: filter, Sort: row.Sort, Limit: limit, ShortName: short, Home: row.Home, HomeMonths: row.HomeMonths, Library: info.ID, Episodes: episodes, Days: row.Days, Shelf: info.Name})
 			set.byID[id] = set.defs[len(set.defs)-1]
 			info.Rows = append(info.Rows, id)
 		}
@@ -240,18 +259,19 @@ func (s *catalogSet) Manifest(genres map[string][]string) []map[string]any {
 			})
 			continue
 		}
+		showHome := def.showInHome(catalogNow())
 		shelf := def.Shelf
 		if shelf == "" || shelf == def.Type {
 			// No shelf of its own: one entry under the media type.
 			name := def.ShortName
-			if def.Home {
+			if showHome {
 				name = def.Name
 			}
 			home = append(home, map[string]any{
 				"type":       def.Type,
 				"id":         def.ID,
 				"name":       name,
-				"showInHome": def.Home,
+				"showInHome": showHome,
 				"extra":      catalogExtras(genres[def.ID]),
 			})
 			continue
@@ -263,7 +283,7 @@ func (s *catalogSet) Manifest(genres map[string][]string) []map[string]any {
 			"showInHome": false,
 			"extra":      catalogExtras(genres[def.ID]),
 		})
-		if def.Home {
+		if showHome {
 			// A front-page row needs its library in the name.
 			home = append(home, map[string]any{
 				"type":       def.Type,

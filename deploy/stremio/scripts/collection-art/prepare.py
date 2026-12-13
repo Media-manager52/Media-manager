@@ -74,13 +74,15 @@ def tmdb_network_logo(hub):
 
 themes = picks.get("_themes") or {}
 hubs = picks.get("_hubs") or {}
+kids_hubs = picks.get("_kids_hubs") or {}
 
 tiles = []
 for collection in fetch(addon + "/collections.json"):
     kids = collection["id"] == "media-manager-kids"
+    kids_hub = collection["id"] == "media-manager-kids-hubs"
     streaming_hub = collection["id"] == "media-manager-streaming"
     library = kids or collection["id"] == "media-manager-libraries"
-    kicker = "Børn" if kids else "Bibliotek" if library else collection["title"]
+    kicker = "Børn" if (kids or kids_hub) else "Bibliotek" if library else collection["title"]
     for folder in collection["folders"]:
         metas, seen = [], set()
         for source in folder["sources"][:12]:
@@ -93,8 +95,8 @@ for collection in fetch(addon + "/collections.json"):
                 if m.get("poster") and m["id"] not in seen:
                     seen.add(m["id"])
                     metas.append(m)
-        if streaming_hub:
-            hub = hubs.get(folder["id"]) or {}
+        if streaming_hub or kids_hub:
+            hub = (kids_hubs if kids_hub else hubs).get(folder["id"]) or {}
             hero = None
             for m in metas[:3]:
                 _, backdrop = tmdb_art(m)
@@ -112,14 +114,15 @@ for collection in fetch(addon + "/collections.json"):
             tiles.append({
                 "id": folder["id"],
                 "title": folder["title"],
-                "kicker": "Streaming",
+                "kicker": "Kanaler & Studier" if kids_hub else "Streaming",
                 "sub": hub.get("sub") or "Serier & film",
-                "style": "hub",
+                "style": "kids-hub" if kids_hub else "hub",
                 "logo_url": logo_url,
                 "logo_svg": logo_svg,
                 "invert": bool(hub.get("invert", True)),
                 "rounded": bool(hub.get("rounded", False)),
                 "hero": hero,
+                "color": hub.get("color", "#2f8cff"),
                 "theme": {k: hub[k] for k in ("c1", "c2", "glow", "accent") if k in hub},
             })
             print(f"{folder['id']}: hub logo={'yes' if logo_url else 'no'} hero={'yes' if hero else 'no'}")

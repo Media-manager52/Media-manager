@@ -615,3 +615,55 @@ func TestMetaUpgradesLowResMetahubArtworkToTMDB(t *testing.T) {
 		t.Fatalf("metahub background was not upgraded to TMDB w1280: %v", meta["background"])
 	}
 }
+
+func TestMetaOverlaysDanishLogoAndEpisodesFromTMDB(t *testing.T) {
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/meta/series/tt2960144.json":
+			_, _ = io.WriteString(w, `{"meta":{
+				"id":"tt2960144","type":"series","name":"Seaside Hotel",
+				"logo":"https://images.metahub.space/logo/medium/tt2960144/img",
+				"videos":[
+					{"id":"tt2960144:1:1","season":1,"episode":1,"name":"Summer 1928","overview":"English overview.","thumbnail":"https://episodes.metahub.space/tt2960144/1/1/w780.jpg","released":"2013-12-30T00:00:00.000Z"},
+					{"id":"tt2960144:1:2","season":1,"episode":2,"name":"The Guests Arrive","overview":"English 2.","thumbnail":"https://custom.example/thumb.jpg","released":"2014-01-06T00:00:00.000Z"}
+				]
+			}}`)
+		case "/find/tt2960144":
+			_, _ = io.WriteString(w, `{"tv_results":[{"id":58474,"name":"Seaside Hotel","original_name":"Badehotellet","original_language":"da"}]}`)
+		case "/tv/58474":
+			_, _ = io.WriteString(w, `{"name":"Badehotellet","original_name":"Badehotellet","original_language":"da","overview":"Ved Vesterhavet.","images":{"logos":[
+				{"file_path":"/en-logo.png","iso_639_1":"en","vote_average":9.0,"vote_count":50},
+				{"file_path":"/da-logo.png","iso_639_1":"da","vote_average":5.0,"vote_count":3}
+			]}}`)
+		case "/tv/58474/season/1":
+			_, _ = io.WriteString(w, `{"episodes":[
+				{"episode_number":1,"name":"Sommeren 1928","overview":"Gæsterne ankommer til badehotellet.","still_path":"/ep1.jpg"},
+				{"episode_number":2,"name":"Afsnit 2","overview":"Dansk beskrivelse 2.","still_path":"/ep2.jpg"}
+			]}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer provider.Close()
+
+	a := newAddon(config{AddonToken: testToken, TMDBBaseURL: provider.URL, TMDBToken: "test-token"}, nil, cinemeta{base: provider.URL, client: provider.Client()})
+	w := httptest.NewRecorder()
+	a.routes().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/"+testToken+"/meta/series/tt2960144.json", nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+	}
+	meta := decodeMetaResponse(t, w)
+	if meta["logo"] != "https://image.tmdb.org/t/p/w500/da-logo.png" {
+		t.Fatalf("expected Danish TMDB logo, got %v", meta["logo"])
+	}
+	videos := meta["videos"].([]any)
+	ep1 := videos[0].(map[string]any)
+	if ep1["name"] != "Sommeren 1928" || ep1["overview"] != "Gæsterne ankommer til badehotellet." || ep1["thumbnail"] != "https://image.tmdb.org/t/p/w780/ep1.jpg" {
+		t.Fatalf("ep1 not localized: %#v", ep1)
+	}
+	ep2 := videos[1].(map[string]any)
+	// Generic "Afsnit 2" must not overwrite a real episode name; custom non-Metahub thumbnail must stay intact.
+	if ep2["name"] != "The Guests Arrive" || ep2["overview"] != "Dansk beskrivelse 2." || ep2["thumbnail"] != "https://custom.example/thumb.jpg" {
+		t.Fatalf("ep2 unexpected overwrite: %#v", ep2)
+	}
+}
