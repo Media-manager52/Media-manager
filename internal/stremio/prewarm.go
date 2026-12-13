@@ -23,8 +23,8 @@ import (
 // profiles) and only one runs at a time, so they never compete with a real
 // play for long.
 const (
-	listPrewarmPerDay        = 30
-	nextEpisodePrewarmPerDay = 40
+	listPrewarmPerDay        = 150
+	nextEpisodePrewarmPerDay = 200
 	listPrewarmCooldown      = 30 * time.Minute
 	prewarmTimeout           = 3 * time.Minute
 	// An episode counts as two thirds watched when the bytes the player has

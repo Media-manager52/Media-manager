@@ -94,6 +94,28 @@ func TestSportsExtrasKeepFullShowsWithTheirPreShow(t *testing.T) {
 	}
 }
 
+func TestBrowseRejectsFullDiscReleases(t *testing.T) {
+	for _, title := range []string{
+		"Bora.Bora.2011.DANiSH.DVDR.PAL-FX",
+		"Some.Movie.2024.COMPLETE.BLURAY-GRP",
+		"Some.Movie.2024.NTSC.DVD9-GRP",
+		"Some.Movie.2024.BDMV-GRP",
+	} {
+		if !releases.FullDiscRelease(title) {
+			t.Errorf("expected full disc release %q to be rejected by browse", title)
+		}
+	}
+	for _, title := range []string{
+		"Bora.Bora.2011.DANiSH.1080p.WEB-DL.H.264-GRP",
+		"Some.Movie.2024.1080p.BluRay.REMUX.AVC-GRP",
+		"Some.Movie.2024.DVDRip.x264-GRP",
+	} {
+		if releases.FullDiscRelease(title) {
+			t.Errorf("expected playable release %q to stay allowed in browse", title)
+		}
+	}
+}
+
 func TestBrowseInputAcceptsEventIdentityOnlyForSportsEvents(t *testing.T) {
 	night := BrowseInput{Kind: catalog.KindMovie, Event: "ufc:2026-11-21", Title: "UFC Fight Night: Procházka vs. Stirling", Year: 2026}
 	if !night.Valid() {

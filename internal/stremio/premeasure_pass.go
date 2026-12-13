@@ -78,7 +78,7 @@ func nextPremeasure(now time.Time, at string) time.Time {
 // runPremeasure keeps the covered films ready, runs once at start and then
 // every day at the configured time.
 func (a *addon) runPremeasure(ctx context.Context) {
-	if !a.cfg.KidsMode || a.usenet == nil || a.cfg.AltMountRoot == "" || a.cfg.MMBaseURL == "" {
+	if a.usenet == nil || a.cfg.AltMountRoot == "" || a.cfg.MMBaseURL == "" {
 		return
 	}
 	a.usenet.loadPremeasured()
@@ -197,10 +197,14 @@ func (a *addon) premeasureFilms() []premeasureFilm {
 			}
 		}
 	}
-	for _, row := range rows {
-		for position, item := range snapshot.Catalogs[row] {
-			if position >= depth {
-				add(row, position, item, phaseHomeRows)
+	// On main, "home" scope stays bounded to the first screen of each home row
+	// so nightly preparation finishes quickly with minimal grabs.
+	if a.cfg.KidsMode || a.cfg.PremeasureCatalog {
+		for _, row := range rows {
+			for position, item := range snapshot.Catalogs[row] {
+				if position >= depth {
+					add(row, position, item, phaseHomeRows)
+				}
 			}
 		}
 	}
@@ -334,8 +338,12 @@ func (a *addon) premeasurePass(ctx context.Context, until time.Time) {
 			logf("premeasure: could not save the report: %v", err)
 		}
 		if final {
-			logf("premeasure: run ended: %d of %d films have a ready upload with Danish speech (%d covered in this run), first screen %d of %d, %d preparations",
-				snapshot.Covered, snapshot.Total, snapshot.CoveredThisRun, snapshot.FirstScreen.Covered, snapshot.FirstScreen.Films, snapshot.Preparations)
+			what := "a ready upload"
+			if a.cfg.KidsMode {
+				what = "a ready upload with Danish speech"
+			}
+			logf("premeasure: run ended: %d of %d films have %s (%d covered in this run), first screen %d of %d, %d preparations",
+				snapshot.Covered, snapshot.Total, what, snapshot.CoveredThisRun, snapshot.FirstScreen.Covered, snapshot.FirstScreen.Films, snapshot.Preparations)
 		}
 	}
 	finished := 0
@@ -405,7 +413,12 @@ func (a *addon) premeasureRun(ctx context.Context, films []premeasureFilm, index
 				default:
 				}
 			}()
-			result := a.premeasureOne(ctx, films[i])
+			var result premeasureResult
+			if a.cfg.KidsMode {
+				result = a.premeasureOne(ctx, films[i])
+			} else {
+				result = a.premeasureOneMain(ctx, films[i])
+			}
 			if ctx.Err() == nil {
 				done(i, result)
 			}

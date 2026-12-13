@@ -132,12 +132,54 @@ func (tracker *playbackTracker) session(key string) (PlaybackSession, bool) {
 	return session.PlaybackSession, true
 }
 
-// known reports whether a live session already describes key.
+// known reports whether an active, described live session already tracks key.
 func (tracker *playbackTracker) known(key string) bool {
 	tracker.mu.Lock()
 	defer tracker.mu.Unlock()
-	_, ok := tracker.sessions[key]
-	return ok
+	tracker.loadLocked()
+	tracker.expireLocked(tracker.now())
+	session, ok := tracker.sessions[key]
+	return ok && (session.Title != "" || session.Source != "")
+}
+
+func fillPlaybackInfoFromSession(info playbackInfo, prev PlaybackSession) playbackInfo {
+	if info.Kind == "" {
+		info.Kind = prev.Kind
+	}
+	if info.Title == "" {
+		info.Title = prev.Title
+	}
+	if info.Year == 0 {
+		info.Year = prev.Year
+	}
+	if info.Season == 0 {
+		info.Season = prev.Season
+	}
+	if info.Episode == 0 {
+		info.Episode = prev.Episode
+	}
+	if info.IMDb == "" {
+		info.IMDb = prev.IMDb
+	}
+	if info.Poster == "" {
+		info.Poster = prev.Poster
+	}
+	if info.Release == "" {
+		info.Release = prev.Release
+	}
+	if info.Source == "" {
+		info.Source = prev.Source
+	}
+	if info.Quality == "" {
+		info.Quality = prev.Quality
+	}
+	if info.SizeBytes == 0 {
+		info.SizeBytes = prev.SizeBytes
+	}
+	if info.DurationSeconds == 0 {
+		info.DurationSeconds = prev.DurationSeconds
+	}
+	return info
 }
 
 // begin notes one video request; the returned function records the bytes it
@@ -146,9 +188,22 @@ func (tracker *playbackTracker) begin(key string, viewer requestViewer, info pla
 	now := tracker.now()
 	tracker.mu.Lock()
 	tracker.loadLocked()
+	prev := tracker.sessions[key]
 	tracker.expireLocked(now)
 	session := tracker.sessions[key]
 	if session == nil {
+		if info.Title == "" {
+			if prev != nil && prev.Title != "" {
+				info = fillPlaybackInfoFromSession(info, prev.PlaybackSession)
+			} else {
+				for _, past := range tracker.history {
+					if past.ID == key && past.Title != "" {
+						info = fillPlaybackInfoFromSession(info, past)
+						break
+					}
+				}
+			}
+		}
 		session = &liveSession{PlaybackSession: PlaybackSession{
 			ID: key, Viewer: viewer.Name, Profile: viewer.Profile, Kind: info.Kind, Title: info.Title, Year: info.Year,
 			Season: info.Season, Episode: info.Episode, IMDb: info.IMDb, Poster: info.Poster, Release: info.Release,
