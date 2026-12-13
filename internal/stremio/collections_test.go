@@ -100,12 +100,10 @@ func TestNuvioStreamingCollectionMapsPlatformHubs(t *testing.T) {
 	configPath := filepath.Join(dir, "catalogs.json")
 	snapshotPath := filepath.Join(dir, "snapshot.json")
 	if err := os.WriteFile(configPath, []byte(`{"libraries":[
-		{"id":"danish-series","name":"Danske serier","type":"series","rows":[
-			{"id":"danish-series-nyt-pa-drtv","name":"Nyt på DRTV"},
-			{"id":"danish-series-dr","name":"DR"},
-			{"id":"danish-series-tv-2","name":"TV 2"}
-		]},
-		{"id":"streaming","name":"Streaming","type":"series","rows":[
+		{"id":"streaming","name":"Streaming og kanaler","type":"series","rows":[
+			{"id":"streaming-nyt-pa-drtv","name":"Nyt på DRTV"},
+			{"id":"streaming-dr","name":"DR"},
+			{"id":"streaming-tv-2","name":"TV 2"},
 			{"id":"streaming-nyt-pa-netflix","name":"Nyt på Netflix"},
 			{"id":"streaming-netflix","name":"Netflix"},
 			{"id":"streaming-bbc","name":"BBC"}
@@ -114,9 +112,9 @@ func TestNuvioStreamingCollectionMapsPlatformHubs(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(snapshotPath, []byte(`{"source":"test","catalogs":{
-		"danish-series-nyt-pa-drtv":[{"id":"tt1","type":"series","name":"Borgen"}],
-		"danish-series-dr":[{"id":"tt1","type":"series","name":"Borgen"}],
-		"danish-series-tv-2":[{"id":"tt2","type":"series","name":"Badehotellet"}],
+		"streaming-nyt-pa-drtv":[{"id":"tt1","type":"series","name":"Borgen"}],
+		"streaming-dr":[{"id":"tt1","type":"series","name":"Borgen"}],
+		"streaming-tv-2":[{"id":"tt2","type":"series","name":"Badehotellet"}],
 		"streaming-netflix":[{"id":"tt3","type":"series","name":"Stranger Things"}]
 	}}`), 0o600); err != nil {
 		t.Fatal(err)
@@ -146,7 +144,7 @@ func TestNuvioStreamingCollectionMapsPlatformHubs(t *testing.T) {
 	if len(streaming.Folders) != 3 {
 		t.Fatalf("expected 3 hubs, got %+v", streaming.Folders)
 	}
-	if streaming.Folders[0].ID != "mm-hub-dr" || len(streaming.Folders[0].Sources) != 2 || streaming.Folders[0].Sources[0].Type != "Danske serier" {
+	if streaming.Folders[0].ID != "mm-hub-dr" || len(streaming.Folders[0].Sources) != 2 || streaming.Folders[0].Sources[0].Type != "Streaming og kanaler" {
 		t.Fatalf("DR hub=%+v", streaming.Folders[0])
 	}
 	if streaming.Folders[1].ID != "mm-hub-tv2" || len(streaming.Folders[1].Sources) != 1 {
@@ -224,5 +222,83 @@ func TestNuvioKidsHubsCollectionAndTeenFiltering(t *testing.T) {
 	}
 	if strings.Contains(body, "mm-kidshub-dr-ultra") || strings.Contains(body, "unge-serier-dr-ultra") {
 		t.Fatalf("uden-unge leaked teen hub: %s", body)
+	}
+}
+
+func TestNuvioHubsHaveUniqueTabNames(t *testing.T) {
+	cases := []struct {
+		name       string
+		configPath string
+		specs      []streamingHubSpec
+	}{
+		{
+			name:       "adult streaming hubs",
+			configPath: filepath.Join("..", "..", "deploy", "stremio", "config", "catalogs.json"),
+			specs:      streamingHubs,
+		},
+		{
+			name:       "kids hubs",
+			configPath: filepath.Join("..", "..", "deploy", "stremio", "config", "catalogs-kids.json"),
+			specs:      kidsHubs,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cats, err := loadCatalogSet(tc.configPath)
+			if err != nil {
+				t.Fatalf("loadCatalogSet(%s): %v", tc.configPath, err)
+			}
+			for _, hub := range tc.specs {
+				seenIDs := map[string]bool{}
+				seenNames := map[string]string{}
+				for _, rowID := range hub.rows {
+					if seenIDs[rowID] {
+						t.Fatalf("hub %s lists row %q twice", hub.id, rowID)
+					}
+					seenIDs[rowID] = true
+					def, ok := cats.byID[rowID]
+					if !ok {
+						t.Fatalf("hub %s references unknown row %q", hub.id, rowID)
+					}
+					label := hubTabLabel(def)
+					key := strings.ToLower(label)
+					if prev, dup := seenNames[key]; dup {
+						t.Fatalf("hub %s has duplicate tab label %q from rows %q and %q", hub.id, label, prev, rowID)
+					}
+					seenNames[key] = rowID
+				}
+			}
+		})
+	}
+}
+
+func TestHubCollectionDeduplicatesIdenticalTabLabels(t *testing.T) {
+	dir := t.TempDir()
+	configPath := filepath.Join(dir, "catalogs.json")
+	snapshotPath := filepath.Join(dir, "snapshot.json")
+	if err := os.WriteFile(configPath, []byte(`{"libraries":[
+		{"id":"a","name":"Danske serier","type":"series","rows":[{"id":"row-a","name":"DR"}]},
+		{"id":"b","name":"Streaming","type":"series","rows":[{"id":"row-b","name":"dr"},{"id":"row-c","name":"Nyt på DRTV"}]}
+	]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(snapshotPath, []byte(`{"source":"test","catalogs":{
+		"row-a":[{"id":"tt1","type":"series","name":"Borgen"}],
+		"row-b":[{"id":"tt2","type":"series","name":"Riget"}],
+		"row-c":[{"id":"tt3","type":"series","name":"Høst"}]
+	}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	a := newAddon(config{AddonToken: testToken, CatalogConfig: configPath, CatalogSnapshot: snapshotPath}, nil, cinemeta{})
+	col, ok := a.hubCollection("test-hubs", "Streaming", []streamingHubSpec{
+		{id: "hub-dr", title: "DR", rows: []string{"row-a", "row-b", "row-c"}},
+	})
+	if !ok || len(col.Folders) != 1 {
+		t.Fatalf("expected 1 folder, got ok=%v col=%+v", ok, col)
+	}
+	got := col.Folders[0].Sources
+	if len(got) != 2 || got[0].CatalogID != "row-a" || got[1].CatalogID != "row-c" {
+		t.Fatalf("expected duplicate tab label to be dropped, got %+v", got)
 	}
 }
