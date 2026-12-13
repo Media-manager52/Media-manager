@@ -203,7 +203,7 @@ func (u *usenetService) tryFallback(ctx context.Context, id string, primaryErr e
 	}
 	if u.sourceUnhealthy(ctx, raw) {
 		logf("Fallback release %s from %s is unhealthy; not serving it", info.title, info.indexer)
-		u.hideUnhealthyFile(raw, info)
+		u.markUnhealthyChoice(other, raw, info)
 		return "", choiceInfo{}, false
 	}
 	if info.seasonPack {
