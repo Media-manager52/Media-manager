@@ -4,6 +4,16 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Changed
+
+- Owner web UI polish across overview, global search, library, title detail, add title, Stremio/Nuvio viewer sharing, playback, and Seerr requests: keyboard navigation and clear buttons in search, mobile live indicator and desktop quick-add link, unified recent-additions cards, clickable upcoming episodes, calm healthy system summary, poster corner status badges with filter counts and one-click clear, season progress bars and smart auto-expand, in-library badges on add search, copy/open/share/reveal controls and Dolby Vision hint for family links, person-filter chip on playback history, and pending-approval banner on requests.
+
+### Fixed
+
+- Backend stability and concurrency: avoid Simkl malformed-redirect panics, deep-clone cached observations in `BrowseService`, wait for HTTP/Stremio shutdown and playback flush before closing PostgreSQL, bound FUSE `LocalFolders` reads, cut support-bundle redaction at the earliest secret marker, reject JSON `null` in Servarr updates and integration configs, check `rows.Err()`, and ensure AltMount sessions log out.
+- Stremio/Nuvio addon: restore `ReadyFirst` fallback for saved season-pack cards, prune expired completed and failed per-choice state files on disk, merge `CompleteSeries` packs across seasons, sync kids `coveredPack` entries with measurements and damaged-file eviction, clear stale Dolby Vision/track fields in `forgetMeasurement`, and bound `libraryDanish` to kids mode.
+- Read-only AI proxy, UI and CI scripts: block `/api/v1/settings/stremio` routes on the loopback proxy, allow re-commissioning OldBoys in the UI, guard profile copy and default-enabled state, fix `MissingPage` per-tab state and bulk guard, refresh health after Plex fixes, fix live progress in `watchSummaries`, classify `downloading`/`pending` requests with complete Danish error and attention labels, and harden CI cleanup scripts.
+
 ## [0.1.0-beta.73] - 2026-12-12
 
 ### Changed

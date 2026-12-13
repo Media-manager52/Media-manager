@@ -3,7 +3,7 @@ import {
   Activity, AlertTriangle, Bug, CalendarDays, Clapperboard, Film, Home, Inbox, LibraryBig, ListChecks, ListPlus, Menu, Monitor, Moon, PlayCircle, Plus, Radio, Search, SearchCheck, Server, Settings, Sun, Tv, X,
 } from "lucide-react"
 import { Suspense, useEffect, useRef, useState, type ReactNode } from "react"
-import { NavLink, Outlet, useLocation } from "react-router"
+import { Link, NavLink, Outlet, useLocation } from "react-router"
 
 import { loadDashboard, loadPlayback } from "@/api/client"
 import { GlobalSearch } from "@/components/global-search"
@@ -268,19 +268,36 @@ export function AppShell({ children }: { children?: ReactNode }) {
         </div>
       ) : null}
       <div className="lg:pl-60">
-        <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-bg/90 px-4 backdrop-blur lg:hidden">
+        <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-line bg-bg/90 px-4 backdrop-blur lg:hidden">
           <button type="button" onClick={() => setDrawer(true)} aria-label="Åbn menu" className="-ml-2 rounded-lg p-2.5 text-text-2 hover:text-text">
             <Menu className="size-5" />
           </button>
           <img src="/favicon.svg" alt="" className="size-6" />
-          <span className="flex-1 font-semibold tracking-tight">Media Manager</span>
+          <span className="flex-1 truncate font-semibold tracking-tight">Media Manager</span>
+          {counts.live ? (
+            <Link
+              to="/afspilning"
+              aria-label={`${formatNumber(counts.live)} ser lige nu`}
+              className="tabular inline-flex h-10 items-center gap-1.5 rounded-full bg-good-soft px-3 text-xs font-semibold text-good"
+            >
+              <span aria-hidden className="size-2 rounded-full bg-good animate-pulse" />
+              {formatNumber(counts.live)}
+            </Link>
+          ) : null}
           <button type="button" onClick={() => setSearching((value) => !value)} aria-label={searching ? "Luk søgning" : "Søg i dine titler"} aria-expanded={searching} className="-mr-2 rounded-lg p-2.5 text-text-2 hover:text-text">
             {searching ? <X className="size-5" /> : <Search className="size-5" />}
           </button>
         </header>
-        <div className="sticky top-0 z-30 hidden h-14 items-center justify-center border-b border-line bg-bg/90 px-10 backdrop-blur lg:flex">
-          <div className="w-full max-w-md">
+        <div className="sticky top-0 z-30 hidden h-14 grid-cols-[1fr_minmax(0,28rem)_1fr] items-center gap-4 border-b border-line bg-bg/90 px-10 backdrop-blur lg:grid">
+          <div />
+          <div className="w-full">
             <GlobalSearch shortcut />
+          </div>
+          <div className="flex justify-end">
+            <Link to="/tilfoej" className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-xs font-semibold text-text hover:bg-surface-2">
+              <Plus aria-hidden className="size-3.5" />
+              Tilføj titel
+            </Link>
           </div>
         </div>
         {searching ? (

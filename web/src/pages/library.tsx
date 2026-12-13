@@ -5,7 +5,7 @@ import { Link, useSearchParams } from "react-router"
 
 import { loadCatalogMediaBounded, loadLibraryGaps, loadLibraryRoots, loadMediaStatus, type APIMedia, type APIMediaStatus } from "@/api/client"
 import { Poster, sizedArtwork } from "@/components/poster"
-import { Button, Card, cx, Dot, Empty, ErrorBox, PageHeader, SearchField, Segmented, Skeleton } from "@/components/ui"
+import { Button, Card, Dot, Empty, ErrorBox, PageHeader, SearchField, Segmented, Skeleton } from "@/components/ui"
 import { formatDateTime, formatNumber } from "@/format"
 import { filterMedia, librarySorts, sortMedia, type LibraryKind as Kind, type LibrarySort as Sort } from "@/lib/library-filter"
 import { titleHref } from "@/lib/links"
@@ -61,6 +61,17 @@ function LibraryView() {
     if (value === fallback) next.delete(key)
     else next.set(key, value)
     setParams(next, { replace: true })
+    setVisible(pageSize)
+  }
+
+  const hasFilters = status !== "alle" || Boolean(folder) || search.trim().length > 0
+  const clearFilters = () => {
+    const next = new URLSearchParams(params)
+    next.delete("status")
+    next.delete("mappe")
+    next.delete("q")
+    setParams(next, { replace: true })
+    setSearch("")
     setVisible(pageSize)
   }
 
@@ -125,10 +136,22 @@ function LibraryView() {
       {catalog.error ? <ErrorBox error={catalog.error} retry={() => catalog.refetch()} /> : null}
       {state.isPending ? <p role="status" className="mb-4 text-sm text-text-2">Henter status…</p> : null}
       {state.error ? <div className="mb-4 space-y-2"><p className="text-sm text-warn">Titlernes status er ukendt. Prøv igen for at se, hvad der mangler.</p><ErrorBox error={state.error} retry={() => state.refetch()} /></div> : null}
-      {!statusUnavailable && state.dataUpdatedAt ? (
-        <div className="mb-4 flex flex-wrap items-center gap-2 text-xs text-text-3">
-          <span role="status">Status kontrolleret {formatDateTime(new Date(state.dataUpdatedAt).toISOString())}.</span>
-          <Button variant="ghost" className="h-7 text-xs" busy={state.isFetching} onClick={() => state.refetch()}>Kontrollér igen</Button>
+      {!statusUnavailable && (state.dataUpdatedAt || hasFilters) ? (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-xs text-text-3">
+          <div className="flex flex-wrap items-center gap-2">
+            {hasFilters && catalog.data ? (
+              <span className="font-medium text-text-2">Viser {formatNumber(items.length)} af {formatNumber(total)}</span>
+            ) : null}
+            {hasFilters ? (
+              <Button variant="ghost" className="h-7 text-xs text-accent-strong" onClick={clearFilters}>Ryd filtre</Button>
+            ) : null}
+          </div>
+          {state.dataUpdatedAt ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <span role="status">Status kontrolleret {formatDateTime(new Date(state.dataUpdatedAt).toISOString())}.</span>
+              <Button variant="ghost" className="h-7 text-xs" busy={state.isFetching} onClick={() => state.refetch()}>Kontrollér igen</Button>
+            </div>
+          ) : null}
         </div>
       ) : null}
       {!statusUnavailable && unknownCount > 0 ? <p role="status" className="mb-4 text-sm text-warn">Status mangler for {formatNumber(unknownCount)} titler. Filteret viser kun titler med kendt status.</p> : null}
@@ -137,10 +160,20 @@ function LibraryView() {
       {catalog.data?.truncated ? <p className="mb-4 text-sm text-warn">Biblioteket er større end det, siden kan vise på én gang. Brug søgningen.</p> : null}
       {catalog.isPending ? <PosterGridSkeleton /> : null}
       {!catalog.isPending && items.length === 0 && !catalog.error && folder && !statusUnavailable ? (
-        <Card><Empty title="Ingen titler i den mappe passer">Vælg en anden mappe, eller ryd de andre filtre.</Empty></Card>
+        <Card>
+          <Empty title="Ingen titler i den mappe passer">
+            <p>Vælg en anden mappe, eller ryd de andre filtre.</p>
+            <div className="mt-3"><Button onClick={clearFilters}>Ryd filtre</Button></div>
+          </Empty>
+        </Card>
       ) : null}
       {!catalog.isPending && items.length === 0 && !catalog.error && !folder && (status === "alle" || (!statusUnavailable && unknownCount === 0)) ? (
-        <Card><Empty title={status !== "alle" && !search ? statusEmpty[status] : search ? "Ingen titler passer til søgningen" : all.length > 0 ? (kind === "film" ? "Ingen film endnu" : "Ingen serier endnu") : "Biblioteket er tomt"}>{search ? "Prøv et andet ord, eller tilføj titlen." : all.length > 0 ? "Tilføj en titel, eller vælg en anden type." : "Tilføj din første film eller serie."}</Empty></Card>
+        <Card>
+          <Empty title={status !== "alle" && !search ? statusEmpty[status] : search ? "Ingen titler passer til søgningen" : all.length > 0 ? (kind === "film" ? "Ingen film endnu" : "Ingen serier endnu") : "Biblioteket er tomt"}>
+            <p>{search ? "Prøv et andet ord, eller tilføj titlen." : all.length > 0 ? "Tilføj en titel, eller vælg en anden type." : "Tilføj din første film eller serie."}</p>
+            {hasFilters ? <div className="mt-3"><Button onClick={clearFilters}>Ryd filtre</Button></div> : null}
+          </Empty>
+        </Card>
       ) : null}
       <ul className="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-x-4 gap-y-7 sm:grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] sm:gap-x-5">
         {items.slice(0, visible).map((item) => <PosterTile key={item.id} item={item} status={byId.get(item.id)} />)}
@@ -205,12 +238,17 @@ function PosterTile({ item, status }: { item: APIMedia; status?: APIMediaStatus 
   return (
     <li className="[content-visibility:auto] [contain-intrinsic-size:auto_300px]">
       <Link to={titleHref(item.id)} className="group block">
-        <div className="rounded-xl shadow-poster transition duration-200 group-hover:-translate-y-1 group-hover:shadow-lift">
+        <div className="relative overflow-hidden rounded-xl shadow-poster transition duration-200 group-hover:-translate-y-1 group-hover:shadow-lift">
           <Poster src={sizedArtwork(item.metadata?.poster_url, "w342")} title={item.title} kind={item.kind} />
+          {state ? (
+            <span className="absolute bottom-2 left-2 inline-flex max-w-[calc(100%-1rem)] items-center gap-1.5 rounded-full bg-black/75 px-2 py-0.5 text-[11px] font-medium text-white shadow-sm backdrop-blur-sm">
+              <Dot tone={state.tone} />
+              <span className="truncate">{state.text}</span>
+            </span>
+          ) : null}
         </div>
-        <div className="mt-2.5 line-clamp-2 text-sm font-semibold leading-snug tracking-tight">{item.title}</div>
+        <div className="mt-2.5 line-clamp-2 text-sm font-semibold leading-snug tracking-tight group-hover:underline">{item.title}</div>
         <div className="mt-0.5 text-xs text-text-3">{[item.year, item.kind === "series" ? "Serie" : "Film"].filter(Boolean).join(" · ")}</div>
-        {state ? <div className={cx("mt-1 flex items-center gap-1.5 text-xs font-medium", state.tone === "warn" ? "text-warn" : "text-text-2")}><Dot tone={state.tone} />{state.text}</div> : null}
       </Link>
     </li>
   )

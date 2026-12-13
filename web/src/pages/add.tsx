@@ -1,17 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { FolderInput, Inbox, Search, SearchCheck } from "lucide-react"
-import { useState, type FormEvent } from "react"
+import { CheckCircle2, FolderInput, Inbox, Search, SearchCheck } from "lucide-react"
+import { useMemo, useState, type FormEvent } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router"
 
 import {
-  ApiError, createMedia, loadDiscoveryMetadata, loadLibraryRoots, loadQualityProfiles, searchMetadata,
+  ApiError, createMedia, loadCatalogMediaBounded, loadDiscoveryMetadata, loadLibraryRoots, loadQualityProfiles, searchMetadata,
   type APIDiscoveryDetail, type APIDiscoverySearchResult, type CreateMediaInput,
 } from "@/api/client"
 import { IconChip } from "@/components/icon-chip"
 import { OptionPicker } from "@/components/option-picker"
 import { Poster, sizedArtwork } from "@/components/poster"
 import { useToast } from "@/components/toast"
-import { Button, Card, CardHeader, cx, Empty, ErrorBox, PageHeader, Spinner } from "@/components/ui"
+import { Button, Card, CardHeader, cx, Empty, ErrorBox, PageHeader, Segmented, Skeleton, Spinner } from "@/components/ui"
 import { errorMessage, kindLabel, languageName } from "@/i18n"
 import { latestAiredSeason } from "@/lib/latest-season"
 import { titleHref } from "@/lib/links"
@@ -33,7 +33,17 @@ const addShortcuts = [
 function AddView({ initial }: { initial: string }) {
   const [query, setQuery] = useState(initial)
   const [submitted, setSubmitted] = useState(initial)
+  const [kindFilter, setKindFilter] = useState<"all" | "movie" | "tv">("all")
   const [picked, setPicked] = useState<APIDiscoverySearchResult | null>(null)
+  const catalog = useQuery({ queryKey: ["media", "catalog"], queryFn: ({ signal }) => loadCatalogMediaBounded(signal), staleTime: 60_000 })
+  const existingByTmdb = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const item of catalog.data?.items ?? []) {
+      const tmdb = item.identities.find((identity) => identity.namespace === "tmdb")?.value
+      if (tmdb) map.set(`${item.kind === "series" ? "tv" : "movie"}:${tmdb}`, item.id)
+    }
+    return map
+  }, [catalog.data])
   const results = useQuery({
     queryKey: ["discovery", submitted], queryFn: ({ signal }) => searchMetadata(submitted, 1, signal), enabled: submitted.length >= 2, staleTime: 300_000,
     // Missing TMDB is a setup step, not a hiccup: say so at once instead of retrying.
@@ -43,8 +53,14 @@ function AddView({ initial }: { initial: string }) {
   const onSubmit = (event: FormEvent) => {
     event.preventDefault()
     setPicked(null)
+    setKindFilter("all")
     setSubmitted(query.trim())
   }
+  const allResults = (results.data?.results ?? []).slice(0, 30)
+  const movieCount = allResults.filter((entry) => entry.mediaType === "movie").length
+  const tvCount = allResults.filter((entry) => entry.mediaType === "tv").length
+  const visibleResults = kindFilter === "all" ? allResults : allResults.filter((entry) => entry.mediaType === kindFilter)
+  const pickedExistingId = picked ? existingByTmdb.get(`${picked.mediaType}:${picked.id}`) : undefined
   return (
     <>
       <PageHeader title="Tilføj film eller serie" description="Søg efter titlen. Når du vælger en titel, henter Media Manager de præcise oplysninger, før den bliver tilføjet." />
@@ -64,7 +80,7 @@ function AddView({ initial }: { initial: string }) {
           </div>
         </Card>
       ) : results.error ? <ErrorBox error={results.error} /> : null}
-      {picked ? <AddForm result={picked} onBack={() => setPicked(null)} /> : null}
+      {picked ? <AddForm result={picked} existingMediaId={pickedExistingId} onBack={() => setPicked(null)} /> : null}
       {!picked && submitted.length < 2 ? (
         <div className="grid gap-3 sm:grid-cols-3">
           {addShortcuts.map(({ to, title, text, Icon, color }) => (
@@ -76,34 +92,70 @@ function AddView({ initial }: { initial: string }) {
           ))}
         </div>
       ) : null}
+      {!picked && submitted.length >= 2 && results.isPending ? (
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-4">
+          {Array.from({ length: 12 }, (_, index) => (
+            <div key={index}>
+              <Skeleton className="aspect-[2/3] rounded-xl" />
+              <Skeleton className="mt-2 h-4 w-3/4" />
+              <Skeleton className="mt-1 h-3 w-1/2" />
+            </div>
+          ))}
+        </div>
+      ) : null}
       {!picked && results.data ? (
-        results.data.results.length === 0 ? <Card><Empty title="Ingen titler fundet">Prøv den danske eller den originale titel.</Empty></Card> : (
-          <ul className="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-4">
-            {results.data.results.slice(0, 30).map((result) => {
-              const name = result.mediaType === "movie" ? result.title : result.name
-              const date = result.mediaType === "movie" ? result.releaseDate : result.firstAirDate
-              return (
-                <li key={`${result.mediaType}-${result.id}`}>
-                  <button type="button" onClick={() => setPicked(result)} className="group block w-full text-left">
-                    <Poster src={result.posterPath?.startsWith("/") ? `https://image.tmdb.org/t/p/w342${result.posterPath}` : undefined} title={name ?? ""} kind={result.mediaType === "tv" ? "series" : "movie"} />
-                    <div className="mt-2 line-clamp-2 text-sm font-medium group-hover:underline">{name}</div>
-                    <div className="text-xs text-text-3">{[date?.slice(0, 4), result.mediaType === "tv" ? "Serie" : "Film"].filter(Boolean).join(" · ")}</div>
-                  </button>
-                </li>
-              )
-            })}
-          </ul>
+        allResults.length === 0 ? <Card><Empty title="Ingen titler fundet">Prøv den danske eller den originale titel.</Empty></Card> : (
+          <>
+            {movieCount > 0 && tvCount > 0 ? (
+              <div className="mb-4">
+                <Segmented
+                  label="Filtrér søgeresultater"
+                  value={kindFilter}
+                  onChange={setKindFilter}
+                  options={[
+                    { value: "all", label: "Alle", count: allResults.length },
+                    { value: "movie", label: "Film", count: movieCount },
+                    { value: "tv", label: "Serier", count: tvCount },
+                  ]}
+                />
+              </div>
+            ) : null}
+            <ul className="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-4">
+              {visibleResults.map((result) => {
+                const name = result.mediaType === "movie" ? result.title : result.name
+                const date = result.mediaType === "movie" ? result.releaseDate : result.firstAirDate
+                const inLibrary = existingByTmdb.has(`${result.mediaType}:${result.id}`)
+                return (
+                  <li key={`${result.mediaType}-${result.id}`}>
+                    <button type="button" onClick={() => setPicked(result)} className="group block w-full text-left">
+                      <div className="relative overflow-hidden rounded-xl shadow-poster transition duration-200 group-hover:-translate-y-1 group-hover:shadow-lift">
+                        <Poster src={result.posterPath?.startsWith("/") ? `https://image.tmdb.org/t/p/w342${result.posterPath}` : undefined} title={name ?? ""} kind={result.mediaType === "tv" ? "series" : "movie"} />
+                        {inLibrary ? (
+                          <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full bg-black/75 px-2 py-0.5 text-[11px] font-medium text-white shadow-sm backdrop-blur-sm">
+                            <CheckCircle2 aria-hidden className="size-3 text-good" />
+                            I biblioteket
+                          </span>
+                        ) : null}
+                      </div>
+                      <div className="mt-2 line-clamp-2 text-sm font-medium group-hover:underline">{name}</div>
+                      <div className="text-xs text-text-3">{[date?.slice(0, 4), result.mediaType === "tv" ? "Serie" : "Film"].filter(Boolean).join(" · ")}</div>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          </>
         )
       ) : null}
     </>
   )
 }
 
-function AddForm({ result, onBack }: { result: APIDiscoverySearchResult; onBack: () => void }) {
+function AddForm({ result, existingMediaId, onBack }: { result: APIDiscoverySearchResult; existingMediaId?: string; onBack: () => void }) {
   const detail = useQuery({ queryKey: ["discovery", result.mediaType, result.id], queryFn: ({ signal }) => loadDiscoveryMetadata(result.mediaType, result.id, undefined, signal), staleTime: 300_000 })
   if (detail.error) return <ErrorBox error={detail.error} retry={() => detail.refetch()} />
   if (!detail.data) return <Spinner label="Henter præcise oplysninger…" />
-  return <AddFormBody detail={detail.data} onBack={onBack} />
+  return <AddFormBody detail={detail.data} existingMediaId={existingMediaId} onBack={onBack} />
 }
 
 function addErrorText(error: unknown): string {
@@ -116,7 +168,7 @@ function addErrorText(error: unknown): string {
   return errorMessage(error)
 }
 
-function AddFormBody({ detail, onBack }: { detail: APIDiscoveryDetail; onBack: () => void }) {
+function AddFormBody({ detail, existingMediaId, onBack }: { detail: APIDiscoveryDetail; existingMediaId?: string; onBack: () => void }) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const toast = useToast()
@@ -183,6 +235,15 @@ function AddFormBody({ detail, onBack }: { detail: APIDiscoveryDetail; onBack: (
   return (
     <Card>
       <CardHeader title={`${detail.title}${detail.year ? ` (${detail.year})` : ""}`} description={[kindLabel(kind), meta?.original_language ? `Original: ${languageName(meta.original_language)}` : null].filter(Boolean).join(" · ")} action={<Button variant="ghost" onClick={onBack}>Tilbage til resultater</Button>} />
+      {existingMediaId ? (
+        <div className="mx-5 mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-good/35 bg-good/10 px-4 py-3 text-sm">
+          <div className="flex items-center gap-2 font-medium">
+            <CheckCircle2 aria-hidden className="size-4 shrink-0 text-good" />
+            Titlen ligger allerede i dit bibliotek.
+          </div>
+          <Link to={titleHref(existingMediaId)} className="font-semibold text-accent-strong hover:underline">Åbn i biblioteket</Link>
+        </div>
+      ) : null}
       <div className="grid grid-cols-1 gap-6 p-5 md:grid-cols-[10rem_minmax(0,1fr)]">
         <Poster src={sizedArtwork(meta?.poster_url, "w342")} title={detail.title} kind={kind} className="w-32 md:w-40" />
         <form onSubmit={(event) => { event.preventDefault(); mutation.mutate() }} className="flex min-w-0 flex-col gap-5">

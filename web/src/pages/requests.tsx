@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Check, X } from "lucide-react"
+import { Check, ChevronRight, X } from "lucide-react"
 import { useMemo, useState } from "react"
 import { Link } from "react-router"
 
 import { decideRequest, loadRequestsPage, type APIRequest } from "@/api/client"
 import { CardGridSkeleton, cornerClass, MediaCard } from "@/components/media-card"
 import { useToast } from "@/components/toast"
-import { Button, Card, Dialog, Dot, Empty, ErrorBox, PageHeader, SearchField, Segmented } from "@/components/ui"
+import { Button, Card, Dialog, Dot, Empty, ErrorBox, PageHeader, Progress, SearchField, Segmented } from "@/components/ui"
 import { formatRelative } from "@/format"
 import { errorMessage, kindLabel, stateLabel, translateDetail } from "@/i18n"
 import { titleHref } from "@/lib/links"
@@ -58,6 +58,15 @@ export function RequestsPage() {
         />
         <SearchField value={search} onChange={setSearch} placeholder="Søg titel eller person" label="Søg i anmodninger" />
       </div>
+      {pending.length > 0 && filter !== "pending" ? (
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-warn/35 bg-warn-soft px-4 py-3 text-sm">
+          <div className="flex items-center gap-2 font-medium text-text">
+            <Dot tone="warn" />
+            {pending.length === 1 ? "1 ønske venter på din godkendelse." : `${pending.length.toLocaleString("da-DK")} ønsker venter på din godkendelse.`}
+          </div>
+          <Button variant="secondary" className="h-8 text-xs" onClick={() => setFilter("pending")}>Vis til godkendelse</Button>
+        </div>
+      ) : null}
       {query.error ? <ErrorBox error={query.error} retry={() => query.refetch()} /> : null}
       {query.isPending ? <CardGridSkeleton /> : null}
       {!query.isPending && items.length === 0 && !query.error ? <Card><Empty title="Ingen anmodninger her" /></Card> : null}
@@ -104,9 +113,21 @@ function RequestRow({ item }: { item: APIRequest }) {
           <div className="text-xs text-text-3">{formatRelative(item.requested_at ?? item.updated_at)}{facts ? ` · ${facts}` : ""}</div>
         </div>
       </div>
+      {item.media_kind === "series" && item.season_count > 1 && item.available_seasons < item.season_count ? (
+        <Progress value={item.available_seasons} max={item.season_count} tone={tone} label={`${item.title}: ${item.available_seasons} af ${item.season_count} sæsoner klar`} />
+      ) : item.workflow_count > 1 && item.confirmed_count < item.workflow_count ? (
+        <Progress value={item.confirmed_count} max={item.workflow_count} tone={tone} label={`${item.title}: ${item.confirmed_count} af ${item.workflow_count} dele i Plex`} />
+      ) : null}
       {item.attention_detail || item.intake_error ? <p className={`line-clamp-3 break-words text-sm ${item.attention_count > 0 || item.intake_error ? "text-warn" : "text-text-3"}`}>{translateDetail(item.attention_detail || item.intake_error)}</p> : null}
       {!item.attention_detail && item.waiting_reason ? <p className="line-clamp-3 text-sm text-text-3">{translateDetail(item.waiting_reason)}{item.next_search_at ? ` · næste søgning ${formatRelative(item.next_search_at)}` : ""}</p> : null}
-      {item.lifecycle === "not_approved" ? <Decide item={item} /> : null}
+      {item.lifecycle === "not_approved" ? <Decide item={item} /> : item.media_id ? (
+        <div className="mt-auto pt-1">
+          <Link to={titleHref(item.media_id)} className="inline-flex items-center gap-1 text-xs font-medium text-accent-strong hover:underline">
+            Åbn i biblioteket
+            <ChevronRight aria-hidden className="size-3.5" />
+          </Link>
+        </div>
+      ) : null}
     </MediaCard>
   )
 }

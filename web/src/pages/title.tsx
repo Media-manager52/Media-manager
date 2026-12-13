@@ -6,7 +6,7 @@ import { Link, useParams } from "react-router"
 import { isNotFound, loadMediaDetail, refreshMediaMetadata, type APIManagedFile, type APIMediaDetail, type APIMediaSeason, type APIWorkflow } from "@/api/client"
 import { ReplaceFile } from "@/components/replace-file"
 import { useToast } from "@/components/toast"
-import { Badge, Button, Card, CardHeader, cx, Dot, Empty, ErrorBox, ShowMore, Skeleton } from "@/components/ui"
+import { Badge, Button, Card, CardHeader, cx, Dot, Empty, ErrorBox, Progress, ShowMore, Skeleton } from "@/components/ui"
 import { TitleActions } from "@/components/title-actions"
 import { CastRow, TitleAbout, TitleHero } from "@/components/title-hero"
 import { WorkflowActions } from "@/components/workflow-actions"
@@ -39,8 +39,7 @@ function TitleView({ detail }: { detail: APIMediaDetail }) {
     <>
       <TitleHero media={media} />
       <div className="mt-4 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
-        <TitleActions detail={detail} />
-        <RefreshMetadata mediaId={media.id} />
+        <TitleActions detail={detail} extra={<RefreshMetadata mediaId={media.id} />} />
       </div>
       <TitleAbout media={media} overview={meta?.overview ? <Overview text={meta.overview} /> : undefined} />
       <CastRow credits={meta?.credits} />
@@ -112,19 +111,30 @@ const episodeText: Record<EpisodeStatus, string> = { acquired: "I Plex", acquiri
 function SeriesSeasons({ seasons, workflows, files }: { seasons: APIMediaSeason[]; workflows: APIWorkflow[]; files: APIManagedFile[] }) {
   const rollups = useMemo(() => rollupSeriesSeasons(workflows, files), [workflows, files])
   const ordered = [...seasons].sort((a, b) => a.number - b.number)
+  const firstAttention = ordered.find((season) => {
+    const rollup = rollups.find((entry) => entry.number === season.number)
+    return (season.episodes ?? []).some((episode) => episodeStatus(episode, rollup).status === "attention")
+  })?.number
   return (
     <Card className="mb-6">
       <CardHeader title="Sæsoner" description="Status for hver sæson og hvert afsnit." />
       {ordered.length === 0 ? <Empty title="Ingen sæsoner overvåges endnu" /> : null}
       <ul className="divide-y divide-line">
-        {ordered.map((season) => <SeasonRow key={season.number} season={season} rollup={rollups.find((entry) => entry.number === season.number)} />)}
+        {ordered.map((season) => (
+          <SeasonRow
+            key={season.number}
+            season={season}
+            rollup={rollups.find((entry) => entry.number === season.number)}
+            defaultOpen={ordered.length === 1 || season.number === firstAttention}
+          />
+        ))}
       </ul>
     </Card>
   )
 }
 
-function SeasonRow({ season, rollup }: { season: APIMediaSeason; rollup?: SeriesSeasonRollup }) {
-  const [open, setOpen] = useState(false)
+function SeasonRow({ season, rollup, defaultOpen = false }: { season: APIMediaSeason; rollup?: SeriesSeasonRollup; defaultOpen?: boolean }) {
+  const [open, setOpen] = useState(defaultOpen)
   const episodes = season.episodes ?? []
   const statuses = episodes.map((episode) => ({ episode, ...episodeStatus(episode, rollup) }))
   const acquired = statuses.filter((entry) => entry.status === "acquired").length
@@ -144,7 +154,12 @@ function SeasonRow({ season, rollup }: { season: APIMediaSeason; rollup?: Series
             {total > 0 ? `${acquired} af ${total} afsnit i Plex` : "Antal afsnit ukendt"}
             {attention > 0 ? ` · ${attention} kræver handling` : ""}
           </div>
-          {waitingReason && !open ? <div className="truncate text-xs text-text-3">{waitingReason}</div> : null}
+          {total > 0 ? (
+            <div className="mt-1.5 max-w-xs">
+              <Progress value={acquired} max={total} tone={tone} label={`Sæson ${season.number}: ${acquired} af ${total} afsnit i Plex`} />
+            </div>
+          ) : null}
+          {waitingReason && !open ? <div className="mt-1 truncate text-xs text-text-3">{waitingReason}</div> : null}
         </div>
         {season.next_search_at && !allDone ? <span className="hidden text-xs text-text-3 sm:block">Næste søgning {formatRelative(season.next_search_at)}</span> : null}
         <ChevronDown aria-hidden className={cx("size-4 shrink-0 text-text-3 transition-transform", open && "rotate-180")} />
