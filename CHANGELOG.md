@@ -4,6 +4,8 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+## [0.1.0-beta.77] - 2026-12-13
+
 ### Added
 
 - Dedicated **Kanaler & Studier** Nuvio collection (`media-manager-kids-hubs`) on the kids profile with 9 colourful channel and animation-studio hubs (DR Ramasjang, Disney, Pixar, DreamWorks, Illumination, Studio Ghibli, Nickelodeon, Cartoon Network, and DR Ultra on teen profiles) rendered with official TMDB logos.
@@ -1154,6 +1156,7 @@ The first public beta: `main` at `0041902`, database schema 51. Everything Media
 - A subtitle-failed season output remained unpublished, undeleted, and visible for owner review as required.
 - The supported Docker stack, schema 30, production UI build, Go race suite, browser suite, and GitLab pipeline have passing evidence.
 
+[0.1.0-beta.77]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.77
 [0.1.0-beta.76]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.76
 [0.1.0-beta.75]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.75
 [0.1.0-beta.74]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.74
