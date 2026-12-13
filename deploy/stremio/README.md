@@ -135,9 +135,15 @@ ends.
 
 Set `STREMIO_PLAYBACK_READY_FIRST=true` to rank prepared releases first and find library
 files with an exact identity lookup. With Usenet enabled this mode shows up to four
-distinct choices. If the library has answered and search is still running after
-300 ms, a ready file or saved episode can appear first. Reopen the title to
-see alternatives after the same search finishes. A kids preview requires
+distinct choices. The library lookup and search start together. The addon normally
+allows 300 ms from the start for the search before returning a ready preview.
+When only 4K or 1440p is ready it allows 1.2 seconds to find an HD alternative.
+When both HD and a higher resolution are ready it can return them immediately.
+An in-progress search keeps its valid preview available to concurrent viewers
+with the same preferences. Its final result replaces the preview as soon as it
+arrives. Refresh the list in Nuvio to see it. Devices can cache a previous response.
+
+A kids preview requires
 measured Danish speech, which can come from the same season in the same upload.
 The requested episode's own measurement wins, followed by episode one and then
 another measured episode in that season. Inherited tracks say “Sprog fra sæsonpakken”.
@@ -172,31 +178,41 @@ Install the same private HTTPS manifest URL in Nuvio's addon settings. Version
 3.2.0 keeps the existing addon IDs and private install URLs. In snapshot mode it serves curated catalogs only; playback searches indexers. If the app
 has cached the old manifest or stream list, refresh/reinstall the addon.
 
-Main's release rows are ordered quality-first: resolution, source (REMUX/BluRay/
-WEB-DL/WEBRip), HDR/Dolby Vision, audio, then bitrate or file size. Prepared,
-verified and Danish-evidence rows win ties. Kids puts releases reporting Danish
-speech first, with the existing quality order within each language group, before
-the result limit is applied. `NORDiC` alone never counts as Danish speech.
+### Device preferences and stream cards
 
-Stream cards (3.9.0) speak plain Danish: a bold line with the picture
-("▶ Afspil · 4K Dolby Vision") and one line saying what you get ("Engelsk
-tale · Danske undertekster · Dolby Atmos 7.1 · Blu-ray i fuld kvalitet").
-Each file is shown once: copies of the same release on several indexers, and
-the same file posted under two names (same resolution, size within 0.1 %),
-become one card, taken from the copy with the best Danish subtitle evidence.
-The other copies stay registered as that card's playback fallback.
+In **Indstillinger → Stremio og Nuvio → Personer**, choose **Enhed** for a
+personal install address. Every device using that address shares the preference.
+For different priorities use separate personal addresses. Changing the setting
+keeps the existing token, profile and playback history. Shared links and older
+personal links default to **Automatisk**. The owner API accepts `device` in
+`PATCH /api/v1/settings/stremio/viewers/{name}`.
 
-The top of the list is chosen for the viewer: **▶ Afspil** prefers a file with
-Danish speech or Danish subtitles (at 720p or better), then the best resolution;
-**⚡ Starter med det samme** marks up to two prepared files (with
-`STREMIO_PLAYBACK_READY_FIRST` they come first); **Mindre fil** is the smallest
-1080p WEB/Blu-ray copy at most 60 % of the recommended size, with Danish text
-if the recommended file has it. After those, at most 3 4K, 3 1080p and 2
-other files follow, and files that would look identical on screen appear
-once; ready-first mode then keeps up to four distinct choices. Every other release stays
-registered behind them: when the chosen one turns out dead, the next release
-of the same movie or episode in list order is tried automatically. Kids keeps
-Danish speech first.
+| Enhed | API value | Order within the profile |
+| --- | --- | --- |
+| Automatisk | `""` | Keep normal profile order and the configured ready-first policy. |
+| 4K-tv | `4k` | Prefer higher resolution, then HDR or Dolby Vision and Atmos. |
+| HD-tv | `hd` | Prefer 1080p, then 720p. At equal resolution prefer AAC, Dolby Digital or stereo. |
+| Mobil | `mobile` | Prefer smaller known HD files. Season totals are separate from single-file sizes. |
+
+These are preferences. They do not transcode media or guarantee codec support.
+The separate Dolby Vision choice still applies. Kids lists put measured Danish
+speech (✓) before reported or inherited speech and then other languages.
+An episode can inherit language evidence from the same season and upload.
+Its measured resolution applies only to that episode.
+
+Ready-first lists label the final first card **▶ Førstevalg**. **⚡ Klar** marks a
+ready file. With 4K or 1440p first, an eligible HD alternative moves to second
+place when speech priority allows it. **Mindre fil** highlights a lighter 1080p
+WEB or Blu-ray copy at most 60% of the recommended release's size. When the
+recommendation is 4K this copy can have less Danish evidence. A smaller file
+without Danish speech or subtitle evidence says **Dansk tekst ikke bekræftet**.
+The card never guarantees that an unprepared release can play.
+
+The full resolution evidence takes precedence over filenames. After a definitive
+failure, an automatic replacement for an HD or SD choice must have a known
+resolution at or below the chosen one. This includes prepared files and other
+indexers. The exact title, episode, Danish language and Dolby Vision safeguards
+still apply. If no compatible alternative is known, the viewer can choose another card.
 
 Subtitles are only mentioned for Danish: **Danske undertekster** (reported by
 the indexer or measured), **Sandsynligvis danske undertekster** (release
@@ -208,8 +224,10 @@ autoplay keeps the resolution.
 The manifest logo and Nuvio badge images are public files in `assets/`
 (`/assets/logo.png`, `/assets/badges/*.png`, rendered by
 `scripts/badges/render.mjs`). `assets/badges.json` holds Nuvio stream badge
-rules whose patterns match the card words above; the words in `cards.go`
-and the patterns must change together.
+rules. Keep their patterns in sync with `cards.go` and the player's decoder
+tokens. The JSON is revalidated on request. Image URLs are versioned separately.
+Nuvio stores imported rules, so reimport the JSON or sync the updated appearance
+templates after changing rules.
 Season-pack metadata is labeled as such and is not verification of every episode.
 
 Selections expire after six hours or a provider configuration change. Current

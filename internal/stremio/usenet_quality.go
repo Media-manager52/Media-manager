@@ -371,22 +371,27 @@ type releaseQuality struct {
 	size       int64
 }
 
+func resolutionRank(resolution string) int {
+	switch resolution {
+	case "2160p":
+		return 6
+	case "1440p":
+		return 5
+	case "1080p":
+		return 4
+	case "720p":
+		return 3
+	case "576p":
+		return 2
+	case "480p":
+		return 1
+	}
+	return 0
+}
+
 func qualityOrder(r usenetRelease) releaseQuality {
 	q := releaseQuality{size: func() int64 { n, _ := strconv.ParseInt(r.value("size"), 10, 64); return n }()}
-	switch qualityFromFacts(r) {
-	case "2160p":
-		q.resolution = 6
-	case "1440p":
-		q.resolution = 5
-	case "1080p":
-		q.resolution = 4
-	case "720p":
-		q.resolution = 3
-	case "576p":
-		q.resolution = 2
-	case "480p":
-		q.resolution = 1
-	}
+	q.resolution = resolutionRank(qualityFromFacts(r))
 	title := strings.ToLower(r.Title)
 	q.source = max(sourceRankFromValue(r.value("source")), titleSourceRank(title))
 	// A CAM/TS copy must not outrank a real BluRay/WEB-DL just because its
@@ -512,7 +517,7 @@ func (u *usenetService) releaseStream(r usenetRelease, role cardRole) map[string
 	if real := u.preparedSize(r.Title); real > 0 {
 		size = real
 	}
-	card := streamCard{release: r, role: role, ready: u.isPrepared(r.Title), kids: u.a.cfg.KidsMode, size: size}
+	card := streamCard{compact: u.a.cfg.ReadyFirst, release: r, role: role, ready: u.isPrepared(r.Title), kids: u.a.cfg.KidsMode, size: size}
 	hints := map[string]any{"notWebReady": true, "filename": r.Title + ".mkv"}
 	if size > 0 {
 		hints["videoSize"] = size

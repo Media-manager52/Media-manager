@@ -7,14 +7,11 @@ import (
 
 const tvChoiceLimit = 4
 
-// Keep distinct ranked choices and their original language evidence. When every
-// top choice is 4K, reserve the last visible slot for the best non-4K (1080p or
-// 720p) alternative so devices that cannot decode 4K always have a playable
-// copy right in the list.
+// Keep real links only once, then choose the HD alternative before applying
+// the four-card limit. A copy with unknown resolution never takes the HD slot.
 func tvChoices(streams []map[string]any) []map[string]any {
-	out := make([]map[string]any, 0, tvChoiceLimit)
-	seen := make(map[string]bool, tvChoiceLimit)
-	var remaining []map[string]any
+	cards := make([]map[string]any, 0, len(streams))
+	seen := make(map[string]bool, len(streams))
 	for _, card := range streams {
 		address, _ := card["url"].(string)
 		if address == "" {
@@ -24,102 +21,116 @@ func tvChoices(streams []map[string]any) []map[string]any {
 			continue
 		}
 		seen[address] = true
-		if len(out) < tvChoiceLimit {
-			out = append(out, maps.Clone(card))
-		} else {
-			remaining = append(remaining, card)
+		cards = append(cards, card)
+	}
+	if len(cards) > 1 {
+		// If a library file has unknown quality, leave an already visible HD
+		// choice in place. Otherwise save it from being cut off.
+		hd, higher := pictureTiers(cards[:min(len(cards), tvChoiceLimit)])
+		if higher && (!hd || aboveHD(streamResolution(cards[0]))) {
+			promoteHD(cards)
 		}
 	}
-	if len(out) == tvChoiceLimit && len(remaining) > 0 && allStreams4K(out) {
-		lastNeedsDanishSpeech := streamHasDanishSpeech(out[tvChoiceLimit-1])
-		if fallback, ok := bestNon4KChoice(remaining, lastNeedsDanishSpeech); ok {
-			out[tvChoiceLimit-1] = maps.Clone(fallback)
-		}
-	}
-	if len(out) > 0 {
-		name, _ := out[0]["name"].(string)
-		trimmed := strings.TrimSpace(name)
-		switch {
-		case trimmed == playLabel:
-			out[0]["name"] = "▶ Førstevalg"
-		case strings.HasPrefix(trimmed, playLabel+" · "):
-			out[0]["name"] = "▶ Førstevalg · " + strings.TrimPrefix(trimmed, playLabel+" · ")
-		default:
-			out[0]["name"] = "▶ Førstevalg · " + trimmed
-		}
-	}
-	return out
+	return labelChoices(cards[:min(len(cards), tvChoiceLimit)])
 }
 
-func allStreams4K(cards []map[string]any) bool {
-	for _, card := range cards {
-		if !streamIs4K(card) {
-			return false
-		}
-	}
-	return len(cards) > 0
-}
-
-func streamIs4K(card map[string]any) bool {
-	if hints, ok := card["behaviorHints"].(map[string]any); ok {
-		if group, _ := hints["bingeGroup"].(string); strings.HasSuffix(group, "-2160p") {
-			return true
-		}
-		if filename, _ := hints["filename"].(string); strings.Contains(strings.ToLower(filename), "2160p") {
-			return true
-		}
-	}
-	name, _ := card["name"].(string)
-	return strings.Contains(name, "4K") || strings.Contains(strings.ToLower(name), "2160p")
-}
-
-func streamHasDanishSpeech(card map[string]any) bool {
-	name, _ := card["name"].(string)
-	title, _ := card["title"].(string)
-	return strings.Contains(name, "Dansk tale") || strings.Contains(title, "Dansk tale")
-}
-
-func non4KPreference(card map[string]any) int {
-	if streamIs4K(card) {
-		return 0
-	}
-	if hints, ok := card["behaviorHints"].(map[string]any); ok {
-		if group, _ := hints["bingeGroup"].(string); strings.HasSuffix(group, "-1080p") {
-			return 3
-		} else if strings.HasSuffix(group, "-720p") {
-			return 2
-		}
-	}
-	name, _ := card["name"].(string)
-	lower := strings.ToLower(name)
-	switch {
-	case strings.Contains(lower, "1080p"):
-		return 3
-	case strings.Contains(lower, "720p"):
-		return 2
-	default:
-		return 1
-	}
-}
-
-func bestNon4KChoice(cards []map[string]any, requireDanishSpeech bool) (map[string]any, bool) {
-	bestIdx, bestRank := -1, 0
+func labelChoices(cards []map[string]any) []map[string]any {
 	for i, card := range cards {
-		rank := non4KPreference(card)
-		if rank == 0 {
+		cards[i] = maps.Clone(card)
+		name, _ := card["name"].(string)
+		// The recommendation can move after library merge or device ordering.
+		// Only the final first choice should light the recommendation badge.
+		words := strings.Split(strings.TrimSpace(name), " · ")
+		clean := words[:0]
+		for _, word := range words {
+			if word != playLabel && word != "▶ Førstevalg" {
+				clean = append(clean, word)
+			}
+		}
+		name = strings.Join(clean, " · ")
+		if i == 0 {
+			name = joinNonEmpty(" · ", "▶ Førstevalg", name)
+		} else if name == "" {
+			name = "Ukendt kvalitet"
+		}
+		cards[i]["name"] = name
+	}
+	return cards
+}
+
+func aboveHD(res string) bool { return res == "1440p" || res == "2160p" }
+
+func pictureTiers(cards []map[string]any) (hd, higher bool) {
+	for _, card := range cards {
+		res := streamResolution(card)
+		hd = hd || isHD(res)
+		higher = higher || aboveHD(res)
+	}
+	return hd, higher
+}
+
+func promoteHD(cards []map[string]any) {
+	// Preserve the Danish speech block, even when it fills every visible slot.
+	best, score := 0, 0
+	for i := 1; i < len(cards); i++ {
+		card := cards[i]
+		res := streamResolution(card)
+		name, _ := card["name"].(string)
+		title, _ := card["title"].(string)
+		if !isHD(res) || strings.Contains(name, "Prelims") || strings.Contains(title, dolbyVisionOnlyLabel) || strings.Contains(title, "Filmet i biografen") {
 			continue
 		}
-		if requireDanishSpeech && !streamHasDanishSpeech(card) {
+		// Keep a distinct lighter copy for the last slot when the HD
+		// alternative can preserve the same Danish evidence.
+		rank := 1 + speechRank(card)*8
+		if strings.Contains(title, "Danske undertekster") {
+			rank += 4
+		}
+		if res == "1080p" {
+			rank += 2
+		}
+		if !isSmallerCard(card) {
+			rank++
+		}
+		if rank > score {
+			best, score = i, rank
+		}
+	}
+	if best == 0 {
+		return
+	}
+	at := 1
+	for at < best && speechRank(cards[at]) > speechRank(cards[best]) {
+		at++
+	}
+	if best >= tvChoiceLimit && speechRank(cards[tvChoiceLimit-1]) > speechRank(cards[best]) {
+		return
+	}
+	pick := cards[best]
+	copy(cards[at+1:best+1], cards[at:best])
+	cards[at] = pick
+	// Keep the high-quality choice third and a distinct lighter file
+	// fourth. Never remove a ready or better dubbed choice for this.
+	last := tvChoiceLimit - 1
+	if at != 1 || len(cards) < tvChoiceLimit || isSmallerCard(pick) {
+		return
+	}
+	for i, card := range cards[2:] {
+		if !isSmallerCard(card) {
 			continue
 		}
-		if rank > bestRank {
-			bestIdx, bestRank = i, rank
+		idx := i + 2
+		if idx == last || speechRank(cards[last]) != speechRank(card) || anyStartsAtOnce(cards[last:last+1]) {
+			return
 		}
+		cards[idx], cards[last] = cards[last], cards[idx]
+		return
 	}
-	if bestIdx < 0 {
-		return nil, false
-	}
-	return cards[bestIdx], true
+}
+
+func isSmallerCard(card map[string]any) bool {
+	name, _ := card["name"].(string)
+	return strings.Contains(name, smallerFile)
 }
 
 // Final order depends on library files, profile ordering and TV capabilities.

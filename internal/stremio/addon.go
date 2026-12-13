@@ -506,16 +506,10 @@ func (a *addon) listIncomplete(t target) bool {
 	return a.usenet.wasIncomplete(t.Kind + ":" + t.stremioID())
 }
 
-// readyPreviewDelay is how long a title with an already-ready library or pack
-// file waits for the parallel Usenet search before returning a preview-only
-// list. Normal indexer searches (~0.5-1.1s) finish inside this window so the
-// viewer immediately sees both the ready file and lighter alternatives.
-const readyPreviewDelay = 1200 * time.Millisecond
-
-func (a *addon) loadStreams(ctx context.Context, t target, load *streamLoad, preview func([]managedFile)) ([]map[string]any, error) {
+func (a *addon) loadStreams(ctx context.Context, t target, load *streamLoad, preview func([]managedFile, []map[string]any)) ([]map[string]any, error) {
 	// Search alongside local lookups even when a file is already ready. Ready
 	// files lead the combined list without hiding alternative releases.
-	deadline := time.Now().Add(readyPreviewDelay)
+	started := time.Now()
 	usenet := make(chan []map[string]any, 1)
 	go func() {
 		if a.usenet == nil {
@@ -555,13 +549,22 @@ func (a *addon) loadStreams(ctx context.Context, t target, load *streamLoad, pre
 	if preview != nil && (t.Kind == "series" || err == nil && len(status.Files) > 0) {
 		select {
 		case found = <-usenet:
-		case <-time.After(time.Until(deadline)):
-			if err != nil {
-				preview(nil)
-			} else {
-				preview(status.Files)
+		default:
+			var files []managedFile
+			if err == nil {
+				files = status.Files
 			}
-			found = <-usenet
+			ready := a.readyPreview(ctx, t, files)
+			if len(ready) > 0 {
+				select {
+				case found = <-usenet:
+				case <-time.After(time.Until(started.Add(previewDelay(ready)))):
+					preview(files, ready)
+					found = <-usenet
+				}
+			} else {
+				found = <-usenet
+			}
 		}
 	} else {
 		found = <-usenet
@@ -684,6 +687,9 @@ func (a *addon) fileStream(file managedFile) map[string]any {
 	// Media Manager measured the file: describe it like an indexer release
 	// whose facts were reported.
 	release := usenetRelease{Title: strings.TrimSuffix(name, path.Ext(name))}
+	if len(facts.AudioLanguages) > 0 {
+		release.Facts = append(release.Facts, releaseFact{Name: measuredFactName, Values: []string{"library"}, State: "observed"})
+	}
 	for _, fact := range []releaseFact{
 		{Name: "resolution", Values: nonEmpty(facts.Resolution)},
 		{Name: "video_codec", Values: nonEmpty(facts.VideoCodec)},
@@ -696,7 +702,7 @@ func (a *addon) fileStream(file managedFile) map[string]any {
 			release.Facts = append(release.Facts, fact)
 		}
 	}
-	card := streamCard{release: release, role: cardReady, ready: true, kids: a.cfg.KidsMode, size: file.SourceSizeBytes, place: "I dit bibliotek"}
+	card := streamCard{compact: a.cfg.ReadyFirst, release: release, role: cardReady, ready: true, kids: a.cfg.KidsMode, size: file.SourceSizeBytes, place: "I dit bibliotek"}
 	hints := map[string]any{"filename": name, "notWebReady": !webReady(name, facts)}
 	if group := releaseBingeGroup(release); group != "" {
 		hints["bingeGroup"] = group

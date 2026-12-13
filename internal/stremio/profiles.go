@@ -139,7 +139,7 @@ func newProfileHandler(viewers *viewerStore, tracker *playbackTracker, profiles 
 				}
 				if selected >= 0 {
 					identity.Name = viewer.Name
-					inner := r.Clone(withViewer(r.Context(), requestViewer{Name: viewer.Name, Profile: viewer.Profile, DolbyVision: viewer.DolbyVision}))
+					inner := r.Clone(withViewer(r.Context(), requestViewer{Name: viewer.Name, Profile: viewer.Profile, DolbyVision: viewer.DolbyVision, Device: viewer.Device}))
 					inner.URL.Path = "/" + tokens[selected] + strings.TrimPrefix(r.URL.Path, "/"+token)
 					inner.URL.RawPath = ""
 					rest := strings.TrimPrefix(inner.URL.Path, "/"+tokens[selected]+"/")
@@ -181,7 +181,7 @@ func newProfileHandler(viewers *viewerStore, tracker *playbackTracker, profiles 
 				usenet, inner := profiles[selected].usenet, report
 				report = func(sent int64, done bool) {
 					inner(sent, done)
-					usenet.noteProgress(id, tracker, key)
+					usenet.noteProgress(id, tracker, key, viewer)
 				}
 			}
 			counter := &countingWriter{ResponseWriter: w, onTotal: func(total int64) { tracker.noteFileSize(key, total) }, report: report}

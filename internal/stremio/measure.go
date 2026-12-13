@@ -212,6 +212,7 @@ func (u *usenetService) forgetMeasurement(t target, release usenetRelease, ready
 	info, ok := u.choices[release.ID]
 	if ok {
 		info.measured, info.measuredPath = false, ""
+		info.resolution = qualityFromFacts(release)
 		info.needsDolbyVision, info.audio, info.subtitles = false, nil, nil
 		info.evidence, info.danishAudio = release.subtitleLabel(), hasDanishAudio(release)
 		u.choices[release.ID] = info
@@ -378,9 +379,14 @@ func (u *usenetService) refreshAfterMeasuring(t target) {
 func (a *addon) dropStreams(t target) {
 	key := t.Kind + ":" + t.stremioID()
 	a.streamsMu.Lock()
-	for _, suffix := range dolbyVisionCacheSuffixes {
-		delete(a.streamsCache, key+suffix)
-		if load := a.streamLoads[key+suffix]; load != nil {
+	matches := func(k string) bool { return k == key || strings.HasPrefix(k, key+"|") }
+	for k := range a.streamsCache {
+		if matches(k) {
+			delete(a.streamsCache, k)
+		}
+	}
+	for k, load := range a.streamLoads {
+		if matches(k) {
 			load.stale = true
 		}
 	}

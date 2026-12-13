@@ -1,6 +1,7 @@
 package stremio
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"slices"
@@ -74,6 +75,31 @@ func (u *usenetService) capChoicesLocked(background bool) {
 	}
 }
 
+func (u *usenetService) search(ctx context.Context, t target) ([]map[string]any, error) {
+	entries, err := u.searchEntries(ctx, t)
+	if err != nil {
+		return nil, err
+	}
+	// One card per file. The same file from other indexers stays registered
+	// (rememberChoice in searchEntries) as the playback fallback, see
+	// alternateChoice.
+	entries, roles := highlight(entries, u.a.cfg.KidsMode, u.a.cfg.ReadyFirst, t.Kind)
+	streams := make([]map[string]any, 0, len(entries))
+	for i, entry := range entries {
+		streams = append(streams, u.releaseStream(entry.release, roles[i]))
+	}
+	orderDeviceCandidates(streams, entries, roles, viewerFrom(ctx).Device, u.a.cfg.KidsMode)
+	u.rememberRanks(entries)
+	limit := maxUsenetStreams
+	if u.a.cfg.ReadyFirst {
+		// Apply the total limit after merging library cards. Early truncation
+		// can otherwise discard every HD release before the TV sees them.
+		limit = len(streams)
+	}
+	streams = trimCards(streams, entries, roles, limit)
+	return streams, nil
+}
+
 // rememberRanks stores the order the viewer sees, for the automatic fallback.
 func (u *usenetService) rememberRanks(entries []streamEntry) {
 	u.mu.Lock()
@@ -98,6 +124,7 @@ func (u *usenetService) rememberRanks(entries []streamEntry) {
 	}
 	for i, entry := range entries {
 		if info, ok := u.choices[entry.release.ID]; ok {
+			info.resolution = qualityFromFacts(entry.release)
 			info.rank = offset + i + 1
 			info.listID = listID
 			u.choices[entry.release.ID] = info

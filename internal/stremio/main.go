@@ -336,6 +336,7 @@ type ViewerLink struct {
 	// DolbyVision is "yes", "no" or "" (not known): whether the person's
 	// TV shows Dolby Vision.
 	DolbyVision string `json:"dolby_vision"`
+	Device      string `json:"device"`
 }
 
 // Playback returns the live sessions (newest first) and the finished ones.

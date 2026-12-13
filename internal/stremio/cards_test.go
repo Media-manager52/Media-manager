@@ -442,3 +442,51 @@ func TestSmallerCopyFallsBackTo1080pFor4KWithoutMatchingDanish(t *testing.T) {
 		t.Fatalf("expected 1080p fallback copy in slot 2 as cardSmaller, got id=%q role=%v", out[1].release.ID, roles[1])
 	}
 }
+
+// Nuvio checks decoder tokens first and consults metadata only for groups
+// without a decoder match. These inputs also occur without a card title.
+func TestCinemaBadgePlayerAndCardVocabulary(t *testing.T) {
+	raw, err := assetFiles.ReadFile("assets/badges.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rules struct {
+		Filters []struct{ ID, Pattern, GroupID string }
+	}
+	if err := json.Unmarshal(raw, &rules); err != nil {
+		t.Fatal(err)
+	}
+	patterns := map[string]*regexp.Regexp{}
+	positions := map[string]int{}
+	for i, f := range rules.Filters {
+		if f.GroupID == "" {
+			t.Fatal("missing player group", f.ID)
+		}
+		positions[f.ID] = i
+		if f.ID != "mm-hdr" {
+			patterns[f.ID] = regexp.MustCompile(f.Pattern)
+		}
+	}
+	for _, tc := range []struct {
+		id, text string
+		want     bool
+	}{
+		{"mm-dts", "DTS 5.1", false}, {"mm-dts", "DTS:X", false}, {"mm-dts", "DTS DTS-HD DTS-HD MA 5.1", true},
+		{"mm-ddplus", "2160p 4K UHD HEVC DD+ DDP EAC3 5.1", true},
+		{"mm-truehd", "1080p FHD TrueHD 7.1", true},
+		{"mm-4k", "2160p 4K UHD HEVC", true},
+		{"mm-dansk-tale", "2160p 4K UHD HEVC 5.1 da Danish", true},
+		{"mm-dansk-tale", "Film.Danish.1080p.mkv", false},
+		{"mm-dansk-tekst", "Dansk tekst ikke bekræftet", false},
+		{"mm-engelsk-tale", "1080p FHD AVC en English", true},
+		{"mm-saesonpakke", "Hele sæson 12 i én pakke", true},
+		{"mm-ready", readyShort, true},
+	} {
+		if re := patterns[tc.id]; re == nil || re.MatchString(tc.text) != tc.want {
+			t.Errorf("%s on %q, want %v", tc.id, tc.text, tc.want)
+		}
+	}
+	if positions["mm-dansk-tekst"] >= positions["mm-4k"] || positions["mm-dansk-tale"] >= positions["mm-4k"] {
+		t.Fatal("language badges must be visible before technical details")
+	}
+}

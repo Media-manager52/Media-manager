@@ -5,6 +5,8 @@
  */
 import type { Tone } from "@/lib/tone"
 
+export const streamDevices = { "": "Automatisk", "4k": "4K-tv", hd: "HD-tv", mobile: "Mobil" }
+
 const stateLabels: Record<string, string> = {
   monitored: "Overvåges",
   waiting: "Venter",
@@ -407,6 +409,7 @@ const errorCodes: Record<string, string> = {
   secret_storage_unavailable: "Serveren kan ikke gemme nøgler endnu (SECRET_ENCRYPTION_KEY mangler).",
   viewer_exists: "Der findes allerede en person med det navn.",
   invalid_viewer: "Skriv et navn på 1-40 tegn.",
+  invalid_device: "Vælg Automatisk, 4K-tv, HD-tv eller Mobil.",
   invalid_dolby_vision: "Vælg Ja, Nej eller Ved ikke for Dolby Vision.",
   catalog_busy: "Et katalogbyggeri er allerede i gang.",
   catalog_disabled: "Katalogbyggeren er slået fra.",

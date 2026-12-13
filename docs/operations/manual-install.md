@@ -268,6 +268,13 @@ transient failures for thirty seconds. It never retrieves an NZB or uploads a
 release. `sampled` describes only these byte ranges, not complete-file integrity,
 video decoding or an exact playback timestamp. No AltMount credential is returned.
 
+### Nuvio and Stremio playback devices
+
+For a personal address, choose **Indstillinger → Stremio og Nuvio → Personer → Enhed**.
+Existing links keep automatic ordering. Device preferences and Dolby Vision support
+apply to everyone using the same address. See [device preferences and stream cards](../../deploy/stremio/README.md#device-preferences-and-stream-cards)
+for ordering, fallback behavior and updating imported badge rules.
+
 ### Nuvio and Stremio title details
 
 The addon prepares metadata for up to three visible cards when a client opens

@@ -31,11 +31,13 @@ const (
 )
 
 type streamCard struct {
-	release usenetRelease
-	role    cardRole
-	ready   bool
-	kids    bool
-	size    int64
+	inherited bool // language evidence from another episode
+	compact   bool // ready-first TV list with one final recommendation
+	release   usenetRelease
+	role      cardRole
+	ready     bool
+	kids      bool
+	size      int64
 	// pack replaces the season-pack words, e.g. for a saved pack.
 	pack string
 	// place replaces the first words, e.g. "I dit bibliotek".
@@ -46,10 +48,15 @@ const (
 	// playLabel marks the one obvious choice at the top of the list.
 	playLabel      = "▶ Afspil"
 	readyNow       = "Starter med det samme"
+	readyShort     = "⚡ Klar"
 	readyOnServer  = "Ligger klar"
 	smallerFile    = "Mindre fil"
 	slowConnection = "God hvis nettet driller"
 )
+
+func measuredDanishAudio(r usenetRelease) bool {
+	return isMeasured(r) && hasDanish(r.values("audio_languages"))
+}
 
 func (c streamCard) name() string {
 	r := c.release
@@ -59,13 +66,21 @@ func (c streamCard) name() string {
 	}
 	if c.kids && hasDanishAudio(r) {
 		// Kids' lists put Danish speech first; orderProfileStreams reads it here.
-		picture = danishAudioBadge + " · " + picture
+		badge := danishAudioBadge
+		if !c.inherited && measuredDanishAudio(r) {
+			badge = confirmedSpeech
+		}
+		picture = joinNonEmpty(" · ", badge, picture)
 	}
 	switch c.role {
 	case cardRecommended:
 		picture = joinNonEmpty(" · ", playLabel, picture)
 	case cardReady:
-		picture = joinNonEmpty(" · ", "⚡ "+readyNow, picture)
+		label := "⚡ " + readyNow
+		if c.compact {
+			label = readyShort
+		}
+		picture = joinNonEmpty(" · ", label, picture)
 	case cardSmaller:
 		picture = joinNonEmpty(" · ", picture, smallerFile)
 	}
@@ -77,11 +92,12 @@ func (c streamCard) text() string {
 	lead := c.place
 	switch {
 	case lead != "":
+	case c.compact && c.role == cardReady: // already marked in the heading
 	case c.ready && c.role == cardReady:
 		lead = readyOnServer
 	case c.ready:
 		lead = readyNow
-	case c.role == cardSmaller:
+	case !c.compact && c.role == cardSmaller:
 		lead = slowConnection
 	}
 	speech := speechLabel(r)
@@ -100,6 +116,9 @@ func (c streamCard) text() string {
 	if hasDanishAudio(r) && subtitles != "Danske undertekster" {
 		// DANiSH or "Dansk" in a dubbed release's name is about the speech.
 		subtitles = ""
+	}
+	if c.compact && c.role == cardSmaller && subtitles == "" && !hasDanishAudio(r) {
+		subtitles = "Dansk tekst ikke bekræftet"
 	}
 	dolbyVision := ""
 	if needsDolbyVision(r) {
@@ -320,7 +339,11 @@ func friendlyPack(r usenetRelease) string {
 // releaseBingeGroup lets Nuvio pick the same kind of file for the next
 // episode: library files and indexer releases share the resolution groups.
 func releaseBingeGroup(r usenetRelease) string {
-	if quality := qualityFromFacts(r); quality != "" {
+	return bingeGroup(qualityFromFacts(r))
+}
+
+func bingeGroup(quality string) string {
+	if quality != "" {
 		return "media-manager-" + quality
 	}
 	return ""
@@ -421,6 +444,9 @@ func highlight(entries []streamEntry, kids, readyFirst bool, kind string) ([]str
 // subtitles (adults) or speech (kids, already first).
 func entryLessKind(a, b streamEntry, kids, readyFirst, series bool) bool {
 	if kids {
+		if da, db := measuredDanishAudio(a.release), measuredDanishAudio(b.release); da != db {
+			return da
+		}
 		da, db := hasDanishAudio(a.release), hasDanishAudio(b.release)
 		if da != db {
 			return da
@@ -625,6 +651,8 @@ func trimCards(streams []map[string]any, entries []streamEntry, roles []cardRole
 			tier, cap = 6, max4KCards
 		case 4:
 			tier, cap = 4, max1080pCards
+		case 3:
+			tier = 3 // 1440p files cannot exhaust the 720p alternatives.
 		}
 		if !first && (perTier[tier] >= cap || looks[look] >= maxLookAlikes) {
 			continue

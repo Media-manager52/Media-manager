@@ -134,6 +134,7 @@ func (u *usenetService) rememberCoveredPackMeasurement(info choiceInfo) {
 	updated := prev
 	updated.Measured, updated.MeasuredPath, updated.MeasuredSeason = true, info.measuredPath, info.target.Season
 	updated.AudioLanguages, updated.SubtitleLanguages = info.audio, info.subtitles
+	updated.MeasuredResolution = info.resolution
 	updated.keepTracks(prev)
 	film.Pack = &updated
 	u.premeasured.films[info.target.IMDb] = film

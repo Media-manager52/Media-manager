@@ -60,9 +60,10 @@ type savedPack struct {
 	MeasuredPath string `json:"measured_path,omitempty"`
 	// MeasuredSeason: a whole-series pack's measurement holds only for the
 	// season it was read from.
-	MeasuredSeason    int      `json:"measured_season,omitempty"`
-	AudioLanguages    []string `json:"audio_languages,omitempty"`
-	SubtitleLanguages []string `json:"subtitle_languages,omitempty"`
+	MeasuredSeason     int      `json:"measured_season,omitempty"`
+	MeasuredResolution string   `json:"measured_resolution,omitempty"`
+	AudioLanguages     []string `json:"audio_languages,omitempty"`
+	SubtitleLanguages  []string `json:"subtitle_languages,omitempty"`
 }
 
 type watchHistory struct {
@@ -232,6 +233,7 @@ func (u *usenetService) rememberPack(info choiceInfo, raw string) {
 		// Preserve the measured file separately from the playback path.
 		pack.Measured, pack.MeasuredPath, pack.MeasuredSeason = true, info.measuredPath, season
 		pack.AudioLanguages, pack.SubtitleLanguages = info.audio, info.subtitles
+		pack.MeasuredResolution = info.resolution
 	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
@@ -277,11 +279,12 @@ func (u *usenetService) rememberPackMeasurement(info choiceInfo) {
 			normalizeReleaseTitle(pack.Release) != normalizeReleaseTitle(info.title) || !measuredUpload(info.measuredPath, pack.Path, true) {
 			continue
 		}
-		if pack.Measured && measuredUpload(pack.MeasuredPath, info.measuredPath, false) && pack.MeasuredSeason == info.target.Season && slices.Equal(pack.AudioLanguages, info.audio) && slices.Equal(pack.SubtitleLanguages, info.subtitles) {
+		if pack.Measured && measuredUpload(pack.MeasuredPath, info.measuredPath, false) && pack.MeasuredSeason == info.target.Season && pack.MeasuredResolution == info.resolution && slices.Equal(pack.AudioLanguages, info.audio) && slices.Equal(pack.SubtitleLanguages, info.subtitles) {
 			continue
 		}
 		pack.Measured, pack.MeasuredPath, pack.MeasuredSeason = true, info.measuredPath, info.target.Season
 		pack.AudioLanguages, pack.SubtitleLanguages = info.audio, info.subtitles
+		pack.MeasuredResolution = info.resolution
 		pack.keepTracks(u.history.Packs[i])
 		u.history.Packs[i] = pack
 		changed = true
@@ -487,7 +490,7 @@ func (u *usenetService) savedPackCards(t target, requireDanishSpeech bool) ([]ma
 		if requireDanishSpeech && (!isMeasured(release) || !hasDanishAudio(release)) {
 			continue
 		}
-		info := choiceInfo{media: t.Kind + ":" + t.IMDb, indexer: pack.Indexer, title: pack.Release, displayTitle: pack.Title, evidence: release.subtitleLabel(), size: pack.Size, year: pack.Year, target: t, seasonPack: true,
+		info := choiceInfo{resolution: qualityFromFacts(release), needsDolbyVision: needsDolbyVision(release), media: t.Kind + ":" + t.IMDb, indexer: pack.Indexer, title: pack.Release, displayTitle: pack.Title, evidence: release.subtitleLabel(), size: pack.Size, year: pack.Year, target: t, seasonPack: true,
 			danishAudio: hasDanishAudio(release), measured: isMeasured(release), measuredPath: measuredPath(release), audio: release.values("audio_languages"), subtitles: release.values("subtitle_languages")}
 		// Save before exposing the URL: the player can make its first request
 		// after this process restarts, without preparing the pack again.
@@ -506,7 +509,7 @@ func (u *usenetService) savedPackCards(t target, requireDanishSpeech bool) ([]ma
 		if inherited {
 			packLabel += " · Sprog fra sæsonpakken"
 		}
-		card := streamCard{release: release, role: cardReady, ready: true, kids: u.a.cfg.KidsMode, size: pack.Size, pack: packLabel}
+		card := streamCard{inherited: inherited, compact: u.a.cfg.ReadyFirst, release: release, role: cardReady, ready: true, kids: u.a.cfg.KidsMode, size: pack.Size, pack: packLabel}
 		hints := map[string]any{"notWebReady": true, "filename": pack.Release + ".mkv"}
 		if pack.Size > 0 {
 			hints["videoSize"] = pack.Size

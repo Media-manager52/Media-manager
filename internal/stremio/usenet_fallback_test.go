@@ -197,7 +197,7 @@ func TestTryFallbackSkipsDegradedPreparedRelease(t *testing.T) {
 	degradedID := "22222222-2222-4222-8222-222222222222"
 	healthyID := "33333333-3333-4333-8333-333333333333"
 	a.usenet.mu.Lock()
-	a.usenet.choices[failedID] = choiceInfo{indexer: "IdxA", title: "Show.S01E01.1080p-Dead", evidence: "Indexer reported", healthKey: "k-dead", year: 2022, target: tgt, size: 2_000_000_000}
+	a.usenet.choices[failedID] = choiceInfo{indexer: "IdxA", title: "Show.S01E01.2160p-Dead", evidence: "Indexer reported", healthKey: "k-dead", year: 2022, target: tgt, size: 2_000_000_000}
 	a.usenet.choices[degradedID] = choiceInfo{indexer: "IdxB", title: "Show.S01E01.2160p-Degraded", evidence: "Indexer reported", healthKey: "k-degraded", year: 2022, target: tgt, size: 1_000_000_000}
 	a.usenet.choices[healthyID] = choiceInfo{indexer: "IdxC", title: "Show.S01E01.2160p-Healthy", evidence: "Indexer reported", healthKey: "k-healthy", year: 2022, target: tgt, size: 4_000_000_000}
 	a.usenet.preparedTitles[normalizeReleaseTitle("Show.S01E01.2160p-Degraded")] = degradedPath

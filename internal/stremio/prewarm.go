@@ -169,7 +169,7 @@ func (u *usenetService) prewarm(id, why string) {
 
 // noteProgress is called while a Usenet release is being read by a player.
 // Once an episode is about two thirds watched, the next episode is prepared.
-func (u *usenetService) noteProgress(id string, tracker *playbackTracker, key string) {
+func (u *usenetService) noteProgress(id string, tracker *playbackTracker, key string, viewer requestViewer) {
 	now := time.Now()
 	u.pre.mu.Lock()
 	if u.pre.checked == nil {
@@ -203,15 +203,15 @@ func (u *usenetService) noteProgress(id string, tracker *playbackTracker, key st
 	u.pre.mu.Lock()
 	u.pre.nextFired[id] = true
 	u.pre.mu.Unlock()
-	go u.prewarmNextEpisode(info)
+	go u.prewarmNextEpisode(info, viewer)
 }
 
 // noListPrewarm marks a stream list built for the next-episode preparation,
 // which prepares its own pick.
 type noListPrewarm struct{}
 
-func (u *usenetService) prewarmNextEpisode(current choiceInfo) {
-	ctx, cancel := context.WithTimeout(context.WithValue(context.Background(), noListPrewarm{}, true), prewarmTimeout)
+func (u *usenetService) prewarmNextEpisode(current choiceInfo, viewer requestViewer) {
+	ctx, cancel := context.WithTimeout(context.WithValue(withViewer(context.Background(), viewer), noListPrewarm{}, true), prewarmTimeout)
 	defer cancel()
 	next, ok := u.a.nextAiredEpisode(ctx, current.target, time.Now())
 	if !ok {
@@ -239,7 +239,7 @@ func (u *usenetService) prewarmNextEpisode(current choiceInfo) {
 	if u.a.listIncomplete(next) {
 		return
 	}
-	id := u.pickNextEpisodeChoice(streams, releaseBingeGroup(usenetRelease{Title: current.title}))
+	id := u.pickNextEpisodeChoice(streams, bingeGroup(current.picture()))
 	if id == "" {
 		return
 	}
@@ -282,7 +282,7 @@ func (u *usenetService) pickNextEpisodeChoice(streams []map[string]any, group st
 	for _, stream := range streams {
 		address, _ := stream["url"].(string)
 		_, id, found := strings.Cut(address, "/usenet/")
-		if !found || !releaseIDPattern.MatchString(id) {
+		if !found || !releaseIDPattern.MatchString(id) || !fitsResolution(strings.TrimPrefix(group, "media-manager-"), streamResolution(stream)) {
 			continue
 		}
 		info := u.choice(id)
@@ -314,7 +314,7 @@ func anyStartsAtOnce(streams []map[string]any) bool {
 		name, _ := stream["name"].(string)
 		text, _ := stream["title"].(string)
 		if strings.Contains(address, "/play/") || strings.Contains(address, "/share/") ||
-			strings.Contains(name, readyNow) || strings.HasPrefix(text, readyNow) || strings.HasPrefix(text, readyOnServer) {
+			strings.Contains(name, readyNow) || strings.Contains(name, readyShort) || strings.HasPrefix(text, readyNow) || strings.HasPrefix(text, readyOnServer) {
 			return true
 		}
 	}
