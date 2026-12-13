@@ -369,7 +369,7 @@ func (s *BrowseService) search(ctx context.Context, in BrowseInput, allowances m
 				// after this answer, so its releases are never late; later
 				// opens read the cached facts.
 				for n, observation := range observations {
-					if !browseMatches(releases.InferTitleFacts(observation, time.Now().UTC()), media, in) {
+					if releases.FullDiscRelease(observation.Title) || !browseMatches(releases.InferTitleFacts(observation, time.Now().UTC()), media, in) {
 						continue
 					}
 					observations[n] = s.backgroundNFO(client, i.ID.String(), observation)
@@ -380,7 +380,7 @@ func (s *BrowseService) search(ctx context.Context, in BrowseInput, allowances m
 				enrichCtx, cancel := context.WithTimeout(ctx, browseEnrichmentTimeout)
 				defer cancel()
 				for n, observation := range observations {
-					if !browseMatches(releases.InferTitleFacts(observation, time.Now().UTC()), media, in) {
+					if releases.FullDiscRelease(observation.Title) || !browseMatches(releases.InferTitleFacts(observation, time.Now().UTC()), media, in) {
 						continue
 					}
 					observations[n] = s.enrichObservation(enrichCtx, client, i.ID.String(), observation)
@@ -397,6 +397,9 @@ func (s *BrowseService) search(ctx context.Context, in BrowseInput, allowances m
 					continue
 				}
 				seen[o.NativeGUID] = true
+				if releases.FullDiscRelease(o.Title) {
+					continue
+				}
 				o = releases.InferTitleFacts(o, time.Now().UTC())
 				if i.Kind == "oldboys" {
 					if !oldBoysBrowseMatches(o, media, in) {

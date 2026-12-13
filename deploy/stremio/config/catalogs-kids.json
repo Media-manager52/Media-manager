@@ -781,18 +781,6 @@
           }
         },
         {
-          "id": "kids-filmserier-utrolige",
-          "name": "De Utrolige",
-          "sort": "year_asc",
-          "limit": 30,
-          "candidates": 20,
-          "match": {
-            "collections_any": [
-              468222
-            ]
-          }
-        },
-        {
           "id": "kids-filmserier-monsters",
           "name": "Monsters",
           "sort": "year_asc",
@@ -825,18 +813,6 @@
           "match": {
             "collections_any": [
               1241984
-            ]
-          }
-        },
-        {
-          "id": "kids-filmserier-zootropolis",
-          "name": "Zootropolis",
-          "sort": "year_asc",
-          "limit": 30,
-          "candidates": 20,
-          "match": {
-            "collections_any": [
-              1084247
             ]
           }
         },
@@ -921,18 +897,6 @@
           "match": {
             "collections_any": [
               185103
-            ]
-          }
-        },
-        {
-          "id": "kids-filmserier-croods",
-          "name": "The Croods",
-          "sort": "year_asc",
-          "limit": 30,
-          "candidates": 20,
-          "match": {
-            "collections_any": [
-              464577
             ]
           }
         },
@@ -1030,18 +994,6 @@
           "match": {
             "collections_any": [
               206449
-            ]
-          }
-        },
-        {
-          "id": "kids-filmserier-rasmus-klump",
-          "name": "Rasmus Klump",
-          "sort": "year_asc",
-          "limit": 30,
-          "candidates": 20,
-          "match": {
-            "collections_any": [
-              293566
             ]
           }
         },
@@ -1189,17 +1141,6 @@
           "match": {
             "companies_any": [
               "Blue Sky Studios"
-            ]
-          }
-        },
-        {
-          "id": "kids-studier-laika",
-          "name": "LAIKA",
-          "sort": "year_asc",
-          "limit": 20,
-          "match": {
-            "companies_any": [
-              "LAIKA"
             ]
           }
         },
@@ -1690,6 +1631,53 @@
               "Back to the Future",
               "Pirates of the Caribbean",
               "Night at the Museum"
+            ]
+          }
+        },
+        {
+          "id": "unge-film-utrolige",
+          "name": "De Utrolige",
+          "sort": "year_asc",
+          "limit": 30,
+          "candidates": 20,
+          "match": {
+            "collections_any": [
+              468222
+            ]
+          }
+        },
+        {
+          "id": "unge-film-zootropolis",
+          "name": "Zootropolis",
+          "sort": "year_asc",
+          "limit": 30,
+          "candidates": 20,
+          "match": {
+            "collections_any": [
+              1084247
+            ]
+          }
+        },
+        {
+          "id": "unge-film-croods",
+          "name": "The Croods",
+          "sort": "year_asc",
+          "limit": 30,
+          "candidates": 20,
+          "match": {
+            "collections_any": [
+              464577
+            ]
+          }
+        },
+        {
+          "id": "unge-film-laika",
+          "name": "LAIKA",
+          "sort": "year_asc",
+          "limit": 20,
+          "match": {
+            "companies_any": [
+              "LAIKA"
             ]
           }
         },

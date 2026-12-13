@@ -2,7 +2,6 @@ package stremio
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -100,30 +99,35 @@ var (
 // loadPremeasureSettings reads STREMIO_KIDS_PREMEASURE_AT, _SCOPE, _ROWS and
 // _DEPTH.
 func loadPremeasureSettings(cfg *config) error {
-	at := strings.TrimSpace(getenv("KIDS_PREMEASURE_AT"))
+	return loadPremeasureSettingsFor(cfg, "KIDS_PREMEASURE_")
+}
+
+// loadPremeasureSettingsFor reads STREMIO_<prefix>AT, _SCOPE, _ROWS and _DEPTH.
+func loadPremeasureSettingsFor(cfg *config, prefix string) error {
+	at := strings.TrimSpace(getenv(prefix + "AT"))
 	if at != "" && !premeasureClock.MatchString(at) {
-		return errors.New("STREMIO_KIDS_PREMEASURE_AT must be a time of day such as 05:30")
+		return fmt.Errorf("STREMIO_%sAT must be a time of day such as 05:30", prefix)
 	}
 	cfg.PremeasureAt = at
-	switch scope := strings.TrimSpace(getenv("KIDS_PREMEASURE_SCOPE")); scope {
+	switch scope := strings.TrimSpace(getenv(prefix + "SCOPE")); scope {
 	case "", "home":
 		cfg.PremeasureCatalog = false
 	case "catalog":
 		cfg.PremeasureCatalog = true
 	default:
-		return errors.New("STREMIO_KIDS_PREMEASURE_SCOPE must be home or catalog")
+		return fmt.Errorf("STREMIO_%sSCOPE must be home or catalog", prefix)
 	}
 	cfg.PremeasureRows = nil
-	for _, row := range strings.Split(getenv("KIDS_PREMEASURE_ROWS"), ",") {
+	for _, row := range strings.Split(getenv(prefix+"ROWS"), ",") {
 		if row = strings.TrimSpace(row); row != "" {
 			cfg.PremeasureRows = append(cfg.PremeasureRows, row)
 		}
 	}
 	cfg.PremeasureDepth = premeasureDefaultDepth
-	if raw := strings.TrimSpace(getenv("KIDS_PREMEASURE_DEPTH")); raw != "" {
+	if raw := strings.TrimSpace(getenv(prefix + "DEPTH")); raw != "" {
 		depth, err := strconv.Atoi(raw)
 		if err != nil || depth < 1 || depth > catalogPageSize {
-			return fmt.Errorf("STREMIO_KIDS_PREMEASURE_DEPTH must be a number from 1 to %d", catalogPageSize)
+			return fmt.Errorf("STREMIO_%sDEPTH must be a number from 1 to %d", prefix, catalogPageSize)
 		}
 		cfg.PremeasureDepth = depth
 	}

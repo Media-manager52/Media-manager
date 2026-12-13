@@ -35,6 +35,7 @@ func loadProfileConfigs(options Options) ([]config, error) {
 	kids.UsenetEnabled = env("KIDS_USENET_ENABLED", "true") == "true"
 	// Spoken language matters most for children: measured by default.
 	kids.MeasureOnOpen = env("KIDS_MEASURE_ON_OPEN", "true") == "true"
+	kids.PremeasureAt, kids.PremeasureCatalog, kids.PremeasureRows, kids.PremeasureDepth = "", false, nil, 0
 	if err := loadPremeasureSettings(&kids); err != nil {
 		return nil, err
 	}

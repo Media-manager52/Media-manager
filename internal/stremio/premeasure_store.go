@@ -288,7 +288,11 @@ func (u *usenetService) premeasureShortcut(film premeasureFilm, now time.Time) (
 	}
 	if isCovered {
 		if raw := u.readyPathFor(film.target(), usenetRelease{Title: covered.Release}); raw != "" && raw == covered.Path && u.validPrepared(raw) {
-			result.Outcome, result.Reason, result.Release, result.Checked = premeasureReady, "Klar dansk udgave fra en tidligere kørsel", covered.Release, covered.CoveredAt
+			reason := "Klar udgave fra en tidligere kørsel"
+			if u.a.cfg.KidsMode {
+				reason = "Klar dansk udgave fra en tidligere kørsel"
+			}
+			result.Outcome, result.Reason, result.Release, result.Checked = premeasureReady, reason, covered.Release, covered.CoveredAt
 			return result, true
 		}
 	}

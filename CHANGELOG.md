@@ -4,6 +4,20 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Added
+
+- Main-profile scheduled pre-measuring (`STREMIO_PREMEASURE_AT`, `_SCOPE`, `_ROWS`, `_DEPTH`) so popular home-row titles on the adult Nuvio/Stremio profile prepare their top universal release ahead of time while protecting each indexer's viewer grab reserve.
+
+### Changed
+
+- Raised daily speculative prewarm limits (`listPrewarmPerDay` to 150, `nextEpisodePrewarmPerDay` to 200) so households with many viewers keep instant starts and seamless next-episode autoplay on busy evenings.
+- Moved the 8+ animated collections (`De Utrolige`, `Zootropolis`, `The Croods`, `LAIKA`) from empty `max_age: 7` rows into `Film for unge` (`unge-film`) and removed the empty `Rasmus Klump` movie-collection row in `catalogs-kids.json`.
+
+### Fixed
+
+- Streaming browse searches (`/api/v1/streaming/search`) now filter untouched Blu-ray and DVD disc images (`DVDR`, `DVD5`/`DVD9`, `VIDEO_TS`, `BDMV`, `ISO`, `COMPLETE BLURAY`) via `releases.FullDiscRelease` before listing or pre-measuring releases.
+- Playback tracking now expires idle sessions before checking `known(key)` and recovers title/source metadata from prior or historical sessions when resuming a stream after an idle timeout or restart, preventing blank rows on the playback dashboard.
+
 ## [0.1.0-beta.74] - 2026-12-13
 
 ### Changed

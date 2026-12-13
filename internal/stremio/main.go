@@ -164,6 +164,10 @@ func loadConfig(options Options) (config, error) {
 		if cfg.CatalogConfig == "" || cfg.CatalogSnapshot == "" {
 			return cfg, errors.New("KIDS_MODE needs CATALOG_CONFIG and CATALOG_SNAPSHOT")
 		}
+	} else {
+		if err := loadPremeasureSettingsFor(&cfg, "PREMEASURE_"); err != nil {
+			return cfg, err
+		}
 	}
 	if (cfg.PlexShareURL == "") != (cfg.PlexShareToken == "") {
 		return cfg, errors.New("set both PLEX_SHARE_URL and PLEX_SHARE_TOKEN, or neither")
