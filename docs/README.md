@@ -54,6 +54,7 @@ The [changelog](../CHANGELOG.md) summarizes changes; the
 
 | Release record | Changes |
 | --- | --- |
+| [releases/v0.1.0-beta.75.md](releases/v0.1.0-beta.75.md) | Seventy-fifth public beta (2026-12-13): Main-profile Nuvio pre-measuring, higher prewarm limits, kids catalog fixes, disc-image filtering and playback session recovery |
 | [releases/v0.1.0-beta.74.md](releases/v0.1.0-beta.74.md) | Seventy-fourth public beta (2026-12-13): Owner web UI polish across all screens, backend/addon stability and security fixes |
 | [releases/v0.1.0-beta.73.md](releases/v0.1.0-beta.73.md) | Seventy-third public beta (2026-12-12): Ready-first Nuvio playback, season track reuse and targeted recovery |
 | [releases/v0.1.0-beta.72.md](releases/v0.1.0-beta.72.md) | Seventy-second public beta (2026-12-12): Use the saved TMDB connection for addon stream lookups |
