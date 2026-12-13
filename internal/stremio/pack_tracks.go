@@ -6,16 +6,17 @@ import "path"
 // belong to individual files in the same upload. Never mutate the shared
 // backing array: readers take a shallow copy of a saved pack.
 type packTracks struct {
-	Path      string   `json:"path"`
-	Season    int      `json:"season"`
-	Audio     []string `json:"audio,omitempty"`
-	Subtitles []string `json:"subtitles,omitempty"`
+	Resolution string   `json:"resolution,omitempty"`
+	Path       string   `json:"path"`
+	Season     int      `json:"season"`
+	Audio      []string `json:"audio,omitempty"`
+	Subtitles  []string `json:"subtitles,omitempty"`
 }
 
 const maxOtherTracks = 63
 
 func (p savedPack) tracks() packTracks {
-	return packTracks{p.MeasuredPath, p.MeasuredSeason, p.AudioLanguages, p.SubtitleLanguages}
+	return packTracks{Path: p.MeasuredPath, Season: p.MeasuredSeason, Audio: p.AudioLanguages, Subtitles: p.SubtitleLanguages, Resolution: p.MeasuredResolution}
 }
 
 func (p *savedPack) keepTracks(old savedPack) {
@@ -25,6 +26,7 @@ func (p *savedPack) keepTracks(old savedPack) {
 	if !p.Measured {
 		p.Measured, p.MeasuredPath, p.MeasuredSeason = true, old.MeasuredPath, old.MeasuredSeason
 		p.AudioLanguages, p.SubtitleLanguages = old.AudioLanguages, old.SubtitleLanguages
+		p.MeasuredResolution = old.MeasuredResolution
 		p.OtherTracks = old.OtherTracks
 		return
 	}
@@ -86,5 +88,11 @@ func (p savedPack) episodeRelease(season int, raw string) (usenetRelease, bool) 
 	}
 	p.MeasuredPath, p.MeasuredSeason = chosen.Path, season
 	p.AudioLanguages, p.SubtitleLanguages = chosen.Audio, chosen.Subtitles
-	return savedPackRelease(p, season), best != 3
+	r := savedPackRelease(p, season)
+	// Only languages can be inherited. A different episode may have
+	// different dimensions, even inside the same upload.
+	if best == 3 && resolutionRank(chosen.Resolution) > 0 {
+		r.Facts = append(r.Facts, releaseFact{Name: "resolution", Values: []string{chosen.Resolution}, State: "observed"})
+	}
+	return r, best != 3
 }

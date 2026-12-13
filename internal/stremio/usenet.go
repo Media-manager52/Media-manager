@@ -45,6 +45,7 @@ type preparedStream struct {
 	done            chan struct{}
 }
 type choiceInfo struct {
+	resolution   string // canonical resolution, measured facts before title
 	media        string
 	indexer      string
 	title        string
@@ -225,16 +226,19 @@ func (u *usenetService) rememberChoiceWithHealth(ctx context.Context, release us
 		u.capChoicesLocked(background)
 	}
 	background = background && (!known || previous.background)
-	u.choices[release.ID] = choiceInfo{background: background, seenAt: time.Now(), media: t.Kind + ":" + t.IMDb, indexer: release.Indexer, title: release.Title, displayTitle: displayTitle, evidence: release.subtitleLabel(), size: size, healthKey: releaseHealthKey(release), year: year, target: t, seasonPack: release.value("release_scope") == "season_pack" || isSeasonPack(release.Title), danishAudio: hasDanishAudio(release), measured: isMeasured(release), measuredPath: measuredPath(release), needsDolbyVision: needsDolbyVision(release)}
-	if info := u.choices[release.ID]; info.measured || info.seasonPack {
-		if info.measured {
-			info.audio, info.subtitles = release.values("audio_languages"), release.values("subtitle_languages")
-		}
-		info.preferredPack = info.seasonPack && preferredPack(streamEntry{release: release, completeSeries: multiSeasonTag.MatchString(release.Title)})
-		u.choices[release.ID] = info
+	info := choiceInfo{
+		resolution: qualityFromFacts(release), background: background, seenAt: time.Now(),
+		media: t.Kind + ":" + t.IMDb, indexer: release.Indexer, title: release.Title, displayTitle: displayTitle,
+		evidence: release.subtitleLabel(), size: size, healthKey: releaseHealthKey(release), year: year, target: t,
+		seasonPack:  release.value("release_scope") == "season_pack" || isSeasonPack(release.Title),
+		danishAudio: hasDanishAudio(release), measured: isMeasured(release), measuredPath: measuredPath(release),
+		needsDolbyVision: needsDolbyVision(release),
 	}
-
-	info := u.choices[release.ID]
+	if info.measured {
+		info.audio, info.subtitles = release.values("audio_languages"), release.values("subtitle_languages")
+	}
+	info.preferredPack = info.seasonPack && preferredPack(streamEntry{release: release, completeSeries: multiSeasonTag.MatchString(release.Title)})
+	u.choices[release.ID] = info
 	u.mu.Unlock()
 	var raw string
 	var ready bool
@@ -529,6 +533,9 @@ func (u *usenetService) fallback(id string) (string, choiceInfo, bool) {
 				continue
 			}
 		}
+		if entry.info.measured && !measuredUpload(entry.info.measuredPath, raw, entry.info.seasonPack) {
+			continue
+		}
 		if best == "" || entry.info.size > 0 && (bestSize == 0 || entry.info.size < bestSize) {
 			best, bestSize = raw, entry.info.size
 			bestInfo = entry.info
@@ -555,23 +562,6 @@ func newUsenet(a *addon) *usenetService {
 	u.loadHealth()
 	u.loadWatchHistory()
 	return u
-}
-func (u *usenetService) search(ctx context.Context, t target) ([]map[string]any, error) {
-	entries, err := u.searchEntries(ctx, t)
-	if err != nil {
-		return nil, err
-	}
-	// One card per file. The same file from other indexers stays registered
-	// (rememberChoice in searchEntries) as the playback fallback, see
-	// alternateChoice.
-	entries, roles := highlight(entries, u.a.cfg.KidsMode, u.a.cfg.ReadyFirst, t.Kind)
-	u.rememberRanks(entries)
-	streams := make([]map[string]any, 0, len(entries))
-	for i, entry := range entries {
-		streams = append(streams, u.releaseStream(entry.release, roles[i]))
-	}
-	streams = trimCards(streams, entries, roles, maxUsenetStreams)
-	return streams, nil
 }
 
 // searchEntries asks Media Manager for t's releases and returns every usable

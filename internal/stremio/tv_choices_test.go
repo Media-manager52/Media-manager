@@ -64,8 +64,8 @@ func TestTVChoicesReservesNon4KSlotWhenTopFourAre4K(t *testing.T) {
 	if len(got) != 4 {
 		t.Fatalf("len=%d want 4", len(got))
 	}
-	if got[0]["url"] != "https://lab.invalid/lib-4k" || got[3]["url"] != "https://lab.invalid/u-1080p" {
-		t.Fatalf("expected 1080p fallback in slot 4, got %v", got)
+	if got[0]["url"] != "https://lab.invalid/lib-4k" || got[1]["url"] != "https://lab.invalid/u-1080p" || got[3]["url"] != "https://lab.invalid/u-4k-2" {
+		t.Fatalf("expected 1080p in slot 2 and the same top three 4K choices, got %v", got)
 	}
 
 	// Kids Danish-speech protection: an English 1080p must not displace a Danish-speech 4K card.
@@ -79,5 +79,24 @@ func TestTVChoicesReservesNon4KSlotWhenTopFourAre4K(t *testing.T) {
 	gotKids := tvChoices(kidsCards)
 	if gotKids[3]["url"] != "https://lab.invalid/dk-4k-4" {
 		t.Fatalf("English 1080p displaced Danish-speech 4K card: %v", gotKids[3])
+	}
+}
+
+func TestTVChoicesSeparateHDFromSmallerFile(t *testing.T) {
+	cards := []map[string]any{
+		{"url": "library", "name": "⚡ Klar · 4K HDR"},
+		{"url": "remux", "name": "▶ Afspil · 4K", "title": "Blu-ray i fuld kvalitet"},
+		{"url": "other", "name": "4K"},
+		{"url": "light", "name": "1080p · Mindre fil"},
+		{"url": "hd", "name": "1080p", "title": "Danske undertekster"},
+	}
+	got := tvChoices(cards)
+	for i, want := range []string{"library", "hd", "remux", "light"} {
+		if got[i]["url"] != want {
+			t.Fatalf("card %d: %v", i, got)
+		}
+	}
+	if got[2]["name"] != "4K" || cards[1]["name"] != "▶ Afspil · 4K" {
+		t.Fatal("duplicate recommendation or changed source card")
 	}
 }

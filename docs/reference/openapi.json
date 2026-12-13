@@ -3277,6 +3277,9 @@
       },
       "StremioViewerRename": {
         "properties": {
+          "device": {
+            "type": "string"
+          },
           "dolby_vision": {
             "type": "string"
           },
@@ -3449,6 +3452,9 @@
         "properties": {
           "created_at": {
             "format": "date-time",
+            "type": "string"
+          },
+          "device": {
             "type": "string"
           },
           "dolby_vision": {
@@ -8934,7 +8940,7 @@
         "x-mm-effect": "write"
       },
       "patch": {
-        "description": "name renames the person; earlier playback moves to the new name (409 viewer_exists for a name already in use). dolby_vision is yes, no or empty (not known): with no, stream cards of measured Dolby Vision profile 5 files (no HDR10 fallback) are left out when the list has others; with yes they are neither marked nor moved. At least one field is required.\n\nChanges Media Manager state or queues local work. Audited.",
+        "description": "name renames the person; earlier playback moves to the new name (409 viewer_exists for a name already in use). device is 4k, hd, mobile or empty (automatic). It changes stream order and keeps the existing profile and URL. dolby_vision is yes, no or empty (not known): with no, stream cards of measured Dolby Vision profile 5 files (no HDR10 fallback) are left out when the list has others; with yes they are neither marked nor moved. At least one field is required.\n\nChanges Media Manager state or queues local work. Audited.",
         "operationId": "renameStremioViewer",
         "parameters": [
           {
@@ -8990,7 +8996,7 @@
             "description": "Error with a stable code."
           }
         },
-        "summary": "Rename a person or set whether their TV shows Dolby Vision; their address stays the same",
+        "summary": "Update a viewer’s name, playback device or Dolby Vision setting without changing their address",
         "tags": [
           "settings"
         ],

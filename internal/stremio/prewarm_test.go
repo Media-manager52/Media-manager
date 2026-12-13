@@ -105,8 +105,11 @@ func TestPickNextEpisodeChoiceFollowsBingeGroup(t *testing.T) {
 	if got := u.pickNextEpisodeChoice(streams, "media-manager-1080p"); got != two {
 		t.Fatalf("same group: %q", got)
 	}
-	if got := u.pickNextEpisodeChoice(streams, "media-manager-720p"); got != one {
-		t.Fatalf("no group match: %q", got)
+	if got := u.pickNextEpisodeChoice(streams, "media-manager-720p"); got != "" {
+		t.Fatalf("preparing above 720p: %q", got)
+	}
+	if got := u.pickNextEpisodeChoice(streams, ""); got != one {
+		t.Fatalf("no group: %q", got)
 	}
 	ready := append([]map[string]any{{"name": "⚡ " + readyNow, "url": "https://x/t/usenet/" + one}}, streams...)
 	if got := u.pickNextEpisodeChoice(ready, "media-manager-1080p"); got != "" {
@@ -155,7 +158,7 @@ func checkNextEpisodeProgress(t *testing.T, readyFirst bool) {
 		a.usenet.pre.mu.Lock()
 		a.usenet.pre.checked = map[string]time.Time{}
 		a.usenet.pre.mu.Unlock()
-		a.usenet.noteProgress(choiceID, tracker, key)
+		a.usenet.noteProgress(choiceID, tracker, key, requestViewer{})
 	}
 	set(500, 500) // half way: nothing yet
 	if a.usenet.pre.nextFired[choiceID] {
@@ -226,7 +229,7 @@ func TestNextEpisodeSharesCooldownAcrossChoices(t *testing.T) {
 		a.streamsMu.Lock()
 		a.streamsCache[key] = streamCacheEntry{until: time.Now().Add(time.Hour), streams: []map[string]any{{"name": "1080p", "url": "https://x/" + testToken + "/usenet/" + id}}}
 		a.streamsMu.Unlock()
-		a.usenet.prewarmNextEpisode(current)
+		a.usenet.prewarmNextEpisode(current, requestViewer{})
 		if calls.Load() != 1 {
 			t.Fatalf("after search %d: %d preparations", i+1, calls.Load())
 		}

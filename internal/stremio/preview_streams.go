@@ -5,10 +5,19 @@ import (
 	"time"
 )
 
-// readyPreviewCacheTTL keeps a ready-only preview short-lived so concurrent
-// first-open requests still get the instant preview while a viewer tapping
-// refresh a few seconds later receives the full alternative search instead.
-const readyPreviewCacheTTL = 3 * time.Second
+// Allow extra time only when all known ready copies exceed 1080p.
+// With both tiers available there is no need to wait for an indexer.
+func previewDelay(ready []map[string]any) time.Duration {
+	hd, higher := pictureTiers(ready)
+	switch {
+	case hd && higher:
+		return 0
+	case higher:
+		return 1200 * time.Millisecond
+	default:
+		return 300 * time.Millisecond
+	}
+}
 
 // A slow indexer need not delay playback of an existing file. A single
 // bounded search fills the same cache with alternatives for the next open.
@@ -21,24 +30,19 @@ func (a *addon) previewStreams(ctx context.Context, t target, key string, load *
 	work, cancel := context.WithTimeout(context.WithoutCancel(ctx), 45*time.Second)
 	go func() {
 		defer cancel()
-		cards, err := a.completeStreams(work, t, key, load, func(files []managedFile) {
-			if ctx.Err() != nil || work.Err() != nil {
-				return
-			}
-			ready := a.readyPreview(work, t, files)
-			if len(ready) == 0 || ctx.Err() != nil || work.Err() != nil {
-				return
-			}
-			if !a.cacheStreams(key, load, streamCacheEntry{streams: ready, until: time.Now().Add(readyPreviewCacheTTL)}) {
-				return
-			}
-			a.recordLibraryDanish(t, filesHaveDanishSpeech(files))
-			// Wake callers already waiting for this list. Keep the load registered
-			// until the complete list arrives, even if the preview is invalidated.
+		cards, err := a.completeStreams(work, t, key, load, func(files []managedFile, ready []map[string]any) {
+			// Keep the preview on the active load, so a slow provider cannot
+			// strand a second caller after a timer expires. Invalidation still wins.
 			a.streamsMu.Lock()
+			if ctx.Err() != nil || work.Err() != nil || load.rejects(streamCacheEntry{streams: ready}) {
+				a.streamsMu.Unlock()
+				return
+			}
+			load.preview = ready
 			close(load.done)
 			load.done = make(chan struct{})
 			a.streamsMu.Unlock()
+			a.recordLibraryDanish(t, filesHaveDanishSpeech(files))
 			results <- result{ready, nil}
 		})
 		results <- result{cards, err}
@@ -66,5 +70,6 @@ func (a *addon) readyPreview(ctx context.Context, t target, files []managedFile)
 	}
 	ready = a.withoutDolbyVisionOnly(ctx, ready)
 	a.orderProfileStreams(ready)
+	orderForDevice(ready, viewerFrom(ctx).Device, a.cfg.KidsMode)
 	return tvChoices(ready)
 }

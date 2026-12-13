@@ -27,9 +27,6 @@ func ValidDolbyVision(value string) bool {
 	return value == DolbyVisionYes || value == DolbyVisionNo || value == DolbyVisionUnknown
 }
 
-// dolbyVisionCacheSuffixes are the cache variants of one title's list.
-var dolbyVisionCacheSuffixes = []string{"", "|dv:yes", "|dv:no"}
-
 // dolbyVisionCacheSuffix keeps lists built for different choices apart.
 func dolbyVisionCacheSuffix(ctx context.Context) string {
 	switch choice := viewerFrom(ctx).DolbyVision; choice {
@@ -91,12 +88,15 @@ func withoutDolbyVisionProfile(r usenetRelease) usenetRelease {
 }
 
 func viewerLink(base string, viewer Viewer) ViewerLink {
-	return ViewerLink{Name: viewer.Name, Profile: viewer.Profile, ManifestURL: base + "/" + viewer.Token + "/manifest.json", CreatedAt: viewer.CreatedAt, DolbyVision: viewer.DolbyVision}
+	return ViewerLink{Name: viewer.Name, Profile: viewer.Profile, ManifestURL: base + "/" + viewer.Token + "/manifest.json", CreatedAt: viewer.CreatedAt, DolbyVision: viewer.DolbyVision, Device: viewer.Device}
 }
 
-// update renames a person and/or sets their Dolby Vision choice under one
+// update renames a person and/or sets their playback preferences under one
 // lock and one save. A nil field is kept.
-func (store *viewerStore) update(name string, newName, dolbyVision *string) (Viewer, error) {
+func (store *viewerStore) update(name string, newName, dolbyVision, device *string) (Viewer, error) {
+	if device != nil && !ValidDevice(*device) {
+		return Viewer{}, ErrViewerInvalid
+	}
 	if dolbyVision != nil && !ValidDolbyVision(*dolbyVision) {
 		return Viewer{}, ErrViewerInvalid
 	}
@@ -129,6 +129,9 @@ func (store *viewerStore) update(name string, newName, dolbyVision *string) (Vie
 	if dolbyVision != nil {
 		next[index].DolbyVision = *dolbyVision
 	}
+	if device != nil {
+		next[index].Device = *device
+	}
 	updated := next[index]
 	sort.SliceStable(next, func(i, j int) bool {
 		return strings.ToLower(next[i].Name) < strings.ToLower(next[j].Name)
@@ -140,11 +143,10 @@ func (store *viewerStore) update(name string, newName, dolbyVision *string) (Vie
 	return updated, nil
 }
 
-// UpdateViewer renames a person and/or stores whether their TV shows Dolby
-// Vision ("yes", "no" or "" for not known), in one save. A nil field is
-// kept. Earlier playback moves to a new name.
-func (server *Server) UpdateViewer(name string, newName, dolbyVision *string) (ViewerLink, error) {
-	viewer, err := server.viewers.update(name, newName, dolbyVision)
+// UpdateViewer applies the supplied preferences and name in one save.
+// Omitted fields keep their values. Earlier playback moves to a new name.
+func (server *Server) UpdateViewer(name string, newName, dolbyVision, device *string) (ViewerLink, error) {
+	viewer, err := server.viewers.update(name, newName, dolbyVision, device)
 	if err != nil {
 		return ViewerLink{}, err
 	}

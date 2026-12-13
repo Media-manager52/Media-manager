@@ -44,13 +44,14 @@ func (a *addon) assetFile(name string) http.HandlerFunc {
 			return
 		}
 		w.Header().Set("Content-Type", "image/png")
+		w.Header().Set("Cache-Control", "public, max-age=86400")
 		if strings.HasSuffix(path, ".json") {
 			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("Cache-Control", "public, no-cache")
 			rewritten := strings.ReplaceAll(string(raw), `"/assets/badges/`, `"`+a.cfg.PublicBaseURL+`/assets/badges/`)
 			rewritten = strings.ReplaceAll(rewritten, `.png"`, `.png?v=`+badgeAssetVersion+`"`)
 			raw = []byte(rewritten)
 		}
-		w.Header().Set("Cache-Control", "public, max-age=86400")
 		_, _ = w.Write(raw)
 	}
 }

@@ -47,7 +47,7 @@ func TestAssetsArePublicAndBadgeImagesExist(t *testing.T) {
 			t.Errorf("%s: image %s: %v", f.Name, f.ImageURL, err)
 		}
 	}
-	if _, body := get(t, server.URL+"/assets/badges/badges.json"); !strings.Contains(body, `"imageURL": "https://addon.example/assets/badges/dansk-tekst.png?v=`+badgeAssetVersion+`"`) {
+	if resp, body := get(t, server.URL+"/assets/badges/badges.json"); resp.Header.Get("Cache-Control") != "public, no-cache" || !strings.Contains(body, `"imageURL": "https://addon.example/assets/badges/dansk-tekst.png?v=`+badgeAssetVersion+`"`) {
 		t.Fatalf("served rules: %s", body)
 	}
 	_, body := get(t, server.URL+"/"+testToken+"/manifest.json")

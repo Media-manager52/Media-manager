@@ -2,12 +2,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Check, Copy, ExternalLink, Eye, EyeOff, Pencil, Share2, Trash2 } from "lucide-react"
 import { useEffect, useRef, useState, type FormEvent } from "react"
 
-import { createStremioViewer, deleteStremioViewer, loadStremioAddon, loadStremioViewers, renameStremioViewer, setStremioViewerDolbyVision, updateStremioSettings, type APIStremioViewer } from "@/api/client"
+import { createStremioViewer, deleteStremioViewer, loadStremioAddon, loadStremioViewers, renameStremioViewer, setStremioPlayback, type StreamDevice, updateStremioSettings, type APIStremioViewer } from "@/api/client"
 import { chipColor, initials } from "@/components/icon-chip"
 import { fieldClass } from "@/components/setup-forms"
 import { useToast } from "@/components/toast"
 import { Badge, Button, Card, CardHeader, Dialog, Empty, ErrorBox, ListSkeleton } from "@/components/ui"
-import { errorMessage } from "@/i18n"
+import { errorMessage, streamDevices } from "@/i18n"
 
 /** stremio:// opens the address in the Stremio app instead of the browser. */
 export function stremioAppLink(manifestURL: string): string {
@@ -151,11 +151,11 @@ function ViewersCard({ kids }: { kids: boolean }) {
     },
     onError: (error) => toast("bad", errorMessage(error)),
   })
-  const dolbyVision = useMutation({
-    mutationFn: ({ viewer, choice }: { viewer: APIStremioViewer; choice: "yes" | "no" | "" }) => setStremioViewerDolbyVision(viewer.name, choice),
-    onSuccess: (viewer) => {
+  const playback = useMutation({
+    mutationFn: ({ viewer, setting }: { viewer: APIStremioViewer; setting: Parameters<typeof setStremioPlayback>[1] }) => setStremioPlayback(viewer.name, setting),
+    onSuccess: (viewer, { setting }) => {
       client.setQueryData<APIStremioViewer[]>(["stremio-viewers"], (list) => list?.map((item) => (item.name === viewer.name ? viewer : item)))
-      toast("good", `${viewer.name}: ${dolbyVisionText(viewer.dolby_vision ?? "")}`)
+      toast("good", "device" in setting ? `${viewer.name} bruger nu indstillingen ${streamDevices[viewer.device ?? ""]}.` : `${viewer.name}: ${dolbyVisionText(viewer.dolby_vision ?? "")}`)
     },
     onError: (error) => toast("bad", errorMessage(error)),
   })
@@ -197,7 +197,8 @@ function ViewersCard({ kids }: { kids: boolean }) {
       {viewers.error ? <div className="px-5 pb-3 pt-3"><ErrorBox error={viewers.error} retry={() => viewers.refetch()} /></div> : null}
       {(viewers.data ?? []).length > 0 ? (
         <p className="border-b border-line bg-surface-2/50 px-5 py-2.5 text-xs text-text-2">
-          <strong className="font-medium text-text">Dolby Vision-tv:</strong> Vælg <em>Nej</em> for ældre tv, der viser forkerte farver — så skjules filer, som kun virker på Dolby Vision-tv.
+          <strong className="font-medium text-text">Enhed</strong> ændrer rækkefølgen for alle, der bruger adressen. Automatisk følger profilens normale rækkefølge. 4K-tv foretrækker høj opløsning, HD-tv foretrækker 1080p og Mobil mindre HD-filer. Børneprofiler prioriterer stadig dansk tale.
+          <br />Vælg <em>Nej</em> under Dolby Vision, hvis dit tv viser forkerte farver. Så skjules filer, som kræver Dolby Vision, når der er andre valg.
         </p>
       ) : null}
       <ul className="divide-y divide-line">
@@ -206,7 +207,7 @@ function ViewersCard({ kids }: { kids: boolean }) {
           const isRevealed = revealedName === viewer.name
           return (
             <li key={viewer.name} className="px-5 py-3">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+              <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
                 <div className="flex min-w-0 flex-1 items-center gap-3">
                   <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white" style={{ background: chipColor(viewer.name) }}>{initials(viewer.name)}</span>
                   <div className="min-w-0 flex-1">
@@ -214,14 +215,26 @@ function ViewersCard({ kids }: { kids: boolean }) {
                     <div className="text-xs text-text-3">{viewer.profile === "kids" ? "Børneprofil" : "Voksenprofil"}</div>
                   </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+                <div className="flex flex-wrap items-center gap-3 xl:justify-end">
+                  <label className="text-xs text-text-3">
+                    Enhed
+                    <select
+                      aria-label={`Enhed for ${viewer.name}`}
+                      value={viewer.device ?? ""}
+                      disabled={playback.isPending}
+                      onChange={(event) => playback.mutate({ viewer, setting: { device: event.target.value as StreamDevice } })}
+                      className="ml-2 h-8 rounded-lg border border-line bg-surface px-2 text-sm text-text"
+                    >
+                      {Object.entries(streamDevices).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+                    </select>
+                  </label>
                   <label className="text-xs text-text-3">
                     Dolby Vision-tv
                     <select
                       aria-label={`Kan ${viewer.name}s tv vise Dolby Vision?`}
                       value={viewer.dolby_vision ?? ""}
-                      disabled={dolbyVision.isPending}
-                      onChange={(event) => dolbyVision.mutate({ viewer, choice: event.target.value as "yes" | "no" | "" })}
+                      disabled={playback.isPending}
+                      onChange={(event) => playback.mutate({ viewer, setting: { dolby_vision: event.target.value as "yes" | "no" | "" } })}
                       className="ml-2 h-8 rounded-lg border border-line bg-surface px-2 text-sm text-text"
                     >
                       <option value="">Ved ikke</option>
@@ -315,7 +328,7 @@ function dolbyVisionText(choice: string): string {
     case "yes":
       return "Dolby Vision-filer vises som alle andre."
     case "no":
-      return "Filer, der kun virker på Dolby Vision-tv, skjules."
+      return "Filer, der kræver Dolby Vision, skjules, når der er andre valg."
     default:
       return "Filer, der kun virker på Dolby Vision-tv, får en advarsel."
   }

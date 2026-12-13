@@ -1848,8 +1848,8 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Rename a person or set whether their TV shows Dolby Vision; their address stays the same
-         * @description name renames the person; earlier playback moves to the new name (409 viewer_exists for a name already in use). dolby_vision is yes, no or empty (not known): with no, stream cards of measured Dolby Vision profile 5 files (no HDR10 fallback) are left out when the list has others; with yes they are neither marked nor moved. At least one field is required.
+         * Update a viewer’s name, playback device or Dolby Vision setting without changing their address
+         * @description name renames the person; earlier playback moves to the new name (409 viewer_exists for a name already in use). device is 4k, hd, mobile or empty (automatic). It changes stream order and keeps the existing profile and URL. dolby_vision is yes, no or empty (not known): with no, stream cards of measured Dolby Vision profile 5 files (no HDR10 fallback) are left out when the list has others; with yes they are neither marked nor moved. At least one field is required.
          *
          *     Changes Media Manager state or queues local work. Audited.
          */
@@ -4053,6 +4053,7 @@ export interface components {
             profile?: string;
         };
         StremioViewerRename: {
+            device?: string;
             dolby_vision?: string;
             name?: string;
         };
@@ -4114,6 +4115,7 @@ export interface components {
         Stremio_ViewerLink: {
             /** Format: date-time */
             created_at?: string;
+            device?: string;
             dolby_vision?: string;
             manifest_url?: string;
             name?: string;

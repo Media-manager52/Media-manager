@@ -91,6 +91,33 @@ test("people get their own address under Stremio og Nuvio", async ({ page }) => 
   expect(writes.at(-1)).toEqual({ method: "POST", path: "/api/v1/settings/stremio/viewers", body: { name: "Liv", profile: "kids" } })
 })
 
+test("device and Dolby Vision preferences survive a reload on the same personal link", async ({ page }) => {
+  const writes = await mockApi(page)
+  const viewer = { name: "Liv", profile: "kids", device: "", dolby_vision: "no", manifest_url: "https://stremio.example.test/v/manifest.json", created_at: "2026-12-05T00:00:00Z" }
+  await page.route("**/api/v1/settings/stremio", (route) => route.fulfill({ json: { data: { enabled: true, manifest_url: "https://stremio.example.test/t/manifest.json" } } }))
+  await page.route("**/api/v1/settings/stremio/viewers**", (route) => {
+    if (route.request().method() === "PATCH") {
+      const body = route.request().postDataJSON()
+      writes.push({ method: "PATCH", path: new URL(route.request().url()).pathname, body })
+      Object.assign(viewer, body)
+      return route.fulfill({ json: { data: viewer } })
+    }
+    return route.fulfill({ json: { data: [viewer] } })
+  })
+  await page.goto("/indstillinger/stremio")
+  const device = page.getByLabel("Enhed for Liv")
+  await expect(device).toHaveValue("")
+  await device.selectOption("mobile")
+  await expect.poll(() => writes.at(-1)).toEqual({ method: "PATCH", path: "/api/v1/settings/stremio/viewers/Liv", body: { device: "mobile" } })
+  await page.reload()
+  await expect(device).toHaveValue("mobile")
+  await expect(page.getByLabel("Kan Livs tv vise Dolby Vision?")).toHaveValue("no")
+  await page.getByRole("button", { name: "Vis Livs adresse" }).click()
+  await expect(page.getByLabel("Livs personlige adresse")).toHaveValue("https://stremio.example.test/v/manifest.json")
+  await device.selectOption("")
+  await expect.poll(() => writes.at(-1)?.body).toEqual({ device: "" })
+})
+
 test("a person can be renamed without a new address", async ({ page }) => {
   const writes = await mockApi(page)
   await page.route("**/api/v1/settings/stremio", (route) => route.fulfill({ json: { data: { enabled: true, manifest_url: "https://stremio.example.test/t/manifest.json" } } }))

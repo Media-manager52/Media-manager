@@ -4,13 +4,19 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Added
+
+- Personal Stremio and Nuvio addresses now have [device preferences](deploy/stremio/README.md#device-preferences-and-stream-cards) for automatic ordering, 4K TVs, HD TVs and mobile devices.
+
 ### Changed
 
 - Upgraded NuvioTV stream cards to the Cinema Badges set (23 retina PNG badges including `★ ANBEFALET`, `⚡ KLAR`, `4K UHD`, `1080p`, `720p`, `DD+`, `TRUEHD`, `DTS-HD`, `WEB-DL`, `WEBRIP`, `BLU-RAY`, `REMUX`, Danish/UK flag badges, and fixed `SÆSONPAKKE` matching for `"Hele sæsonen i én pakke"`), organized into semantic groups for NuvioTV's in-player badge HUD, with `?v=3` cache-busting on badge URLs and cleaner `▶ Førstevalg` titles without repeating `▶ Afspil`.
 
 ### Fixed
 
-- Titles with an already-ready 4K library or pack copy no longer trap non-4K devices without playable alternatives: the parallel Usenet search wait window increased from 300ms to 1.2s so normal searches return alternatives on the first open, preview-only lists expire after 3s instead of 45s so tapping Refresh fetches the full search immediately, `smallerCopy` falls back to the best lighter 1080p copy for 4K titles, and `tvChoices` reserves the last visible slot for a 1080p/720p copy whenever the top four choices would all be 4K.
+- Nuvio ready-first lists keep a valid preview available while the search runs. They wait up to 300 ms for ordinary ready files, up to 1.2 seconds when a higher resolution needs an HD alternative, and no extra time when both tiers are ready.
+- Measured resolution wins over filenames. An eligible HD option can follow the first 4K choice. Automatic retries of an HD or SD selection respect its resolution ceiling. Kids profiles prioritize measured Danish speech.
+- Cinema Badges now marks one final first choice, moves Danish badges forward, distinguishes DTS from DTS-HD and recognizes the player's 4K, DD+ and active language signals.
 - Nuvio streaming hubs (DR, TV 2, Viaplay, Netflix) no longer show duplicate tab labels (`Nyt på DRTV`, `DR`, `Nyt på TV 2 Play`, `TV 2`, `Viaplay`): redundant `danish-series-*` rows were removed from `streamingHubs` in favor of the complete `streaming-*` rows, and `hubCollection` now deduplicates tabs with identical display names.
 
 ## [0.1.0-beta.80] - 2026-12-13

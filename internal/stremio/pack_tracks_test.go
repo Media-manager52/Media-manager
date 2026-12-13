@@ -23,6 +23,7 @@ func TestPackLanguagesStayWithMeasuredEpisode(t *testing.T) {
 	info := choiceInfo{seasonPack: true, title: "Show.S01", target: target{Kind: "series", IMDb: "tt1234567", Season: 1, Episode: 1}, measured: true, measuredPath: file(1), audio: []string{"da"}, subtitles: []string{"da"}}
 	u.rememberPack(info, file(1))
 	info.target.Episode = 2
+	info.resolution = "1080p"
 	info.audio = []string{"en"}
 	info.subtitles = []string{"sv"}
 	info.measuredPath = file(2)
@@ -30,6 +31,7 @@ func TestPackLanguagesStayWithMeasuredEpisode(t *testing.T) {
 	// A second observation of episode 1 must not erase the other measurement.
 	info.target.Episode = 1
 	info.measuredPath = file(1)
+	info.resolution = "720p"
 	info.audio = []string{"da"}
 	info.subtitles = []string{"da"}
 	u.rememberPackMeasurement(info)
@@ -50,6 +52,9 @@ func TestPackLanguagesStayWithMeasuredEpisode(t *testing.T) {
 			t.Fatalf("episode %d: %s %s", ep.Episode, name, text)
 		}
 		r, inherited := restarted.history.Packs[0].episodeRelease(1, file(i+1))
+		if got, want := qualityFromFacts(r), []string{"720p", "1080p", ""}[i]; got != want {
+			t.Errorf("episode %d: resolution %q, want %q", i+1, got, want)
+		}
 		if r.value("audio_languages") != language || !isMeasured(r) || inherited != (i == 2) {
 			t.Fatalf("%d: %+v %t", i, r, inherited)
 		}

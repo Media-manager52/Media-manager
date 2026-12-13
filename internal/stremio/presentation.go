@@ -123,6 +123,7 @@ func hasDanishAudio(r usenetRelease) bool {
 }
 
 const danishAudioBadge = "🇩🇰 Dansk tale"
+const confirmedSpeech = danishAudioBadge + " ✓"
 
 // Put Danish speech first and keep the heading on one line.
 var (
@@ -163,8 +164,6 @@ func (a *addon) orderProfileStreams(streams []map[string]any) {
 		return
 	}
 	sort.SliceStable(streams, func(i, j int) bool {
-		left, _ := streams[i]["name"].(string)
-		right, _ := streams[j]["name"].(string)
-		return strings.Contains(left, danishAudioBadge) && !strings.Contains(right, danishAudioBadge)
+		return speechRank(streams[i]) > speechRank(streams[j])
 	})
 }

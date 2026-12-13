@@ -8,10 +8,11 @@ import (
 // A load lives only while an upstream request is running. Invalidations
 // during that request must also prevent it from refilling the cache.
 type streamLoad struct {
-	done         chan struct{}   // guarded by streamsMu
-	searchFailed bool            // set before the search result is received
-	stale        bool            // guarded by streamsMu
-	invalid      map[string]bool // guarded by streamsMu
+	preview      []map[string]any // guarded by streamsMu, valid only during the search
+	done         chan struct{}    // guarded by streamsMu
+	searchFailed bool             // set before the search result is received
+	stale        bool             // guarded by streamsMu
+	invalid      map[string]bool  // guarded by streamsMu
 }
 
 const streamCacheLimit = 512
@@ -27,6 +28,11 @@ func (a *addon) startStreamLoad(ctx context.Context, key string) (*streamLoad, [
 			return nil, cached.streams, nil
 		}
 		if active := a.streamLoads[key]; active != nil {
+			if active.preview != nil && !active.rejects(streamCacheEntry{streams: active.preview}) {
+				cards := active.preview
+				a.streamsMu.Unlock()
+				return nil, cards, nil
+			}
 			done := active.done
 			a.streamsMu.Unlock()
 			select {
@@ -84,8 +90,8 @@ func (a *addon) cacheStreams(key string, load *streamLoad, entry streamCacheEntr
 
 func (a *addon) streamsFor(ctx context.Context, t target) ([]map[string]any, error) {
 	key := t.Kind + ":" + t.stremioID()
-	// Lists differ by the viewer's Dolby Vision choice (viewer_dolby_vision.go).
-	cacheKey := key + dolbyVisionCacheSuffix(ctx)
+	// Lists differ by device preference and Dolby Vision support.
+	cacheKey := key + viewerCacheSuffix(ctx)
 	load, cached, err := a.startStreamLoad(ctx, cacheKey)
 	if load == nil {
 		return cached, err
@@ -96,7 +102,7 @@ func (a *addon) streamsFor(ctx context.Context, t target) ([]map[string]any, err
 	return a.completeStreams(ctx, t, cacheKey, load, nil)
 }
 
-func (a *addon) completeStreams(ctx context.Context, t target, cacheKey string, load *streamLoad, preview func([]managedFile)) ([]map[string]any, error) {
+func (a *addon) completeStreams(ctx context.Context, t target, cacheKey string, load *streamLoad, preview func([]managedFile, []map[string]any)) ([]map[string]any, error) {
 	key := t.Kind + ":" + t.stremioID()
 	defer a.finishStreamLoad(cacheKey, load)
 	streams, err := a.loadStreams(ctx, t, load, preview)
@@ -106,9 +112,13 @@ func (a *addon) completeStreams(ctx context.Context, t target, cacheKey string, 
 		// viewer disconnected mid-search.
 		return streams, ctx.Err()
 	}
+	hadReady := anyStartsAtOnce(streams)
 	a.orderProfileStreams(streams)
+	orderForDevice(streams, viewerFrom(ctx).Device, a.cfg.KidsMode)
 	if a.cfg.ReadyFirst && a.usenet != nil {
 		streams = a.tvChoices(streams)
+	} else if viewerFrom(ctx).Device != "" && a.usenet != nil {
+		streams = labelChoices(streams)
 	}
 	if err != nil {
 		return streams, err
@@ -128,7 +138,7 @@ func (a *addon) completeStreams(ctx context.Context, t target, cacheKey string, 
 	if !load.searchFailed && a.usenet != nil && ctx.Value(noListPrewarm{}) == nil && !a.usenet.wasIncomplete(key) {
 		// Ready-first lists use the owner's measurement setting. No speculative
 		// grab is needed if the viewer already has a playable file.
-		if a.cfg.ReadyFirst && (!a.cfg.MeasureOnOpen || anyStartsAtOnce(streams)) {
+		if a.cfg.ReadyFirst && (!a.cfg.MeasureOnOpen || hadReady) {
 			return streams, nil
 		}
 		claimed := a.usenet.prewarmList(t, streams)

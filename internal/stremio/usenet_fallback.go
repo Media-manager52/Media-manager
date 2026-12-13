@@ -9,15 +9,17 @@ import (
 
 // Only display metadata is stored here; no provider URL or credential leaves MM.
 type storedChoiceInfo struct {
-	Indexer     string `json:"indexer"`
-	Release     string `json:"release"`
-	Title       string `json:"title"`
-	Evidence    string `json:"evidence,omitempty"`
-	Size        int64  `json:"size,omitempty"`
-	HealthKey   string `json:"health_key,omitempty"`
-	Year        int    `json:"year"`
-	SeasonPack  bool   `json:"season_pack,omitempty"`
-	DanishAudio bool   `json:"danish_audio,omitempty"`
+	Resolution       string `json:"resolution,omitempty"`
+	NeedsDolbyVision bool   `json:"needs_dolby_vision,omitempty"`
+	Indexer          string `json:"indexer"`
+	Release          string `json:"release"`
+	Title            string `json:"title"`
+	Evidence         string `json:"evidence,omitempty"`
+	Size             int64  `json:"size,omitempty"`
+	HealthKey        string `json:"health_key,omitempty"`
+	Year             int    `json:"year"`
+	SeasonPack       bool   `json:"season_pack,omitempty"`
+	DanishAudio      bool   `json:"danish_audio,omitempty"`
 	// The measured upload a card described: after a restart the card still
 	// plays that upload, not another copy with the same name.
 	Measured     bool   `json:"measured,omitempty"`
@@ -25,11 +27,24 @@ type storedChoiceInfo struct {
 }
 
 func storeChoice(info choiceInfo) *storedChoiceInfo {
-	return &storedChoiceInfo{info.indexer, info.title, info.displayTitle, info.evidence, info.size, info.healthKey, info.year, info.seasonPack, info.danishAudio, info.measured, info.measuredPath}
+	return &storedChoiceInfo{
+		Resolution: info.resolution, NeedsDolbyVision: info.needsDolbyVision,
+		Indexer: info.indexer, Release: info.title, Title: info.displayTitle,
+		Evidence: info.evidence, Size: info.size, HealthKey: info.healthKey, Year: info.year,
+		SeasonPack: info.seasonPack, DanishAudio: info.danishAudio,
+		Measured: info.measured, MeasuredPath: info.measuredPath,
+	}
 }
+
 func (saved storedChoiceInfo) choice(t target) choiceInfo {
-	return choiceInfo{media: t.Kind + ":" + t.IMDb, indexer: saved.Indexer, title: saved.Release, displayTitle: saved.Title, evidence: saved.Evidence, size: saved.Size, healthKey: saved.HealthKey, year: saved.Year, target: t, seasonPack: saved.SeasonPack, danishAudio: saved.DanishAudio,
-		measured: saved.Measured, measuredPath: saved.MeasuredPath}
+	return choiceInfo{
+		resolution: saved.Resolution, needsDolbyVision: saved.NeedsDolbyVision,
+		media: t.Kind + ":" + t.IMDb, target: t, indexer: saved.Indexer,
+		title: saved.Release, displayTitle: saved.Title, evidence: saved.Evidence,
+		size: saved.Size, healthKey: saved.HealthKey, year: saved.Year,
+		seasonPack: saved.SeasonPack, danishAudio: saved.DanishAudio,
+		measured: saved.Measured, measuredPath: saved.MeasuredPath,
+	}
 }
 
 type prepareFailure struct {
@@ -44,11 +59,33 @@ func safePreparationFailure(err error) bool {
 	return errors.Is(err, errDeadRelease) || errors.As(err, &failure) && failure.safe
 }
 
+// Older persisted choices have only a release name.
+func (info choiceInfo) picture() string {
+	if info.resolution != "" {
+		return info.resolution
+	}
+	return qualityFromFacts(usenetRelease{Title: info.title})
+}
+
+// An explicit HD/SD choice is also a ceiling for automatic retries. An
+// unknown replacement cannot demonstrate that it fits.
+func fitsResolution(selected, candidate string) bool {
+	limit := resolutionRank(selected)
+	if limit == 0 || selected == "2160p" {
+		return true
+	}
+	rank := resolutionRank(candidate)
+	return rank > 0 && rank <= limit
+}
+
 // A replacement never brings Dolby Vision without an HDR10 fallback to a
 // viewer who chose a file every TV shows right.
 func samePlaybackTarget(selected, candidate choiceInfo) bool {
-	return selected.target.Kind != "" && selected.target.IMDb != "" && selected.target == candidate.target && selected.year > 0 && selected.year == candidate.year && (!selected.danishAudio || candidate.danishAudio) &&
-		(selected.needsDolbyVision || !candidate.needsDolbyVision)
+	return selected.target.Kind != "" && selected.target.IMDb != "" && selected.target == candidate.target &&
+		selected.year > 0 && selected.year == candidate.year &&
+		(!selected.danishAudio || candidate.danishAudio) &&
+		(selected.needsDolbyVision || !candidate.needsDolbyVision) &&
+		fitsResolution(selected.picture(), candidate.picture())
 }
 
 // One alternative only. First choice: the same release from another
@@ -196,6 +233,10 @@ func (u *usenetService) tryFallback(ctx context.Context, id string, primaryErr e
 		}
 		other = existing
 		info = u.choice(other)
+		selected := u.choice(id)
+		if !samePlaybackTarget(selected, info) || subtitleEvidenceRank(info.evidence) < subtitleEvidenceRank(selected.evidence) {
+			return "", choiceInfo{}, false
+		}
 	}
 	raw, err := u.prepare(ctx, other)
 	if err != nil {

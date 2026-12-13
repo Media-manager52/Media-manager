@@ -16,6 +16,7 @@ type fakeStremioControl struct {
 	sharedEnabled bool
 	sharedCleared int
 	dolbyVision   string
+	device        string
 }
 
 func (f *fakeStremioControl) Playback() ([]stremio.PlaybackSession, []stremio.PlaybackSession) {
@@ -29,14 +30,17 @@ func (f *fakeStremioControl) RemoveViewer(string) error          { return nil }
 func (f *fakeStremioControl) AddViewer(string, string) (stremio.ViewerLink, error) {
 	return stremio.ViewerLink{}, nil
 }
-func (f *fakeStremioControl) UpdateViewer(name string, newName, dolbyVision *string) (stremio.ViewerLink, error) {
+func (f *fakeStremioControl) UpdateViewer(name string, newName, dolbyVision, device *string) (stremio.ViewerLink, error) {
 	if newName != nil {
 		name = *newName
 	}
 	if dolbyVision != nil {
 		f.dolbyVision = name + "=" + *dolbyVision
 	}
-	return stremio.ViewerLink{Name: name}, nil
+	if device != nil {
+		f.device = *device
+	}
+	return stremio.ViewerLink{Name: name, Device: f.device}, nil
 }
 
 func TestStremioViewerDolbyVisionChoice(t *testing.T) {
@@ -64,6 +68,15 @@ func TestStremioViewerDolbyVisionChoice(t *testing.T) {
 	}
 	if w := call(`{"dolby_vision":"maybe"}`); w.Code != 400 || !strings.Contains(w.Body.String(), "invalid_dolby_vision") {
 		t.Fatalf("invalid choice accepted: %d", w.Code)
+	}
+	if w := call(`{"device":"hd"}`); w.Code != 200 || ctrl.device != "hd" || !strings.Contains(w.Body.String(), `"device":"hd"`) {
+		t.Fatal(w.Code, w.Body)
+	}
+	if w := call(`{"device":"other","dolby_vision":"yes"}`); w.Code != 400 || !strings.Contains(w.Body.String(), "invalid_device") || ctrl.device != "hd" || ctrl.dolbyVision != "Mads=no" {
+		t.Fatal(w.Code, w.Body)
+	}
+	if w := call(`{"device":""}`); w.Code != 200 || ctrl.device != "" {
+		t.Fatal(w.Code, w.Body)
 	}
 	if w := call(`{}`); w.Code != 400 {
 		t.Fatalf("empty patch accepted: %d", w.Code)
