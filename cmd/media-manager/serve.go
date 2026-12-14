@@ -97,6 +97,7 @@ func serve(store *postgres.Store) error {
 	// Filled in when the built-in addon starts, before the API serves.
 	stremioInfo := &httpapi.StremioAddon{}
 	backgroundEnabled := backgroundTasksEnabled(os.Getenv("BACKGROUND_TASKS"))
+	coreEnabled := coreBackgroundTasksEnabled(os.Getenv("CORE_BACKGROUND_TASKS"))
 	api, err := httpapi.New(httpapi.Config{
 		BackgroundTasksEnabled: backgroundEnabled,
 		OwnerToken:             ownerToken, PlayerToken: playerToken, Version: version, Commit: commit,
@@ -105,7 +106,7 @@ func serve(store *postgres.Store) error {
 		SeerrEnabled: seerr.Enabled, SeerrWebhookSecret: seerr.WebhookSecret, SeerrInstanceID: seerr.InstanceID, MetadataProvider: intake.SeerrProviderOrNil(seerr.Client),
 		TMDBDiscovery: metadata.TMDB, PlexDiscovery: metadata.Plex, TMDBChanged: metadata.TMDB.Invalidate, MetadataEnricher: metadata.Service, MetadataProviderStates: metadata.States,
 		StremioAddon:     stremioInfo,
-		BackupConfigured: backup.Configured, BackupKeyFile: backup.KeyFile, BackupSchedule: backupScheduleView(backup, backgroundEnabled), BackupDirectory: backup.Directory, BackupOffsite: backup.Offsite, BackupOffsiteKind: backup.OffsiteKind, BackupOffsitePrefix: backup.OffsitePrefix,
+		BackupConfigured: backup.Configured, BackupKeyFile: backup.KeyFile, BackupSchedule: backupScheduleView(backup, coreEnabled), BackupDirectory: backup.Directory, BackupOffsite: backup.Offsite, BackupOffsiteKind: backup.OffsiteKind, BackupOffsitePrefix: backup.OffsitePrefix,
 		ServarrAPIKey: optionalSecret("SERVARR_API_KEY"), IntegrationSecrets: integrationSecrets, ResolveSecret: resolveSecret, PlexLogin: plexLogin,
 		RecommendedSetup: &quicksetup.Service{Store: store, OpenPlex: quicksetup.OpenPlex(resolveSecret)}, PlexAccess: plexaccess.NewService(),
 	}, store)
@@ -115,14 +116,17 @@ func serve(store *postgres.Store) error {
 	workerContext, stopWorker := context.WithCancel(context.Background())
 	defer stopWorker()
 	var waitBackground func()
-	if backgroundEnabled {
-		wait, err := startBackground(workerContext, background{Store: store, Scheduler: scheduler, ResolveSecret: resolveSecret, OldBoysCredentials: oldBoysCredentials, Metadata: metadata, Seerr: seerr, Backup: backup})
+	if backgroundEnabled || coreEnabled {
+		wait, err := startBackground(workerContext, background{Store: store, Scheduler: scheduler, ResolveSecret: resolveSecret, OldBoysCredentials: oldBoysCredentials, Metadata: metadata, Seerr: seerr, Backup: backup}, backgroundMode{Acquisition: backgroundEnabled, Core: coreEnabled})
 		if err != nil {
 			return err
 		}
 		waitBackground = wait
+		if !backgroundEnabled {
+			slog.Info("acquisition background tasks disabled; running core backup, notification and cleanup lanes only")
+		}
 	} else {
-		slog.Info("background tasks disabled; serving library and viewer playback only")
+		slog.Info("all background tasks disabled; serving library and viewer playback only")
 	}
 	mdblistKey := func(ctx context.Context) (string, error) {
 		return websiteSecret(ctx, store, resolveSecret, "mdblist")

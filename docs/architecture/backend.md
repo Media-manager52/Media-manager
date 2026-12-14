@@ -42,7 +42,9 @@ prints the package role and core invariants without opening files.
 
 - `run()` opens `postgres.Store` and passes it to `serve()`, which validates
   config, constructs every service, builds the handler map and serves; the
-  `platform.Worker` and the ticker start unless `BACKGROUND_TASKS=off`.
+  acquisition/Plex `platform.Worker` lanes start unless `BACKGROUND_TASKS=off`,
+  while the core backup, notification and expired-state cleanup lanes start
+  independently unless `CORE_BACKGROUND_TASKS=off`.
 - `requiredSecret` / `optionalSecret` implement the `<NAME>` / `<NAME>_FILE`
   secret convention. Use this for any new secret.
 - All wiring is here. A new outbox event type = add handler in the map; a new

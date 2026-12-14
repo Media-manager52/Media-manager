@@ -95,11 +95,11 @@ func envInt(name string, fallback, low, high int) int {
 	return value
 }
 
-// backupScheduleView is the schedule the backup page shows; it only runs
-// where the background work runs.
-func backupScheduleView(settings backupSettings, background bool) httpapi.BackupSchedule {
+// backupScheduleView is the schedule the backup page shows; it runs whenever
+// the core backup lane is enabled and a backup encryption key is configured.
+func backupScheduleView(settings backupSettings, coreEnabled bool) httpapi.BackupSchedule {
 	return httpapi.BackupSchedule{
-		Enabled:    background && settings.Configured && !strings.EqualFold(strings.TrimSpace(os.Getenv("BACKUP_SCHEDULE")), "off"),
+		Enabled:    coreEnabled && settings.Configured && !strings.EqualFold(strings.TrimSpace(os.Getenv("BACKUP_SCHEDULE")), "off"),
 		HourUTC:    envInt("BACKUP_HOUR", 3, 0, 23),
 		KeepDaily:  envInt("BACKUP_KEEP_DAILY", 7, 1, 365),
 		KeepWeekly: envInt("BACKUP_KEEP_WEEKLY", 4, 0, 520),
