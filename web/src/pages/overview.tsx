@@ -13,9 +13,16 @@ import { plexAltMountSummary } from "@/lib/altmount-status"
 import { describeVariant, titleHref, workflowHref } from "@/lib/links"
 import { greeting } from "@/lib/overview-tiles"
 import { NowPlayingCard } from "@/components/playback"
+import { StreamingOverview } from "@/components/streaming-overview"
+import { usePlexModule } from "@/lib/modules"
 import { displaySetupSteps } from "@/lib/setup"
 
 export function OverviewPage() {
+  const plex = usePlexModule()
+  return plex ? <LibraryOverview /> : <StreamingOverview />
+}
+
+function LibraryOverview() {
   const dashboard = useQuery({ queryKey: ["dashboard"], queryFn: ({ signal }) => loadDashboard(signal), refetchInterval: 60_000 })
   const counts = dashboard.data?.counts
   const paused = dashboard.data?.background_tasks_enabled === false

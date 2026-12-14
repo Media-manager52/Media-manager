@@ -5,7 +5,8 @@ import {
 import { Suspense, useEffect, useRef, useState, type ReactNode } from "react"
 import { Link, NavLink, Outlet, useLocation } from "react-router"
 
-import { loadDashboard, loadLivePlayback, loadModules } from "@/api/client"
+import { loadDashboard, loadLivePlayback } from "@/api/client"
+import { usePlexModule } from "@/lib/modules"
 import { GlobalSearch } from "@/components/global-search"
 import { cx, ListSkeleton } from "@/components/ui"
 import { formatNumber } from "@/format"
@@ -69,11 +70,6 @@ const mobileBarStreaming: NavItem[] = [
   { to: "/kataloger", label: "Kataloger", icon: Clapperboard },
 ]
 
-/** Whether the optional Plex library module is shown (default on). */
-function usePlexModule(): boolean {
-  const modules = useQuery({ queryKey: ["modules"], queryFn: ({ signal }) => loadModules(signal), staleTime: 60_000 })
-  return modules.data?.plex_library ?? true
-}
 
 function visibleGroups(plex: boolean): NavGroup[] {
   return groups.map((group) => ({ ...group, items: group.items.filter((item) => plex || !item.plex) })).filter((group) => group.items.length > 0)
@@ -316,10 +312,12 @@ export function AppShell({ children }: { children?: ReactNode }) {
             <GlobalSearch shortcut />
           </div>
           <div className="flex justify-end">
-            <Link to="/tilfoej" className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-xs font-semibold text-text hover:bg-surface-2">
-              <Plus aria-hidden className="size-3.5" />
-              Tilføj titel
-            </Link>
+            {plex ? (
+              <Link to="/tilfoej" className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-xs font-semibold text-text hover:bg-surface-2">
+                <Plus aria-hidden className="size-3.5" />
+                Tilføj titel
+              </Link>
+            ) : null}
           </div>
         </div>
         {searching ? (
