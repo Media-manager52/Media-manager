@@ -38,8 +38,10 @@ type addon struct {
 	tmdb     *tmdbResolver
 	tvdb     *tvdbClient // optional episode-list enrichment
 	share    *plexShare  // nil when no Plex share is configured
-	// catalogSet holds the curated catalog settings; reloadCatalogs swaps it
-	// when the owner saves new settings, without a restart.
+	// watchlist holds Min liste per person (nil without PostgreSQL).
+	watchlist WatchlistBackend
+	// catalogSet holds the curated catalog settings; SaveCatalogConfig
+	// swaps it when the owner saves new settings, without a restart.
 	catalogSet       atomic.Pointer[catalogSet]
 	snapshot         atomic.Pointer[catalogSnapshot]
 	snapshotReloadMu sync.Mutex
@@ -287,6 +289,7 @@ func (a *addon) manifest(w http.ResponseWriter, r *http.Request) {
 			map[string]any{"type": "series", "id": "mm-series", "name": "Alle serier", "extra": extra},
 		)
 	}
+	catalogs = append(a.watchlistManifestRows(r.Context()), catalogs...)
 	catalogs = append(catalogs, a.episodeManifestRows()...)
 	catalogs = append(catalogs, a.liveManifestRows(r.Context())...)
 	catalogs = append(catalogs, a.tmdbSearchManifestRows()...)
@@ -352,6 +355,9 @@ func (a *addon) catalog(w http.ResponseWriter, r *http.Request) {
 	catalogID, extraRaw, _ := strings.Cut(rest, "/")
 	if a.usenet != nil && ((kind == "movie" && catalogID == "history-movies") || (kind == "series" && catalogID == "history-series")) {
 		a.historyCatalog(w, r, kind, extraRaw)
+		return
+	}
+	if a.watchlistCatalog(w, r, kind, catalogID) {
 		return
 	}
 	if a.tmdbSearchCatalog(w, r, kind, catalogID, extraRaw) {

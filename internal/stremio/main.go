@@ -265,6 +265,8 @@ type Options struct {
 	PlaybackBackend PlaybackBackend
 	// SupportBackend stores problem reports from Min side.
 	SupportBackend SupportBackend
+	// WatchlistBackend stores Min liste per person.
+	WatchlistBackend WatchlistBackend
 	// ReleaseHealthBackend persists Usenet release health in PostgreSQL when
 	// configured; when nil, release-health.json is used.
 	ReleaseHealthBackend ReleaseHealthBackend
@@ -478,6 +480,11 @@ func NewServer(ctx context.Context, options Options) (*Server, error) {
 		return nil, err
 	}
 	viewers.support = options.SupportBackend
+	for _, profile := range profiles {
+		if profile != nil {
+			profile.watchlist = options.WatchlistBackend
+		}
+	}
 	tracker, err := newPlaybackTrackerWithBackend(ctx, dataPath("playback-history.json"), options.PlaybackBackend)
 	if err != nil {
 		return nil, err

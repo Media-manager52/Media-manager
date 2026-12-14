@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -35,6 +36,11 @@ type portalWatch struct {
 	Done                    bool
 }
 
+type portalTitle struct {
+	IMDb, Title, Detail, Poster string
+	Saved                       bool
+}
+
 type portalCase struct {
 	Title, Category, When, Reply string
 	Resolved                     bool
@@ -53,6 +59,10 @@ type portalView struct {
 	CanReport                                  bool
 	Categories                                 []struct{ Code, Label string }
 	Cases                                      []portalCase
+	CanList                                    bool
+	Query                                      string
+	Results                                    []portalTitle
+	List                                       []portalTitle
 }
 
 var portalPage = template.Must(template.New("portal").Parse(`<!doctype html>
@@ -101,6 +111,13 @@ ul.w{list-style:none;padding:0;margin:0}ul.w li{display:flex;justify-content:spa
 {{if .MaxStreams}}<p class="muted" style="margin-top:12px">Du kan se {{.MaxStreams}} ting ad gangen.</p>{{end}}
 </section>
 
+{{if .CanList}}<section aria-labelledby="mylist"><h2 id="mylist">Min liste</h2>
+<p>Gem film og serier, du vil se. De står øverst i Nuvio under "Min liste".</p>
+<form method="get" style="display:flex;gap:8px;margin:10px 0"><label for="q" class="muted" style="position:absolute;left:-9999px">Søg</label><input id="q" name="q" value="{{.Query}}" placeholder="Søg efter en titel" style="flex:1;padding:10px;border-radius:10px;border:1px solid #2c5a42;background:#08100c;color:#e7f2ec;font-size:1rem"><button class="btn" style="margin-top:0" type="submit">Søg</button></form>
+{{if .Query}}{{if .Results}}<ul class="w">{{range .Results}}<li><span>{{if .Poster}}<img src="{{.Poster}}" alt="" width="36" height="54" style="border-radius:6px;vertical-align:middle;margin-right:8px">{{end}}<strong>{{.Title}}</strong> <span class="muted">{{.Detail}}</span></span>{{if .Saved}}<span class="muted">På listen</span>{{else}}<form method="post"><input type="hidden" name="action" value="watch_add"><input type="hidden" name="imdb" value="{{.IMDb}}"><input type="hidden" name="q" value="{{$.Query}}"><button class="btn" style="margin-top:0;padding:6px 12px" type="submit" aria-label="Tilføj {{.Title}} til Min liste">Tilføj</button></form>{{end}}</li>{{end}}</ul>{{else}}<p>Ingen titler fundet. Prøv et andet ord.</p>{{end}}{{end}}
+{{if .List}}<ul class="w" aria-label="Min liste">{{range .List}}<li><span>{{if .Poster}}<img src="{{.Poster}}" alt="" width="36" height="54" style="border-radius:6px;vertical-align:middle;margin-right:8px">{{end}}<strong>{{.Title}}</strong> <span class="muted">{{.Detail}}</span></span><form method="post"><input type="hidden" name="action" value="watch_remove"><input type="hidden" name="imdb" value="{{.IMDb}}"><button class="btn" style="margin-top:0;padding:6px 12px;background:#2c5a42;color:#e7f2ec" type="submit" aria-label="Fjern {{.Title}} fra Min liste">Fjern</button></form></li>{{end}}</ul>{{else}}<p class="muted">Listen er tom.</p>{{end}}
+</section>{{end}}
+
 <section aria-labelledby="watched"><h2 id="watched">Det har du set</h2>
 {{if .Watches}}<ul class="w">{{range .Watches}}<li><div style="flex:1"><div style="display:flex;justify-content:space-between;gap:12px"><span><strong>{{.Title}}</strong>{{if .Detail}} <span class="muted">{{.Detail}}</span>{{end}}</span><span class="muted">{{if .Done}}Set{{else}}Påbegyndt{{end}} · {{.When}}</span></div>
 {{if $.CanReport}}<details><summary class="muted" style="cursor:pointer">Rapportér et problem</summary><form method="post" style="margin-top:6px"><input type="hidden" name="action" value="report"><input type="hidden" name="session" value="{{.ID}}">
@@ -131,6 +148,8 @@ func servePortal(w http.ResponseWriter, r *http.Request, viewers *viewerStore, t
 	saved, failed := "", ""
 	if r.Method == http.MethodPost && r.PostFormValue("action") == "report" {
 		saved, failed = portalReport(r, viewers, tracker, viewer)
+	} else if r.Method == http.MethodPost && strings.HasPrefix(r.PostFormValue("action"), "watch_") {
+		saved, failed = portalWatchlistChange(r, profile, viewer)
 	} else if r.Method == http.MethodPost {
 		device, dolbyVision := r.PostFormValue("device"), r.PostFormValue("dolby_vision")
 		if !ValidDevice(device) || !ValidDolbyVision(dolbyVision) {
@@ -160,6 +179,11 @@ func servePortal(w http.ResponseWriter, r *http.Request, viewers *viewerStore, t
 	if tracker != nil {
 		view.Watches = portalWatches(tracker, viewer, time.Now())
 	}
+	if profile.watchlist != nil {
+		view.CanList = true
+		view.Query = strings.TrimSpace(r.FormValue("q"))
+		view.List, view.Results = portalWatchlist(r.Context(), profile, viewer, view.Query)
+	}
 	if viewers.support != nil {
 		view.CanReport, view.Categories = true, supportCategories
 		view.Cases = portalCases(r.Context(), viewers.support, viewer)
@@ -168,7 +192,7 @@ func servePortal(w http.ResponseWriter, r *http.Request, viewers *viewerStore, t
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Referrer-Policy", "no-referrer")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' https:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
 	_ = portalPage.Execute(w, view)
 }
 
@@ -311,4 +335,67 @@ func portalCases(ctx context.Context, support SupportBackend, viewer Viewer) []p
 		cases = append(cases, portalCase{Title: title, Category: supportCategoryLabel(status.Category), When: danishDay(status.CreatedAt, now), Reply: status.Reply, Resolved: status.Status == "resolved"})
 	}
 	return cases
+}
+
+func titleDetail(kind, year string) string {
+	label := "film"
+	if kind == "series" {
+		label = "serie"
+	}
+	if year != "" {
+		return label + " · " + year
+	}
+	return label
+}
+
+// portalWatchlist returns the person's list and, for a search, matching
+// titles from their own profile's catalogs.
+func portalWatchlist(ctx context.Context, profile *addon, viewer Viewer, query string) (list, results []portalTitle) {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	items, _ := profile.watchlist.List(ctx, viewer.ID)
+	saved := map[string]bool{}
+	for _, item := range items {
+		saved[item.IMDb] = true
+		year := ""
+		if item.Year > 0 {
+			year = fmt.Sprint(item.Year)
+		}
+		list = append(list, portalTitle{IMDb: item.IMDb, Title: item.Title, Detail: titleDetail(item.Kind, year), Poster: item.Poster, Saved: true})
+	}
+	if query != "" {
+		for _, item := range profile.searchProfileTitles(query, profile.teenOnlyTitles(viewer), 12) {
+			results = append(results, portalTitle{IMDb: item.ID, Title: item.Name, Detail: titleDetail(item.Type, item.ReleaseInfo), Poster: item.Poster, Saved: saved[item.ID]})
+		}
+	}
+	return list, results
+}
+
+// portalWatchlistChange adds or removes a title. Only titles in the person's
+// own profile's catalogs can be added.
+func portalWatchlistChange(r *http.Request, profile *addon, viewer Viewer) (saved, failed string) {
+	if profile.watchlist == nil || viewer.ID == "" {
+		return "", "Det kan ikke lade sig gøre lige nu."
+	}
+	imdb := r.PostFormValue("imdb")
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+	if r.PostFormValue("action") == "watch_remove" {
+		if err := profile.watchlist.Remove(ctx, viewer.ID, imdb); err != nil {
+			return "", "Det kunne ikke gemmes lige nu. Prøv igen om lidt."
+		}
+		return "Fjernet fra Min liste.", ""
+	}
+	item, ok := profile.snapshotTitle(imdb)
+	if !ok || profile.teenOnlyTitles(viewer)[imdb] {
+		return "", "Den titel kan ikke gemmes her."
+	}
+	year, _ := strconv.Atoi(strings.TrimSpace(item.ReleaseInfo))
+	switch err := profile.watchlist.Add(ctx, viewer.ID, WatchItem{IMDb: item.ID, Kind: item.Type, Title: item.Name, Poster: item.Poster, Year: year}); {
+	case errors.Is(err, ErrWatchlistFull):
+		return "", "Listen er fuld. Fjern noget først."
+	case err != nil:
+		return "", "Det kunne ikke gemmes lige nu. Prøv igen om lidt."
+	}
+	return item.Name + " er gemt på Min liste.", ""
 }

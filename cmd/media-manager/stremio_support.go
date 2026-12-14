@@ -39,3 +39,30 @@ func (b pgSupportBackend) ForViewer(ctx context.Context, viewerID, viewer, profi
 	}
 	return statuses, nil
 }
+
+// pgWatchlistBackend stores Min liste in PostgreSQL.
+type pgWatchlistBackend struct{ store *postgres.Store }
+
+func (b pgWatchlistBackend) Add(ctx context.Context, viewerID string, item stremio.WatchItem) error {
+	err := b.store.AddWatchlistItem(ctx, viewerID, streamingstore.WatchlistItem{IMDb: item.IMDb, Kind: item.Kind, Title: item.Title, Poster: item.Poster, Year: item.Year}, time.Now())
+	if errors.Is(err, streamingstore.ErrWatchlistFull) {
+		return stremio.ErrWatchlistFull
+	}
+	return err
+}
+
+func (b pgWatchlistBackend) Remove(ctx context.Context, viewerID, imdb string) error {
+	return b.store.RemoveWatchlistItem(ctx, viewerID, imdb)
+}
+
+func (b pgWatchlistBackend) List(ctx context.Context, viewerID string) ([]stremio.WatchItem, error) {
+	items, err := b.store.Watchlist(ctx, viewerID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]stremio.WatchItem, 0, len(items))
+	for _, item := range items {
+		out = append(out, stremio.WatchItem{IMDb: item.IMDb, Kind: item.Kind, Title: item.Title, Poster: item.Poster, Year: item.Year, AddedAt: item.AddedAt})
+	}
+	return out, nil
+}
