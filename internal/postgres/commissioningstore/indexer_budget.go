@@ -136,18 +136,8 @@ type querier interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }
 
-func loadProviderLimits(ctx context.Context, db querier, indexerID string) (indexers.ProviderLimits, bool, error) {
-	limits := indexers.ProviderLimits{QueryUsed: -1, QueryMax: -1, GrabUsed: -1, GrabMax: -1}
-	var queryUsed, queryMax, grabUsed, grabMax, queryCounterMax, grabCounterMax *int
-	var queryOldest, grabOldest, queryAt, grabAt, queryLimitAt, grabLimitAt, queryProbe, grabProbe *time.Time
-	err := db.QueryRow(ctx, `SELECT observed_at,query_used,query_max,query_oldest_at,grab_used,grab_max,grab_oldest_at,query_observed_at,grab_observed_at,query_limit_observed_at,grab_limit_observed_at,query_last_probe_at,grab_last_probe_at,query_counter_max,grab_counter_max FROM indexer_provider_limits WHERE indexer_instance_id=$1`, indexerID).
-		Scan(&limits.ObservedAt, &queryUsed, &queryMax, &queryOldest, &grabUsed, &grabMax, &grabOldest, &queryAt, &grabAt, &queryLimitAt, &grabLimitAt, &queryProbe, &grabProbe, &queryCounterMax, &grabCounterMax)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return indexers.ProviderLimits{}, false, nil
-	}
-	if err != nil {
-		return indexers.ProviderLimits{}, false, err
-	}
+func decodeProviderLimits(observed time.Time, queryUsed, queryMax, grabUsed, grabMax, queryCounterMax, grabCounterMax *int, queryOldest, grabOldest, queryAt, grabAt, queryLimitAt, grabLimitAt, queryProbe, grabProbe *time.Time) indexers.ProviderLimits {
+	limits := indexers.ProviderLimits{ObservedAt: observed, QueryUsed: -1, QueryMax: -1, GrabUsed: -1, GrabMax: -1}
 	for _, field := range []struct {
 		from *int
 		to   *int
@@ -180,13 +170,53 @@ func loadProviderLimits(ctx context.Context, db querier, indexerID string) (inde
 			*field.to = *field.from
 		}
 	}
-	return limits, true, nil
+	return limits
+}
+
+func loadProviderLimits(ctx context.Context, db querier, indexerID string) (indexers.ProviderLimits, bool, error) {
+	var observed time.Time
+	var queryUsed, queryMax, grabUsed, grabMax, queryCounterMax, grabCounterMax *int
+	var queryOldest, grabOldest, queryAt, grabAt, queryLimitAt, grabLimitAt, queryProbe, grabProbe *time.Time
+	err := db.QueryRow(ctx, `SELECT observed_at,query_used,query_max,query_oldest_at,grab_used,grab_max,grab_oldest_at,query_observed_at,grab_observed_at,query_limit_observed_at,grab_limit_observed_at,query_last_probe_at,grab_last_probe_at,query_counter_max,grab_counter_max FROM indexer_provider_limits WHERE indexer_instance_id=$1`, indexerID).
+		Scan(&observed, &queryUsed, &queryMax, &queryOldest, &grabUsed, &grabMax, &grabOldest, &queryAt, &grabAt, &queryLimitAt, &grabLimitAt, &queryProbe, &grabProbe, &queryCounterMax, &grabCounterMax)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return indexers.ProviderLimits{}, false, nil
+	}
+	if err != nil {
+		return indexers.ProviderLimits{}, false, err
+	}
+	return decodeProviderLimits(observed, queryUsed, queryMax, grabUsed, grabMax, queryCounterMax, grabCounterMax, queryOldest, grabOldest, queryAt, grabAt, queryLimitAt, grabLimitAt, queryProbe, grabProbe), true, nil
 }
 
 // LoadProviderLimits returns the newest reading of an indexer's own stated
 // counters, if it ever stated any.
 func (store *Commissioning) LoadProviderLimits(ctx context.Context, indexerID string) (indexers.ProviderLimits, bool, error) {
 	return loadProviderLimits(ctx, store.Pool, indexerID)
+}
+
+// LoadAllProviderLimits loads the newest stated provider counters for every
+// requested indexer in one query.
+func (store *Commissioning) LoadAllProviderLimits(ctx context.Context, indexerIDs []string) (map[string]indexers.ProviderLimits, error) {
+	result := map[string]indexers.ProviderLimits{}
+	if len(indexerIDs) == 0 {
+		return result, nil
+	}
+	rows, err := store.Pool.Query(ctx, `SELECT indexer_instance_id::text,observed_at,query_used,query_max,query_oldest_at,grab_used,grab_max,grab_oldest_at,query_observed_at,grab_observed_at,query_limit_observed_at,grab_limit_observed_at,query_last_probe_at,grab_last_probe_at,query_counter_max,grab_counter_max FROM indexer_provider_limits WHERE indexer_instance_id = ANY($1::uuid[])`, indexerIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var observed time.Time
+		var queryUsed, queryMax, grabUsed, grabMax, queryCounterMax, grabCounterMax *int
+		var queryOldest, grabOldest, queryAt, grabAt, queryLimitAt, grabLimitAt, queryProbe, grabProbe *time.Time
+		if err := rows.Scan(&id, &observed, &queryUsed, &queryMax, &queryOldest, &grabUsed, &grabMax, &grabOldest, &queryAt, &grabAt, &queryLimitAt, &grabLimitAt, &queryProbe, &grabProbe, &queryCounterMax, &grabCounterMax); err != nil {
+			return nil, err
+		}
+		result[id] = decodeProviderLimits(observed, queryUsed, queryMax, grabUsed, grabMax, queryCounterMax, grabCounterMax, queryOldest, grabOldest, queryAt, grabAt, queryLimitAt, grabLimitAt, queryProbe, grabProbe)
+	}
+	return result, rows.Err()
 }
 
 // SaveProviderLimits keeps a reading unless a newer one is already saved: an

@@ -164,3 +164,68 @@ func TestSeasonalHomeMonthsGatesChristmasRows(t *testing.T) {
 		t.Fatalf("June manifest: home=%v shelf=%v, want home=false shelf=true", juneHome, juneShelf)
 	}
 }
+
+func TestReadySeriesIncludesSingleEpisodePremeasuredShowsAndExcludesFromMovies(t *testing.T) {
+	mountDir := t.TempDir()
+	movieFile := filepath.Join(mountDir, "movies", "Frost.2013", "Frost.mkv")
+	seriesFile := filepath.Join(mountDir, "tv", "DuckTales.S01E01", "DuckTales.S01E01.mkv")
+	for _, p := range []string{movieFile, seriesFile} {
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("ok"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	snap := &catalogSnapshot{
+		Catalogs: map[string][]catalogSnapshotItem{
+			"kids-film":   {{ID: "tt2294629", Type: "movie", Name: "Frost", Poster: "https://example.test/frost.jpg"}},
+			"kids-serier": {{ID: "tt0092345", Type: "series", Name: "DuckTales", Poster: "https://example.test/ducktales.jpg"}},
+		},
+		byID: map[string]catalogSnapshotItem{
+			"tt2294629": {ID: "tt2294629", Type: "movie", Name: "Frost", Poster: "https://example.test/frost.jpg"},
+			"tt0092345": {ID: "tt0092345", Type: "series", Name: "DuckTales", Poster: "https://example.test/ducktales.jpg"},
+		},
+	}
+
+	a := newAddon(config{AddonToken: testToken, KidsMode: true, UsenetEnabled: true, AltMountRoot: mountDir}, nil, cinemeta{})
+	a.snapshot.Store(snap)
+	a.usenet.premeasured.mu.Lock()
+	a.usenet.premeasured.films = map[string]premeasuredFilm{
+		"tt2294629": {Release: "Frost.2013.DANiSH.1080p", Path: "/movies/Frost.2013/Frost.mkv", CoveredAt: time.Now()},
+		"tt0092345": {Release: "DuckTales.S01E01.DANiSH.PDTV.x264-iMCARE", Path: "/tv/DuckTales.S01E01/DuckTales.S01E01.mkv", CoveredAt: time.Now()},
+	}
+	a.usenet.premeasured.mu.Unlock()
+
+	var res struct {
+		Metas []map[string]any `json:"metas"`
+	}
+	w := httptest.NewRecorder()
+	a.routes().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/"+testToken+"/catalog/series/ready-series.json", nil))
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &res) != nil {
+		t.Fatalf("ready-series status=%d body=%s", w.Code, w.Body.String())
+	}
+	if len(res.Metas) != 1 || res.Metas[0]["id"] != "tt0092345" {
+		t.Fatalf("expected single-episode premeasured series in ready-series, got %#v", res.Metas)
+	}
+
+	w = httptest.NewRecorder()
+	a.routes().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/"+testToken+"/catalog/movie/ready-movies.json", nil))
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &res) != nil {
+		t.Fatalf("ready-movies status=%d body=%s", w.Code, w.Body.String())
+	}
+	if len(res.Metas) != 1 || res.Metas[0]["id"] != "tt2294629" {
+		t.Fatalf("expected only movie in ready-movies, got %#v", res.Metas)
+	}
+
+	// Single-episode release without snapshot entry still classifies as series.
+	if got := premeasuredKind("tt9999999", premeasuredFilm{Release: "Show.S01E01.1080p"}, nil); got != "series" {
+		t.Fatalf("premeasuredKind(S01E01)=%q, want series", got)
+	}
+	// Manifest lists both ready rows quickly via hasReadyCandidate.
+	rows := a.liveManifestRows(t.Context())
+	if len(rows) != 2 || rows[0]["id"] != readyMoviesCatalogID || rows[1]["id"] != readySeriesCatalogID {
+		t.Fatalf("liveManifestRows=%#v", rows)
+	}
+}

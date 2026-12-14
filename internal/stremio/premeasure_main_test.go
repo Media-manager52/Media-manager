@@ -65,6 +65,42 @@ func TestPlaybackKnownExpiresAndBeginRecoversMetadata(t *testing.T) {
 	}
 }
 
+func TestPlaybackBackfillsUntitledLiveSession(t *testing.T) {
+	now := time.Date(2026, 12, 14, 1, 0, 0, 0, time.UTC)
+	tracker := newPlaybackTracker(filepath.Join(t.TempDir(), "playback-history.json"))
+	tracker.now = func() time.Time { return now }
+
+	viewer := requestViewer{Name: "Mikkel", Profile: "main"}
+	key := "main|Mikkel|usenet/ce665efe-d920-49d1-8485-32d05f21539a"
+	req := httptest.NewRequest(http.MethodGet, "/test", nil)
+	req.Header.Set("User-Agent", "mpv")
+	req.RemoteAddr = "203.0.113.9:1234"
+
+	first := tracker.begin(key, viewer, playbackInfo{Source: "Usenet"}, req, 0)
+	first(2<<20, true)
+	if tracker.known(key) {
+		t.Fatal("expected untitled live session not to report known")
+	}
+
+	second := tracker.begin(key, viewer, playbackInfo{
+		Kind:    "movie",
+		Title:   "Druk",
+		Year:    2020,
+		IMDb:    "tt10288566",
+		Source:  "Usenet",
+		Quality: "1080p",
+	}, req, 2<<20)
+	second(2<<20, true)
+
+	if !tracker.known(key) {
+		t.Fatal("expected backfilled live session to report known")
+	}
+	sess, ok := tracker.session(key)
+	if !ok || sess.Title != "Druk" || sess.Kind != "movie" || sess.IMDb != "tt10288566" || sess.Source != "Usenet" {
+		t.Fatalf("expected backfilled live session, got ok=%v sess=%+v", ok, sess)
+	}
+}
+
 func TestMainPremeasureSettingsIsolatedFromKids(t *testing.T) {
 	t.Setenv("STREMIO_PREMEASURE_AT", "04:45")
 	t.Setenv("STREMIO_PREMEASURE_DEPTH", "10")
@@ -119,6 +155,7 @@ func TestMainPremeasureFilmsHomeScopeBoundedToFirstScreen(t *testing.T) {
 }
 
 func TestPremeasureOneMainPreparesBestUniversalRelease(t *testing.T) {
+	t.Cleanup(setPremeasureSearchGap(0))
 	altmount := t.TempDir()
 	stateDir := t.TempDir()
 	preparedRel := "/movies/Good.Film.2025.2160p.WEB-DL.NORDiC/Good.Film.2025.mkv"

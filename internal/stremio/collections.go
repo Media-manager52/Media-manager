@@ -68,18 +68,19 @@ func (a *addon) collections(w http.ResponseWriter, r *http.Request) {
 	a.collectionsMu.Unlock()
 	if cached == nil || time.Now().After(until) {
 		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
-		collections := []nuvioCollection{a.buildCollection(ctx)}
+		art := a.loadArtManifest()
+		collections := []nuvioCollection{a.buildCollection(ctx, art)}
 		if streaming, ok := a.streamingCollection(); ok {
 			collections = append(collections, streaming)
 		}
 		if kidsHubs, ok := a.kidsHubsCollection(); ok {
 			collections = append(collections, kidsHubs)
 		}
-		if wrestling, ok := a.wrestlingCollection(ctx); ok {
+		if wrestling, ok := a.wrestlingCollectionWithArt(ctx, art); ok {
 			collections = append(collections, wrestling)
 		}
 		cancel()
-		a.applyArt(collections)
+		a.applyArtWithManifest(collections, art)
 		raw, err := json.Marshal(collections)
 		if err != nil {
 			http.Error(w, "collection unavailable", http.StatusInternalServerError)
@@ -100,7 +101,7 @@ func (a *addon) collectionsFile(w http.ResponseWriter, r *http.Request) {
 	a.collections(w, r)
 }
 
-func (a *addon) buildCollection(ctx context.Context) nuvioCollection {
+func (a *addon) buildCollection(ctx context.Context, art map[string]artEntry) nuvioCollection {
 	collection := nuvioCollection{ID: nuvioCollectionID, Title: "Biblioteker", PinToTop: true, FocusGlowEnabled: true, ViewMode: "TABBED_GRID", Folders: []nuvioFolder{}}
 	if a.cfg.KidsMode {
 		collection.ID, collection.Title = nuvioKidsCollectionID, "Børn"
@@ -117,10 +118,12 @@ func (a *addon) buildCollection(ctx context.Context) nuvioCollection {
 		if len(folder.Sources) == 0 {
 			continue
 		}
-		folder.CoverImageURL = a.libraryBackdrop(ctx, library)
-		folder.HeroBackdropURL = folder.CoverImageURL
-		if folder.CoverImageURL == "" {
-			folder.CoverEmoji = libraryEmoji(library)
+		if !a.hasCompleteArt(folder.ID, art) {
+			folder.CoverImageURL = a.libraryBackdrop(ctx, library)
+			folder.HeroBackdropURL = folder.CoverImageURL
+			if folder.CoverImageURL == "" {
+				folder.CoverEmoji = libraryEmoji(library)
+			}
 		}
 		collection.Folders = append(collection.Folders, folder)
 	}

@@ -22,13 +22,27 @@ type artEntry struct {
 
 func (a *addon) artDir() string { return filepath.Join(a.cfg.UsenetStateDir, "art") }
 
-func (a *addon) applyArt(collections []nuvioCollection) {
-	if a.cfg.PublicBaseURL == "" {
-		return
-	}
+func (a *addon) loadArtManifest() map[string]artEntry {
 	manifest := map[string]artEntry{}
 	if raw, err := os.ReadFile(filepath.Join(a.artDir(), "art.json")); err == nil {
 		_ = json.Unmarshal(raw, &manifest)
+	}
+	return manifest
+}
+
+// hasCompleteArt reports whether local artwork already supplies both the tile
+// cover and hero backdrop for folderID, so remote artwork lookups can be skipped.
+func (a *addon) hasCompleteArt(folderID string, manifest map[string]artEntry) bool {
+	return a.cfg.PublicBaseURL != "" && a.artExists(folderID+".jpg") && manifest[folderID].Hero != ""
+}
+
+func (a *addon) applyArt(collections []nuvioCollection) {
+	a.applyArtWithManifest(collections, a.loadArtManifest())
+}
+
+func (a *addon) applyArtWithManifest(collections []nuvioCollection, manifest map[string]artEntry) {
+	if a.cfg.PublicBaseURL == "" {
+		return
 	}
 	for c := range collections {
 		for f := range collections[c].Folders {

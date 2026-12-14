@@ -119,13 +119,15 @@ func (store *Store) IndexerUsages(ctx context.Context, now time.Time) ([]Indexer
 		return nil, err
 	}
 	byID := map[string]*IndexerUsage{}
+	ptrs := make([]*IndexerUsage, len(result))
 	for index := range result {
 		item := &result[index]
 		byID[item.ID.String()] = item
-		if err := store.populateIndexerAllowances(ctx, item, now); err != nil {
-			return nil, err
-		}
+		ptrs[index] = item
 		item.SearchOutcomes24h = []IndexerOutcomeCount{}
+	}
+	if err := store.populateIndexerAllowancesBatch(ctx, ptrs, []string{"query", "grab"}, now); err != nil {
+		return nil, err
 	}
 	outcomes, err := store.Pool.Query(ctx, `SELECT o.indexer_instance_id::text,o.state,COALESCE(o.detail,''),count(*) FROM search_run_indexers o JOIN search_runs r ON r.id=o.search_run_id
 		WHERE r.started_at>$1 GROUP BY 1,2,3 ORDER BY 1,4 DESC`, now.Add(-24*time.Hour))

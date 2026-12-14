@@ -67,6 +67,8 @@ type addon struct {
 	sportsDB         *sportsDBGate // shared by the UFC and boxing menus
 	collectionsCache []byte
 	collectionsUntil time.Time
+	readyMu          sync.Mutex
+	readyCache       map[string]readyCacheEntry
 	probes           playbackProbes
 	playback         *playbackTracker
 }

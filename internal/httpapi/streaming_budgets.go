@@ -18,7 +18,7 @@ type StreamingBudget struct {
 }
 
 func (server *Server) streamingBudgets(writer http.ResponseWriter, request *http.Request) {
-	items, err := server.store.IndexerUsages(request.Context(), time.Now().UTC())
+	items, err := server.store.StreamingBudgets(request.Context(), time.Now().UTC())
 	if err != nil {
 		writeError(writer, http.StatusInternalServerError, "database_error", "could not load indexer budgets")
 		return

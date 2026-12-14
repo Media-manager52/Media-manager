@@ -27,6 +27,7 @@ type premeasuredFilm struct {
 
 type premeasureStore struct {
 	mu        sync.Mutex
+	version   uint64
 	films     map[string]premeasuredFilm
 	checked   map[string]premeasureCheck
 	measure   *premeasureMeasureSet
@@ -82,6 +83,7 @@ func (u *usenetService) loadPremeasured() {
 		films[imdb] = film
 	}
 	u.premeasured.films = films
+	u.premeasured.version++
 	for imdb, check := range u.premeasured.checked {
 		checked[imdb] = check
 	}
@@ -138,6 +140,7 @@ func (u *usenetService) rememberCoveredPackMeasurement(info choiceInfo) {
 	updated.keepTracks(prev)
 	film.Pack = &updated
 	u.premeasured.films[info.target.IMDb] = film
+	u.premeasured.version++
 	u.premeasured.mu.Unlock()
 	u.saveCovered()
 }
@@ -160,6 +163,7 @@ func (u *usenetService) rememberPremeasured(t target, release string) {
 		u.premeasured.films = map[string]premeasuredFilm{}
 	}
 	u.premeasured.films[imdb] = film
+	u.premeasured.version++
 	u.premeasured.mu.Unlock()
 	u.saveCovered()
 }
@@ -175,6 +179,9 @@ func (u *usenetService) forgetPremeasured(release, path string) {
 			delete(u.premeasured.films, imdb)
 			changed = true
 		}
+	}
+	if changed {
+		u.premeasured.version++
 	}
 	u.premeasured.mu.Unlock()
 	if changed {

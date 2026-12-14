@@ -16,7 +16,65 @@ const (
 	readySeriesCatalogID         = "ready-series"
 	familyPopularMoviesCatalogID = "family-popular-movies"
 	familyPopularSeriesCatalogID = "family-popular-series"
+	readyCandidatesTTL           = 30 * time.Second
 )
+
+type readyCacheEntry struct {
+	snap               *catalogSnapshot
+	kids               bool
+	premeasuredVersion uint64
+	premeasuredLen     int
+	packsLen           int
+	list               []readyCandidate
+	until              time.Time
+}
+
+type premeasuredSnapshotItem struct {
+	imdb string
+	film premeasuredFilm
+}
+
+// isSeriesRelease reports whether a release name belongs to a TV episode or
+// season pack rather than a feature film.
+func isSeriesRelease(title string) bool {
+	return isSeasonPack(title) || episodeTag.MatchString(title) || namedEpisodeTag.MatchString(title)
+}
+
+func premeasuredKind(imdb string, film premeasuredFilm, snap *catalogSnapshot) string {
+	if film.Pack != nil {
+		return "series"
+	}
+	if snap != nil {
+		if item, ok := snap.Lookup(imdb); ok && (item.Type == "movie" || item.Type == "series") {
+			return item.Type
+		}
+	}
+	if isSeriesRelease(film.Release) {
+		return "series"
+	}
+	return "movie"
+}
+
+func (a *addon) snapshotPremeasured() (items []premeasuredSnapshotItem, version uint64, packs []savedPack) {
+	if a.usenet == nil {
+		return nil, 0, nil
+	}
+	a.usenet.premeasured.mu.Lock()
+	version = a.usenet.premeasured.version
+	items = make([]premeasuredSnapshotItem, 0, len(a.usenet.premeasured.films))
+	for imdb, film := range a.usenet.premeasured.films {
+		if film.Release == "" || film.Path == "" {
+			continue
+		}
+		items = append(items, premeasuredSnapshotItem{imdb: imdb, film: film})
+	}
+	a.usenet.premeasured.mu.Unlock()
+
+	a.usenet.mu.Lock()
+	packs = append([]savedPack(nil), a.usenet.history.Packs...)
+	a.usenet.mu.Unlock()
+	return items, version, packs
+}
 
 // liveManifestRows declares dynamic, always-current rows driven by what is
 // already instant-ready on the server and what the household watches most.
@@ -30,10 +88,10 @@ func (a *addon) liveManifestRows(ctx context.Context) []map[string]any {
 		{"name": "genre", "isRequired": false},
 	}
 	rows := []map[string]any{}
-	if len(a.readyCandidates(ctx, "movie")) > 0 {
+	if a.hasReadyCandidate(ctx, "movie") {
 		rows = append(rows, map[string]any{"type": "movie", "id": readyMoviesCatalogID, "name": "Klar med det samme · Film", "showInHome": false, "extra": extra})
 	}
-	if len(a.readyCandidates(ctx, "series")) > 0 {
+	if a.hasReadyCandidate(ctx, "series") {
 		rows = append(rows, map[string]any{"type": "series", "id": readySeriesCatalogID, "name": "Klar med det samme · Serier", "showInHome": false, "extra": extra})
 	}
 	if !a.cfg.KidsMode {
@@ -100,7 +158,75 @@ func (a *addon) serveReadyCatalog(w http.ResponseWriter, r *http.Request, kind, 
 	writeJSON(w, http.StatusOK, 60, map[string]any{"metas": metas})
 }
 
+// hasReadyCandidate answers quickly for manifest.json without stat-ing every
+// pre-measured file on the mount: it checks the short cache and the in-memory
+// library first, then stops at the first valid prepared file.
+func (a *addon) hasReadyCandidate(ctx context.Context, kind string) bool {
+	snap := a.currentSnapshot()
+	preItems, preVersion, packs := a.snapshotPremeasured()
+	a.readyMu.Lock()
+	if entry, ok := a.readyCache[kind]; ok && time.Now().Before(entry.until) &&
+		entry.snap == snap && entry.kids == a.cfg.KidsMode &&
+		entry.premeasuredVersion == preVersion && entry.premeasuredLen == len(preItems) && entry.packsLen == len(packs) {
+		a.readyMu.Unlock()
+		return len(entry.list) > 0
+	}
+	a.readyMu.Unlock()
+
+	if a.mm != nil {
+		if library, err := a.mm.Library(ctx); err == nil {
+			for i := range library.items {
+				item := library.items[i]
+				if item.Kind != kind {
+					continue
+				}
+				imdb := item.identity("imdb")
+				if imdbIDPattern.MatchString(imdb) && a.kidsAllowed(target{Kind: kind, IMDb: imdb}) {
+					return true
+				}
+			}
+		}
+	}
+	if a.usenet != nil {
+		for _, entry := range preItems {
+			if premeasuredKind(entry.imdb, entry.film, snap) != kind {
+				continue
+			}
+			if !imdbIDPattern.MatchString(entry.imdb) || !a.kidsAllowed(target{Kind: kind, IMDb: entry.imdb}) {
+				continue
+			}
+			if a.usenet.validPrepared(entry.film.Path) {
+				return true
+			}
+		}
+		if kind == "series" {
+			for _, pack := range packs {
+				if pack.Path == "" || !imdbIDPattern.MatchString(pack.IMDb) || !a.kidsAllowed(target{Kind: kind, IMDb: pack.IMDb}) {
+					continue
+				}
+				if a.usenet.validPrepared(pack.Path) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
 func (a *addon) readyCandidates(ctx context.Context, kind string) []readyCandidate {
+	snap := a.currentSnapshot()
+	preItems, preVersion, packs := a.snapshotPremeasured()
+	now := time.Now()
+	a.readyMu.Lock()
+	if entry, ok := a.readyCache[kind]; ok && now.Before(entry.until) &&
+		entry.snap == snap && entry.kids == a.cfg.KidsMode &&
+		entry.premeasuredVersion == preVersion && entry.premeasuredLen == len(preItems) && entry.packsLen == len(packs) {
+		cached := entry.list
+		a.readyMu.Unlock()
+		return cached
+	}
+	a.readyMu.Unlock()
+
 	byID := map[string]readyCandidate{}
 	add := func(c readyCandidate) {
 		if !imdbIDPattern.MatchString(c.imdb) {
@@ -122,14 +248,15 @@ func (a *addon) readyCandidates(ctx context.Context, kind string) []readyCandida
 	}
 
 	// 1. Pre-measured titles with a verified prepared file on the AltMount mount.
+	// File checks run after releasing premeasured.mu so mount I/O never blocks
+	// concurrent stream opens or pre-measure updates.
 	if a.usenet != nil {
-		a.usenet.premeasured.mu.Lock()
-		for imdb, film := range a.usenet.premeasured.films {
-			if film.Release == "" || film.Path == "" {
+		for _, entry := range preItems {
+			imdb, film := entry.imdb, entry.film
+			if premeasuredKind(imdb, film, snap) != kind {
 				continue
 			}
-			isSeries := film.Pack != nil || isSeasonPack(film.Release)
-			if (kind == "series") != isSeries {
+			if !imdbIDPattern.MatchString(imdb) || !a.kidsAllowed(target{Kind: kind, IMDb: imdb}) {
 				continue
 			}
 			if !a.usenet.validPrepared(film.Path) {
@@ -141,15 +268,14 @@ func (a *addon) readyCandidates(ctx context.Context, kind string) []readyCandida
 			}
 			add(readyCandidate{imdb: imdb, name: name, year: year, at: film.CoveredAt})
 		}
-		a.usenet.premeasured.mu.Unlock()
 
 		// 2. Saved season packs already prepared on disk (series).
 		if kind == "series" {
-			a.usenet.mu.Lock()
-			packs := append([]savedPack(nil), a.usenet.history.Packs...)
-			a.usenet.mu.Unlock()
 			for _, pack := range packs {
-				if pack.Path == "" || !a.usenet.validPrepared(pack.Path) {
+				if pack.Path == "" || !imdbIDPattern.MatchString(pack.IMDb) || !a.kidsAllowed(target{Kind: kind, IMDb: pack.IMDb}) {
+					continue
+				}
+				if !a.usenet.validPrepared(pack.Path) {
 					continue
 				}
 				add(readyCandidate{imdb: pack.IMDb, name: pack.Title, year: pack.Year, at: pack.PreparedAt})
@@ -185,6 +311,20 @@ func (a *addon) readyCandidates(ctx context.Context, kind string) []readyCandida
 		}
 		return list[i].imdb < list[j].imdb
 	})
+	a.readyMu.Lock()
+	if a.readyCache == nil {
+		a.readyCache = map[string]readyCacheEntry{}
+	}
+	a.readyCache[kind] = readyCacheEntry{
+		snap:               snap,
+		kids:               a.cfg.KidsMode,
+		premeasuredVersion: preVersion,
+		premeasuredLen:     len(preItems),
+		packsLen:           len(packs),
+		list:               list,
+		until:              time.Now().Add(readyCandidatesTTL),
+	}
+	a.readyMu.Unlock()
 	return list
 }
 
