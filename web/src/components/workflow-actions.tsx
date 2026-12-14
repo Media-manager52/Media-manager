@@ -7,6 +7,7 @@ import { Button, Dialog } from "@/components/ui"
 import { actionLabel, errorMessage } from "@/i18n"
 import { actionReasonText } from "@/lib/action-reasons"
 import { actionOrder as order } from "@/lib/bulk-actions"
+import { invalidateWorkflowMutation } from "@/lib/cache"
 
 
 /**
@@ -61,7 +62,7 @@ function ConfirmAction({ action, workflow, onClose }: { action: APIWorkflowActio
     onSuccess: async () => {
       toast("good", action.action === "cancel" ? `Arbejdet for ${workflow.title} er annulleret.` : `${label}: sat i gang for ${workflow.title}.`)
       onClose()
-      await queryClient.invalidateQueries()
+      await invalidateWorkflowMutation(queryClient)
     },
     onError: (error) => toast("bad", errorMessage(error)),
   })

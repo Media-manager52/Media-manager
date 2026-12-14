@@ -14,6 +14,7 @@ import { formatBytes, formatDateTime, formatNumber, formatRelative, pluralize } 
 import { activityActorLabel, activityLabel, backupStateLabel, componentKindLabel, componentOutcomeLabel, errorMessage, externalCopyLabel, humanize, queueEventLabel, repairReasonLabel, translateDetail } from "@/i18n"
 import { plexAltMountGuide, plexAltMountLine } from "@/lib/altmount-status"
 import { backupScheduleText, confirmedExternalCopy, externalCopyState, latestExternalCopy, latestRestoreTest } from "@/lib/backup-evidence"
+import { invalidateRecycleMutation } from "@/lib/cache"
 import { scopeLabel, titleHref, workflowHref } from "@/lib/links"
 import { useShowMore } from "@/lib/show-more"
 import type { Tone } from "@/lib/tone"
@@ -365,7 +366,7 @@ function RecycleBin() {
     mutationFn: (entry: APIRecycleEntry) => restoreRecycle(entry.id),
     onSuccess: async (_, entry) => {
       toast("good", `${entry.media_title} bliver gendannet. Den er tilbage i Plex om lidt.`)
-      await queryClient.invalidateQueries()
+      await invalidateRecycleMutation(queryClient)
     },
     onError: (error) => toast("bad", errorMessage(error)),
   })

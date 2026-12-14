@@ -9,6 +9,7 @@ import { useToast } from "@/components/toast"
 import { Badge, Button, Card, CardHeader, Dialog, Empty, ErrorBox, PageHeader, Progress, ShowMore, ListSkeleton } from "@/components/ui"
 import { formatDateTime, formatNumber, formatRelative } from "@/format"
 import { errorMessage, releaseBlockScopeLabel } from "@/i18n"
+import { invalidateOldBoysMutation } from "@/lib/cache"
 import { titleHref } from "@/lib/links"
 import { useShowMore } from "@/lib/show-more"
 
@@ -180,7 +181,7 @@ function OldBoysCard() {
       toast("good", "OldBoys-nøglerne er gemt krypteret. OldBoys er slået fra, indtil den er godkendt igen.")
       setOpen(false)
       setValues({ api_token: "", pass_key: "", rss_key: "" })
-      await queryClient.invalidateQueries()
+      await invalidateOldBoysMutation(queryClient)
     },
     onError: (error) => toast("bad", errorMessage(error)),
   })

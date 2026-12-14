@@ -179,4 +179,9 @@ func TestListMediaReportsPlayableCurrentAltMountFiles(t *testing.T) {
 	if err != nil || gotDisplaced.PlayableFiles != 0 {
 		t.Fatalf("GetMedia displaced=%+v err=%v", gotDisplaced, err)
 	}
+
+	matched, err := f.store.ListMediaByTMDBIDs(f.ctx, []string{"2", "999999"})
+	if err != nil || len(matched) != 1 || matched[0].ID != ready.ID {
+		t.Fatalf("ListMediaByTMDBIDs=%+v err=%v", matched, err)
+	}
 }

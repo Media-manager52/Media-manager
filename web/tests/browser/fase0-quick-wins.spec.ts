@@ -106,3 +106,26 @@ test("owner can block a candidate from a workflow and remove it under Kilder", a
   await expect.poll(() => writes.at(-1)).toEqual({ method: "DELETE", path: "/api/v1/blocklist/blk-1", body: null })
   await expect(page.getByText("Ingen blokerede udgivelser")).toBeVisible()
 })
+
+test("/tilfoej avoids full catalog paging and checks existing titles by TMDB IDs", async ({ page }) => {
+  await mockApi(page)
+  const mediaReads: string[] = []
+  page.on("request", (req) => {
+    const url = new URL(req.url())
+    if (url.pathname === "/api/v1/media") mediaReads.push(url.search)
+  })
+  await page.route("**/api/v1/discovery/search**", (route) => route.fulfill({ json: { data: {
+    page: 1, totalPages: 1, totalResults: 2,
+    results: [
+      { id: 1, mediaType: "movie", title: "Testfilmen", releaseDate: "2024-01-01" },
+      { id: 99, mediaType: "movie", title: "Nyfilmen", releaseDate: "2025-05-01" },
+    ],
+  } } }))
+  await page.goto("/tilfoej")
+  await page.waitForLoadState("networkidle")
+  expect(mediaReads).toEqual([])
+  await page.getByLabel("Titel").fill("Testfilmen")
+  await page.getByRole("button", { name: "Søg", exact: true }).click()
+  await expect(page.getByText("I biblioteket")).toBeVisible()
+  expect(mediaReads).toEqual(["?tmdb_ids=1,99"])
+})

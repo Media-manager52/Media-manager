@@ -61,6 +61,11 @@ const routes: Array<[RegExp, (url: URL) => unknown]> = [
   [/^\/api\/v1\/system\/playback$/, () => ({ live: [], history: [] })],
   [/^\/api\/v1\/calendar$/, () => [{ media_id: ids.series, media_kind: "series", media_title: "Testserien", workflow_id: ids.season, variant: "season:2:episode:1", season: 2, episode: 1, episode_title: "Pilot", air_date: recentDay(-2), monitored: true, workflow_state: "waiting" }]],
   [/^\/api\/v1\/media$/, (url) => {
+    const tmdbIDs = url.searchParams.get("tmdb_ids")?.split(",").map((id) => id.trim()).filter(Boolean)
+    if (tmdbIDs && tmdbIDs.length > 0) {
+      const wanted = new Set(tmdbIDs)
+      return media.filter((item) => item.identities.some((identity) => identity.namespace === "tmdb" && wanted.has(identity.value)))
+    }
     const q = url.searchParams.get("q")?.trim().toLowerCase()
     if (q !== undefined && q !== "") {
       if (q.length < 2) return []
