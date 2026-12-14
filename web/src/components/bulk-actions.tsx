@@ -6,6 +6,7 @@ import { Button, Dialog } from "@/components/ui"
 import { formatNumber } from "@/format"
 import { actionLabel, errorMessage } from "@/i18n"
 import { bulkChoices, bulkLimit, runBulk, type BulkChoice, type BulkResult } from "@/lib/bulk-actions"
+import { invalidateWorkflowMutation } from "@/lib/cache"
 
 /**
  * One button per action that several cases in a group share. It sends the same
@@ -42,7 +43,7 @@ function BulkDialog({ choice, onClose }: { choice: BulkChoice; onClose: () => vo
     const outcome = await runBulk(steps, (step) => runWorkflowAction(step.action), setDone)
     setResult(outcome)
     setRunning(false)
-    await queryClient.invalidateQueries()
+    await invalidateWorkflowMutation(queryClient)
   }
   return (
     <Dialog

@@ -7,6 +7,7 @@ import { ApiError, createMediaWorkflow, loadDiscoveryMetadata, loadLibraryRoots,
 import { useToast } from "@/components/toast"
 import { Badge, Button, cx, Dialog } from "@/components/ui"
 import { errorMessage } from "@/i18n"
+import { invalidateMediaMutation } from "@/lib/cache"
 import { managedFileEdition, seasonInPlex } from "@/lib/season-coverage"
 
 /** Danish text for the refusals a move or a delete can meet. */
@@ -75,7 +76,7 @@ function MoveDialog({ detail, onClose }: { detail: APIMediaDetail; onClose: () =
     onSuccess: async () => {
       toast("good", `${media.title} er flyttet til ${target?.name ?? "den nye mappe"}. Plex opdaterer om lidt.`)
       onClose()
-      await queryClient.invalidateQueries()
+      await invalidateMediaMutation(queryClient)
     },
   })
   return (
@@ -124,7 +125,7 @@ function DeleteDialog({ detail, onClose }: { detail: APIMediaDetail; onClose: ()
     onSuccess: async () => {
       toast("good", inPlex ? `${media.title} er lagt i papirkurven. Du kan gendanne den under System → Papirkurv i 30 dage.` : `${media.title} er fjernet.`)
       onClose()
-      await queryClient.invalidateQueries()
+      await invalidateMediaMutation(queryClient)
       navigate("/bibliotek")
     },
   })

@@ -4,7 +4,7 @@ import { useMemo, useState, type FormEvent } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router"
 
 import {
-  ApiError, createMedia, loadCatalogMediaBounded, loadDiscoveryMetadata, loadLibraryRoots, loadQualityProfiles, searchMetadata,
+  ApiError, createMedia, loadDiscoveryMetadata, loadLibraryRoots, loadMediaByTMDBIDs, loadQualityProfiles, searchMetadata,
   type APIDiscoveryDetail, type APIDiscoverySearchResult, type CreateMediaInput,
 } from "@/api/client"
 import { IconChip } from "@/components/icon-chip"
@@ -35,15 +35,6 @@ function AddView({ initial }: { initial: string }) {
   const [submitted, setSubmitted] = useState(initial)
   const [kindFilter, setKindFilter] = useState<"all" | "movie" | "tv">("all")
   const [picked, setPicked] = useState<APIDiscoverySearchResult | null>(null)
-  const catalog = useQuery({ queryKey: ["media", "catalog"], queryFn: ({ signal }) => loadCatalogMediaBounded(signal), staleTime: 60_000 })
-  const existingByTmdb = useMemo(() => {
-    const map = new Map<string, string>()
-    for (const item of catalog.data?.items ?? []) {
-      const tmdb = item.identities.find((identity) => identity.namespace === "tmdb")?.value
-      if (tmdb) map.set(`${item.kind === "series" ? "tv" : "movie"}:${tmdb}`, item.id)
-    }
-    return map
-  }, [catalog.data])
   const results = useQuery({
     queryKey: ["discovery", submitted], queryFn: ({ signal }) => searchMetadata(submitted, 1, signal), enabled: submitted.length >= 2, staleTime: 300_000,
     // Missing TMDB is a setup step, not a hiccup: say so at once instead of retrying.
@@ -56,7 +47,22 @@ function AddView({ initial }: { initial: string }) {
     setKindFilter("all")
     setSubmitted(query.trim())
   }
-  const allResults = (results.data?.results ?? []).slice(0, 30)
+  const allResults = useMemo(() => (results.data?.results ?? []).slice(0, 30), [results.data])
+  const resultTmdbIDs = useMemo(() => allResults.map((entry) => entry.id), [allResults])
+  const existingMatches = useQuery({
+    queryKey: ["media", "tmdb-lookup", resultTmdbIDs],
+    queryFn: ({ signal }) => loadMediaByTMDBIDs(resultTmdbIDs, signal),
+    enabled: resultTmdbIDs.length > 0,
+    staleTime: 60_000,
+  })
+  const existingByTmdb = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const item of existingMatches.data ?? []) {
+      const tmdb = item.identities.find((identity) => identity.namespace === "tmdb")?.value
+      if (tmdb) map.set(`${item.kind === "series" ? "tv" : "movie"}:${tmdb}`, item.id)
+    }
+    return map
+  }, [existingMatches.data])
   const movieCount = allResults.filter((entry) => entry.mediaType === "movie").length
   const tvCount = allResults.filter((entry) => entry.mediaType === "tv").length
   const visibleResults = kindFilter === "all" ? allResults : allResults.filter((entry) => entry.mediaType === kindFilter)

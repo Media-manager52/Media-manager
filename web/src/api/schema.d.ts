@@ -5588,6 +5588,8 @@ export interface operations {
                 imdb_id?: string;
                 /** @description movie or series, required with imdb_id. */
                 kind?: string;
+                /** @description Look up active library items matching up to 50 comma-separated numeric TMDB IDs. */
+                tmdb_ids?: string;
                 /** @description Search titles, original titles and aliases (case and accents ignored, or the exact year); at least 2 characters, best matches first, limit 1-50 (default 6), no offset. */
                 q?: string;
             };

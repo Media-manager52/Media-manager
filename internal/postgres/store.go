@@ -130,6 +130,37 @@ func (store *Store) ListMedia(ctx context.Context, limit, offset int) ([]catalog
 	if err != nil {
 		return nil, err
 	}
+	items, idStrings, err := scanMediaRows(rows)
+	if err != nil {
+		return nil, err
+	}
+	return store.attachMediaDetails(ctx, items, idStrings)
+}
+
+// ListMediaByTMDBIDs returns active media items matching any of the given TMDB
+// identity values, so search pages can mark existing titles without paging the
+// entire library.
+func (store *Store) ListMediaByTMDBIDs(ctx context.Context, tmdbIDs []string) ([]catalog.MediaItem, error) {
+	if len(tmdbIDs) == 0 {
+		return []catalog.MediaItem{}, nil
+	}
+	rows, err := store.Pool.Query(ctx, `SELECT DISTINCT media.id::text,media.kind,media.title,media.year,media.revision,media.created_at,media.updated_at
+		FROM media_items media
+		JOIN external_identities identity ON identity.media_id=media.id
+		WHERE media.deleted_at IS NULL AND identity.namespace='tmdb' AND identity.value=ANY($1::text[])
+		ORDER BY media.title,media.id::text`, tmdbIDs)
+	if err != nil {
+		return nil, err
+	}
+	items, idStrings, err := scanMediaRows(rows)
+	if err != nil {
+		return nil, err
+	}
+	return store.attachMediaDetails(ctx, items, idStrings)
+}
+
+func scanMediaRows(rows pgx.Rows) ([]catalog.MediaItem, []string, error) {
+	defer rows.Close()
 	items := []catalog.MediaItem{}
 	idStrings := []string{}
 	for rows.Next() {
@@ -138,13 +169,12 @@ func (store *Store) ListMedia(ctx context.Context, limit, offset int) ([]catalog
 		var year *int16
 		var revision int64
 		if err := rows.Scan(&idText, &item.Kind, &item.Title, &year, &revision, &item.CreatedAt, &item.UpdatedAt); err != nil {
-			rows.Close()
-			return nil, err
+			return nil, nil, err
 		}
+		var err error
 		item.ID, err = uuid.Parse(idText)
 		if err != nil {
-			rows.Close()
-			return nil, err
+			return nil, nil, err
 		}
 		item.Revision = uint64(revision)
 		if year != nil {
@@ -155,11 +185,9 @@ func (store *Store) ListMedia(ctx context.Context, limit, offset int) ([]catalog
 		idStrings = append(idStrings, idText)
 	}
 	if err := rows.Err(); err != nil {
-		rows.Close()
-		return nil, err
+		return nil, nil, err
 	}
-	rows.Close()
-	return store.attachMediaDetails(ctx, items, idStrings)
+	return items, idStrings, nil
 }
 
 // attachMediaDetails adds identities, metadata and current playable AltMount

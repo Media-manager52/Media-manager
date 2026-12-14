@@ -1,0 +1,208 @@
+package stremio
+
+import (
+	"net"
+	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+)
+
+var (
+	resolutionTag = regexp.MustCompile(`(?i)(?:^|[.\s_-])(2160p|4k|uhd|1080p|720p|576p|480p)(?:[.\s_-]|$)`)
+	rangeStartTag = regexp.MustCompile(`^bytes=(\d+)-`)
+)
+
+// qualityLabel turns a release or file name into "4K DV", "1080p HDR", ...
+func qualityLabel(name, resolution string) string {
+	label := ""
+	value := strings.ToLower(resolution)
+	// A measured "1920x800" is a wide 1080p film: the width decides, since
+	// cinema formats are letterboxed to less height.
+	if width, height, ok := strings.Cut(value, "x"); ok {
+		w, _ := strconv.Atoi(strings.TrimSpace(width))
+		h, _ := strconv.Atoi(strings.TrimSpace(height))
+		switch {
+		case w >= 3200 || h >= 2000:
+			label = "4K"
+		case w >= 1800 || h >= 1000:
+			label = "1080p"
+		case w >= 1200 || h >= 700:
+			label = "720p"
+		case w > 0:
+			label = strconv.Itoa(h) + "p"
+		}
+	} else {
+		switch {
+		case strings.Contains(value, "2160") || strings.Contains(value, "4k"):
+			label = "4K"
+		case strings.Contains(value, "1080"):
+			label = "1080p"
+		case strings.Contains(value, "720"):
+			label = "720p"
+		case strings.Contains(value, "576"):
+			label = "576p"
+		case strings.Contains(value, "480"):
+			label = "480p"
+		}
+	}
+	if label == "" {
+		if match := resolutionTag.FindStringSubmatch(name); match != nil {
+			switch strings.ToLower(match[1]) {
+			case "2160p", "4k", "uhd":
+				label = "4K"
+			default:
+				label = strings.ToLower(match[1])
+			}
+		}
+	}
+	switch {
+	case dolbyVisionTag.MatchString(name):
+		label = strings.TrimSpace(label + " DV")
+	case hdrTag.MatchString(name):
+		label = strings.TrimSpace(label + " HDR")
+	}
+	return label
+}
+
+// rangeStart is the first byte a request asks for; 0 without a Range header.
+func rangeStart(r *http.Request) int64 {
+	header := r.Header.Get("Range")
+	if header == "" {
+		return 0
+	}
+	if match := rangeStartTag.FindStringSubmatch(header); match != nil {
+		if value, err := strconv.ParseInt(match[1], 10, 64); err == nil {
+			return value
+		}
+	}
+	return -1
+}
+
+// deviceName gives a player's user agent a short, readable name.
+func deviceName(agent string) string {
+	lower := strings.ToLower(agent)
+	switch {
+	case agent == "":
+		return ""
+	case strings.Contains(lower, "nuvio"):
+		return "Nuvio"
+	case strings.Contains(lower, "exoplayer") || strings.Contains(lower, "media3"):
+		return "Android-afspiller (Nuvio/Stremio)"
+	case strings.Contains(lower, "okhttp"):
+		return "Nuvio / Android"
+	case strings.Contains(lower, "lavf"):
+		return "Nuvio / Afspiller"
+	case strings.Contains(lower, "stremio"):
+		return "Stremio"
+	case strings.Contains(lower, "kodi"):
+		return "Kodi"
+	case strings.Contains(lower, "infuse"):
+		return "Infuse"
+	case strings.Contains(lower, "mpv") || strings.Contains(lower, "libmpv"):
+		return "mpv"
+	case strings.Contains(lower, "vlc"):
+		return "VLC"
+	case strings.Contains(lower, "iphone") || strings.Contains(lower, "ipad") || strings.Contains(lower, "appletv") || strings.Contains(lower, "applecoremedia"):
+		return "Apple"
+	case strings.Contains(lower, "android"):
+		return "Android"
+	case strings.Contains(lower, "mozilla"):
+		return "Browser"
+	}
+	if name, _, found := strings.Cut(agent, "/"); found && len(name) <= 40 {
+		return name
+	}
+	if len(agent) > 40 {
+		return agent[:40]
+	}
+	return agent
+}
+
+// clientAddress is the viewer's address as the reverse proxy saw it.
+func clientAddress(r *http.Request) string {
+	for _, header := range []string{"X-Forwarded-For", "X-Real-Ip"} {
+		if value := strings.TrimSpace(strings.Split(r.Header.Get(header), ",")[0]); value != "" {
+			return value
+		}
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
+// parseResponseTotalSize extracts the underlying media file's total byte size
+// from Content-Range (206) or Content-Length (200).
+func parseResponseTotalSize(code int, header http.Header) int64 {
+	switch code {
+	case http.StatusPartialContent:
+		if _, totalStr, ok := strings.Cut(header.Get("Content-Range"), "/"); ok {
+			if total, err := strconv.ParseInt(strings.TrimSpace(totalStr), 10, 64); err == nil && total > 0 {
+				return total
+			}
+		}
+	case http.StatusOK:
+		if total, err := strconv.ParseInt(strings.TrimSpace(header.Get("Content-Length")), 10, 64); err == nil && total > 0 {
+			return total
+		}
+	}
+	return 0
+}
+
+// countingWriter reports every byte of a successful video answer to the tracker.
+type countingWriter struct {
+	http.ResponseWriter
+	status  int
+	sent    int64
+	sized   bool
+	onTotal func(total int64)
+	report  func(sent int64, done bool)
+	last    time.Time
+}
+
+func (writer *countingWriter) noteSize() {
+	if writer.sized || writer.onTotal == nil {
+		return
+	}
+	writer.sized = true
+	if total := parseResponseTotalSize(writer.status, writer.Header()); total > 0 {
+		writer.onTotal(total)
+	}
+}
+
+func (writer *countingWriter) WriteHeader(code int) {
+	if writer.status == 0 {
+		writer.status = code
+		writer.noteSize()
+	}
+	writer.ResponseWriter.WriteHeader(code)
+}
+
+func (writer *countingWriter) Write(data []byte) (int, error) {
+	if writer.status == 0 {
+		writer.status = http.StatusOK
+		writer.noteSize()
+	}
+	n, err := writer.ResponseWriter.Write(data)
+	if writer.status == http.StatusOK || writer.status == http.StatusPartialContent {
+		writer.sent += int64(n)
+		// Reporting takes the tracker's lock; once a second is enough for a
+		// live view and keeps big copies fast.
+		if now := time.Now(); now.Sub(writer.last) >= time.Second {
+			writer.last = now
+			writer.report(writer.sent, false)
+		}
+	}
+	return n, err
+}
+
+func (writer *countingWriter) Unwrap() http.ResponseWriter { return writer.ResponseWriter }
+
+func (writer *countingWriter) Flush() {
+	if flusher, ok := writer.ResponseWriter.(http.Flusher); ok {
+		flusher.Flush()
+	}
+}
