@@ -1546,6 +1546,32 @@ export interface paths {
         patch: operations["updateLibraryRoot"];
         trace?: never;
     };
+    "/api/v1/settings/modules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Which optional parts of the website are shown
+         * @description No state change and no provider contact. Always safe.
+         */
+        get: operations["getModules"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Show or hide optional parts of the website
+         * @description plex_library=false hides the Plex library and acquisition pages from the menu; nothing is deleted and background work is unchanged.
+         *
+         *     Changes Media Manager state or queues local work. Audited.
+         */
+        patch: operations["updateModules"];
+        trace?: never;
+    };
     "/api/v1/settings/notifications": {
         parameters: {
             query?: never;
@@ -1856,6 +1882,28 @@ export interface paths {
          *     Changes Media Manager state or queues local work. Audited.
          */
         patch: operations["renameStremioViewer"];
+        trace?: never;
+    };
+    "/api/v1/settings/stremio/viewers/{name}/rotate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give a person a new address; the old one stops working at once
+         * @description The person keeps their settings, Min liste, reports and playback history. Install the new address on their devices.
+         *
+         *     Changes Media Manager state or queues local work. Audited.
+         */
+        post: operations["rotateStremioViewer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/settings/usenet-servers": {
@@ -2346,6 +2394,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/catalogs/{profile}/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A profile's curated catalog settings for Katalogstudie, with earlier versions
+         * @description No state change and no provider contact. Always safe.
+         */
+        get: operations["getCatalogConfig"];
+        /**
+         * Save catalog settings, apply them at once and rebuild the catalog
+         * @description The previous settings are kept as a version. 422 with the lint result when the settings have errors (nothing saved). Own settings stop following new built-in versions until the built-in settings are restored.
+         *
+         *     Changes Media Manager state or queues local work. Audited.
+         */
+        put: operations["putCatalogConfig"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/catalogs/{profile}/config/builtin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Go back to the built-in catalog settings, which follow new versions again
+         * @description Changes Media Manager state or queues local work. Audited.
+         */
+        post: operations["restoreBuiltinCatalog"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/catalogs/{profile}/config/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check catalog settings without saving them
+         * @description Errors block saving (invalid JSON, missing names, duplicate ids, bad types); warnings point at rows that were empty or mostly the same titles at the last build.
+         *
+         *     No state change and no provider contact. Always safe.
+         */
+        post: operations["checkCatalogConfig"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/catalogs/{profile}/refresh": {
         parameters: {
             query?: never;
@@ -2388,6 +2504,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/catalogs/{profile}/versions/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore an earlier version of the catalog settings
+         * @description The settings in use are kept as a version first, so a restore can be undone.
+         *
+         *     Changes Media Manager state or queues local work. Audited.
+         */
+        post: operations["restoreCatalogVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/health": {
         parameters: {
             query?: never;
@@ -2400,6 +2538,28 @@ export interface paths {
          * @description No state change and no provider contact. Always safe.
          */
         get: operations["systemHealth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/host": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * CPU, memory, disk and network use of the server
+         * @description cpu_percent is the share busy since the previous call (absent on the first). Network counters are this service's own traffic since its start; poll twice for a rate.
+         *
+         *     No state change and no provider contact. Always safe.
+         */
+        get: operations["systemHost"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2422,6 +2582,120 @@ export interface paths {
         get: operations["systemInfo"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The newest log lines of this server, with keys and tokens hidden
+         * @description Kept in memory only (the last 1000 lines since start), newest first. API keys, passwords, bearer tokens, URL passwords and long tokens such as personal addresses are replaced by …; record ids stay.
+         *
+         *     No state change and no provider contact. Always safe.
+         */
+        get: operations["systemLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/nuvio-collections/{profile}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The profile's Nuvio collections and tiles, with which art is the owner's own
+         * @description No state change and no provider contact. Always safe.
+         */
+        get: operations["listNuvioCollections"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/nuvio-collections/{profile}/tiles/{tile}/hero": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set or remove the backdrop behind a focused Nuvio tile
+         * @description Changes Media Manager state or queues local work. Audited.
+         */
+        put: operations["putTileHero"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/nuvio-collections/{profile}/tiles/{tile}/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Use an own picture for a Nuvio tile: kind cover (JPEG) or logo (PNG)
+         * @description 400 invalid_picture when the file is not that kind of image or too small or large. Nuvio fetches the new picture within a day.
+         *
+         *     Changes Media Manager state or queues local work. Audited.
+         */
+        put: operations["putTileArt"];
+        post?: never;
+        /**
+         * Remove an own Nuvio tile picture; the automatic one is used again
+         * @description Changes Media Manager state or queues local work. Audited.
+         */
+        delete: operations["deleteTileArt"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/nuvio-profiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether the Nuvio profile helper is installed, a waiting request and the last result
+         * @description No state change and no provider contact. Always safe.
+         */
+        get: operations["nuvioSyncStatus"];
+        put?: never;
+        /**
+         * Ask the host's Nuvio profile helper to check or update every Nuvio profile
+         * @description Media Manager only writes a request file; a helper on the host runs the profile tool and writes the result. 409 bridge_missing without the helper, bridge_busy while a request waits.
+         *
+         *     Changes Media Manager state or queues local work. Audited.
+         */
+        post: operations["requestNuvioSync"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2508,6 +2782,28 @@ export interface paths {
          *     No state change and no provider contact. Always safe.
          */
         get: operations["systemQueue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/streaming": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How ready each Nuvio/Stremio profile's catalog is to play at once, and its latest searches
+         * @description Per profile: the latest night premeasure run (titles with a measured Danish choice, from the library, missing and why, up to 100 missing titles) and the last 50 searches per indexer. Reads only; starts no search.
+         *
+         *     No state change and no provider contact. Always safe.
+         */
+        get: operations["streamingReadiness"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3216,6 +3512,23 @@ export interface components {
                 secret_ref?: string;
             }[];
         };
+        CatalogConfigInput: {
+            /** @description Arbitrary JSON. */
+            config?: unknown;
+            note?: string;
+        };
+        CatalogSaveResult: {
+            lint?: components["schemas"]["Stremio_CatalogLint"];
+        };
+        CatalogStudioView: components["schemas"]["Stremio_CatalogConfig"] & {
+            versions?: components["schemas"]["CatalogVersionView"][];
+        };
+        CatalogVersionView: {
+            /** Format: date-time */
+            created_at?: string;
+            id?: string;
+            note?: string;
+        };
         Catalog_ExternalIdentity: {
             namespace?: string;
             source?: string;
@@ -3396,10 +3709,45 @@ export interface components {
             adopted_replacement_confirmation?: string;
             confirmation?: string;
         };
+        ModulesInput: {
+            plex_library?: boolean;
+        };
+        ModulesSetting: {
+            plex_library?: boolean;
+        };
+        NuvioSyncInput: {
+            mode?: string;
+        };
         Oldboyscredentials_Credentials: {
             api_token?: string;
             pass_key?: string;
             rss_key?: string;
+        };
+        Ops_Disk: {
+            free_bytes?: number;
+            label?: string;
+            path?: string;
+            total_bytes?: number;
+        };
+        Ops_Host: {
+            /** Format: date-time */
+            at?: string;
+            cpu_percent?: number;
+            cpus?: number;
+            disks?: components["schemas"]["Ops_Disk"][];
+            load1?: number;
+            load5?: number;
+            mem_available_bytes?: number;
+            mem_total_bytes?: number;
+            net_rx_bytes?: number;
+            net_tx_bytes?: number;
+            uptime_hours?: number;
+        };
+        Ops_LogEntry: {
+            level?: string;
+            message?: string;
+            /** Format: date-time */
+            time?: string;
         };
         PlaybackView: {
             history?: components["schemas"]["Stremio_PlaybackSession"][];
@@ -4193,6 +4541,17 @@ export interface components {
             name?: string;
             profile?: string;
         };
+        Stremio_CatalogConfig: {
+            /** @description Arbitrary JSON. */
+            config?: unknown;
+            follows_builtin?: boolean;
+            profile?: string;
+        };
+        Stremio_CatalogLint: {
+            errors?: string[];
+            rows?: number;
+            warnings?: string[];
+        };
         Stremio_CatalogProfile: {
             last_attempt?: string;
             log?: string[];
@@ -4219,6 +4578,47 @@ export interface components {
             name?: string;
             poster?: string;
             year?: string;
+        };
+        Stremio_CollectionTile: {
+            cover?: string;
+            emoji?: string;
+            hero?: string;
+            id?: string;
+            logo?: string;
+            own_cover?: boolean;
+            own_logo?: boolean;
+            rows?: number;
+            title?: string;
+        };
+        Stremio_CollectionView: {
+            folders?: components["schemas"]["Stremio_CollectionTile"][];
+            id?: string;
+            title?: string;
+        };
+        Stremio_MissingTitle: {
+            imdb?: string;
+            name?: string;
+            reason?: string;
+        };
+        Stremio_NuvioSyncOrder: {
+            mode?: string;
+            /** Format: date-time */
+            requested_at?: string;
+        };
+        Stremio_NuvioSyncRun: {
+            /** Format: date-time */
+            finished_at?: string;
+            mode?: string;
+            ok?: boolean;
+            output?: string[];
+            /** Format: date-time */
+            requested_at?: string;
+            summary?: string;
+        };
+        Stremio_NuvioSyncStatus: {
+            available?: boolean;
+            last?: components["schemas"]["Stremio_NuvioSyncRun"];
+            pending?: components["schemas"]["Stremio_NuvioSyncOrder"];
         };
         Stremio_PlaybackSession: {
             address?: string;
@@ -4260,6 +4660,43 @@ export interface components {
             enabled?: boolean;
             live_streams?: number;
         };
+        Stremio_PremeasureSummary: {
+            covered?: number;
+            covered_tonight?: number;
+            /** Format: date-time */
+            finished?: string;
+            first_screen?: components["schemas"]["Stremio_premeasureCount"];
+            from_library?: number;
+            missing?: number;
+            missing_reasons?: components["schemas"]["Stremio_ReasonCount"][];
+            missing_titles?: components["schemas"]["Stremio_MissingTitle"][];
+            running?: boolean;
+            /** Format: date-time */
+            started?: string;
+            total?: number;
+        };
+        Stremio_ReasonCount: {
+            count?: number;
+            reason?: string;
+        };
+        Stremio_SearchProvider: {
+            found?: number;
+            listed?: number;
+            name?: string;
+            status?: string;
+        };
+        Stremio_SearchReport: {
+            /** Format: date-time */
+            at?: string;
+            episode?: string;
+            providers?: components["schemas"]["Stremio_SearchProvider"][];
+            title?: string;
+        };
+        Stremio_StreamingReadiness: {
+            premeasure?: components["schemas"]["Stremio_PremeasureSummary"];
+            profile?: string;
+            searches?: components["schemas"]["Stremio_SearchReport"][];
+        };
         Stremio_ViewerLink: {
             /** Format: date-time */
             created_at?: string;
@@ -4272,6 +4709,10 @@ export interface components {
             name?: string;
             portal_url?: string;
             profile?: string;
+        };
+        Stremio_premeasureCount: {
+            covered?: number;
+            films?: number;
         };
         SupportTicketView: {
             category?: string;
@@ -4300,6 +4741,9 @@ export interface components {
         TerminatePlaybackResult: {
             cancelled_requests?: number;
             terminated?: boolean;
+        };
+        TileHeroInput: {
+            hero?: string;
         };
         UpdateImportListInput: {
             enabled?: boolean;
@@ -7191,6 +7635,72 @@ export interface operations {
             };
         };
     };
+    getModules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. 202 means the work was queued; 204 means an idempotent no-op. */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"] & {
+                        data?: components["schemas"]["ModulesSetting"];
+                    };
+                };
+            };
+            /** @description Error with a stable code. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateModules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModulesInput"];
+            };
+        };
+        responses: {
+            /** @description Success. 202 means the work was queued; 204 means an idempotent no-op. */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"] & {
+                        data?: components["schemas"]["ModulesSetting"];
+                    };
+                };
+            };
+            /** @description Error with a stable code. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     listNotificationDestinations: {
         parameters: {
             query?: never;
@@ -7817,6 +8327,39 @@ export interface operations {
                 "application/json": components["schemas"]["StremioViewerRename"];
             };
         };
+        responses: {
+            /** @description Success. 202 means the work was queued; 204 means an idempotent no-op. */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"] & {
+                        data?: components["schemas"]["Stremio_ViewerLink"];
+                    };
+                };
+            };
+            /** @description Error with a stable code. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    rotateStremioViewer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Success. 202 means the work was queued; 204 means an idempotent no-op. */
             "2XX": {
@@ -8643,6 +9186,146 @@ export interface operations {
             };
         };
     };
+    getCatalogConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. 202 means the work was queued; 204 means an idempotent no-op. */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"] & {
+                        data?: components["schemas"]["CatalogStudioView"];
+                    };
+                };
+            };
+            /** @description Error with a stable code. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    putCatalogConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogConfigInput"];
+            };
+        };
+        responses: {
+            /** @description Success. 202 means the work was queued; 204 means an idempotent no-op. */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"] & {
+                        data?: components["schemas"]["CatalogSaveResult"];
+                    };
+                };
+            };
+            /** @description Error with a stable code. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    restoreBuiltinCatalog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. 202 means the work was queued; 204 means an idempotent no-op. */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"] & {
+                        data?: components["schemas"]["CatalogSaveResult"];
+                    };
+                };
+            };
+            /** @description Error with a stable code. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    checkCatalogConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogConfigInput"];
+            };
+        };
+        responses: {
+            /** @description Success. 202 means the work was queued; 204 means an idempotent no-op. */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"] & {
+                        data?: components["schemas"]["CatalogSaveResult"];
+                    };
+                };
+            };
+            /** @description Error with a stable code. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     startCatalog: {
         parameters: {
             query?: never;
@@ -8708,6 +9391,40 @@ export interface operations {
             };
         };
     };
+    restoreCatalogVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. 202 means the work was queued; 204 means an idempotent no-op. */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"] & {
+                        data?: components["schemas"]["CatalogSaveResult"];
+                    };
+                };
+            };
+            /** @description Error with a stable code. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     systemHealth: {
         parameters: {
             query?: never;
@@ -8737,6 +9454,37 @@ export interface operations {
             };
         };
     };
+    systemHost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. 202 means the work was queued; 204 means an idempotent no-op. */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"] & {
+                        data?: components["schemas"]["Ops_Host"];
+                    };
+                };
+            };
+            /** @description Error with a stable code. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     systemInfo: {
         parameters: {
             query?: never;
@@ -8753,6 +9501,250 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope"];
+                };
+            };
+            /** @description Error with a stable code. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    systemLogs: {
+        parameters: {
+            query?: {
+                /** @description Lowest level: DEBUG, INFO (default), WARN or ERROR */
+                level?: string;
+                /** @description Only lines containing this text */
+                q?: string;
+                /** @description At most this many lines (1-1000, default 300) */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. 202 means the work was queued; 204 means an idempotent no-op. */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"] & {
+                        data?: components["schemas"]["Ops_LogEntry"][];
+                    };
+                };
+            };
+            /** @description Error with a stable code. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listNuvioCollections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. 202 means the work was queued; 204 means an idempotent no-op. */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"] & {
+                        data?: components["schemas"]["Stremio_CollectionView"][];
+                    };
+                };
+            };
+            /** @description Error with a stable code. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    putTileHero: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile: string;
+                tile: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TileHeroInput"];
+            };
+        };
+        responses: {
+            /** @description Success. 202 means the work was queued; 204 means an idempotent no-op. */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"];
+                };
+            };
+            /** @description Error with a stable code. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    putTileArt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile: string;
+                tile: string;
+                kind: string;
+            };
+            cookie?: never;
+        };
+        /** @description The picture: JPEG for cover, PNG for logo; at most 4 MB, 320-8000 pixels wide. */
+        requestBody: {
+            content: {
+                "image/jpeg": string;
+            };
+        };
+        responses: {
+            /** @description Success. 202 means the work was queued; 204 means an idempotent no-op. */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"];
+                };
+            };
+            /** @description Error with a stable code. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteTileArt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile: string;
+                tile: string;
+                kind: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. 202 means the work was queued; 204 means an idempotent no-op. */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"];
+                };
+            };
+            /** @description Error with a stable code. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    nuvioSyncStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. 202 means the work was queued; 204 means an idempotent no-op. */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"] & {
+                        data?: components["schemas"]["Stremio_NuvioSyncStatus"];
+                    };
+                };
+            };
+            /** @description Error with a stable code. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    requestNuvioSync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NuvioSyncInput"];
+            };
+        };
+        responses: {
+            /** @description Success. 202 means the work was queued; 204 means an idempotent no-op. */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"] & {
+                        data?: components["schemas"]["Stremio_NuvioSyncOrder"];
+                    };
                 };
             };
             /** @description Error with a stable code. */
@@ -8885,6 +9877,37 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Envelope"] & {
                         data?: components["schemas"]["QueueResponse"];
+                    };
+                };
+            };
+            /** @description Error with a stable code. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    streamingReadiness: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. 202 means the work was queued; 204 means an idempotent no-op. */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"] & {
+                        data?: components["schemas"]["Stremio_StreamingReadiness"][];
                     };
                 };
             };
