@@ -1,0 +1,227 @@
+package stremio
+
+import (
+	"fmt"
+	"html/template"
+	"net/http"
+	"net/url"
+	"sort"
+	"strings"
+	"time"
+
+	"rsc.io/qr"
+)
+
+// portalSegment is a person's own page: <base>/<personal token>/min-side.
+// The personal token already is the person's key to watch, so the page needs
+// no other login. It shows how to install the address, lets the person set
+// their own TV preferences, and lists what they watched. It never shows other
+// people, the shared tokens, or anything the owner manages.
+const portalSegment = "min-side"
+
+// portalHistoryDays is how far back "Det har du set" reaches.
+const portalHistoryDays = 30
+
+var portalProfileNames = map[string]string{"main": "Voksen", "teen": "Unge", "kids": "Børn"}
+
+var portalDevices = []struct{ Code, Label string }{
+	{"", "Automatisk"}, {Device4K, "4K-tv"}, {DeviceHD, "HD-tv"}, {DeviceMobile, "Mobil eller tablet"},
+}
+
+type portalWatch struct {
+	Title, Detail, When string
+	Done                bool
+}
+
+type portalView struct {
+	Name, Profile, ManifestURL, CollectionsURL string
+	StremioURL                                 template.URL
+	QR                                         template.HTML
+	Device, DolbyVision, Saved, Error          string
+	Devices                                    []struct{ Code, Label string }
+	MaxStreams                                 int
+	Watches                                    []portalWatch
+	HistoryDays                                int
+}
+
+var portalPage = template.Must(template.New("portal").Parse(`<!doctype html>
+<html lang="da"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">
+<title>{{.Name}} · Min side</title><style>
+:root{color-scheme:dark}*{box-sizing:border-box}
+body{margin:0;background:#0b1410 radial-gradient(ellipse at top,#123524 0,#0b1410 60%) no-repeat;color:#e7f2ec;font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh}
+main{max-width:720px;margin:0 auto;padding:28px 18px 60px}
+h1{font-size:1.9rem;line-height:1.2;margin:.2em 0}h2{font-size:1.15rem;margin:0 0 .6em}
+.tag{display:inline-block;padding:2px 10px;border-radius:99px;background:#1d4a33;color:#9fe3bd;font-size:.85rem;font-weight:600}
+section{background:#111f18;border:1px solid #1f3a2b;border-radius:16px;padding:20px;margin:18px 0;box-shadow:0 0 40px #3fbf7f12}
+p{color:#b8cfc2;margin:.4em 0}ol{padding-left:1.2em;color:#b8cfc2}li{margin:.3em 0}
+input[readonly]{width:100%;padding:11px;border:1px solid #2c5a42;border-radius:10px;background:#08100c;color:#e7f2ec;font:13px ui-monospace,monospace}
+.qr{display:flex;gap:18px;align-items:center;flex-wrap:wrap}.qr svg{width:170px;height:170px;background:#fff;border-radius:12px;padding:8px;flex:none}
+a{color:#8fe0b4}.btn{display:inline-block;margin-top:10px;padding:10px 16px;border-radius:10px;background:#3fbf7f;color:#04140b;font-weight:700;text-decoration:none;border:0;font-size:1rem;cursor:pointer}
+label{display:block;margin:10px 0 4px;font-weight:600}select{width:100%;padding:10px;border-radius:10px;border:1px solid #2c5a42;background:#08100c;color:#e7f2ec;font-size:1rem}
+.ok{background:#16402b;border:1px solid #2f8a5c;color:#c9f5dd;padding:10px 14px;border-radius:10px}.bad{background:#4a1d1d;border:1px solid #8a2f2f;color:#f5c9c9;padding:10px 14px;border-radius:10px}
+ul.w{list-style:none;padding:0;margin:0}ul.w li{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid #1f3a2b}ul.w li:first-child{border-top:0}
+.muted{color:#86a394;font-size:.9rem}
+</style><main>
+<span class="tag">{{.Profile}}</span>
+<h1>Hej {{.Name}}</h1>
+<p>Det her er din egen side. Adressen er personlig, så del den ikke med andre.</p>
+{{if .Saved}}<p class="ok" role="status">{{.Saved}}</p>{{end}}{{if .Error}}<p class="bad" role="alert">{{.Error}}</p>{{end}}
+
+<section aria-labelledby="install"><h2 id="install">Sådan kommer du i gang</h2>
+<ol><li>Åbn <strong>Nuvio</strong> (eller Stremio) på din profil.</li>
+<li>Gå til <strong>Tilføjelser</strong> og vælg at tilføje med en adresse.</li>
+<li>Indsæt adressen herunder, eller scan QR-koden med telefonen.</li></ol>
+<div class="qr">{{.QR}}<div style="flex:1;min-width:220px"><input aria-label="Din personlige adresse" readonly value="{{.ManifestURL}}">
+<a class="btn" href="{{.StremioURL}}">Åbn i Stremio</a></div></div>
+{{if .CollectionsURL}}<p class="muted" style="margin-top:14px">Samlinger til Nuvio (Indstillinger → Samlinger): <input aria-label="Adresse til samlinger" readonly value="{{.CollectionsURL}}"></p>{{end}}
+</section>
+
+<section aria-labelledby="settings"><h2 id="settings">Dit tv</h2>
+<p>Så vælger vi de filer, der spiller bedst hos dig. Det gælder alle enheder, der bruger din adresse.</p>
+<form method="post">
+<label for="device">Hvad ser du mest på?</label>
+<select id="device" name="device">{{range .Devices}}<option value="{{.Code}}"{{if eq .Code $.Device}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+<label for="dv">Kan dit tv vise Dolby Vision?</label>
+<select id="dv" name="dolby_vision"><option value=""{{if eq .DolbyVision ""}} selected{{end}}>Ved ikke</option><option value="yes"{{if eq .DolbyVision "yes"}} selected{{end}}>Ja</option><option value="no"{{if eq .DolbyVision "no"}} selected{{end}}>Nej (vælg det, hvis farverne ser forkerte ud)</option></select>
+<button class="btn" type="submit">Gem</button>
+</form>
+{{if .MaxStreams}}<p class="muted" style="margin-top:12px">Du kan se {{.MaxStreams}} ting ad gangen.</p>{{end}}
+</section>
+
+<section aria-labelledby="watched"><h2 id="watched">Det har du set</h2>
+{{if .Watches}}<ul class="w">{{range .Watches}}<li><span><strong>{{.Title}}</strong>{{if .Detail}} <span class="muted">{{.Detail}}</span>{{end}}</span><span class="muted">{{if .Done}}Set{{else}}Påbegyndt{{end}} · {{.When}}</span></li>{{end}}</ul>
+{{else}}<p>Du har ikke set noget de sidste {{.HistoryDays}} dage.</p>{{end}}
+</section>
+</main></html>`))
+
+// servePortal answers <base>/<personal token>/min-side for one person.
+func servePortal(w http.ResponseWriter, r *http.Request, viewers *viewerStore, tracker *playbackTracker, viewer Viewer, profile *addon, token string) {
+	switch r.Method {
+	case http.MethodGet, http.MethodHead:
+	case http.MethodPost:
+		// The page posts to itself; refuse posts from any other site.
+		if !samePortalOrigin(r) {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+	default:
+		w.Header().Set("Allow", "GET, HEAD, POST")
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	saved, failed := "", ""
+	if r.Method == http.MethodPost {
+		r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
+		device, dolbyVision := r.PostFormValue("device"), r.PostFormValue("dolby_vision")
+		if !ValidDevice(device) || !ValidDolbyVision(dolbyVision) {
+			failed = "Det valg findes ikke. Prøv igen."
+		} else if updated, err := viewers.update(viewer.Name, nil, &dolbyVision, &device, nil, nil); err != nil {
+			failed = "Det kunne ikke gemmes lige nu. Prøv igen om lidt."
+		} else {
+			viewer, saved = updated, "Gemt. Det gælder fra næste gang, du vælger noget at se."
+		}
+	}
+	base := strings.TrimRight(profile.cfg.PublicBaseURL, "/") + "/" + token
+	manifest := base + "/manifest.json"
+	view := portalView{
+		Name: viewer.Name, Profile: portalProfileNames[viewer.Profile], ManifestURL: manifest,
+		StremioURL: template.URL("stremio://" + strings.TrimPrefix(strings.TrimPrefix(manifest, "https://"), "http://")),
+		QR:         qrSVG(manifest), Device: viewer.Device, DolbyVision: viewer.DolbyVision,
+		Saved: saved, Error: failed, Devices: portalDevices, MaxStreams: viewer.MaxConcurrentStreams,
+		HistoryDays: portalHistoryDays,
+	}
+	if profile.catalogs != nil {
+		view.CollectionsURL = base + "/collections.json"
+	}
+	if tracker != nil {
+		view.Watches = portalWatches(tracker, viewer, time.Now())
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+	_ = portalPage.Execute(w, view)
+}
+
+// samePortalOrigin accepts a form post only when the browser says it came
+// from this page's own host.
+func samePortalOrigin(r *http.Request) bool {
+	origin := r.Header.Get("Origin")
+	if origin == "" || origin == "null" {
+		if ref, err := url.Parse(r.Header.Get("Referer")); err == nil && ref.Host != "" {
+			return strings.EqualFold(ref.Host, r.Host)
+		}
+		// Browsers send Origin on POST; anything without it is no browser form.
+		return r.Header.Get("Sec-Fetch-Site") == "same-origin"
+	}
+	parsed, err := url.Parse(origin)
+	return err == nil && strings.EqualFold(parsed.Host, r.Host)
+}
+
+// portalWatches lists the person's own playback of the last days, newest
+// first, one line per title or episode.
+func portalWatches(tracker *playbackTracker, viewer Viewer, now time.Time) []portalWatch {
+	live, history := tracker.snapshot()
+	sessions := append(append([]PlaybackSession(nil), live...), history...)
+	sort.SliceStable(sessions, func(i, j int) bool { return sessions[i].LastActivity.After(sessions[j].LastActivity) })
+	since := now.Add(-portalHistoryDays * 24 * time.Hour)
+	seen := map[string]bool{}
+	var watches []portalWatch
+	for _, s := range sessions {
+		if s.Title == "" || s.LastActivity.Before(since) || !s.belongsTo(viewer.ID, viewer.Name) {
+			continue
+		}
+		key := fmt.Sprintf("%s|%s|%d|%d", s.IMDb, s.Title, s.Season, s.Episode)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		watch := portalWatch{Title: s.Title, When: danishDay(s.LastActivity, now)}
+		if s.Season > 0 || s.Episode > 0 {
+			watch.Detail = fmt.Sprintf("sæson %d, afsnit %d", s.Season, s.Episode)
+		} else if s.Year > 0 {
+			watch.Detail = fmt.Sprintf("(%d)", s.Year)
+		}
+		watch.Done = s.SizeBytes > 0 && s.PositionBytes*10 >= s.SizeBytes*9
+		watches = append(watches, watch)
+		if len(watches) == 40 {
+			break
+		}
+	}
+	return watches
+}
+
+var danishMonths = []string{"jan.", "feb.", "mar.", "apr.", "maj", "jun.", "jul.", "aug.", "sep.", "okt.", "nov.", "dec."}
+
+func danishDay(at, now time.Time) string {
+	at, now = at.In(copenhagen), now.In(copenhagen)
+	day := func(t time.Time) string { return t.Format("2006-01-02") }
+	switch day(at) {
+	case day(now):
+		return "i dag"
+	case day(now.AddDate(0, 0, -1)):
+		return "i går"
+	}
+	_, month, date := at.Date()
+	return fmt.Sprintf("%d. %s", date, danishMonths[month-1])
+}
+
+// qrSVG draws text as a QR code without scripts or images from elsewhere.
+func qrSVG(text string) template.HTML {
+	code, err := qr.Encode(text, qr.M)
+	if err != nil {
+		return ""
+	}
+	var path strings.Builder
+	for y := 0; y < code.Size; y++ {
+		for x := 0; x < code.Size; x++ {
+			if code.Black(x, y) {
+				fmt.Fprintf(&path, "M%d %dh1v1h-1z", x, y)
+			}
+		}
+	}
+	// Only digits and path letters are written into the markup.
+	return template.HTML(fmt.Sprintf(`<svg role="img" aria-label="QR-kode med din adresse" viewBox="-2 -2 %d %d" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges"><path fill="#000" d="%s"/></svg>`, code.Size+4, code.Size+4, path.String()))
+}

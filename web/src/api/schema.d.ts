@@ -4219,6 +4219,7 @@ export interface components {
             manifest_url?: string;
             max_concurrent_streams?: number;
             name?: string;
+            portal_url?: string;
             profile?: string;
         };
         TerminatePlaybackInput: {
