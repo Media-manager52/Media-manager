@@ -227,3 +227,21 @@ test("a guest pass is created, shown with its end and can be extended", async ({
   await expect.poll(() => writes.at(-1)?.body).toEqual({ expires_in_hours: 0 })
   await expect(row).not.toContainText("Gæstepas")
 })
+
+test("Afspilning shows trends, sources, top titles and Stream Doctor findings", async ({ page }) => {
+  await mockApi(page)
+  const now = Date.now()
+  const history = [
+    { ...finished, id: "a", viewer: "Liv", title: "Frost", imdb: "tt1", source: "Bibliotek", started_at: new Date(now - 3_600_000).toISOString(), last_activity: new Date(now - 1_800_000).toISOString() },
+    { ...finished, id: "b", viewer: "Far", title: "Frost", imdb: "tt1", source: "Usenet", ttfb_ms: 25_000, started_at: new Date(now - 86_400_000).toISOString(), last_activity: new Date(now - 82_800_000).toISOString() },
+  ]
+  await page.route("**/api/v1/system/playback**", (route) => route.fulfill({ json: { data: { live: [], history } } }))
+  await page.goto("/afspilning")
+  await expect(page.getByRole("img", { name: "Afspilninger pr. dag" })).toBeVisible()
+  await page.getByRole("radio", { name: "Timer set" }).click()
+  await expect(page.getByRole("img", { name: "Timer set pr. dag" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Kilder" })).toBeVisible()
+  await expect(page.getByText("Mest sete")).toBeVisible()
+  await expect(page.getByRole("listitem").filter({ hasText: "Frost" }).filter({ hasText: "2 personer" })).toBeVisible()
+  await expect(page.getByText("Problem: Langsom start (25 s).")).toBeVisible()
+})

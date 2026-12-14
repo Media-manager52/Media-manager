@@ -1,0 +1,167 @@
+import { useState } from "react"
+import { Stethoscope, TrendingUp } from "lucide-react"
+import type { APIPlaybackSession } from "@/api/client"
+import { dailyStats, diagnose, qualityMix, sourceMix, topTitles, type DayStat, type ShareStat } from "@/lib/playback-stats"
+import { formatPlayTime, viewerLabel } from "@/lib/playback"
+import { Card, CardHeader, Segmented } from "@/components/ui"
+
+type Metric = "plays" | "hours" | "start"
+
+const metricInfo: Record<Metric, { label: string; value: (day: DayStat) => number | null; format: (value: number) => string; empty: string }> = {
+  plays: { label: "Afspilninger", value: (day) => day.plays, format: (v) => `${v} ${v === 1 ? "afspilning" : "afspilninger"}`, empty: "Ingen afspilninger" },
+  hours: { label: "Timer set", value: (day) => day.seconds / 3600, format: (v) => formatPlayTime(v * 3600) || "0 min", empty: "Intet set" },
+  start: { label: "Opstartstid", value: (day) => (day.startMs == null ? null : day.startMs / 1000), format: (v) => `${v.toLocaleString("da-DK", { maximumFractionDigits: 1 })} s (median)`, empty: "Ingen målinger" },
+}
+
+/** Daily bars for one measure; hover or focus a bar for the exact value. */
+function DailyChart({ days, metric }: { days: DayStat[]; metric: Metric }) {
+  const info = metricInfo[metric]
+  const [active, setActive] = useState<number | null>(null)
+  const values = days.map(info.value)
+  const max = Math.max(0, ...values.map((v) => v ?? 0))
+  const height = 160
+  const gap = 2
+  const width = 720
+  const barWidth = Math.max(2, width / days.length - gap)
+  const step = barWidth + gap
+  const labelEvery = Math.max(1, Math.ceil(days.length / 7))
+  if (max === 0) {
+    return <p className="px-5 py-10 text-center text-sm text-text-3">{info.empty} i perioden endnu.</p>
+  }
+  const shown = active == null ? null : days[active]
+  return (
+    <div className="px-5 pb-4">
+      <div className="relative">
+        <svg viewBox={`0 0 ${days.length * step} ${height + 22}`} className="h-48 w-full overflow-visible" role="img" aria-label={`${info.label} pr. dag`} preserveAspectRatio="none">
+          {[0.5, 1].map((f) => (
+            <line key={f} x1={0} x2={days.length * step} y1={height - height * f} y2={height - height * f} className="stroke-line" strokeWidth={1} vectorEffect="non-scaling-stroke" strokeDasharray="3 4" />
+          ))}
+          <line x1={0} x2={days.length * step} y1={height} y2={height} className="stroke-line" strokeWidth={1} vectorEffect="non-scaling-stroke" />
+          {days.map((day, index) => {
+            const value = values[index] ?? 0
+            const h = value > 0 ? Math.max(3, (value / max) * height) : 0
+            return (
+              <g key={day.day} onMouseEnter={() => setActive(index)} onMouseLeave={() => setActive(null)}>
+                <rect x={index * step} y={0} width={step} height={height} fill="transparent" />
+                {h > 0 ? (
+                  <rect x={index * step + gap / 2} y={height - h} width={barWidth} height={h} rx={Math.min(4, barWidth / 2)} className={active === index ? "fill-accent-strong" : "fill-accent"} />
+                ) : null}
+              </g>
+            )
+          })}
+        </svg>
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-between text-[11px] text-text-3" aria-hidden>
+          {days.map((day, index) => (index % labelEvery === 0 || index === days.length - 1 ? <span key={day.day}>{day.label}</span> : null))}
+        </div>
+        {shown ? (
+          <div className="pointer-events-none absolute top-0 right-0 rounded-lg border border-line bg-surface px-3 py-2 text-xs shadow-card" role="status">
+            <div className="font-semibold text-text">{shown.label}</div>
+            <div className="text-text-2">{values[active!] == null ? info.empty : info.format(values[active!] ?? 0)}</div>
+            <div className="text-text-3">{shown.people} {shown.people === 1 ? "person" : "personer"}{shown.slowStarts ? ` · ${shown.slowStarts} langsomme starter` : ""}</div>
+          </div>
+        ) : null}
+      </div>
+      <details className="mt-3 text-sm">
+        <summary className="cursor-pointer text-text-2 hover:text-text">Vis som tabel</summary>
+        <table className="mt-2 w-full text-left text-xs">
+          <thead className="text-text-3"><tr><th className="py-1 font-medium">Dag</th><th className="font-medium">Afspilninger</th><th className="font-medium">Set</th><th className="font-medium">Personer</th><th className="font-medium">Opstart (median)</th></tr></thead>
+          <tbody>
+            {days.filter((day) => day.plays > 0).reverse().map((day) => (
+              <tr key={day.day} className="border-t border-line">
+                <td className="py-1">{day.label}</td><td>{day.plays}</td><td>{formatPlayTime(day.seconds) || "0 min"}</td><td>{day.people}</td><td>{day.startMs == null ? "–" : `${(day.startMs / 1000).toLocaleString("da-DK", { maximumFractionDigits: 1 })} s`}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </details>
+    </div>
+  )
+}
+
+/** Share of watch time as labelled horizontal bars (one hue: it is magnitude). */
+function ShareBars({ title, items }: { title: string; items: ShareStat[] }) {
+  const total = items.reduce((sum, item) => sum + item.seconds, 0)
+  return (
+    <Card>
+      <CardHeader title={title} description="Andel af tiden set i perioden" />
+      <ul className="space-y-3 px-5 pb-5">
+        {items.slice(0, 6).map((item) => {
+          const percent = total > 0 ? Math.round((item.seconds / total) * 100) : 0
+          return (
+            <li key={item.name} className="text-sm">
+              <div className="mb-1 flex justify-between gap-3"><span className="font-medium">{item.name}</span><span className="text-text-2">{percent} % · {item.plays} {item.plays === 1 ? "afspilning" : "afspilninger"}</span></div>
+              <div className="h-2 rounded-full bg-surface-2"><div className="h-2 rounded-full bg-accent" style={{ width: `${Math.max(percent, item.seconds > 0 ? 2 : 0)}%` }} /></div>
+            </li>
+          )
+        })}
+      </ul>
+    </Card>
+  )
+}
+
+export function PlaybackStats({ history, days, windowLabel }: { history: APIPlaybackSession[]; days: number; windowLabel: string }) {
+  const [metric, setMetric] = useState<Metric>("plays")
+  if (history.length === 0) return null
+  const daily = dailyStats(history, Math.max(days, 1))
+  const top = topTitles(history, 8)
+  const problems = diagnose(history, 12)
+  return (
+    <div className="space-y-6">
+      {days > 1 ? (
+        <Card>
+          <CardHeader
+            title={<span className="flex items-center gap-2"><TrendingUp aria-hidden className="size-4 text-accent-strong" />Udvikling</span>}
+            description={`Pr. dag, de sidste ${windowLabel}. Hold musen over en dag for tallene.`}
+            action={<Segmented label="Vis" value={metric} onChange={setMetric} options={[{ value: "plays", label: "Afspilninger" }, { value: "hours", label: "Timer set" }, { value: "start", label: "Opstartstid" }]} />}
+          />
+          <DailyChart days={daily} metric={metric} />
+        </Card>
+      ) : null}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <ShareBars title="Kilder" items={sourceMix(history)} />
+        <ShareBars title="Kvalitet" items={qualityMix(history)} />
+      </div>
+      <Card>
+        <CardHeader title="Mest sete" description={`Efter tid set de sidste ${windowLabel}. En serie tæller som én titel.`} />
+        <ol className="grid gap-3 px-5 pb-5 sm:grid-cols-2 xl:grid-cols-4">
+          {top.map((title, index) => (
+            <li key={title.key} className="flex items-center gap-3">
+              <span className="w-5 shrink-0 text-right text-sm font-semibold text-text-3">{index + 1}</span>
+              {title.poster ? <img src={title.poster} alt="" loading="lazy" className="h-16 w-11 shrink-0 rounded-md object-cover shadow-poster" /> : <span className="h-16 w-11 shrink-0 rounded-md bg-surface-2" />}
+              <span className="min-w-0">
+                <span className="block truncate font-medium">{title.title}</span>
+                <span className="block text-xs text-text-2">{formatPlayTime(title.seconds) || "0 min"} · {title.people} {title.people === 1 ? "person" : "personer"}</span>
+              </span>
+            </li>
+          ))}
+        </ol>
+      </Card>
+      <Card>
+        <CardHeader
+          title={<span className="flex items-center gap-2"><Stethoscope aria-hidden className="size-4 text-accent-strong" />Stream Doctor</span>}
+          description="Afspilninger, der ikke gik godt, med forklaring og et forslag. Bygger på det, serveren så: opstartstid, hastighed og hvor langt personen nåede."
+        />
+        {problems.length === 0 ? (
+          <p className="px-5 pb-5 text-sm text-text-2">Ingen problemer fundet i perioden.</p>
+        ) : (
+          <ul className="divide-y divide-line">
+            {problems.map(({ session, findings }) => (
+              <li key={session.id} className="px-5 py-3">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <span className="font-medium">{session.title}{session.season ? ` · S${session.season}E${session.episode ?? 0}` : ""}</span>
+                  <span className="text-xs text-text-3">{viewerLabel(session)} · {new Date(session.started_at).toLocaleString("da-DK", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>
+                </div>
+                {findings.map((finding) => (
+                  <p key={finding.title} className="mt-1 text-sm">
+                    <span className={finding.level === "bad" ? "font-medium text-bad" : "font-medium text-warn"}>{finding.level === "bad" ? "Problem" : "Bemærk"}: {finding.title}.</span>{" "}
+                    <span className="text-text-2">{finding.advice}</span>
+                  </p>
+                ))}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+    </div>
+  )
+}
