@@ -786,11 +786,15 @@ func TestMeasurableCopyKeepsTheCardsOwnCopyOnATie(t *testing.T) {
 func TestPremeasureSearchSpacingPreventsConcurrentCollisions(t *testing.T) {
 	t.Cleanup(setPremeasureSearchGap(60 * time.Millisecond))
 	var mu sync.Mutex
-	var hits []time.Time
+	var starts, ends []time.Time
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/v1/streaming/search" {
+			start := time.Now()
+			time.Sleep(70 * time.Millisecond) // longer than gap, like a two-step series search
+			end := time.Now()
 			mu.Lock()
-			hits = append(hits, time.Now())
+			starts = append(starts, start)
+			ends = append(ends, end)
 			mu.Unlock()
 			_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{
 				"providers": []map[string]any{{"name": "NZBgeek", "state": "complete"}},
@@ -834,19 +838,25 @@ func TestPremeasureSearchSpacingPreventsConcurrentCollisions(t *testing.T) {
 
 	mu.Lock()
 	defer mu.Unlock()
-	if len(hits) != 2 {
-		t.Fatalf("expected 2 searches, got %d", len(hits))
+	if len(starts) != 2 {
+		t.Fatalf("expected 2 searches, got %d", len(starts))
 	}
-	if delta := hits[1].Sub(hits[0]); delta < 45*time.Millisecond {
-		t.Fatalf("concurrent premeasure searches collided: delta=%v, want >= 45ms", delta)
+	if gapAfterFinish := starts[1].Sub(ends[0]); gapAfterFinish < 45*time.Millisecond {
+		t.Fatalf("second premeasure search did not wait after first finished: start2-end1=%v, want >= 45ms", gapAfterFinish)
 	}
 
 	// Context cancellation stops waiting promptly instead of blocking for the gap.
 	setPremeasureSearchGap(5 * time.Second)
-	_ = waitPremeasureSearchSlot(t.Context()) // consumes immediate slot
+	_, _ = runPacedPremeasureSearch(t.Context(), func() ([]streamEntry, error) {
+		time.Sleep(premeasureCacheSkip + 5*time.Millisecond)
+		return nil, nil
+	})
 	cancelCtx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
 	defer cancel()
-	if err := waitPremeasureSearchSlot(cancelCtx); err == nil {
+	if _, err := runPacedPremeasureSearch(cancelCtx, func() ([]streamEntry, error) {
+		t.Fatal("cancelled premeasure search should not run")
+		return nil, nil
+	}); err == nil {
 		t.Fatal("expected cancelled context to abort premeasure search wait")
 	}
 }
