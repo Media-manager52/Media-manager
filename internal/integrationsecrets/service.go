@@ -152,3 +152,58 @@ func (service *Service) Resolve(ctx context.Context, reference string) (string, 
 func ValidSecret(value string) bool {
 	return len(value) >= 1 && len(value) <= 4096 && strings.IndexFunc(value, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) || r > 126 }) == -1
 }
+
+func scopedAssociatedData(purpose, scopeID string) ([]byte, error) {
+	purpose = strings.TrimSpace(purpose)
+	scopeID = strings.TrimSpace(scopeID)
+	if purpose == "" || scopeID == "" || purpose == "integration-secret" || strings.Contains(purpose, ":") {
+		return nil, errors.New("secret scope is invalid")
+	}
+	return []byte("media-manager:" + purpose + ":v1:" + scopeID), nil
+}
+
+// SealScoped encrypts value under the server AES-256-GCM key bound to an
+// explicit purpose and scope identifier so ciphertexts from different features
+// cannot be substituted for one another or for integration secrets.
+func (service *Service) SealScoped(purpose, scopeID, value string) ([]byte, error) {
+	if service == nil {
+		return nil, ErrUnavailable
+	}
+	aad, err := scopedAssociatedData(purpose, scopeID)
+	if err != nil {
+		return nil, err
+	}
+	value = strings.TrimSpace(value)
+	if !ValidSecret(value) {
+		return nil, ErrInvalidSecret
+	}
+	plaintext := []byte(value)
+	defer clear(plaintext)
+	nonce := make([]byte, service.aead.NonceSize())
+	if _, err := rand.Read(nonce); err != nil {
+		return nil, errors.New("secret encryption is unavailable")
+	}
+	return service.aead.Seal(nonce, nonce, plaintext, aad), nil
+}
+
+// OpenScoped decrypts a ciphertext produced by SealScoped with the exact same
+// purpose and scope identifier.
+func (service *Service) OpenScoped(purpose, scopeID string, sealed []byte) (string, error) {
+	if service == nil {
+		return "", ErrUnavailable
+	}
+	aad, err := scopedAssociatedData(purpose, scopeID)
+	if err != nil {
+		return "", err
+	}
+	size := service.aead.NonceSize()
+	if len(sealed) < size+service.aead.Overhead() {
+		return "", errors.New("secret could not be decrypted")
+	}
+	plaintext, err := service.aead.Open(nil, sealed[:size], sealed[size:], aad)
+	if err != nil {
+		return "", errors.New("secret could not be decrypted")
+	}
+	defer clear(plaintext)
+	return string(plaintext), nil
+}

@@ -3,6 +3,7 @@ package stremio
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
@@ -34,6 +35,24 @@ type Viewer struct {
 	Device      string `json:"device,omitempty"`
 }
 
+// ViewerState is the durable snapshot of all personal viewers and the
+// addon-wide shared-link setting.
+type ViewerState struct {
+	Viewers             []Viewer
+	SharedLinksDisabled bool
+}
+
+// ViewerBackend persists viewers in PostgreSQL when wired by cmd/media-manager.
+// When nil, viewerStore falls back to the legacy viewers.json file.
+type ViewerBackend interface {
+	Load(ctx context.Context) (ViewerState, error)
+	ImportLegacy(ctx context.Context, state ViewerState) (imported int, ran bool, err error)
+	Add(ctx context.Context, viewer Viewer) error
+	Update(ctx context.Context, currentName string, newName, dolbyVision, device *string) (Viewer, error)
+	Remove(ctx context.Context, name string) error
+	SetSharedLinksDisabled(ctx context.Context, disabled bool) error
+}
+
 // ErrViewerExists and ErrViewerNotFound are returned by AddViewer and
 // RemoveViewer.
 var (
@@ -42,11 +61,16 @@ var (
 	ErrViewerInvalid  = errors.New("a viewer needs a name of 1-40 characters and the profile main or kids")
 )
 
-type viewerStore struct {
-	path string
+const viewerBackendTimeout = 10 * time.Second
 
-	mu                  sync.Mutex
+type viewerStore struct {
+	path    string
+	backend ViewerBackend
+
+	writeMu             sync.Mutex // serializes mutations without blocking hot token reads on DB I/O
+	mu                  sync.RWMutex
 	viewers             []Viewer
+	byTokenHash         map[[32]byte]Viewer
 	sharedLinksDisabled bool
 	modTime             time.Time
 	checkedAt           time.Time
@@ -58,12 +82,98 @@ type viewerFile struct {
 }
 
 func newViewerStore(path string) *viewerStore {
-	return &viewerStore{path: path}
+	return &viewerStore{path: path, byTokenHash: map[[32]byte]Viewer{}}
 }
 
-// list returns the viewers, re-reading the file at most every two seconds
-// when it changed on disk.
+// newViewerStoreWithBackend opens a viewer store backed by PostgreSQL (when
+// backend is non-nil) and performs a one-time idempotent import of any legacy
+// viewers.json file at legacyPath, renaming it to *.migrated.bak after import.
+func newViewerStoreWithBackend(ctx context.Context, legacyPath string, backend ViewerBackend) (*viewerStore, error) {
+	store := newViewerStore(legacyPath)
+	if backend == nil {
+		return store, nil
+	}
+	store.backend = backend
+	if err := store.importLegacyFile(ctx); err != nil {
+		return nil, fmt.Errorf("import legacy viewers: %w", err)
+	}
+	state, err := backend.Load(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("load viewers: %w", err)
+	}
+	store.mu.Lock()
+	store.replaceStateLocked(state.Viewers, state.SharedLinksDisabled)
+	store.mu.Unlock()
+	return store, nil
+}
+
+func (store *viewerStore) importLegacyFile(ctx context.Context) error {
+	if store.backend == nil || store.path == "" {
+		return nil
+	}
+	raw, err := os.ReadFile(store.path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return fmt.Errorf("read %s: %w", store.path, err)
+	}
+	var file viewerFile
+	if err := json.Unmarshal(raw, &file); err != nil {
+		return fmt.Errorf("parse %s: %w", store.path, err)
+	}
+	imported, ran, err := store.backend.ImportLegacy(ctx, ViewerState{
+		Viewers:             file.Viewers,
+		SharedLinksDisabled: file.SharedLinksDisabled,
+	})
+	if err != nil {
+		return err
+	}
+	if ran {
+		logf("viewers: imported %d personal viewer(s) from %s into PostgreSQL", imported, filepath.Base(store.path))
+		backupPath := store.path + ".migrated.bak"
+		if err := os.Rename(store.path, backupPath); err != nil && !os.IsNotExist(err) {
+			logf("viewers: could not rename %s to %s after PostgreSQL import: %v", filepath.Base(store.path), filepath.Base(backupPath), err)
+		}
+	}
+	return nil
+}
+
+func buildTokenIndex(list []Viewer) map[[32]byte]Viewer {
+	index := make(map[[32]byte]Viewer, len(list))
+	for _, viewer := range list {
+		if viewer.Token == "" {
+			continue
+		}
+		index[sha256.Sum256([]byte(viewer.Token))] = viewer
+	}
+	return index
+}
+
+func sortViewers(list []Viewer) []Viewer {
+	next := append([]Viewer(nil), list...)
+	sort.SliceStable(next, func(i, j int) bool {
+		return strings.ToLower(next[i].Name) < strings.ToLower(next[j].Name)
+	})
+	return next
+}
+
+func (store *viewerStore) replaceStateLocked(list []Viewer, sharedDisabled bool) {
+	sorted := sortViewers(list)
+	store.viewers = sorted
+	store.byTokenHash = buildTokenIndex(sorted)
+	store.sharedLinksDisabled = sharedDisabled
+}
+
+// list returns the viewers, re-reading viewers.json at most every two seconds
+// when running in file-backed fallback mode.
 func (store *viewerStore) list() []Viewer {
+	if store.backend != nil {
+		store.mu.RLock()
+		out := append([]Viewer(nil), store.viewers...)
+		store.mu.RUnlock()
+		return out
+	}
 	store.mu.Lock()
 	defer store.mu.Unlock()
 	store.reloadLocked()
@@ -71,6 +181,9 @@ func (store *viewerStore) list() []Viewer {
 }
 
 func (store *viewerStore) reloadLocked() {
+	if store.backend != nil {
+		return
+	}
 	if time.Since(store.checkedAt) < 2*time.Second && !store.checkedAt.IsZero() {
 		return
 	}
@@ -78,7 +191,7 @@ func (store *viewerStore) reloadLocked() {
 	info, err := os.Stat(store.path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			store.viewers, store.sharedLinksDisabled, store.modTime = nil, false, time.Time{}
+			store.viewers, store.byTokenHash, store.sharedLinksDisabled, store.modTime = nil, map[[32]byte]Viewer{}, false, time.Time{}
 		}
 		return
 	}
@@ -93,7 +206,10 @@ func (store *viewerStore) reloadLocked() {
 	if json.Unmarshal(raw, &file) != nil {
 		return
 	}
-	store.viewers, store.sharedLinksDisabled, store.modTime = file.Viewers, file.SharedLinksDisabled, info.ModTime()
+	store.viewers = file.Viewers
+	store.byTokenHash = buildTokenIndex(file.Viewers)
+	store.sharedLinksDisabled = file.SharedLinksDisabled
+	store.modTime = info.ModTime()
 }
 
 func (store *viewerStore) saveListLocked(list []Viewer) error {
@@ -122,18 +238,30 @@ func (store *viewerStore) saveStateLocked(list []Viewer, sharedDisabled bool) er
 	return nil
 }
 
-// lookup finds the viewer a token belongs to.
+// lookup finds the viewer a token belongs to in O(1) via SHA-256 hash lookup
+// followed by constant-time verification against the matched token.
 func (store *viewerStore) lookup(token string) (Viewer, bool) {
 	if token == "" {
 		return Viewer{}, false
 	}
-	found, ok := Viewer{}, false
-	for _, viewer := range store.list() {
-		if subtle.ConstantTimeCompare([]byte(token), []byte(viewer.Token)) == 1 {
-			found, ok = viewer, true
+	sum := sha256.Sum256([]byte(token))
+	if store.backend != nil {
+		store.mu.RLock()
+		viewer, ok := store.byTokenHash[sum]
+		store.mu.RUnlock()
+		if !ok || subtle.ConstantTimeCompare([]byte(token), []byte(viewer.Token)) != 1 {
+			return Viewer{}, false
 		}
+		return viewer, true
 	}
-	return found, ok
+	store.mu.Lock()
+	store.reloadLocked()
+	viewer, ok := store.byTokenHash[sum]
+	store.mu.Unlock()
+	if !ok || subtle.ConstantTimeCompare([]byte(token), []byte(viewer.Token)) != 1 {
+		return Viewer{}, false
+	}
+	return viewer, true
 }
 
 func validViewerName(name string) bool {
@@ -148,6 +276,25 @@ func (store *viewerStore) add(name, profile string) (Viewer, error) {
 	if !validViewerName(name) || (profile != "main" && profile != "kids") {
 		return Viewer{}, ErrViewerInvalid
 	}
+	random := make([]byte, 24)
+	if _, err := rand.Read(random); err != nil {
+		return Viewer{}, err
+	}
+	viewer := Viewer{Name: name, Profile: profile, Token: hex.EncodeToString(random), CreatedAt: time.Now().UTC()}
+	if store.backend != nil {
+		store.writeMu.Lock()
+		defer store.writeMu.Unlock()
+		ctx, cancel := context.WithTimeout(context.Background(), viewerBackendTimeout)
+		defer cancel()
+		if err := store.backend.Add(ctx, viewer); err != nil {
+			return Viewer{}, err
+		}
+		store.mu.Lock()
+		next := append(append([]Viewer(nil), store.viewers...), viewer)
+		store.replaceStateLocked(next, store.sharedLinksDisabled)
+		store.mu.Unlock()
+		return viewer, nil
+	}
 	store.mu.Lock()
 	defer store.mu.Unlock()
 	store.checkedAt = time.Time{}
@@ -157,36 +304,48 @@ func (store *viewerStore) add(name, profile string) (Viewer, error) {
 			return Viewer{}, ErrViewerExists
 		}
 	}
-	random := make([]byte, 24)
-	if _, err := rand.Read(random); err != nil {
-		return Viewer{}, err
-	}
-	viewer := Viewer{Name: name, Profile: profile, Token: hex.EncodeToString(random), CreatedAt: time.Now().UTC()}
-	next := append(append([]Viewer(nil), store.viewers...), viewer)
-	sort.SliceStable(next, func(i, j int) bool {
-		return strings.ToLower(next[i].Name) < strings.ToLower(next[j].Name)
-	})
+	next := sortViewers(append(append([]Viewer(nil), store.viewers...), viewer))
 	if err := store.saveListLocked(next); err != nil {
 		return Viewer{}, fmt.Errorf("save viewers: %w", err)
 	}
-	store.viewers = next
+	store.replaceStateLocked(next, store.sharedLinksDisabled)
 	return viewer, nil
 }
 
 func (store *viewerStore) remove(name string) error {
+	name = strings.TrimSpace(name)
+	if store.backend != nil {
+		store.writeMu.Lock()
+		defer store.writeMu.Unlock()
+		ctx, cancel := context.WithTimeout(context.Background(), viewerBackendTimeout)
+		defer cancel()
+		if err := store.backend.Remove(ctx, name); err != nil {
+			return err
+		}
+		store.mu.Lock()
+		next := make([]Viewer, 0, len(store.viewers))
+		for _, existing := range store.viewers {
+			if !strings.EqualFold(existing.Name, name) {
+				next = append(next, existing)
+			}
+		}
+		store.replaceStateLocked(next, store.sharedLinksDisabled)
+		store.mu.Unlock()
+		return nil
+	}
 	store.mu.Lock()
 	defer store.mu.Unlock()
 	store.checkedAt = time.Time{}
 	store.reloadLocked()
 	for i, existing := range store.viewers {
-		if strings.EqualFold(existing.Name, strings.TrimSpace(name)) {
+		if strings.EqualFold(existing.Name, name) {
 			next := make([]Viewer, 0, len(store.viewers)-1)
 			next = append(next, store.viewers[:i]...)
 			next = append(next, store.viewers[i+1:]...)
 			if err := store.saveListLocked(next); err != nil {
 				return err
 			}
-			store.viewers = next
+			store.replaceStateLocked(next, store.sharedLinksDisabled)
 			return nil
 		}
 	}
@@ -198,6 +357,12 @@ func (store *viewerStore) sharedLinksEnabled() bool {
 	if store == nil {
 		return true
 	}
+	if store.backend != nil {
+		store.mu.RLock()
+		disabled := store.sharedLinksDisabled
+		store.mu.RUnlock()
+		return !disabled
+	}
 	store.mu.Lock()
 	defer store.mu.Unlock()
 	store.reloadLocked()
@@ -207,11 +372,24 @@ func (store *viewerStore) sharedLinksEnabled() bool {
 // setSharedLinksEnabled turns the profile-wide shared links on or off while
 // keeping every personal viewer token active.
 func (store *viewerStore) setSharedLinksEnabled(enabled bool) error {
+	disabled := !enabled
+	if store.backend != nil {
+		store.writeMu.Lock()
+		defer store.writeMu.Unlock()
+		ctx, cancel := context.WithTimeout(context.Background(), viewerBackendTimeout)
+		defer cancel()
+		if err := store.backend.SetSharedLinksDisabled(ctx, disabled); err != nil {
+			return fmt.Errorf("save viewer settings: %w", err)
+		}
+		store.mu.Lock()
+		store.sharedLinksDisabled = disabled
+		store.mu.Unlock()
+		return nil
+	}
 	store.mu.Lock()
 	defer store.mu.Unlock()
 	store.checkedAt = time.Time{}
 	store.reloadLocked()
-	disabled := !enabled
 	if err := store.saveStateLocked(store.viewers, disabled); err != nil {
 		return fmt.Errorf("save viewer settings: %w", err)
 	}

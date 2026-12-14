@@ -222,6 +222,7 @@ methods at the snapshot. Group by file:
 | `notificationstore/` | Destinations + deliveries (8). |
 | `importliststore/` | Lists/snapshots/items (9). |
 | `backupstore/` | Backup records + verified downloads (7). |
+| `accountstore/` | Personal Stremio/Nuvio viewers (sealed tokens + SHA-256 hashes) and addon link settings (8). |
 | `commission.go` | Staged Newznab commissioning completion. |
 | `prowlarr.go` | Backup imports + candidate approval. |
 | `failure_recovery_integration_test.go`, `held_recovery_integration_test.go`, `legacy_exhausted_round_recovery_migration_integration_test.go` | Recovery migrations/tests. |
