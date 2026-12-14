@@ -57,6 +57,7 @@ const routes: Array<[RegExp, (url: URL) => unknown]> = [
   [/^\/api\/v1\/system\/info$/, () => ({ version: "test", owner_only: true, browser_auth: "cosmos", api_auth: "bearer", seerr_webhook_enabled: true, metadata_providers: {}, recycle_retention_days: 30, checked_at: now })],
   [/^\/api\/v1\/system\/queue$/, () => ({ checked_at: now, due: 0, scheduled: 1, leased: 0, retrying: 0, completed_last_10m: 4, completed_last_hour: 20, by_type: [{ event_type: "workflow.search_requested", due: 0, scheduled: 1, leased: 0, retrying: 0 }] })],
   [/^\/api\/v1\/support\/tickets$/, () => []],
+  [/^\/api\/v1\/streaming\/release-bans$/, () => []],
   [/^\/api\/v1\/system\/tasks$/, () => ({ event_types: [{ event_type: "plex.scan_requested", pending: 2, due: 1, retrying: 0, completed: 40, highest_attempts: 1, latest_at: now }] })],
   [/^\/api\/v1\/files$/, () => []],
   [/^\/api\/v1\/wanted$/, () => []],

@@ -2222,6 +2222,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/streaming/release-bans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Releases the owner banned from Nuvio/Stremio
+         * @description No state change and no provider contact. Always safe.
+         */
+        get: operations["listReleaseBans"];
+        put?: never;
+        /**
+         * Ban a release from Nuvio/Stremio for good
+         * @description Matched by normalized release name across every profile and indexer, so copies on other indexers are hidden too. Takes effect at once for new source lists.
+         *
+         *     Changes Media Manager state or queues local work. Audited.
+         */
+        post: operations["banRelease"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/streaming/release-bans/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Lift a release ban
+         * @description Changes Media Manager state or queues local work. Audited.
+         */
+        delete: operations["unbanRelease"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/streaming/releases/{id}/nzb": {
         parameters: {
             query?: never;
@@ -4371,6 +4417,10 @@ export interface components {
         ReinspectRetainedMovieInput: {
             job_id?: string;
         };
+        ReleaseBanInput: {
+            reason?: string;
+            release?: string;
+        };
         Releases_DecisionExplanation: {
             evidence?: components["schemas"]["Releases_EvidenceView"][];
             evidence_scope?: string;
@@ -4678,6 +4728,13 @@ export interface components {
         Stremio_ReasonCount: {
             count?: number;
             reason?: string;
+        };
+        Stremio_ReleaseBan: {
+            /** Format: date-time */
+            created_at?: string;
+            key?: string;
+            reason?: string;
+            release?: string;
         };
         Stremio_SearchProvider: {
             found?: number;
@@ -8903,6 +8960,103 @@ export interface operations {
                     "application/json": components["schemas"]["Envelope"] & {
                         data?: components["schemas"]["Acquisition_SourceProbeResult"];
                     };
+                };
+            };
+            /** @description Error with a stable code. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listReleaseBans: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. 202 means the work was queued; 204 means an idempotent no-op. */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"] & {
+                        data?: components["schemas"]["Stremio_ReleaseBan"][];
+                    };
+                };
+            };
+            /** @description Error with a stable code. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    banRelease: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReleaseBanInput"];
+            };
+        };
+        responses: {
+            /** @description Success. 202 means the work was queued; 204 means an idempotent no-op. */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"] & {
+                        data?: components["schemas"]["Stremio_ReleaseBan"];
+                    };
+                };
+            };
+            /** @description Error with a stable code. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    unbanRelease: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. 202 means the work was queued; 204 means an idempotent no-op. */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"];
                 };
             };
             /** @description Error with a stable code. */

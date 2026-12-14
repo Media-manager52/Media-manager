@@ -267,6 +267,8 @@ type Options struct {
 	SupportBackend SupportBackend
 	// WatchlistBackend stores Min liste per person.
 	WatchlistBackend WatchlistBackend
+	// ReleaseBanBackend stores releases the owner banned from Nuvio/Stremio.
+	ReleaseBanBackend ReleaseBanBackend
 	// ReleaseHealthBackend persists Usenet release health in PostgreSQL when
 	// configured; when nil, release-health.json is used.
 	ReleaseHealthBackend ReleaseHealthBackend
@@ -335,6 +337,8 @@ func token(setting, file string) (string, error) {
 // Server is the running addon: its HTTP server, its install links, and what
 // Media Manager's website shows and changes (playback, viewers).
 type Server struct {
+	// bans stores owner release bans (nil without PostgreSQL).
+	bans     ReleaseBanBackend
 	profiles []*addon
 	ctx      context.Context
 	secrets  Secrets
@@ -522,10 +526,14 @@ func NewServer(ctx context.Context, options Options) (*Server, error) {
 		}
 	}
 	logf("Media Manager addon %s ready on %s with %d profile(s)", addonVersion, configs[0].ListenAddr, len(profiles))
-	return &Server{HTTP: &http.Server{
+	server := &Server{HTTP: &http.Server{
 		Addr:              configs[0].ListenAddr,
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       2 * time.Minute,
-	}, profiles: profiles, ctx: ctx, secrets: options.Secrets, Links: links, tracker: tracker, viewers: viewers, bases: bases}, nil
+	}, profiles: profiles, ctx: ctx, secrets: options.Secrets, Links: links, tracker: tracker, viewers: viewers, bases: bases, bans: options.ReleaseBanBackend}
+	if err := server.reloadReleaseBans(ctx); err != nil {
+		logf("release bans: %v", err)
+	}
+	return server, nil
 }

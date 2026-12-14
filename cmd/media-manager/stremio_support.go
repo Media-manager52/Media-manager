@@ -78,3 +78,26 @@ func (b pgWatchlistBackend) ProfileTitles(ctx context.Context, profile string, l
 	}
 	return out, nil
 }
+
+// pgReleaseBanBackend stores the owner's Nuvio/Stremio release bans.
+type pgReleaseBanBackend struct{ store *postgres.Store }
+
+func (b pgReleaseBanBackend) List(ctx context.Context) ([]stremio.ReleaseBan, error) {
+	bans, err := b.store.ReleaseBans(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]stremio.ReleaseBan, 0, len(bans))
+	for _, ban := range bans {
+		out = append(out, stremio.ReleaseBan{Key: ban.TitleKey, Release: ban.ReleaseTitle, Reason: ban.Reason, CreatedAt: ban.CreatedAt})
+	}
+	return out, nil
+}
+
+func (b pgReleaseBanBackend) Add(ctx context.Context, ban stremio.ReleaseBan) error {
+	return b.store.AddReleaseBan(ctx, streamingstore.ReleaseBan{TitleKey: ban.Key, ReleaseTitle: ban.Release, Reason: ban.Reason}, time.Now())
+}
+
+func (b pgReleaseBanBackend) Remove(ctx context.Context, key string) error {
+	return b.store.RemoveReleaseBan(ctx, key)
+}
