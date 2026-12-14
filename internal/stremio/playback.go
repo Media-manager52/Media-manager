@@ -133,14 +133,14 @@ func (tracker *playbackTracker) session(key string) (PlaybackSession, bool) {
 	return session.PlaybackSession, true
 }
 
-// known reports whether an active, described live session already tracks key.
+// known reports whether an active, titled live session already tracks key.
 func (tracker *playbackTracker) known(key string) bool {
 	tracker.mu.Lock()
 	defer tracker.mu.Unlock()
 	tracker.loadLocked()
 	tracker.expireLocked(tracker.now())
 	session, ok := tracker.sessions[key]
-	return ok && (session.Title != "" || session.Source != "")
+	return ok && session.Title != ""
 }
 
 func fillPlaybackInfoFromSession(info playbackInfo, prev PlaybackSession) playbackInfo {
@@ -212,9 +212,21 @@ func (tracker *playbackTracker) begin(key string, viewer requestViewer, info pla
 			StartedAt: now,
 		}, burstStartAt: now}
 		tracker.sessions[key] = session
-	} else if len(session.samples) == 0 || now.Sub(session.samples[len(session.samples)-1].at) > playbackRateWindow {
-		session.burstStartAt = now
-		session.burstStartSent = session.BytesSent
+	} else {
+		if session.Title == "" && info.Title != "" {
+			filled := fillPlaybackInfoFromSession(info, session.PlaybackSession)
+			session.Kind, session.Title, session.Year = filled.Kind, filled.Title, filled.Year
+			session.Season, session.Episode, session.IMDb = filled.Season, filled.Episode, filled.IMDb
+			session.Poster, session.Release, session.Source = filled.Poster, filled.Release, filled.Source
+			session.Quality, session.DurationSeconds = filled.Quality, filled.DurationSeconds
+			if session.SizeBytes == 0 {
+				session.SizeBytes = filled.SizeBytes
+			}
+		}
+		if len(session.samples) == 0 || now.Sub(session.samples[len(session.samples)-1].at) > playbackRateWindow {
+			session.burstStartAt = now
+			session.burstStartSent = session.BytesSent
+		}
 	}
 	session.open++
 	session.LastActivity = now

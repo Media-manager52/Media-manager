@@ -568,6 +568,10 @@ func (a *addon) ufcMetaResponse(w http.ResponseWriter, r *http.Request, id strin
 // ufcFolder is the UFC tile: big events (numbered cards and specials) and
 // Fight Nights as tabs, with the newest card's artwork as its cover.
 func (a *addon) ufcFolder(ctx context.Context) (nuvioFolder, bool) {
+	return a.ufcFolderWithArt(ctx, a.loadArtManifest())
+}
+
+func (a *addon) ufcFolderWithArt(ctx context.Context, art map[string]artEntry) (nuvioFolder, bool) {
 	if !a.ufcEnabled() {
 		return nuvioFolder{}, false
 	}
@@ -575,6 +579,9 @@ func (a *addon) ufcFolder(ctx context.Context) (nuvioFolder, bool) {
 		{Provider: "addon", AddonID: a.manifestID(), Type: ufcShelf, CatalogID: ufcBigEventsRowID()},
 		{Provider: "addon", AddonID: a.manifestID(), Type: ufcShelf, CatalogID: ufcFightNightRowID()},
 	}}
+	if a.hasCompleteArt(folder.ID, art) {
+		return folder, true
+	}
 	events, _ := a.ufcEvents(ctx)
 	today := ufcAiredToday(time.Now())
 	for _, event := range events {

@@ -364,6 +364,10 @@ func (a *addon) wrestlingWeekly(ctx context.Context, p wrestlingPromotion) ([]ma
 // promotion with its big events and weekly shows as tabs. The tile shows the
 // newest event's backdrop.
 func (a *addon) wrestlingCollection(ctx context.Context) (nuvioCollection, bool) {
+	return a.wrestlingCollectionWithArt(ctx, a.loadArtManifest())
+}
+
+func (a *addon) wrestlingCollectionWithArt(ctx context.Context, art map[string]artEntry) (nuvioCollection, bool) {
 	collection := nuvioCollection{ID: nuvioWrestlingCollectionID, Title: "Kampsport", FocusGlowEnabled: true, ViewMode: "TABBED_GRID", Folders: []nuvioFolder{}}
 	for _, p := range wrestlingPromotions {
 		if !a.wrestlingEnabled() {
@@ -373,15 +377,17 @@ func (a *addon) wrestlingCollection(ctx context.Context) (nuvioCollection, bool)
 			{Provider: "addon", AddonID: a.manifestID(), Type: p.Name, CatalogID: wrestlingEventsRowID(p)},
 			{Provider: "addon", AddonID: a.manifestID(), Type: p.Name, CatalogID: wrestlingWeeklyRowID(p)},
 		}}
-		for _, meta := range a.wrestlingMetas(ctx, p, "movie") {
-			if background, _ := meta["background"].(string); background != "" {
-				folder.CoverImageURL, folder.HeroBackdropURL, folder.CoverEmoji = background, background, ""
-				break
+		if !a.hasCompleteArt(folder.ID, art) {
+			for _, meta := range a.wrestlingMetas(ctx, p, "movie") {
+				if background, _ := meta["background"].(string); background != "" {
+					folder.CoverImageURL, folder.HeroBackdropURL, folder.CoverEmoji = background, background, ""
+					break
+				}
 			}
 		}
 		collection.Folders = append(collection.Folders, folder)
 	}
-	if folder, ok := a.ufcFolder(ctx); ok {
+	if folder, ok := a.ufcFolderWithArt(ctx, art); ok {
 		collection.Folders = append(collection.Folders, folder)
 	}
 	if folder, ok := a.boxingFolder(); ok {

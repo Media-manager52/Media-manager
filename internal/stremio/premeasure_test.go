@@ -91,6 +91,7 @@ func newPremeasureAddonKind(t *testing.T, m *premeasureMM, language, kind string
 	t.Helper()
 	premeasurePoll, premeasureMeasureWait = 5*time.Millisecond, 2*time.Second
 	t.Cleanup(func() { premeasurePoll, premeasureMeasureWait = 4*time.Second, 100*time.Second })
+	t.Cleanup(setPremeasureSearchGap(0))
 	if m.root == "" {
 		m.root = t.TempDir()
 	}
@@ -779,5 +780,73 @@ func TestMeasurableCopyKeepsTheCardsOwnCopyOnATie(t *testing.T) {
 	u.reserve.budgets["Two"] = indexerBudget{Indexer: "Two", Enabled: true, Grabs: budgetCount{Limit: 50, Remaining: 40}}
 	if id, ok := u.measurableCopy(film, card, true); !ok || id != idEnglish {
 		t.Fatalf("picked %s ok=%v, want the card's own copy on a tie", id, ok)
+	}
+}
+
+func TestPremeasureSearchSpacingPreventsConcurrentCollisions(t *testing.T) {
+	t.Cleanup(setPremeasureSearchGap(60 * time.Millisecond))
+	var mu sync.Mutex
+	var hits []time.Time
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/streaming/search" {
+			mu.Lock()
+			hits = append(hits, time.Now())
+			mu.Unlock()
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{
+				"providers": []map[string]any{{"name": "NZBgeek", "state": "complete"}},
+				"releases":  []any{},
+			}})
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer server.Close()
+
+	makeAddon := func(imdb string) *addon {
+		snap := filepath.Join(t.TempDir(), "snapshot.json")
+		body, _ := json.Marshal(map[string]any{"catalogs": map[string]any{
+			"row": []map[string]any{{"id": imdb, "type": "movie", "name": "Film " + imdb, "releaseInfo": "2024"}},
+		}})
+		if err := os.WriteFile(snap, body, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		cfg := config{UsenetEnabled: true, UsenetStateDir: t.TempDir(), AltMountRoot: t.TempDir(), MMBaseURL: server.URL, MMOwnerToken: "owner", AddonToken: testToken, CatalogSnapshot: snap}
+		return newAddon(cfg, newMediaManager(server.URL, "owner", server.Client()), cinemeta{})
+	}
+	a1 := makeAddon("tt0000011")
+	a2 := makeAddon("tt0000012")
+
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		if _, err := a1.usenet.premeasureSearch(t.Context(), target{Kind: "movie", IMDb: "tt0000011"}); err != nil {
+			t.Errorf("search 1: %v", err)
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		if _, err := a2.usenet.premeasureSearch(t.Context(), target{Kind: "movie", IMDb: "tt0000012"}); err != nil {
+			t.Errorf("search 2: %v", err)
+		}
+	}()
+	wg.Wait()
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(hits) != 2 {
+		t.Fatalf("expected 2 searches, got %d", len(hits))
+	}
+	if delta := hits[1].Sub(hits[0]); delta < 45*time.Millisecond {
+		t.Fatalf("concurrent premeasure searches collided: delta=%v, want >= 45ms", delta)
+	}
+
+	// Context cancellation stops waiting promptly instead of blocking for the gap.
+	setPremeasureSearchGap(5 * time.Second)
+	_ = waitPremeasureSearchSlot(t.Context()) // consumes immediate slot
+	cancelCtx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+	defer cancel()
+	if err := waitPremeasureSearchSlot(cancelCtx); err == nil {
+		t.Fatal("expected cancelled context to abort premeasure search wait")
 	}
 }

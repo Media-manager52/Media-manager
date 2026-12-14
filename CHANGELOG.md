@@ -10,6 +10,9 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ### Changed
 
+- Nuvio collection builds skip remote TMDB, Wikipedia and UFC artwork lookups when local tile art and hero backdrops already exist, and `ready-movies`/`ready-series` checks run outside the pre-measure lock with fast manifest probing.
+- Background pre-measuring spaces consecutive searches past the indexer pacing interval across profiles so parallel runs do not collide into the browse soft deadline.
+- Indexer allowance reads (`StreamingGrabAllowances`, `IndexerUsages`, and `GET /api/v1/streaming/budgets`) batch provider limit and reservation queries instead of querying per indexer.
 - The overview counts covered seasons in bulk and loads workflow details only for the requested page. The overview, work and queue screens show when background processing is disabled.
 - The catalog screen filters rows by name or library and fetches titles only when a row opens. Menu and overview polls request only live playback sessions.
 
@@ -17,6 +20,8 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ### Fixed
 
+- Pre-measured single-episode TV series (`S01E01`, etc.) now appear in Nuvio's `Klar med det samme · Serier` (`ready-series`) instead of being misclassified as movies and filtered out or leaked into `ready-movies`.
+- Live playback sessions created without a title now stay open to metadata backfill on subsequent range requests.
 - A small, isolated read near the end of a movie or episode no longer moves an early playback position to the end. Progress still reflects bytes read by the player and can include buffered media.
 
 - Nuvio ready-first lists keep a valid preview available while the search runs. They wait up to 300 ms for ordinary ready files, up to 1.2 seconds when a higher resolution needs an HD alternative, and no extra time when both tiers are ready.

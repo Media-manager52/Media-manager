@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -68,7 +69,56 @@ var (
 	// premeasureVisibleWait is how long a just-prepared file may take to
 	// appear on the AltMount mount.
 	premeasureVisibleWait = 10 * time.Second
+	// premeasureSearchGap spaces consecutive background pre-measure searches
+	// across profiles just past the 3 s Newznab pacing floor so parallel night
+	// workers and startup runs do not collide into the 2.5 s browse soft
+	// deadline and stall for premeasureIncompleteWait. Live viewer searches
+	// never use this gate.
+	premeasureSearchGap    = 3200 * time.Millisecond
+	premeasureSearchGateMu sync.Mutex
+	premeasureNextSearchAt time.Time
 )
+
+func setPremeasureSearchGap(gap time.Duration) func() {
+	premeasureSearchGateMu.Lock()
+	prevGap := premeasureSearchGap
+	premeasureSearchGap = gap
+	premeasureNextSearchAt = time.Time{}
+	premeasureSearchGateMu.Unlock()
+	return func() {
+		premeasureSearchGateMu.Lock()
+		premeasureSearchGap = prevGap
+		premeasureNextSearchAt = time.Time{}
+		premeasureSearchGateMu.Unlock()
+	}
+}
+
+func waitPremeasureSearchSlot(ctx context.Context) error {
+	premeasureSearchGateMu.Lock()
+	gap := premeasureSearchGap
+	if gap <= 0 {
+		premeasureSearchGateMu.Unlock()
+		return ctx.Err()
+	}
+	now := time.Now()
+	wait := time.Until(premeasureNextSearchAt)
+	if wait < 0 {
+		wait = 0
+	}
+	premeasureNextSearchAt = now.Add(wait + gap)
+	premeasureSearchGateMu.Unlock()
+	if wait == 0 {
+		return ctx.Err()
+	}
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
+}
 
 // Outcomes of one film in a night's report.
 const (
@@ -308,9 +358,13 @@ func (a *addon) noteKidsList(ctx context.Context, t target, streams []map[string
 	go a.usenet.noteList(ctx, t, streams, danish)()
 }
 
-// premeasureSearch is the film's search, asked again when a slow provider
-// was still loading, so its Danish uploads are not missed.
+// premeasureSearch is the film's search, paced past the indexer interval and
+// asked again when a slow provider was still loading, so its uploads are not
+// missed.
 func (u *usenetService) premeasureSearch(ctx context.Context, t target) ([]streamEntry, error) {
+	if err := waitPremeasureSearchSlot(ctx); err != nil {
+		return nil, err
+	}
 	entries, err := u.searchEntries(ctx, t)
 	key := t.Kind + ":" + t.stremioID()
 	for again := 0; err == nil && again < 2 && u.wasIncomplete(key); again++ {
@@ -318,6 +372,9 @@ func (u *usenetService) premeasureSearch(ctx context.Context, t target) ([]strea
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		case <-time.After(premeasureIncompleteWait):
+		}
+		if err := waitPremeasureSearchSlot(ctx); err != nil {
+			return nil, err
 		}
 		entries, err = u.searchEntries(ctx, t)
 	}

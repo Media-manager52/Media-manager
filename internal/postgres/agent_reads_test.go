@@ -1,6 +1,12 @@
 package postgres
 
-import "testing"
+import (
+	"testing"
+	"time"
+
+	"github.com/media-manager/media-manager/internal/indexers"
+	"uuid"
+)
 
 func TestAcquiringWorkflowPagesCombineStates(t *testing.T) {
 	f := newFailureRecoveryFixture(t)
@@ -58,5 +64,72 @@ func TestWorkflowSummaryPageKeepsOrderAndAppliesFiltersBeforeLimit(t *testing.T)
 	attention, err := f.store.ListWorkflowSummariesPage(f.ctx, 1, 0, true, "", true)
 	if err != nil || len(attention) != 1 || attention[0].State != "needs_attention" {
 		t.Fatal(err, attention)
+	}
+}
+
+func TestStreamingBudgetsMatchesIndexerUsagesAndBatchAllowances(t *testing.T) {
+	f := newFailureRecoveryFixture(t)
+	now := time.Now().UTC().Truncate(time.Second)
+
+	// Add a second enabled indexer (OldBoys) alongside the fixture's Newznab indexer.
+	oldBoysID := uuid.NewV7()
+	const oldBoysName = "OldBoys Batch"
+	if _, err := f.store.Pool.Exec(f.ctx,
+		`INSERT INTO integration_instances(id,kind,name,enabled,is_default,config,secret_ref,created_at,updated_at) VALUES($1,'oldboys',$2,true,false,$3::jsonb,'',$4,$4)`,
+		oldBoysID.String(), oldBoysName, `{"base_url":"https://oldboys.example","mode":"oldboys_filter","mode_verified":true,"query_limit":500,"grab_limit":100,"budget_window_seconds":86400}`, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.store.ReserveIndexerRequest(f.ctx, f.indexer.ID.String(), "query", 1000, 24*time.Hour, now.Add(-10*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.store.ReserveIndexerRequest(f.ctx, f.indexer.ID.String(), "grab", 100, 24*time.Hour, now.Add(-5*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.store.ReserveIndexerRequest(f.ctx, oldBoysID.String(), "grab", 100, 24*time.Hour, now.Add(-2*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.store.SaveProviderLimits(f.ctx, f.indexer.ID.String(), indexers.ProviderLimits{
+		ObservedAt: now.Add(-30 * time.Minute),
+		QueryUsed:  12, QueryMax: 1000,
+		GrabUsed: 4, GrabMax: 50,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	usages, err := f.store.IndexerUsages(f.ctx, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	budgets, err := f.store.StreamingBudgets(f.ctx, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(budgets) != len(usages) {
+		t.Fatalf("StreamingBudgets len=%d != IndexerUsages len=%d", len(budgets), len(usages))
+	}
+	for i := range usages {
+		if budgets[i].ID != usages[i].ID || budgets[i].Name != usages[i].Name || budgets[i].Enabled != usages[i].Enabled {
+			t.Fatalf("row %d identity mismatch: budget=%+v usage=%+v", i, budgets[i], usages[i])
+		}
+		if budgets[i].EffectiveBudget == nil || usages[i].EffectiveBudget == nil {
+			t.Fatalf("row %d missing EffectiveBudget", i)
+		}
+		if budgets[i].EffectiveBudget.Queries.Used != usages[i].EffectiveBudget.Queries.Used ||
+			budgets[i].EffectiveBudget.Queries.Remaining != usages[i].EffectiveBudget.Queries.Remaining ||
+			budgets[i].EffectiveBudget.Grabs.Used != usages[i].EffectiveBudget.Grabs.Used ||
+			budgets[i].EffectiveBudget.Grabs.Remaining != usages[i].EffectiveBudget.Grabs.Remaining {
+			t.Fatalf("row %d allowance mismatch: budget=%+v usage=%+v", i, budgets[i].EffectiveBudget, usages[i].EffectiveBudget)
+		}
+	}
+
+	grabs, err := f.store.StreamingGrabAllowances(f.ctx, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := grabs[oldBoysName]; got.Blocked || got.Used != 1 || got.Remaining != 99 {
+		t.Fatalf("OldBoys grab allowance=%+v, want used=1 remaining=99", got)
+	}
+	if got := grabs[f.indexer.Name]; got.Blocked || got.Used != 5 || got.Remaining != 45 {
+		t.Fatalf("Newznab grab allowance=%+v, want used=5 (4 stated + 1 since) remaining=45", got)
 	}
 }

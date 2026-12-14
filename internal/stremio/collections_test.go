@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -300,5 +301,71 @@ func TestHubCollectionDeduplicatesIdenticalTabLabels(t *testing.T) {
 	got := col.Folders[0].Sources
 	if len(got) != 2 || got[0].CatalogID != "row-a" || got[1].CatalogID != "row-c" {
 		t.Fatalf("expected duplicate tab label to be dropped, got %+v", got)
+	}
+}
+
+func TestCollectionsSkipRemoteArtworkWhenLocalArtIsComplete(t *testing.T) {
+	dir := t.TempDir()
+	state := t.TempDir()
+	artDir := filepath.Join(state, "art")
+	if err := os.MkdirAll(artDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"mm-danish-movies", "mm-wrestling-wwe", "mm-wrestling-aew", "mm-ufc"} {
+		if err := os.WriteFile(filepath.Join(artDir, id+".jpg"), []byte("jpeg"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	artJSON := `{
+		"mm-danish-movies":{"hero":"https://image.tmdb.org/t/p/w1280/dk.jpg"},
+		"mm-wrestling-wwe":{"hero":"https://image.tmdb.org/t/p/w1280/wwe.jpg"},
+		"mm-wrestling-aew":{"hero":"https://image.tmdb.org/t/p/w1280/aew.jpg"},
+		"mm-ufc":{"hero":"https://image.tmdb.org/t/p/w1280/ufc.jpg"}
+	}`
+	if err := os.WriteFile(filepath.Join(artDir, "art.json"), []byte(artJSON), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	configPath := filepath.Join(dir, "catalogs.json")
+	snapshotPath := filepath.Join(dir, "snapshot.json")
+	if err := os.WriteFile(configPath, []byte(`{"libraries":[
+		{"id":"danish-movies","name":"Danske film","type":"movie","rows":[{"id":"dk-new","name":"Nye danske film","home":true}]}
+	]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(snapshotPath, []byte(`{"source":"test","catalogs":{"dk-new":[{"id":"tt1","type":"movie","name":"Druk"}]}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var remoteCalls atomic.Int32
+	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		remoteCalls.Add(1)
+		http.Error(w, "unexpected remote artwork lookup: "+r.URL.Path, http.StatusInternalServerError)
+	}))
+	defer remote.Close()
+
+	a := newAddon(config{
+		AddonToken:      testToken,
+		PublicBaseURL:   "https://stremio.example.test",
+		UsenetStateDir:  state,
+		CatalogConfig:   configPath,
+		CatalogSnapshot: snapshotPath,
+	}, nil, cinemeta{})
+	a.tmdb = newTMDBResolver(remote.URL, "token")
+	a.wrestling.wikiURL = remote.URL
+	a.ufc.client = remote.Client()
+	a.ufc.eventsURL = remote.URL
+	a.ufc.artworkURL = remote.URL
+
+	server := httptest.NewServer(a.routes())
+	defer server.Close()
+	response, body := get(t, server.URL+"/"+testToken+"/collections.json")
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("collections status=%d body=%s", response.StatusCode, body)
+	}
+	if remoteCalls.Load() != 0 {
+		t.Fatalf("expected 0 remote artwork calls when local art is complete, got %d", remoteCalls.Load())
+	}
+	if !strings.Contains(body, `"coverImageUrl":"https://stremio.example.test/`+testToken+`/art/mm-danish-movies.jpg"`) ||
+		!strings.Contains(body, `"heroBackdropUrl":"https://image.tmdb.org/t/p/w1280/ufc.jpg"`) {
+		t.Fatalf("expected local tile and hero art in collections: %s", body)
 	}
 }
