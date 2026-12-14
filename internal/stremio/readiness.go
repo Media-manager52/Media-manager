@@ -79,7 +79,7 @@ func (server *Server) Readiness() []StreamingReadiness {
 				}
 				entry := SearchReport{Title: report.Title, Episode: report.Episode, At: report.At, Providers: []SearchProvider{}}
 				for _, p := range report.Providers {
-					entry.Providers = append(entry.Providers, SearchProvider{Name: p.Name, Status: p.Status, Found: p.Found, Listed: p.Listed})
+					entry.Providers = append(entry.Providers, SearchProvider(p))
 				}
 				status.Searches = append(status.Searches, entry)
 			}
