@@ -4,6 +4,7 @@ import { useState } from "react"
 import { Link } from "react-router"
 
 import { loadNuvioCollections, removeTileArt, setTileHero, uploadTileArt, type NuvioTile } from "@/api/client"
+import { NuvioProfilesCard } from "@/components/nuvio-profiles"
 import { useToast } from "@/components/toast"
 import { Button, Card, CardHeader, ErrorBox, ListSkeleton, PageHeader, Segmented } from "@/components/ui"
 import { errorMessage } from "@/i18n"
@@ -76,6 +77,7 @@ export function CollectionsEditorPage() {
         description="Fliserne i Nuvio. Giv en flise sit eget billede (JPEG, 16:9, fx 1280 × 720) eller logo (PNG med gennemsigtig baggrund). Nuvio henter nye billeder inden for et døgn."
         actions={<Link to="/kataloger" className="text-sm font-medium text-accent-strong hover:underline">Tilbage til Kataloger</Link>}
       />
+      <NuvioProfilesCard />
       <Segmented label="Profil" value={profile} onChange={setProfile} options={[{ value: "main", label: "Voksen" }, { value: "kids", label: "Børn og Unge" }]} />
       {collections.error ? <ErrorBox error={collections.error} retry={() => collections.refetch()} /> : null}
       {collections.isPending ? <Card><ListSkeleton rows={4} /></Card> : null}

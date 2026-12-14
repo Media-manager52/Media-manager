@@ -1291,6 +1291,14 @@
         },
         "type": "object"
       },
+      "NuvioSyncInput": {
+        "properties": {
+          "mode": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "Oldboyscredentials_Credentials": {
         "properties": {
           "api_token": {
@@ -3751,6 +3759,60 @@
           },
           "reason": {
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Stremio_NuvioSyncOrder": {
+        "properties": {
+          "mode": {
+            "type": "string"
+          },
+          "requested_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Stremio_NuvioSyncRun": {
+        "properties": {
+          "finished_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "output": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "requested_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Stremio_NuvioSyncStatus": {
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "last": {
+            "$ref": "#/components/schemas/Stremio_NuvioSyncRun"
+          },
+          "pending": {
+            "$ref": "#/components/schemas/Stremio_NuvioSyncOrder"
           }
         },
         "type": "object"
@@ -11996,6 +12058,106 @@
           }
         },
         "summary": "Use an own picture for a Nuvio tile: kind cover (JPEG) or logo (PNG)",
+        "tags": [
+          "system"
+        ],
+        "x-mm-auth": "owner",
+        "x-mm-effect": "write"
+      }
+    },
+    "/api/v1/system/nuvio-profiles": {
+      "get": {
+        "description": "No state change and no provider contact. Always safe.",
+        "operationId": "nuvioSyncStatus",
+        "responses": {
+          "2XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Stremio_NuvioSyncStatus"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success. 202 means the work was queued; 204 means an idempotent no-op."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error with a stable code."
+          }
+        },
+        "summary": "Whether the Nuvio profile helper is installed, a waiting request and the last result",
+        "tags": [
+          "system"
+        ],
+        "x-mm-auth": "owner",
+        "x-mm-effect": "read"
+      },
+      "post": {
+        "description": "Media Manager only writes a request file; a helper on the host runs the profile tool and writes the result. 409 bridge_missing without the helper, bridge_busy while a request waits.\n\nChanges Media Manager state or queues local work. Audited.",
+        "operationId": "requestNuvioSync",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NuvioSyncInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "2XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Stremio_NuvioSyncOrder"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success. 202 means the work was queued; 204 means an idempotent no-op."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error with a stable code."
+          }
+        },
+        "summary": "Ask the host's Nuvio profile helper to check or update every Nuvio profile",
         "tags": [
           "system"
         ],

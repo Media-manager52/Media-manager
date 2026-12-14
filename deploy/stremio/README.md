@@ -102,6 +102,16 @@ Compose install.
    seconds; the log is `refresh.log` beside the snapshot. `STREMIO_CATALOG_REFRESH=off` leaves
    the snapshots to an outside job such as `deploy/stremio/scripts/refresh-catalog-snapshot.sh`.
 
+## Updating Nuvio profiles from the website (optional)
+
+If Nuvio profiles are managed with a profile tool on the host (for example the owner's
+`nuvio-sync.mjs check|apply` in a Nuvio Account Manager container), **Kataloger → Samlinger →
+Nuvio-profiler** can run it. Media Manager never runs the tool itself: it writes
+`<stremio data>/nuvio-sync/request.json` (`{"mode":"check"|"apply"}`); a helper on the host
+(for example a systemd path unit) runs the tool and writes `result.json` (`mode`, `finished_at`,
+`ok`, `summary`, `output` lines) and removes the request. The card is shown only when the helper
+has created `nuvio-sync/enabled`.
+
 ## Who watches what
 
 **Afspilning** on the website is a live playback dashboard (refreshed automatically while active):

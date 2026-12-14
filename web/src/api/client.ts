@@ -582,3 +582,8 @@ export const removeTileArt = (profile: string, tile: string, kind: "cover" | "lo
   requestJSON<void>(`/api/v1/system/nuvio-collections/${profile}/tiles/${encodeURIComponent(tile)}/${kind}`, { method: "DELETE" })
 export const setTileHero = (profile: string, tile: string, hero: string) =>
   requestJSON<void>(`/api/v1/system/nuvio-collections/${profile}/tiles/${encodeURIComponent(tile)}/hero`, { method: "PUT", body: JSON.stringify({ hero }) })
+
+export type NuvioSyncRun = { mode: "check" | "apply"; requested_at?: string; finished_at: string; ok: boolean; summary: string; output: string[] }
+export type NuvioSyncStatus = { available: boolean; pending?: { mode: "check" | "apply"; requested_at: string }; last?: NuvioSyncRun }
+export const loadNuvioSync = (signal?: AbortSignal) => requestJSON<NuvioSyncStatus>("/api/v1/system/nuvio-profiles", { signal })
+export const requestNuvioSync = (mode: "check" | "apply") => requestJSON<{ mode: string }>("/api/v1/system/nuvio-profiles", { method: "POST", body: JSON.stringify({ mode }) })
