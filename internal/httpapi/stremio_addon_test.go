@@ -46,6 +46,10 @@ func (f *fakeStremioControl) SetSharedLinksEnabled(v bool) error      { f.shared
 func (f *fakeStremioControl) RemoveViewer(string) error               { return nil }
 func (f *fakeStremioControl) Readiness() []stremio.StreamingReadiness { return nil }
 
+func (f *fakeStremioControl) RotateViewer(string) (stremio.ViewerLink, error) {
+	return stremio.ViewerLink{}, stremio.ErrViewerNotFound
+}
+
 func (f *fakeStremioControl) NuvioSync() stremio.NuvioSyncStatus { return stremio.NuvioSyncStatus{} }
 
 func (f *fakeStremioControl) RequestNuvioSync(string) (stremio.NuvioSyncOrder, error) {

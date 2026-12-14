@@ -58,6 +58,7 @@ type StremioControl interface {
 	Viewers() []stremio.ViewerLink
 	AddViewer(name, profile string, expiresAt *time.Time) (stremio.ViewerLink, error)
 	Readiness() []stremio.StreamingReadiness
+	RotateViewer(name string) (stremio.ViewerLink, error)
 	NuvioSync() stremio.NuvioSyncStatus
 	RequestNuvioSync(mode string) (stremio.NuvioSyncOrder, error)
 	Collections(ctx context.Context, profile string) ([]stremio.CollectionView, error)
@@ -412,5 +413,20 @@ func (server *Server) requestNuvioSync(writer http.ResponseWriter, request *http
 		writeError(writer, http.StatusInternalServerError, "bridge_failed", "the request could not be written")
 	default:
 		writeJSON(writer, http.StatusAccepted, dataEnvelope{Data: order})
+	}
+}
+
+func (server *Server) rotateStremioViewer(writer http.ResponseWriter, request *http.Request) {
+	if !server.requireStremio(writer) {
+		return
+	}
+	viewer, err := server.stremio.RotateViewer(request.PathValue("name"))
+	switch {
+	case errors.Is(err, stremio.ErrViewerNotFound):
+		writeError(writer, http.StatusNotFound, "not_found", "no viewer with that name")
+	case err != nil:
+		writeError(writer, http.StatusInternalServerError, "viewer_not_saved", "the new address could not be saved")
+	default:
+		writeJSON(writer, http.StatusOK, dataEnvelope{Data: viewer})
 	}
 }

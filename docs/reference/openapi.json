@@ -9819,6 +9819,62 @@
         "x-mm-effect": "write"
       }
     },
+    "/api/v1/settings/stremio/viewers/{name}/rotate": {
+      "post": {
+        "description": "The person keeps their settings, Min liste, reports and playback history. Install the new address on their devices.\n\nChanges Media Manager state or queues local work. Audited.",
+        "operationId": "rotateStremioViewer",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Stremio_ViewerLink"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success. 202 means the work was queued; 204 means an idempotent no-op."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error with a stable code."
+          }
+        },
+        "summary": "Give a person a new address; the old one stops working at once",
+        "tags": [
+          "settings"
+        ],
+        "x-mm-auth": "owner",
+        "x-mm-effect": "write"
+      }
+    },
     "/api/v1/settings/usenet-servers": {
       "get": {
         "description": "Read from the enabled default AltMount connection; the servers and their passwords live in AltMount only. password_set says whether AltMount holds a password; a password is never returned. 409 altmount_not_configured without one enabled AltMount connection; 502 altmount_unavailable when AltMount does not answer or refuses Media Manager's login.\n\nSends or queues requests to indexers, Seerr, Plex or metadata services; can spend provider budget.",

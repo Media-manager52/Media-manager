@@ -424,6 +424,15 @@ func (server *Server) AddViewer(name, profile string, expiresAt *time.Time) (Vie
 	return viewerLink(base, viewer), nil
 }
 
+// RotateViewer gives a person a new address; the old one stops at once.
+func (server *Server) RotateViewer(name string) (ViewerLink, error) {
+	viewer, err := server.viewers.rotate(name)
+	if err != nil {
+		return ViewerLink{}, err
+	}
+	return viewerLink(server.bases[addonProfile(viewer.Profile)], viewer), nil
+}
+
 // RemoveViewer stops a person's address from working.
 func (server *Server) RemoveViewer(name string) error {
 	return server.viewers.remove(name)

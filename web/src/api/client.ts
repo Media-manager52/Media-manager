@@ -587,3 +587,4 @@ export type NuvioSyncRun = { mode: "check" | "apply"; requested_at?: string; fin
 export type NuvioSyncStatus = { available: boolean; pending?: { mode: "check" | "apply"; requested_at: string }; last?: NuvioSyncRun }
 export const loadNuvioSync = (signal?: AbortSignal) => requestJSON<NuvioSyncStatus>("/api/v1/system/nuvio-profiles", { signal })
 export const requestNuvioSync = (mode: "check" | "apply") => requestJSON<{ mode: string }>("/api/v1/system/nuvio-profiles", { method: "POST", body: JSON.stringify({ mode }) })
+export const rotateStremioViewer = (name: string) => requestJSON<APIStremioViewer>(`/api/v1/settings/stremio/viewers/${encodeURIComponent(name)}/rotate`, { method: "POST" })

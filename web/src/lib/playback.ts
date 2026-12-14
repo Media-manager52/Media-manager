@@ -302,3 +302,25 @@ export function watchedTitleText(title: WatchedTitle): string {
   if (title.percent > 0) return title.percent < 2 ? "Kun startet" : `Stoppet ved ${Math.round(title.percent)} %`
   return `Set i ${formatPlayTime(title.seconds)}`
 }
+
+/** The network an address belongs to: IPv4 /24 or the first four IPv6 groups. */
+export function addressNetwork(address: string): string {
+  const ip = address.replace(/^\[|\]$/g, "").replace(/:\d+$/, (port) => (address.includes(".") ? "" : port))
+  if (ip.includes(".")) return ip.split(".").slice(0, 3).join(".")
+  return ip.split(":").slice(0, 4).join(":")
+}
+
+/** Networks each person watched from, by viewer name (shared links left out). */
+export function networksPerViewer(history: APIPlaybackSession[]): Map<string, number> {
+  const networks = new Map<string, Set<string>>()
+  for (const session of history) {
+    if (!session.viewer || !session.address) continue
+    const set = networks.get(session.viewer) ?? new Set<string>()
+    set.add(addressNetwork(session.address))
+    networks.set(session.viewer, set)
+  }
+  return new Map([...networks].map(([name, set]) => [name, set.size]))
+}
+
+/** From this many networks in a week a personal address looks shared. */
+export const sharedAddressNetworks = 4
