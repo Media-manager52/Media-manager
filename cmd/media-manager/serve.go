@@ -96,14 +96,16 @@ func serve(store *postgres.Store) error {
 	}
 	// Filled in when the built-in addon starts, before the API serves.
 	stremioInfo := &httpapi.StremioAddon{}
+	backgroundEnabled := backgroundTasksEnabled(os.Getenv("BACKGROUND_TASKS"))
 	api, err := httpapi.New(httpapi.Config{
-		OwnerToken: ownerToken, PlayerToken: playerToken, Version: version, Commit: commit,
+		BackgroundTasksEnabled: backgroundEnabled,
+		OwnerToken:             ownerToken, PlayerToken: playerToken, Version: version, Commit: commit,
 		Streaming: browseService, StreamPreparer: streamPreparer,
 		OldBoysCredentials: oldBoysCredentials, CommissionOldBoys: oldBoysCommission.Commission, CommissionNewznab: commissionService.Commission,
 		SeerrEnabled: seerr.Enabled, SeerrWebhookSecret: seerr.WebhookSecret, SeerrInstanceID: seerr.InstanceID, MetadataProvider: intake.SeerrProviderOrNil(seerr.Client),
 		TMDBDiscovery: metadata.TMDB, PlexDiscovery: metadata.Plex, TMDBChanged: metadata.TMDB.Invalidate, MetadataEnricher: metadata.Service, MetadataProviderStates: metadata.States,
 		StremioAddon:     stremioInfo,
-		BackupConfigured: backup.Configured, BackupKeyFile: backup.KeyFile, BackupSchedule: backupScheduleView(backup, backgroundTasksEnabled(os.Getenv("BACKGROUND_TASKS"))), BackupDirectory: backup.Directory, BackupOffsite: backup.Offsite, BackupOffsiteKind: backup.OffsiteKind, BackupOffsitePrefix: backup.OffsitePrefix,
+		BackupConfigured: backup.Configured, BackupKeyFile: backup.KeyFile, BackupSchedule: backupScheduleView(backup, backgroundEnabled), BackupDirectory: backup.Directory, BackupOffsite: backup.Offsite, BackupOffsiteKind: backup.OffsiteKind, BackupOffsitePrefix: backup.OffsitePrefix,
 		ServarrAPIKey: optionalSecret("SERVARR_API_KEY"), IntegrationSecrets: integrationSecrets, ResolveSecret: resolveSecret, PlexLogin: plexLogin,
 		RecommendedSetup: &quicksetup.Service{Store: store, OpenPlex: quicksetup.OpenPlex(resolveSecret)}, PlexAccess: plexaccess.NewService(),
 	}, store)
@@ -113,7 +115,7 @@ func serve(store *postgres.Store) error {
 	workerContext, stopWorker := context.WithCancel(context.Background())
 	defer stopWorker()
 	var waitBackground func()
-	if backgroundTasksEnabled(os.Getenv("BACKGROUND_TASKS")) {
+	if backgroundEnabled {
 		wait, err := startBackground(workerContext, background{Store: store, Scheduler: scheduler, ResolveSecret: resolveSecret, OldBoysCredentials: oldBoysCredentials, Metadata: metadata, Seerr: seerr, Backup: backup})
 		if err != nil {
 			return err

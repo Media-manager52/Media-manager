@@ -161,7 +161,22 @@ func (store *Store) workflowSummariesFiltered(ctx context.Context, limit, offset
 	if workflowID != nil {
 		workflowIDValue = workflowID.String()
 	}
-	rows, err := store.Pool.Query(ctx, `SELECT workflow.id::text,workflow.media_id::text,media.kind,media.title,media.year,workflow.variant,workflow.edition,workflow.state,workflow.revision,COALESCE(workflow.attention_code,''),COALESCE(NULLIF(workflow.attention_detail,''),(SELECT transition.reason FROM workflow_transitions transition WHERE transition.workflow_id=workflow.id AND transition.to_state='needs_attention' ORDER BY transition.to_revision DESC LIMIT 1),''),
+	// Select the requested page before evaluating recovery eligibility,
+	// artwork and per-workflow aggregates. Without this boundary the planner
+	// can evaluate expensive joins for every completed workflow before LIMIT.
+	rows, err := store.Pool.Query(ctx, `WITH page AS MATERIALIZED (
+		SELECT workflow.*,media.kind AS media_kind,media.title AS media_title,media.year AS media_year
+		FROM workflows workflow JOIN media_items media ON media.id=workflow.media_id
+		WHERE ($4::uuid IS NOT NULL OR media.deleted_at IS NULL) AND (NOT $2 OR (workflow.terminal_at IS NULL AND NOT (workflow.state='waiting' AND `+seasonCoveredByEpisodesSQL+`)))
+			AND ($3::uuid IS NULL OR workflow.media_id=$3::uuid) AND ($4::uuid IS NULL OR workflow.id=$4::uuid)
+			AND ($5::text IS NULL OR workflow.state=$5 OR ($5='acquiring' AND workflow.state IN ('searching','candidate_selected','submitting','queued','streaming_ready','import_complete','verifying','publishing','plex_scanning')))
+			AND (NOT $6 OR workflow.state IN ('needs_attention','blocked','quarantined','transport_unknown')
+				OR (workflow.state='waiting' AND EXISTS(
+					SELECT 1 FROM workflow_retry_discovery discovery
+					WHERE discovery.workflow_id=workflow.id AND discovery.state='ready')))
+		ORDER BY workflow.updated_at DESC,workflow.id LIMIT $1 OFFSET $7
+	)
+	SELECT workflow.id::text,workflow.media_id::text,workflow.media_kind,workflow.media_title,workflow.media_year,workflow.variant,workflow.edition,workflow.state,workflow.revision,COALESCE(workflow.attention_code,''),COALESCE(NULLIF(workflow.attention_detail,''),(SELECT transition.reason FROM workflow_transitions transition WHERE transition.workflow_id=workflow.id AND transition.to_state='needs_attention' ORDER BY transition.to_revision DESC LIMIT 1),''),
 		COALESCE((SELECT max(job.attempt_generation) FROM altmount_jobs job WHERE job.workflow_id=workflow.id),0),
 		COALESCE((SELECT round.round_ordinal FROM acquisition_rounds round WHERE round.workflow_id=workflow.id ORDER BY round.round_ordinal DESC LIMIT 1),0),
 		COALESCE((SELECT round.state FROM acquisition_rounds round WHERE round.workflow_id=workflow.id ORDER BY round.round_ordinal DESC LIMIT 1),''),
@@ -190,19 +205,12 @@ func (store *Store) workflowSummariesFiltered(ctx context.Context, limit, offset
 		(workflow.state='waiting' AND `+seasonCoveredByEpisodesSQL+`),
 		COALESCE(metadata.data->>'poster_url',''),COALESCE(metadata.data->>'backdrop_url',''),
 		workflow.root_id::text,workflow.quality_profile_id::text
-		FROM workflows workflow JOIN media_items media ON media.id=workflow.media_id
+		FROM page workflow
 		LEFT JOIN media_metadata metadata ON metadata.media_id=workflow.media_id
 		LEFT JOIN altmount_jobs progress ON progress.id=workflow.grab_attempt_id AND workflow.state IN ('submitting','queued','downloading','streaming_ready')
 		LEFT JOIN quality_profiles profile ON profile.id=workflow.quality_profile_id
 		LEFT JOIN LATERAL (SELECT c.id::text,c.title,i.name AS indexer_name `+store.accessRejectedRetryQuery()+` AND w.id=workflow.id) access_retry ON true
-		WHERE ($4::uuid IS NOT NULL OR media.deleted_at IS NULL) AND (NOT $2 OR (workflow.terminal_at IS NULL AND NOT (workflow.state='waiting' AND `+seasonCoveredByEpisodesSQL+`)))
-			AND ($3::uuid IS NULL OR workflow.media_id=$3::uuid) AND ($4::uuid IS NULL OR workflow.id=$4::uuid)
-			AND ($5::text IS NULL OR workflow.state=$5 OR ($5='acquiring' AND workflow.state IN ('searching','candidate_selected','submitting','queued','streaming_ready','import_complete','verifying','publishing','plex_scanning')))
-			AND (NOT $6 OR workflow.state IN ('needs_attention','blocked','quarantined','transport_unknown')
-				OR (workflow.state='waiting' AND EXISTS(
-					SELECT 1 FROM workflow_retry_discovery discovery
-					WHERE discovery.workflow_id=workflow.id AND discovery.state='ready')))
-		ORDER BY workflow.updated_at DESC,workflow.id LIMIT $1 OFFSET $7`, limit, activeOnly, mediaIDValue, workflowIDValue, stateValue, attention, offset)
+		ORDER BY workflow.updated_at DESC,workflow.id`, limit, activeOnly, mediaIDValue, workflowIDValue, stateValue, attention, offset)
 	if err != nil {
 		return nil, err
 	}

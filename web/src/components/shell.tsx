@@ -5,7 +5,7 @@ import {
 import { Suspense, useEffect, useRef, useState, type ReactNode } from "react"
 import { Link, NavLink, Outlet, useLocation } from "react-router"
 
-import { loadDashboard, loadPlayback } from "@/api/client"
+import { loadDashboard, loadLivePlayback } from "@/api/client"
 import { GlobalSearch } from "@/components/global-search"
 import { cx, ListSkeleton } from "@/components/ui"
 import { formatNumber } from "@/format"
@@ -65,7 +65,7 @@ function useCounts(): Counts {
   const { data } = useQuery({ queryKey: ["dashboard"], queryFn: ({ signal }) => loadDashboard(signal), refetchInterval: 60_000 })
   const playback = useQuery({
     queryKey: ["playback", "live"],
-    queryFn: ({ signal }) => loadPlayback(1, signal),
+    queryFn: ({ signal }) => loadLivePlayback(signal),
     refetchInterval: (state) => playbackPollInterval(state.state.data?.live.length ?? 0, "card"),
     refetchIntervalInBackground: false,
   })

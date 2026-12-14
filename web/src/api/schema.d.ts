@@ -373,7 +373,9 @@ export interface paths {
         };
         /**
          * Counts, recent workflows and recent activity
-         * @description No state change and no provider contact. Always safe.
+         * @description background_tasks_enabled reports whether this API runs its queue worker. Active workflows count unfinished work, including waiting workflows.
+         *
+         *     No state change and no provider contact. Always safe.
          */
         get: operations["dashboard"];
         put?: never;
@@ -2322,6 +2324,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/catalogs/{profile}/rows/{row}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the titles of one curated catalog row for main or kids
+         * @description No state change and no provider contact. Always safe.
+         */
+        get: operations["catalogRow"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/health": {
         parameters: {
             query?: never;
@@ -2415,7 +2437,9 @@ export interface paths {
         };
         /**
          * Background queue: due, scheduled, leased and retrying events per type, plus recent throughput
-         * @description No state change and no provider contact. Always safe.
+         * @description background_tasks_enabled reports whether this API runs its queue worker. A disabled worker retains queued events.
+         *
+         *     No state change and no provider contact. Always safe.
          */
         get: operations["systemQueue"];
         put?: never;
@@ -3285,6 +3309,9 @@ export interface components {
             retention_days?: number;
             scope?: string;
         };
+        DashboardResponse: components["schemas"]["Postgres_DashboardSnapshot"] & {
+            background_tasks_enabled?: boolean;
+        };
         Envelope: {
             data: unknown;
             meta?: unknown;
@@ -3370,6 +3397,21 @@ export interface components {
             servers?: components["schemas"]["Plexlogin_Server"][];
             state?: string;
         };
+        Postgres_ActivityEvent: {
+            action?: string;
+            actor?: string;
+            aggregate_id?: string;
+            aggregate_type?: string;
+            /** @description Arbitrary JSON. */
+            detail?: unknown;
+            id?: string;
+            kind?: string;
+            media_id?: string;
+            /** Format: date-time */
+            occurred_at?: string;
+            title?: string;
+            variant?: string;
+        };
         Postgres_AltMountJobTitle: {
             kind?: string;
             /** Format: uuid */
@@ -3393,6 +3435,22 @@ export interface components {
             created_at?: string;
             failure_kind?: string;
             reason?: string;
+        };
+        Postgres_DashboardCounts: {
+            active_workflows?: number;
+            current_files?: number;
+            movies?: number;
+            needs_attention?: number;
+            pending_events?: number;
+            recycle_entries?: number;
+            series?: number;
+        };
+        Postgres_DashboardSnapshot: {
+            counts?: components["schemas"]["Postgres_DashboardCounts"];
+            /** Format: date-time */
+            generated_at?: string;
+            recent_activity?: components["schemas"]["Postgres_ActivityEvent"][];
+            recent_workflows?: components["schemas"]["Postgres_WorkflowSummary"][];
         };
         Postgres_ErrorLog: {
             areas?: {
@@ -3874,6 +3932,9 @@ export interface components {
         PreviewCollectionInput: {
             media_ids?: string[];
         };
+        QueueResponse: components["schemas"]["Postgres_QueueSnapshot"] & {
+            background_tasks_enabled?: boolean;
+        };
         Quicksetup_Report: {
             applied?: boolean;
             steps?: components["schemas"]["Quicksetup_Step"][];
@@ -4076,6 +4137,7 @@ export interface components {
             id?: string;
             library?: string;
             name?: string;
+            title_count?: number;
             titles?: components["schemas"]["Stremio_CatalogTitle"][];
         };
         Stremio_CatalogTitle: {
@@ -4870,7 +4932,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Envelope"];
+                    "application/json": components["schemas"]["Envelope"] & {
+                        data?: components["schemas"]["DashboardResponse"];
+                    };
                 };
             };
             /** @description Error with a stable code. */
@@ -8356,7 +8420,10 @@ export interface operations {
     };
     catalogProfiles: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Set true to return title_count with empty title arrays. Omit for all titles. */
+                summary?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -8403,6 +8470,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope"];
+                };
+            };
+            /** @description Error with a stable code. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    catalogRow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile: string;
+                row: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. 202 means the work was queued; 204 means an idempotent no-op. */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"] & {
+                        data?: components["schemas"]["Stremio_CatalogRowView"];
+                    };
                 };
             };
             /** @description Error with a stable code. */
@@ -8479,6 +8580,8 @@ export interface operations {
             query?: {
                 /** @description History window in days (1-90, default 30). */
                 days?: number;
+                /** @description Set true to omit finished sessions. The history array remains empty. */
+                live_only?: boolean;
             };
             header?: never;
             path?: never;
@@ -8555,7 +8658,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope"] & {
-                        data?: components["schemas"]["Postgres_QueueSnapshot"];
+                        data?: components["schemas"]["QueueResponse"];
                     };
                 };
             };

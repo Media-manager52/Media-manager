@@ -80,10 +80,11 @@ type rateSample struct {
 
 type liveSession struct {
 	PlaybackSession
-	open           int
-	samples        []rateSample
-	burstStartAt   time.Time
-	burstStartSent int64
+	tailStart, tailEnd int64
+	open               int
+	samples            []rateSample
+	burstStartAt       time.Time
+	burstStartSent     int64
 }
 
 type playbackTracker struct {
@@ -230,16 +231,7 @@ func (tracker *playbackTracker) begin(key string, viewer requestViewer, info pla
 		session.BytesSent += delta
 		if delta > 0 {
 			session.LastActivity = at
-			if rangeStart >= 0 {
-				end := rangeStart + sent
-				// Ignore tiny header/EOF container probes (MKV Cues / MP4 moov)
-				// so they do not jump progress to ~99.9% or reset it to 0%.
-				isTinyEOFProbe := session.SizeBytes > 0 && rangeStart > session.SizeBytes*9/10 && sent < 512<<10 && session.PositionBytes < session.SizeBytes*8/10
-				isTinyHeaderProbe := rangeStart == 0 && sent < 256<<10 && session.PositionBytes > 1<<20
-				if !isTinyEOFProbe && !isTinyHeaderProbe && end > session.PositionBytes {
-					session.PositionBytes = end
-				}
-			}
+			session.notePosition(rangeStart, sent)
 			session.samples = append(session.samples, rateSample{at: at, bytes: session.BytesSent})
 			cut := 0
 			for cut < len(session.samples)-1 && at.Sub(session.samples[cut].at) > playbackRateWindow {
@@ -270,6 +262,10 @@ func (tracker *playbackTracker) noteFileSize(key string, total int64) {
 	}
 	tracker.mu.Lock()
 	if session := tracker.sessions[key]; session != nil {
+		if session.SizeBytes != total {
+			session.tailStart, session.tailEnd = 0, 0
+			session.PositionBytes = min(session.PositionBytes, total)
+		}
 		session.SizeBytes = total
 	}
 	tracker.mu.Unlock()
@@ -731,6 +727,10 @@ func sessionBitrate(session *liveSession, now time.Time) int64 {
 // streams belonging to the same person watching the same title from the same
 // address are merged into one card using the earliest StartedAt of the group.
 func (tracker *playbackTracker) snapshot() (live []PlaybackSession, history []PlaybackSession) {
+	return tracker.snapshotFor(false)
+}
+
+func (tracker *playbackTracker) snapshotFor(liveOnly bool) (live, history []PlaybackSession) {
 	now := tracker.now()
 	tracker.mu.Lock()
 	defer tracker.mu.Unlock()
@@ -762,6 +762,9 @@ func (tracker *playbackTracker) snapshot() (live []PlaybackSession, history []Pl
 		}
 		return live[i].ID < live[j].ID
 	})
+	if liveOnly {
+		return live, nil
+	}
 	return live, append([]PlaybackSession(nil), tracker.history...)
 }
 

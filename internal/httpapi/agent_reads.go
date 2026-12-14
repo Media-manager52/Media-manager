@@ -19,13 +19,18 @@ func (server *Server) listIndexerUsage(writer http.ResponseWriter, request *http
 	writeJSON(writer, http.StatusOK, dataEnvelope{Data: items, Meta: map[string]any{"count": len(items), "note": "Background and discovery searches may use at most background_query_limit of the shared query budget."}})
 }
 
+type queueResponse struct {
+	postgres.QueueSnapshot
+	BackgroundTasksEnabled bool `json:"background_tasks_enabled"`
+}
+
 func (server *Server) systemQueue(writer http.ResponseWriter, request *http.Request) {
 	snapshot, err := server.store.QueueSnapshot(request.Context(), time.Now().UTC())
 	if err != nil {
 		writeError(writer, http.StatusInternalServerError, "database_error", "could not load the background queue")
 		return
 	}
-	writeJSON(writer, http.StatusOK, dataEnvelope{Data: snapshot, Meta: map[string]string{"order": "One event at a time: lifecycle events first, then alternating searches and discovery rescans; oldest first within each class."}})
+	writeJSON(writer, http.StatusOK, dataEnvelope{Data: queueResponse{QueueSnapshot: snapshot, BackgroundTasksEnabled: server.config.BackgroundTasksEnabled}, Meta: map[string]string{"order": "One event at a time: lifecycle events first, then alternating searches and discovery rescans; oldest first within each class."}})
 }
 
 func (server *Server) listWorkflowSearches(writer http.ResponseWriter, request *http.Request) {

@@ -73,7 +73,11 @@ Notes:
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/api/v1/dashboard` | Counts + recent workflows + recent activity. |
+| GET | `/api/v1/dashboard` | Counts, recent workflows and recent activity. `active_workflows` includes waiting work. `background_tasks_enabled` reports whether the API process runs the queue worker. |
+| GET | `/api/v1/system/queue` | Queue totals, timing and `background_tasks_enabled`. Pending work stays queued when the worker is disabled. A separate backup worker may still run. |
+| GET | `/api/v1/system/playback` | Live and finished sessions. `live_only=true` skips history and returns an empty history array. Byte position estimates how far the player has read, which may include buffering. |
+| GET | `/api/v1/system/catalogs` | Catalogs by profile, including titles by default. `summary=true` keeps each row’s `title_count` and sends an empty `titles` array. |
+| GET | `/api/v1/system/catalogs/{profile}/rows/{row}` | Titles in one curated row of the latest snapshot. Use the profile and row ID from the overview. A missing row returns 404. |
 | GET | `/api/v1/activity` | Merged audit + workflow transition timeline (`limit`). |
 | GET | `/api/v1/files` | Managed file read model (link generations + adopted files). `limit`/`offset` page the deterministic state/verified-at order; `meta.count`, `meta.limit` and `meta.offset` describe the page. |
 | GET | `/api/v1/files/{id}` | One managed file with provenance/evidence. |

@@ -32,10 +32,28 @@ type DashboardSnapshot struct {
 
 func (store *Store) Dashboard(ctx context.Context, now time.Time) (DashboardSnapshot, error) {
 	result := DashboardSnapshot{GeneratedAt: now.UTC()}
-	err := store.Pool.QueryRow(ctx, `SELECT
+	// Count covered seasons in one pass. Checking every expected episode
+	// with a correlated subquery for every waiting workflow scales poorly.
+	// Match seasonCoveredByEpisodesSQL: only the latest non-empty frozen
+	// set counts, and each child must match the series and edition.
+	err := store.Pool.QueryRow(ctx, `WITH latest AS (
+		SELECT DISTINCT ON (workflow_id) workflow_id, id
+		FROM pack_expectation_sets ORDER BY workflow_id, frozen_at DESC, id DESC
+	), covered AS (
+		SELECT parent.id
+		FROM workflows parent
+		JOIN latest ON latest.workflow_id=parent.id
+		JOIN pack_expected_episodes expected ON expected.expectation_id=latest.id
+		LEFT JOIN workflows child ON child.media_id=parent.media_id AND child.edition=parent.edition
+			AND child.state='plex_confirmed'
+			AND child.variant=('season:' || lpad(expected.season::text,2,'0') || ':episode:' || lpad(expected.episode::text,2,'0'))
+		WHERE parent.terminal_at IS NULL AND parent.state='waiting' AND parent.variant ~ '^season:[0-9]+$'
+		GROUP BY parent.id HAVING bool_and(child.id IS NOT NULL)
+	)
+	SELECT
 		count(*) FILTER (WHERE kind='movie' AND deleted_at IS NULL),
 		count(*) FILTER (WHERE kind='series' AND deleted_at IS NULL),
-		(SELECT count(*) FROM workflows workflow WHERE workflow.terminal_at IS NULL AND NOT (workflow.state='waiting' AND `+seasonCoveredByEpisodesSQL+`)),
+		(SELECT count(*) FROM workflows WHERE terminal_at IS NULL) - (SELECT count(*) FROM covered),
 		(SELECT count(*) FROM workflows WHERE terminal_at IS NULL AND (
 			state IN ('needs_attention','blocked','quarantined','transport_unknown')
 			OR (state='waiting' AND EXISTS(SELECT 1 FROM workflow_retry_discovery discovery WHERE discovery.workflow_id=workflows.id AND discovery.state='ready'))

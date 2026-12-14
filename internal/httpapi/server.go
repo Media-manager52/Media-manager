@@ -29,11 +29,13 @@ import (
 )
 
 type Config struct {
-	Streaming          *acquisition.BrowseService
-	StreamPreparer     *acquisition.StreamPreparer
-	OldBoysCredentials *oldboyscredentials.Service
-	CommissionOldBoys  func(context.Context) (postgres.Integration, error)
-	OwnerToken         string
+	// BackgroundTasksEnabled describes the queue worker in this API process.
+	BackgroundTasksEnabled bool
+	Streaming              *acquisition.BrowseService
+	StreamPreparer         *acquisition.StreamPreparer
+	OldBoysCredentials     *oldboyscredentials.Service
+	CommissionOldBoys      func(context.Context) (postgres.Integration, error)
+	OwnerToken             string
 	// PlayerToken, when set, authorizes only the routes marked
 	// authOwnerOrPlayer. It lets a playback client (the Nuvio/Stremio addon)
 	// work without holding the owner token.

@@ -67,7 +67,7 @@ export function WorkPage() {
   const showPagination = paged && (page > 0 || (query.data?.length ?? 0) >= pageSize)
   return (
     <>
-      <PageHeader title="Arbejde" description="Alt, Media Manager arbejder på: søgninger, hentninger, kontrol og udgivelse til Plex." />
+      <PageHeader title="Arbejde" description={dashboard.data?.background_tasks_enabled === false ? "Baggrundsarbejdet er slået fra. Opgaverne bliver i køen." : "Søgninger, hentninger, kontrol og udgivelse til Plex."} />
       <div className="mb-5 flex flex-wrap items-center gap-3">
         <Segmented label="Vis" value={tab} options={tabOptions} onChange={(value) => { setParams(value === "henter" ? {} : { vis: value }, { replace: true }); setPage(0) }} />
         <SearchField value={search} onChange={setSearch} placeholder={paged ? "Filtrér denne side" : "Filtrér titler"} label="Filtrér arbejde" />

@@ -10,9 +10,14 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ### Changed
 
+- The overview counts covered seasons in bulk and loads workflow details only for the requested page. The overview, work and queue screens show when background processing is disabled.
+- The catalog screen filters rows by name or library and fetches titles only when a row opens. Menu and overview polls request only live playback sessions.
+
 - Upgraded NuvioTV stream cards to the Cinema Badges set (23 retina PNG badges including `★ ANBEFALET`, `⚡ KLAR`, `4K UHD`, `1080p`, `720p`, `DD+`, `TRUEHD`, `DTS-HD`, `WEB-DL`, `WEBRIP`, `BLU-RAY`, `REMUX`, Danish/UK flag badges, and fixed `SÆSONPAKKE` matching for `"Hele sæsonen i én pakke"`), organized into semantic groups for NuvioTV's in-player badge HUD, with `?v=3` cache-busting on badge URLs and cleaner `▶ Førstevalg` titles without repeating `▶ Afspil`.
 
 ### Fixed
+
+- A small, isolated read near the end of a movie or episode no longer moves an early playback position to the end. Progress still reflects bytes read by the player and can include buffered media.
 
 - Nuvio ready-first lists keep a valid preview available while the search runs. They wait up to 300 ms for ordinary ready files, up to 1.2 seconds when a higher resolution needs an HD alternative, and no extra time when both tiers are ready.
 - Measured resolution wins over filenames. An eligible HD option can follow the first 4K choice. Automatic retries of an HD or SD selection respect its resolution ceiling. Kids profiles prioritize measured Danish speech.

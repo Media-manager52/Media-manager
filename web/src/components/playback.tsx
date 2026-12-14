@@ -3,7 +3,7 @@ import { Activity, Clock, Film, Gauge, Link2Off, Pause, Play, Radio, Trash2, Tv,
 import { useState, type ReactNode } from "react"
 import { Link } from "react-router"
 
-import { clearSharedPlaybackHistory, loadPlayback, type APIPlaybackSession } from "@/api/client"
+import { clearSharedPlaybackHistory, loadLivePlayback, loadPlayback, type APIPlaybackSession } from "@/api/client"
 import { chipColor, initials } from "@/components/icon-chip"
 import { useToast } from "@/components/toast"
 import { Badge, Button, Card, CardHeader, cx, Dialog, Empty, ErrorBox, ListSkeleton, SearchField, Segmented, ShowMore } from "@/components/ui"
@@ -504,7 +504,7 @@ export function PlaybackSection() {
 export function NowPlayingCard() {
   const query = useQuery({
     queryKey: ["playback", "live"],
-    queryFn: ({ signal }) => loadPlayback(1, signal),
+    queryFn: ({ signal }) => loadLivePlayback(signal),
     refetchInterval: (state) => playbackPollInterval(state.state.data?.live.length ?? 0, "card"),
     refetchIntervalInBackground: false,
   })

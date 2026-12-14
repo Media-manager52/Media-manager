@@ -71,8 +71,27 @@ test("unknown addresses show a Danish not-found page", async ({ page }) => {
 
 test("catalog rows and log open on demand and a build needs confirmation", async ({ page }) => {
   const writes = await mockApi(page)
+  const reads: string[] = []
+  page.on("request", (req) => {
+    const url = new URL(req.url())
+    if (url.pathname.startsWith("/api/v1/system/")) reads.push(url.pathname + url.search)
+  })
   await page.goto("/kataloger")
-  await page.getByRole("button", { name: /Ugens film/ }).click()
+  const films = page.getByRole("button", { name: /Ugens film/ })
+  await expect(films).toContainText("1 titel")
+  expect(reads).toContain("/api/v1/system/catalogs?summary=true")
+  await expect.poll(() => reads.includes("/api/v1/system/playback?live_only=true")).toBe(true)
+  expect(reads.some((url) => url.includes("/rows/"))).toBe(false)
+  const filter = page.getByLabel("Søg i katalogrækker")
+  await filter.fill("sport")
+  await expect(films).toBeHidden()
+  await filter.fill("BØRNEFILM")
+  await films.click()
+  await expect(page.getByText("Prøvefilmen", { exact: true })).toBeVisible()
+  expect(reads).toContain("/api/v1/system/catalogs/kids/rows/films")
+  await films.click()
+  await films.click()
+  expect(reads.filter((url) => url.includes("/rows/"))).toHaveLength(1)
   await expect(page.getByText("Prøvefilmen", { exact: true })).toBeVisible()
   await expect(page.getByText("unchanged", { exact: true })).toBeHidden()
   await page.getByText("Byggelog · seneste 50 linjer").click()
@@ -81,4 +100,24 @@ test("catalog rows and log open on demand and a build needs confirmation", async
   expect(writes).toEqual([])
   await page.getByRole("button", { name: "Start byggeri" }).click()
   await expect.poll(() => writes).toEqual([{ method: "POST", path: "/api/v1/system/catalogs/kids/refresh", body: null }])
+})
+
+test("paused background work is distinct from unfinished workflows", async ({ page }) => {
+  const writes = await mockApi(page)
+  await page.route("**/api/v1/dashboard", (route) => route.fulfill({ json: { data: {
+    background_tasks_enabled: false,
+    counts: { movies: 1, series: 2, active_workflows: 12, needs_attention: 0, current_files: 0, recycle_entries: 0, pending_events: 9 },
+    recent_workflows: [], recent_activity: [],
+  } } }))
+  await page.route("**/api/v1/system/queue", (route) => route.fulfill({ json: { data: {
+    background_tasks_enabled: false, due: 9, scheduled: 0, leased: 0, retrying: 0, completed_last_10m: 0, completed_last_hour: 0, by_type: [],
+  } } }))
+  await page.goto("/")
+  await expect(page.getByText(/Du kan stadig afspille/)).toBeVisible()
+  await expect(page.getByRole("link", { name: /Åbne forløb/ })).toContainText("12")
+  await page.goto("/arbejde")
+  await expect(page.getByText(/Opgaverne bliver i køen/)).toBeVisible()
+  await page.goto("/system/koe")
+  await expect(page.getByText(/Serveren gemmer opgaverne/)).toBeVisible()
+  expect(writes).toEqual([])
 })

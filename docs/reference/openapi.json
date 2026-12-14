@@ -1156,6 +1156,21 @@
         },
         "type": "object"
       },
+      "DashboardResponse": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Postgres_DashboardSnapshot"
+          },
+          {
+            "properties": {
+              "background_tasks_enabled": {
+                "type": "boolean"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
       "Envelope": {
         "properties": {
           "data": {},
@@ -1417,6 +1432,45 @@
         },
         "type": "object"
       },
+      "Postgres_ActivityEvent": {
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "actor": {
+            "type": "string"
+          },
+          "aggregate_id": {
+            "type": "string"
+          },
+          "aggregate_type": {
+            "type": "string"
+          },
+          "detail": {
+            "description": "Arbitrary JSON."
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "media_id": {
+            "type": "string"
+          },
+          "occurred_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "variant": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "Postgres_AltMountJobTitle": {
         "properties": {
           "kind": {
@@ -1473,6 +1527,56 @@
           },
           "reason": {
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Postgres_DashboardCounts": {
+        "properties": {
+          "active_workflows": {
+            "type": "integer"
+          },
+          "current_files": {
+            "type": "integer"
+          },
+          "movies": {
+            "type": "integer"
+          },
+          "needs_attention": {
+            "type": "integer"
+          },
+          "pending_events": {
+            "type": "integer"
+          },
+          "recycle_entries": {
+            "type": "integer"
+          },
+          "series": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "Postgres_DashboardSnapshot": {
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/Postgres_DashboardCounts"
+          },
+          "generated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "recent_activity": {
+            "items": {
+              "$ref": "#/components/schemas/Postgres_ActivityEvent"
+            },
+            "type": "array"
+          },
+          "recent_workflows": {
+            "items": {
+              "$ref": "#/components/schemas/Postgres_WorkflowSummary"
+            },
+            "type": "array"
           }
         },
         "type": "object"
@@ -2741,6 +2845,21 @@
         },
         "type": "object"
       },
+      "QueueResponse": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Postgres_QueueSnapshot"
+          },
+          {
+            "properties": {
+              "background_tasks_enabled": {
+                "type": "boolean"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
       "Quicksetup_Report": {
         "properties": {
           "applied": {
@@ -3344,6 +3463,9 @@
           },
           "name": {
             "type": "string"
+          },
+          "title_count": {
+            "type": "integer"
           },
           "titles": {
             "items": {
@@ -4646,14 +4768,26 @@
     },
     "/api/v1/dashboard": {
       "get": {
-        "description": "No state change and no provider contact. Always safe.",
+        "description": "background_tasks_enabled reports whether this API runs its queue worker. Active workflows count unfinished work, including waiting workflows.\n\nNo state change and no provider contact. Always safe.",
         "operationId": "dashboard",
         "responses": {
           "2XX": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/DashboardResponse"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
                 }
               }
             },
@@ -10211,6 +10345,17 @@
       "get": {
         "description": "No state change and no provider contact. Always safe.",
         "operationId": "catalogProfiles",
+        "parameters": [
+          {
+            "description": "Set true to return title_count with empty title arrays. Omit for all titles.",
+            "in": "query",
+            "name": "summary",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "2XX": {
             "content": {
@@ -10300,6 +10445,70 @@
         "x-mm-effect": "write"
       }
     },
+    "/api/v1/system/catalogs/{profile}/rows/{row}": {
+      "get": {
+        "description": "No state change and no provider contact. Always safe.",
+        "operationId": "catalogRow",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "profile",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "row",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Stremio_CatalogRowView"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success. 202 means the work was queued; 204 means an idempotent no-op."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error with a stable code."
+          }
+        },
+        "summary": "Read the titles of one curated catalog row for main or kids",
+        "tags": [
+          "system"
+        ],
+        "x-mm-auth": "owner",
+        "x-mm-effect": "read"
+      }
+    },
     "/api/v1/system/health": {
       "get": {
         "description": "No state change and no provider contact. Always safe.",
@@ -10380,6 +10589,15 @@
             "required": false,
             "schema": {
               "type": "integer"
+            }
+          },
+          {
+            "description": "Set true to omit finished sessions. The history array remains empty.",
+            "in": "query",
+            "name": "live_only",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -10473,7 +10691,7 @@
     },
     "/api/v1/system/queue": {
       "get": {
-        "description": "No state change and no provider contact. Always safe.",
+        "description": "background_tasks_enabled reports whether this API runs its queue worker. A disabled worker retains queued events.\n\nNo state change and no provider contact. Always safe.",
         "operationId": "systemQueue",
         "responses": {
           "2XX": {
@@ -10487,7 +10705,7 @@
                     {
                       "properties": {
                         "data": {
-                          "$ref": "#/components/schemas/Postgres_QueueSnapshot"
+                          "$ref": "#/components/schemas/QueueResponse"
                         }
                       },
                       "type": "object"

@@ -78,3 +78,38 @@ func TestSeasonCoveredByEpisodesIsNotActiveWork(t *testing.T) {
 		t.Fatalf("season summary=%+v err=%v, want waiting and covered", summary, err)
 	}
 }
+
+func TestDashboardUsesOnlyLatestNonemptySeasonExpectation(t *testing.T) {
+	store, root, profile, client := openAiringTestStore(t)
+	ctx := t.Context()
+	now := time.Now().UTC()
+	series, season := createAiringSeries(t, ctx, store, root, profile, client, "Changing season", []ManualEpisode{
+		{Number: 1, ProviderID: "tmdb:1", Title: "One", AirDate: now.AddDate(0, 0, -1).Format("2006-01-02")},
+	})
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := store.Pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`UPDATE workflows SET state='waiting' WHERE id=$1`, season.String())
+	exec(`INSERT INTO workflows(id,media_id,state,root_id,quality_profile_id,download_client_id,variant,revision,created_at,updated_at,terminal_at)
+		VALUES($1,$2,'plex_confirmed',$3,$4,$5,'season:01:episode:01',1,$6,$6,$6)`, uuid.NewV7().String(), series.ID.String(), root.String(), profile.String(), client.String(), now)
+	check := func(want int64) {
+		t.Helper()
+		snapshot, err := store.Dashboard(ctx, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := snapshot.Counts.ActiveWorkflows; got != want {
+			t.Fatalf("active=%d want %d", got, want)
+		}
+	}
+	check(0)
+	newest := uuid.NewV7().String()
+	exec(`INSERT INTO pack_expectation_sets(id,workflow_id,series_identity,season,source_revision,expectation_digest,created_at,frozen_at)
+		VALUES($1,$2,'series',1,2,$3,$4,$4)`, newest, season.String(), []byte("new"), now.Add(time.Hour))
+	check(1) // Empty expectations cannot prove coverage.
+	exec(`INSERT INTO pack_expected_episodes(expectation_id,season,episode) VALUES($1,1,2)`, newest)
+	check(1) // The old complete set must not hide a missing episode.
+}

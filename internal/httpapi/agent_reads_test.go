@@ -187,3 +187,27 @@ func TestIndexerSettingsPatchIsBoundedAuditedAndIndexerOnly(t *testing.T) {
 		t.Fatal("commissioned indexer could not be re-enabled", status)
 	}
 }
+
+func TestOverviewAndQueueReportBackgroundMode(t *testing.T) {
+	store := openHTTPTestStore(t)
+	for _, enabled := range []bool{false, true} {
+		s, err := New(Config{OwnerToken: testOwnerToken, Version: "test", BackgroundTasksEnabled: enabled}, store)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, path := range []string{"/api/v1/dashboard", "/api/v1/system/queue"} {
+			req := httptest.NewRequest(http.MethodGet, path, nil)
+			req.Header.Set("Authorization", "Bearer "+testOwnerToken)
+			res := httptest.NewRecorder()
+			s.Handler().ServeHTTP(res, req)
+			var body struct {
+				Data struct {
+					Enabled *bool `json:"background_tasks_enabled"`
+				} `json:"data"`
+			}
+			if err := json.Unmarshal(res.Body.Bytes(), &body); err != nil || res.Code != 200 || body.Data.Enabled == nil || *body.Data.Enabled != enabled {
+				t.Fatalf("%s expected enabled=%v, got %s", path, enabled, res.Body.String())
+			}
+		}
+	}
+}

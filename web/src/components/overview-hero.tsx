@@ -16,7 +16,7 @@ const episodeCode = (season: number, episode: number) => `S${String(season).padS
  * The picture tiles and the four counts at the top of the overview: the next
  * episodes that air, the newest arrival and what needs the owner.
  */
-export function OverviewHero({ counts }: { counts?: APIDashboard["counts"] }) {
+export function OverviewHero({ counts, paused }: { counts?: APIDashboard["counts"]; paused: boolean }) {
   const recent = useQuery({ queryKey: ["media", "recent"], queryFn: ({ signal }) => loadRecentAdditions(signal), refetchInterval: 60_000 })
   const calendar = useQuery({ queryKey: ["calendar"], queryFn: ({ signal }) => loadCalendar(signal) })
   const newest = recent.data?.[0]
@@ -44,7 +44,7 @@ export function OverviewHero({ counts }: { counts?: APIDashboard["counts"] }) {
       )}
       <div className="grid grid-cols-2 gap-3.5 lg:col-start-3 lg:row-span-2 lg:row-start-1">
         <CountCard to="/handling" label="Kræver handling" icon={<AlertTriangle className="size-4" />} chip="bg-bad" value={counts?.needs_attention} emphasise={Boolean(counts?.needs_attention)} hint={counts ? (counts.needs_attention ? "Venter på en beslutning fra dig" : "Intet venter på dig") : undefined} />
-        <CountCard to="/arbejde" label="Arbejde i gang" icon={<Activity className="size-4" />} chip="bg-[#0d9488]" value={counts?.active_workflows} hint="Søger, henter og tjekker" />
+        <CountCard to="/arbejde" label="Åbne forløb" icon={<Activity className="size-4" />} chip="bg-[#0d9488]" value={counts?.active_workflows} hint={paused ? "Baggrundsarbejde slået fra" : "Inkl. ventende forløb"} />
         <CountCard to="/bibliotek?type=film" label="Film" icon={<Film className="size-4" />} chip="bg-[#7c3aed]" value={counts?.movies} hint="I biblioteket" />
         <CountCard to="/bibliotek?type=serier" label="Serier" icon={<Tv className="size-4" />} chip="bg-[#2563eb]" value={counts?.series} hint="I biblioteket" />
       </div>
