@@ -88,16 +88,19 @@ func withoutDolbyVisionProfile(r usenetRelease) usenetRelease {
 }
 
 func viewerLink(base string, viewer Viewer) ViewerLink {
-	return ViewerLink{Name: viewer.Name, Profile: viewer.Profile, ManifestURL: base + "/" + viewer.Token + "/manifest.json", CreatedAt: viewer.CreatedAt, DolbyVision: viewer.DolbyVision, Device: viewer.Device}
+	return ViewerLink{Name: viewer.Name, Profile: viewer.Profile, ManifestURL: base + "/" + viewer.Token + "/manifest.json", CreatedAt: viewer.CreatedAt, DolbyVision: viewer.DolbyVision, Device: viewer.Device, MaxConcurrentStreams: viewer.MaxConcurrentStreams}
 }
 
 // update renames a person and/or sets their playback preferences under one
 // lock and one save. A nil field is kept.
-func (store *viewerStore) update(name string, newName, dolbyVision, device *string) (Viewer, error) {
+func (store *viewerStore) update(name string, newName, dolbyVision, device *string, maxStreams *int) (Viewer, error) {
 	if device != nil && !ValidDevice(*device) {
 		return Viewer{}, ErrViewerInvalid
 	}
 	if dolbyVision != nil && !ValidDolbyVision(*dolbyVision) {
+		return Viewer{}, ErrViewerInvalid
+	}
+	if maxStreams != nil && !ValidMaxConcurrentStreams(*maxStreams) {
 		return Viewer{}, ErrViewerInvalid
 	}
 	if newName != nil {
@@ -112,7 +115,7 @@ func (store *viewerStore) update(name string, newName, dolbyVision, device *stri
 		defer store.writeMu.Unlock()
 		ctx, cancel := context.WithTimeout(context.Background(), viewerBackendTimeout)
 		defer cancel()
-		updated, err := store.backend.Update(ctx, strings.TrimSpace(name), newName, dolbyVision, device)
+		updated, err := store.backend.Update(ctx, strings.TrimSpace(name), newName, dolbyVision, device, maxStreams)
 		if err != nil {
 			return Viewer{}, err
 		}
@@ -159,6 +162,9 @@ func (store *viewerStore) update(name string, newName, dolbyVision, device *stri
 	if device != nil {
 		next[index].Device = *device
 	}
+	if maxStreams != nil {
+		next[index].MaxConcurrentStreams = *maxStreams
+	}
 	updated := next[index]
 	sort.SliceStable(next, func(i, j int) bool {
 		return strings.ToLower(next[i].Name) < strings.ToLower(next[j].Name)
@@ -172,8 +178,8 @@ func (store *viewerStore) update(name string, newName, dolbyVision, device *stri
 
 // UpdateViewer applies the supplied preferences and name in one save.
 // Omitted fields keep their values. Earlier playback moves to a new name.
-func (server *Server) UpdateViewer(name string, newName, dolbyVision, device *string) (ViewerLink, error) {
-	viewer, err := server.viewers.update(name, newName, dolbyVision, device)
+func (server *Server) UpdateViewer(name string, newName, dolbyVision, device *string, maxStreams *int) (ViewerLink, error) {
+	viewer, err := server.viewers.update(name, newName, dolbyVision, device, maxStreams)
 	if err != nil {
 		return ViewerLink{}, err
 	}

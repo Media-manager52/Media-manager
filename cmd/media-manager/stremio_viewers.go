@@ -53,15 +53,16 @@ func (backend *pgViewerBackend) sealViewer(viewer stremio.Viewer, now time.Time)
 		createdAt = now
 	}
 	return postgres.StreamingViewerRecord{
-		ID:              id,
-		Name:            viewer.Name,
-		Profile:         viewer.Profile,
-		TokenHash:       sum[:],
-		TokenCiphertext: sealed,
-		DolbyVision:     viewer.DolbyVision,
-		Device:          viewer.Device,
-		CreatedAt:       createdAt,
-		UpdatedAt:       now,
+		ID:                   id,
+		Name:                 viewer.Name,
+		Profile:              viewer.Profile,
+		TokenHash:            sum[:],
+		TokenCiphertext:      sealed,
+		DolbyVision:          viewer.DolbyVision,
+		Device:               viewer.Device,
+		MaxConcurrentStreams: viewer.MaxConcurrentStreams,
+		CreatedAt:            createdAt,
+		UpdatedAt:            now,
 	}, nil
 }
 
@@ -75,12 +76,13 @@ func (backend *pgViewerBackend) openViewer(rec postgres.StreamingViewerRecord) (
 		return stremio.Viewer{}, fmt.Errorf("viewer %q token hash mismatch", rec.Name)
 	}
 	return stremio.Viewer{
-		Name:        rec.Name,
-		Profile:     rec.Profile,
-		Token:       token,
-		CreatedAt:   rec.CreatedAt,
-		DolbyVision: rec.DolbyVision,
-		Device:      rec.Device,
+		Name:                 rec.Name,
+		Profile:              rec.Profile,
+		Token:                token,
+		CreatedAt:            rec.CreatedAt,
+		DolbyVision:          rec.DolbyVision,
+		Device:               rec.Device,
+		MaxConcurrentStreams: rec.MaxConcurrentStreams,
 	}, nil
 }
 
@@ -132,8 +134,8 @@ func (backend *pgViewerBackend) Add(ctx context.Context, viewer stremio.Viewer) 
 	return mapViewerError(err)
 }
 
-func (backend *pgViewerBackend) Update(ctx context.Context, currentName string, newName, dolbyVision, device *string) (stremio.Viewer, error) {
-	rec, err := backend.store.UpdateStreamingViewer(ctx, currentName, newName, dolbyVision, device, nil, time.Now().UTC())
+func (backend *pgViewerBackend) Update(ctx context.Context, currentName string, newName, dolbyVision, device *string, maxStreams *int) (stremio.Viewer, error) {
+	rec, err := backend.store.UpdateStreamingViewer(ctx, currentName, newName, dolbyVision, device, maxStreams, time.Now().UTC())
 	if err != nil {
 		return stremio.Viewer{}, mapViewerError(err)
 	}

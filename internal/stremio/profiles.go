@@ -1,6 +1,7 @@
 package stremio
 
 import (
+	"context"
 	"crypto/subtle"
 	"errors"
 	"fmt"
@@ -140,7 +141,7 @@ func newProfileHandler(viewers *viewerStore, tracker *playbackTracker, profiles 
 				}
 				if selected >= 0 {
 					identity.Name = viewer.Name
-					inner := r.Clone(withViewer(r.Context(), requestViewer{Name: viewer.Name, Profile: viewer.Profile, DolbyVision: viewer.DolbyVision, Device: viewer.Device}))
+					inner := r.Clone(withViewer(r.Context(), requestViewer{Name: viewer.Name, Profile: viewer.Profile, DolbyVision: viewer.DolbyVision, Device: viewer.Device, MaxConcurrentStreams: viewer.MaxConcurrentStreams}))
 					inner.URL.Path = "/" + tokens[selected] + strings.TrimPrefix(r.URL.Path, "/"+token)
 					inner.URL.RawPath = ""
 					rest := strings.TrimPrefix(inner.URL.Path, "/"+tokens[selected]+"/")
@@ -172,10 +173,26 @@ func newProfileHandler(viewers *viewerStore, tracker *playbackTracker, profiles 
 		if rest := strings.TrimPrefix(r.URL.Path, "/"+token+"/"); tracker != nil && isMediaPath(rest) && r.Method == http.MethodGet && r.Header.Get(prepareOnlyHeader) != "1" {
 			viewer := viewerFrom(r.Context())
 			key := playbackKey(viewer, rest)
+			if tracker.isTerminated(key) {
+				http.Error(w, "Afspilningen blev afsluttet af administratoren.", http.StatusGone)
+				return
+			}
 			info := playbackInfo{}
 			if !tracker.known(key) {
 				info = profiles[selected].describePlayback(r.Context(), rest)
 			}
+			if !tracker.checkConcurrentLimit(viewer, key, info, r) {
+				w.Header().Set("Retry-After", "30")
+				http.Error(w, "Maksimalt antal samtidige streams nået for denne bruger.", http.StatusTooManyRequests)
+				return
+			}
+			streamCtx, cancelStream := context.WithCancel(r.Context())
+			unregisterCancel := tracker.registerCancel(key, cancelStream)
+			defer func() {
+				unregisterCancel()
+				cancelStream()
+			}()
+			r = r.WithContext(streamCtx)
 			report := tracker.begin(key, viewer, info, r, rangeStart(r))
 			if id, ok := strings.CutPrefix(rest, "usenet/"); ok && profiles[selected].usenet != nil {
 				// Reading progress drives the next-episode preparation.

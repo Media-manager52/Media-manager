@@ -386,8 +386,16 @@ func (a *addon) premeasureRun(ctx context.Context, films []premeasureFilm, index
 			done(i, earlier)
 			continue
 		}
-		// The first screen (no end) is never held: a few searches a day.
+		// The first screen (no end) yields only under multi-stream pressure;
+		// background catalog sweeps yield whenever any live stream is active.
 		if !until.IsZero() && !a.usenet.waitForQueries(ctx, until) {
+			break
+		}
+		shieldThreshold := 1
+		if until.IsZero() {
+			shieldThreshold = 2
+		}
+		if !a.waitForPlaybackShield(ctx, until, shieldThreshold) {
 			break
 		}
 		for int(active.Load()) >= premeasureParallelNow(time.Now()) {

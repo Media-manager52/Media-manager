@@ -304,6 +304,13 @@ func (m *measureState) claim(t target, now time.Time) bool {
 
 func (u *usenetService) measureChoices(t target, ids []string) {
 	var wg sync.WaitGroup
+	batchCap := len(ids)
+	if u.a != nil && u.a.playbackShieldActive() && batchCap > 1 {
+		// Under active playback, throttle speculative per-list measurements to
+		// one candidate so ffprobe bursts do not contend with live AltMount I/O.
+		batchCap = 1
+	}
+	ids = ids[:batchCap]
 	for _, id := range ids {
 		measureSlots <- struct{}{}
 		// The list prewarm or a viewer may have prepared it meanwhile.

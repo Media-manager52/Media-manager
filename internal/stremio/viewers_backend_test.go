@@ -55,7 +55,7 @@ func (m *memoryViewerBackend) Add(_ context.Context, viewer Viewer) error {
 	return nil
 }
 
-func (m *memoryViewerBackend) Update(_ context.Context, currentName string, newName, dolbyVision, device *string) (Viewer, error) {
+func (m *memoryViewerBackend) Update(_ context.Context, currentName string, newName, dolbyVision, device *string, maxStreams *int) (Viewer, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	idx := -1
@@ -77,6 +77,9 @@ func (m *memoryViewerBackend) Update(_ context.Context, currentName string, newN
 	}
 	if device != nil {
 		m.viewers[idx].Device = *device
+	}
+	if maxStreams != nil {
+		m.viewers[idx].MaxConcurrentStreams = *maxStreams
 	}
 	return m.viewers[idx], nil
 }
@@ -181,7 +184,7 @@ func TestViewerBackendImportsLegacyJSONAndPreservesExactTokens(t *testing.T) {
 	if got, ok := store.lookup(far.Token); !ok || got.Name != "Far" {
 		t.Fatalf("lookup(Far) after add = %+v, %v", got, ok)
 	}
-	updated, err := store.update("Far", ptr("Papa"), ptr("yes"), ptr("mobile"))
+	updated, err := store.update("Far", ptr("Papa"), ptr("yes"), ptr("mobile"), nil)
 	if err != nil || updated.Name != "Papa" || updated.Token != far.Token || updated.Device != "mobile" {
 		t.Fatalf("update(Far) = %+v, %v", updated, err)
 	}
