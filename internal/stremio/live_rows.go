@@ -177,7 +177,7 @@ func (a *addon) hasReadyCandidate(ctx context.Context, kind string) bool {
 		if library, err := a.mm.Library(ctx); err == nil {
 			for i := range library.items {
 				item := library.items[i]
-				if item.Kind != kind {
+				if item.Kind != kind || item.PlayableFiles <= 0 {
 					continue
 				}
 				imdb := item.identity("imdb")
@@ -283,7 +283,8 @@ func (a *addon) readyCandidates(ctx context.Context, kind string) []readyCandida
 		}
 	}
 
-	// 3. Verified titles in the Media Manager library (instant playback).
+	// 3. Verified titles in the Media Manager library with at least one current
+	// AltMount library file (instant playback).
 	if a.mm != nil {
 		if library, err := a.mm.Library(ctx); err == nil {
 			for i := range library.items {
@@ -293,6 +294,14 @@ func (a *addon) readyCandidates(ctx context.Context, kind string) []readyCandida
 				}
 				imdb := item.identity("imdb")
 				if imdb == "" {
+					continue
+				}
+				if item.PlayableFiles <= 0 {
+					if existing, ok := byID[imdb]; ok && existing.media == nil {
+						copied := item
+						existing.media = &copied
+						byID[imdb] = existing
+					}
 					continue
 				}
 				copied := item

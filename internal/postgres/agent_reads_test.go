@@ -133,3 +133,50 @@ func TestStreamingBudgetsMatchesIndexerUsagesAndBatchAllowances(t *testing.T) {
 		t.Fatalf("Newznab grab allowance=%+v, want used=5 (4 stated + 1 since) remaining=45", got)
 	}
 }
+
+func TestListMediaReportsPlayableCurrentAltMountFiles(t *testing.T) {
+	f := newFailureRecoveryFixture(t)
+	wanted := f.newMovieWorkflow(t, "Wanted Film", "1")
+	ready, versionID := f.publishedMovie(t, "Ready Film", "2")
+
+	items, err := f.store.ListMedia(f.ctx, 50, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byID := map[uuid.UUID]int{}
+	for _, item := range items {
+		byID[item.ID] = item.PlayableFiles
+	}
+	if byID[wanted.MediaID] != 0 {
+		t.Fatalf("wanted media without files reported playable_files=%d, want 0", byID[wanted.MediaID])
+	}
+	if byID[ready.ID] != 1 {
+		t.Fatalf("ready media with current version reported playable_files=%d, want 1", byID[ready.ID])
+	}
+
+	found, err := f.store.SearchMedia(f.ctx, "Ready Film", 10)
+	if err != nil || len(found) != 1 || found[0].PlayableFiles != 1 {
+		t.Fatalf("SearchMedia ready=%+v err=%v", found, err)
+	}
+	got, err := f.store.GetMedia(f.ctx, ready.ID)
+	if err != nil || got.PlayableFiles != 1 {
+		t.Fatalf("GetMedia ready=%+v err=%v", got, err)
+	}
+
+	if _, err := f.store.Pool.Exec(f.ctx, `UPDATE library_link_versions SET state='displaced',displaced_at=now() WHERE id=$1`, versionID.String()); err != nil {
+		t.Fatal(err)
+	}
+	itemsAfter, err := f.store.ListMedia(f.ctx, 50, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range itemsAfter {
+		if item.ID == ready.ID && item.PlayableFiles != 0 {
+			t.Fatalf("displaced media in ListMedia reported playable_files=%d, want 0", item.PlayableFiles)
+		}
+	}
+	gotDisplaced, err := f.store.GetMedia(f.ctx, ready.ID)
+	if err != nil || gotDisplaced.PlayableFiles != 0 {
+		t.Fatalf("GetMedia displaced=%+v err=%v", gotDisplaced, err)
+	}
+}

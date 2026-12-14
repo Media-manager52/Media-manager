@@ -78,7 +78,7 @@ const seerrRelatedWorkflowsCTE = `WITH related_workflows AS (
  AND EXISTS (
   SELECT 1 FROM pack_expected_episodes expected WHERE expected.expectation_id=(
    SELECT id FROM pack_expectation_sets WHERE workflow_id=parent.id ORDER BY frozen_at DESC,id DESC LIMIT 1)
-  AND episode.variant=('season:' || lpad(expected.season::text,2,'0') || ':episode:' || lpad(expected.episode::text,2,'0')))
+  AND episode.variant=('season:' || lpad(expected.season::text,GREATEST(2,length(expected.season::text)),'0') || ':episode:' || lpad(expected.episode::text,GREATEST(2,length(expected.episode::text)),'0')))
 ) `
 
 // seasonCoveredByEpisodesSQL is true for a season workflow (alias workflow)
@@ -94,7 +94,7 @@ const seasonCoveredByEpisodesSQL = `(
   SELECT 1 FROM pack_expected_episodes expected WHERE expected.expectation_id=(
    SELECT id FROM pack_expectation_sets WHERE workflow_id=workflow.id ORDER BY frozen_at DESC,id DESC LIMIT 1)
   AND NOT EXISTS (SELECT 1 FROM workflows child WHERE child.media_id=workflow.media_id AND child.edition=workflow.edition AND child.state='plex_confirmed'
-   AND child.variant=('season:' || lpad(expected.season::text,2,'0') || ':episode:' || lpad(expected.episode::text,2,'0'))))
+   AND child.variant=('season:' || lpad(expected.season::text,GREATEST(2,length(expected.season::text)),'0') || ':episode:' || lpad(expected.episode::text,GREATEST(2,length(expected.episode::text)),'0'))))
 )`
 
 const seerrWorkflowConfirmedSQL = `(workflow.state='plex_confirmed' OR ` + seasonCoveredByEpisodesSQL + `)`
@@ -360,7 +360,7 @@ func (store *Store) seerrRequestSeasons(ctx context.Context, instanceID, request
 		LEFT JOIN season_monitoring monitoring ON monitoring.media_id=$3::uuid AND monitoring.season_number=season.season_number
 		LEFT JOIN LATERAL (
 			SELECT item.id,item.state FROM workflows item
-			WHERE item.media_id=$3::uuid AND item.variant='season:'||lpad(season.season_number::text,2,'0')
+			WHERE item.media_id=$3::uuid AND item.variant='season:'||lpad(season.season_number::text,GREATEST(2,length(season.season_number::text)),'0')
 			ORDER BY item.updated_at DESC,item.id DESC LIMIT 1
 		) workflow ON true
 		WHERE season.seerr_instance_id=$1 AND season.request_id=$2

@@ -116,15 +116,16 @@ type MediaMetadata struct {
 }
 
 type MediaItem struct {
-	ID         uuid.UUID          `json:"id"`
-	Kind       MediaKind          `json:"kind"`
-	Title      string             `json:"title"`
-	Year       *uint16            `json:"year,omitempty"`
-	Identities []ExternalIdentity `json:"identities"`
-	Metadata   *MediaMetadata     `json:"metadata,omitempty"`
-	Revision   uint64             `json:"revision"`
-	CreatedAt  time.Time          `json:"created_at"`
-	UpdatedAt  time.Time          `json:"updated_at"`
+	ID            uuid.UUID          `json:"id"`
+	Kind          MediaKind          `json:"kind"`
+	Title         string             `json:"title"`
+	Year          *uint16            `json:"year,omitempty"`
+	Identities    []ExternalIdentity `json:"identities"`
+	Metadata      *MediaMetadata     `json:"metadata,omitempty"`
+	PlayableFiles int                `json:"playable_files,omitempty"`
+	Revision      uint64             `json:"revision"`
+	CreatedAt     time.Time          `json:"created_at"`
+	UpdatedAt     time.Time          `json:"updated_at"`
 }
 
 var (

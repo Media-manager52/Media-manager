@@ -112,7 +112,15 @@ func (store *Store) GetMedia(ctx context.Context, id uuid.UUID) (catalog.MediaIt
 		return catalog.MediaItem{}, err
 	}
 	item.Metadata, err = store.metadata(ctx, item.ID)
-	return item, err
+	if err != nil {
+		return catalog.MediaItem{}, err
+	}
+	playable, err := store.playableFilesByMediaIDs(ctx, []string{item.ID.String()})
+	if err != nil {
+		return catalog.MediaItem{}, err
+	}
+	item.PlayableFiles = playable[item.ID.String()]
+	return item, nil
 }
 
 func (store *Store) ListWorkflowSummaries(ctx context.Context, limit int, activeOnly bool) ([]WorkflowSummary, error) {

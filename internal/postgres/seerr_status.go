@@ -48,7 +48,7 @@ const seerrSeasonAvailableSQL = `(season.availability_status=5 OR EXISTS(
 		) expectation ON true
 		WHERE provenance.seerr_instance_id=season.seerr_instance_id
 		AND provenance.request_id=season.request_id AND workflow.media_id=$2 AND workflow.edition=$3
-		AND workflow.variant=('season:' || lpad(season.season_number::text,2,'0'))
+		AND workflow.variant=('season:' || lpad(season.season_number::text,GREATEST(2,length(season.season_number::text)),'0'))
 		AND (workflow.state='plex_confirmed' OR (
 			expectation.id IS NOT NULL
 			AND EXISTS(SELECT 1 FROM pack_expected_episodes expected WHERE expected.expectation_id=expectation.id)
@@ -58,7 +58,7 @@ const seerrSeasonAvailableSQL = `(season.availability_status=5 OR EXISTS(
 				AND NOT EXISTS(
 					SELECT 1 FROM workflows episode
 					WHERE episode.media_id=$2 AND episode.edition=$3 AND episode.state='plex_confirmed'
-					AND episode.variant=('season:' || lpad(expected.season::text,2,'0') || ':episode:' || lpad(expected.episode::text,2,'0'))
+					AND episode.variant=('season:' || lpad(expected.season::text,GREATEST(2,length(expected.season::text)),'0') || ':episode:' || lpad(expected.episode::text,GREATEST(2,length(expected.episode::text)),'0'))
 				)
 			)
 		))
@@ -70,7 +70,7 @@ const seerrSeasonAvailableSQL = `(season.availability_status=5 OR EXISTS(
 const seerrSeasonPartialSQL = `EXISTS(
 		SELECT 1 FROM workflows episode
 		WHERE episode.media_id=$2 AND episode.edition=$3 AND episode.state='plex_confirmed'
-		AND episode.variant LIKE ('season:' || lpad(season.season_number::text,2,'0') || ':episode:%')
+		AND episode.variant LIKE ('season:' || lpad(season.season_number::text,GREATEST(2,length(season.season_number::text)),'0') || ':episode:%')
 	)`
 
 func (store *Store) LoadSeerrStatusSyncContext(ctx context.Context, instanceID string, workflowID uuid.UUID) (SeerrStatusSyncContext, error) {

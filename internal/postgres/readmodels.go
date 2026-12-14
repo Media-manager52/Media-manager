@@ -46,7 +46,7 @@ func (store *Store) Dashboard(ctx context.Context, now time.Time) (DashboardSnap
 		JOIN pack_expected_episodes expected ON expected.expectation_id=latest.id
 		LEFT JOIN workflows child ON child.media_id=parent.media_id AND child.edition=parent.edition
 			AND child.state='plex_confirmed'
-			AND child.variant=('season:' || lpad(expected.season::text,2,'0') || ':episode:' || lpad(expected.episode::text,2,'0'))
+			AND child.variant=('season:' || lpad(expected.season::text,GREATEST(2,length(expected.season::text)),'0') || ':episode:' || lpad(expected.episode::text,GREATEST(2,length(expected.episode::text)),'0'))
 		WHERE parent.terminal_at IS NULL AND parent.state='waiting' AND parent.variant ~ '^season:[0-9]+$'
 		GROUP BY parent.id HAVING bool_and(child.id IS NOT NULL)
 	)
@@ -370,7 +370,7 @@ func (store *Store) MediaDetail(ctx context.Context, mediaID uuid.UUID) (MediaDe
 		FROM season_monitoring monitoring
 		LEFT JOIN LATERAL (
 			SELECT item.id,item.state,item.attention_detail FROM workflows item
-			WHERE item.media_id=monitoring.media_id AND item.variant='season:' || lpad(monitoring.season_number::text,2,'0')
+			WHERE item.media_id=monitoring.media_id AND item.variant='season:' || lpad(monitoring.season_number::text,GREATEST(2,length(monitoring.season_number::text)),'0')
 			-- A cancelled duplicate never hides the workflow that still owns the season.
 			ORDER BY item.state='cancelled',item.updated_at DESC,item.id DESC LIMIT 1
 		) workflow ON true
@@ -393,15 +393,15 @@ func (store *Store) MediaDetail(ctx context.Context, mediaID uuid.UUID) (MediaDe
 					AND event.aggregate_id IN (
 						SELECT candidate.id FROM workflows candidate
 						WHERE candidate.media_id=monitoring.media_id
-						AND (candidate.variant='season:' || lpad(monitoring.season_number::text,2,'0')
-							OR candidate.variant LIKE 'season:' || lpad(monitoring.season_number::text,2,'0') || ':episode:%')
+						AND (candidate.variant='season:' || lpad(monitoring.season_number::text,GREATEST(2,length(monitoring.season_number::text)),'0')
+							OR candidate.variant LIKE 'season:' || lpad(monitoring.season_number::text,GREATEST(2,length(monitoring.season_number::text)),'0') || ':episode:%')
 					)
 				) AS next_search_at
 			FROM search_runs run
 			JOIN workflows scoped ON scoped.id=run.workflow_id
 			WHERE scoped.media_id=monitoring.media_id
-			AND (scoped.variant='season:' || lpad(monitoring.season_number::text,2,'0')
-				OR scoped.variant LIKE 'season:' || lpad(monitoring.season_number::text,2,'0') || ':episode:%')
+			AND (scoped.variant='season:' || lpad(monitoring.season_number::text,GREATEST(2,length(monitoring.season_number::text)),'0')
+				OR scoped.variant LIKE 'season:' || lpad(monitoring.season_number::text,GREATEST(2,length(monitoring.season_number::text)),'0') || ':episode:%')
 		) search_state ON true
 		WHERE monitoring.media_id=$1 ORDER BY monitoring.season_number`, mediaID.String())
 	if err != nil {

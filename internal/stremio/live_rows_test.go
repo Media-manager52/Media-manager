@@ -229,3 +229,60 @@ func TestReadySeriesIncludesSingleEpisodePremeasuredShowsAndExcludesFromMovies(t
 		t.Fatalf("liveManifestRows=%#v", rows)
 	}
 }
+
+func TestReadyRowsExcludeLibraryTitlesWithoutPlayableFiles(t *testing.T) {
+	mmServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/media" {
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": []map[string]any{
+				{
+					"id": "m-wanted", "kind": "movie", "title": "Wanted Only", "year": 2025,
+					"playable_files": 0, "created_at": time.Now().UTC(),
+					"identities": []map[string]any{{"namespace": "imdb", "value": "tt1111111", "state": "verified", "source": "tmdb"}},
+				},
+				{
+					"id": "m-ready", "kind": "movie", "title": "Ready Movie", "year": 2024,
+					"playable_files": 1, "created_at": time.Now().UTC(),
+					"identities": []map[string]any{{"namespace": "imdb", "value": "tt2222222", "state": "verified", "source": "tmdb"}},
+				},
+				{
+					"id": "s-wanted", "kind": "series", "title": "Wanted Series", "year": 2025,
+					"playable_files": 0, "created_at": time.Now().UTC(),
+					"identities": []map[string]any{{"namespace": "imdb", "value": "tt3333333", "state": "verified", "source": "tmdb"}},
+				},
+			}})
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer mmServer.Close()
+
+	a := newAddon(config{AddonToken: testToken, UsenetEnabled: true, AltMountRoot: t.TempDir()}, newMediaManager(mmServer.URL, "owner", mmServer.Client()), cinemeta{})
+	a.snapshot.Store(&catalogSnapshot{Catalogs: map[string][]catalogSnapshotItem{}, byID: map[string]catalogSnapshotItem{}})
+
+	// Manifest must list ready-movies (has playable_files=1) and omit ready-series (only playable_files=0).
+	rows := a.liveManifestRows(t.Context())
+	if len(rows) != 1 || rows[0]["id"] != readyMoviesCatalogID {
+		t.Fatalf("liveManifestRows=%#v, want only ready-movies", rows)
+	}
+
+	var res struct {
+		Metas []map[string]any `json:"metas"`
+	}
+	w := httptest.NewRecorder()
+	a.routes().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/"+testToken+"/catalog/movie/ready-movies.json", nil))
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &res) != nil {
+		t.Fatalf("ready-movies status=%d body=%s", w.Code, w.Body.String())
+	}
+	if len(res.Metas) != 1 || res.Metas[0]["id"] != "tt2222222" {
+		t.Fatalf("ready-movies must exclude library items with playable_files=0, got %#v", res.Metas)
+	}
+
+	w = httptest.NewRecorder()
+	a.routes().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/"+testToken+"/catalog/series/ready-series.json", nil))
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &res) != nil {
+		t.Fatalf("ready-series status=%d body=%s", w.Code, w.Body.String())
+	}
+	if len(res.Metas) != 0 {
+		t.Fatalf("ready-series must be empty when library series has playable_files=0, got %#v", res.Metas)
+	}
+}

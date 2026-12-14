@@ -279,3 +279,14 @@ func TestRunningShowsAreAskedAgainWithinHours(t *testing.T) {
 		t.Fatal("ended shows stay weekly")
 	}
 }
+
+func TestEpisodeRefreshLogOmitsZeroFailures(t *testing.T) {
+	okLine := episodeRefreshLog(5, 0)
+	if okLine != "episodes: checked 5 shows on TMDB" {
+		t.Fatalf("okLine=%q", okLine)
+	}
+	warnLine := episodeRefreshLog(5, 2)
+	if warnLine != "episodes: checked 5 shows on TMDB (2 failed)" {
+		t.Fatalf("warnLine=%q", warnLine)
+	}
+}
