@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -96,7 +97,7 @@ type playbackTracker struct {
 	now            func() time.Time
 	backend        PlaybackBackend
 	writer         *playbackPersistQueue
-	shieldDisabled bool
+	shieldDisabled atomic.Bool
 
 	mu              sync.Mutex
 	sessions        map[string]*liveSession
@@ -110,12 +111,13 @@ type playbackTracker struct {
 }
 
 func newPlaybackTracker(path string) *playbackTracker {
-	return &playbackTracker{
-		path:           path,
-		now:            time.Now,
-		shieldDisabled: strings.EqualFold(getenv("PLAYBACK_SHIELD"), "off"),
-		sessions:       map[string]*liveSession{},
+	tracker := &playbackTracker{
+		path:     path,
+		now:      time.Now,
+		sessions: map[string]*liveSession{},
 	}
+	tracker.shieldDisabled.Store(strings.EqualFold(getenv("PLAYBACK_SHIELD"), "off"))
+	return tracker
 }
 
 func (tracker *playbackTracker) loadLocked() {

@@ -6,6 +6,7 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ### Added
 
+- **Måling og klargøring** under Indstillinger → Stremio og Nuvio (`GET/PUT /api/v1/settings/streaming`): the Playback Shield, measuring on open and the night premeasure time per profile, which needed the server's `.env` before, now change on the website. They apply at once (the night run is only moved, never started extra), are kept in `runtime_settings` for the next start, and the `.env` values stay the defaults until something is saved.
 - **Stream relay** (`media-manager stream-relay`, `internal/relay`, optional): a stateless proxy in front of the Stremio/Nuvio addon, run outside updates, so a Media Manager restart no longer stops what people watch. Requests wait for Media Manager to come back, and a cut-off video continues from the exact byte it reached once the answer is provably the same file. Tested end to end on a copy with a real 1080p film: a 25-second outage mid-stream gave byte-identical output.
 - **Nyt i Media Manager**: a one-time card on Oversigt that explains the new features in plain Danish with a link to each; closing it keeps it closed in that browser.
 - **Skærmtid** on Afspilning (7 days or more): each child's (Unge and Børn) watch time per day for the last week, and the week's total.

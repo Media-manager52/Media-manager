@@ -77,23 +77,54 @@ func nextPremeasure(now time.Time, at string) time.Time {
 
 // runPremeasure keeps the covered films ready, runs once at start and then
 // every day at the configured time.
+// premeasureStartDelay is the wait before the first run after a start.
+var premeasureStartDelay = 30 * time.Second
+
 func (a *addon) runPremeasure(ctx context.Context) {
 	if a.usenet == nil || a.cfg.AltMountRoot == "" || a.cfg.MMBaseURL == "" {
 		return
 	}
 	a.usenet.loadPremeasured()
-	if a.cfg.PremeasureAt == "" {
-		return
+	var wake <-chan struct{}
+	if a.live != nil {
+		wake = a.live.wake
 	}
+	// A run starts shortly after a start (as before) and then at the chosen
+	// time each night. A changed time only moves the next run; it never
+	// starts an extra one. The short wait lets the owner's saved settings
+	// (which may turn the night run off) apply first.
+	select {
+	case <-ctx.Done():
+		return
+	case <-time.After(premeasureStartDelay):
+	}
+	runNow := true
 	for {
-		next := nextPremeasure(time.Now(), a.cfg.PremeasureAt)
-		a.premeasurePass(ctx, next)
+		at := a.premeasureAt()
+		if at == "" {
+			// Off: wait until the owner sets a time on the website.
+			select {
+			case <-ctx.Done():
+				return
+			case <-wake:
+				runNow = false
+				continue
+			}
+		}
+		next := nextPremeasure(time.Now(), at)
+		if runNow {
+			a.premeasurePass(ctx, next)
+		}
 		timer := time.NewTimer(time.Until(next))
 		select {
 		case <-ctx.Done():
 			timer.Stop()
 			return
+		case <-wake:
+			timer.Stop()
+			runNow = false
 		case <-timer.C:
+			runNow = true
 		}
 	}
 }

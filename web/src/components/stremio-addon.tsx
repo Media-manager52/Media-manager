@@ -7,6 +7,7 @@ import { chipColor, initials } from "@/components/icon-chip"
 import { fieldClass } from "@/components/setup-forms"
 import { useToast } from "@/components/toast"
 import { Badge, Button, Card, CardHeader, Dialog, Empty, ErrorBox, ListSkeleton } from "@/components/ui"
+import { StreamingSettingsCard } from "@/components/streaming-settings"
 import { errorMessage, streamDevices } from "@/i18n"
 import { networksPerViewer, sharedAddressNetworks } from "@/lib/playback"
 
@@ -80,6 +81,7 @@ export function StremioAddonSection() {
   return (
     <div className="space-y-6">
       <ViewersCard kids={Boolean(addon.kids_manifest_url)} />
+      <StreamingSettingsCard />
       <Card>
         <CardHeader
           title={(

@@ -601,3 +601,7 @@ export type APIReleaseBan = { key: string; release: string; reason: string; crea
 export const loadReleaseBans = (signal?: AbortSignal) => requestJSON<APIReleaseBan[]>("/api/v1/streaming/release-bans", { signal })
 export const banRelease = (release: string, reason: string) => requestJSON<APIReleaseBan>("/api/v1/streaming/release-bans", { method: "POST", body: JSON.stringify({ release, reason }) })
 export const unbanRelease = (key: string) => requestJSON<void>(`/api/v1/streaming/release-bans/${encodeURIComponent(key)}`, { method: "DELETE" })
+
+export type APIStreamingSettings = { playback_shield: boolean; profiles: Record<string, { measure_on_open: boolean; premeasure_at: string }>; saved: boolean }
+export const loadStreamingSettings = (signal?: AbortSignal) => requestJSON<APIStreamingSettings>("/api/v1/settings/streaming", { signal })
+export const saveStreamingSettings = (settings: Omit<APIStreamingSettings, "saved">) => requestJSON<APIStreamingSettings>("/api/v1/settings/streaming", { method: "PUT", body: JSON.stringify(settings) })

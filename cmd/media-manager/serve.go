@@ -238,6 +238,9 @@ func serveHTTP(api *httpapi.Server, ownerToken, playerToken string, secrets stre
 	// The built-in Stremio/Nuvio addon calls the API handler in-process.
 	if addon, wait, err := startStremioAddon(addonContext, api.Handler(), ownerToken, playerToken, secrets, backends, stremioInfo); addon != nil {
 		api.SetStremio(addon)
+		if err := api.ApplySavedStreamingSettings(context.Background()); err != nil {
+			slog.Warn("saved streaming settings were not applied", "error", err)
+		}
 		waitAddon = wait
 	} else if err != nil {
 		// A broken addon setting must not stop Media Manager; the website

@@ -254,7 +254,7 @@ func (u *usenetService) measureList(t target, streams []map[string]any, claimed 
 }
 
 func (u *usenetService) measureCandidates(t target, streams []map[string]any, claimed string) []string {
-	if !u.a.cfg.MeasureOnOpen || len(streams) == 0 || u.a.cfg.AltMountRoot == "" || u.a.cfg.MMBaseURL == "" {
+	if !u.a.measureOnOpen() || len(streams) == 0 || u.a.cfg.AltMountRoot == "" || u.a.cfg.MMBaseURL == "" {
 		return nil
 	}
 	var ids []string

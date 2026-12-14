@@ -38,6 +38,8 @@ type addon struct {
 	tmdb     *tmdbResolver
 	tvdb     *tvdbClient // optional episode-list enrichment
 	share    *plexShare  // nil when no Plex share is configured
+	// live holds the settings the owner can change on the website.
+	live *liveProfile
 	// watchlist holds Min liste per person (nil without PostgreSQL).
 	watchlist WatchlistBackend
 	// catalogSet holds the curated catalog settings; SaveCatalogConfig
@@ -165,6 +167,7 @@ func parseTarget(kind, id string) (target, bool) {
 
 func newAddon(cfg config, mm *mediaManager, meta cinemeta) *addon {
 	a := &addon{cfg: cfg, mm: mm, cinemeta: meta, tmdb: cfg.tmdbResolver(), tvdb: newTVDBClient(cfg.TVDBBaseURL, cfg.TVDBKey, nil), share: newPlexShare(cfg), files: map[string]cachedFile{}, streamsCache: map[string]streamCacheEntry{}}
+	a.live = newLiveProfile()
 	a.sportsDB = &sportsDBGate{}
 	a.ufc.eventsURL, a.ufc.artworkURL, a.ufc.gate = cfg.UFCEventsURL, cfg.UFCArtworkURL, a.sportsDB
 	a.wrestling.wikiURL = cfg.WrestlingWikiURL

@@ -1800,6 +1800,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/streaming": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Addon settings the owner can change on the website (Playback Shield, measuring, night run)
+         * @description saved=false while the server's .env values are in use.
+         *
+         *     No state change and no provider contact. Always safe.
+         */
+        get: operations["getStreamingSettings"];
+        /**
+         * Change addon settings; they apply at once and are kept for the next start
+         * @description premeasure_at is HH:MM Danish time or empty (off). Changing the time only moves the next night run; it never starts an extra one.
+         *
+         *     Changes Media Manager state or queues local work. Audited.
+         */
+        put: operations["putStreamingSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings/stremio": {
         parameters: {
             query?: never;
@@ -4565,6 +4593,9 @@ export interface components {
             indexer?: string;
             queries?: components["schemas"]["Postgres_IndexerAllowance"];
         };
+        StreamingSettingsView: components["schemas"]["Stremio_LiveSettings"] & {
+            saved?: boolean;
+        };
         StremioAddon: {
             configure_url?: string;
             enabled?: boolean;
@@ -4645,6 +4676,12 @@ export interface components {
             id?: string;
             title?: string;
         };
+        Stremio_LiveSettings: {
+            playback_shield?: boolean;
+            profiles?: {
+                [key: string]: components["schemas"]["Stremio_ProfileLiveSettings"];
+            };
+        };
         Stremio_MissingTitle: {
             imdb?: string;
             name?: string;
@@ -4724,6 +4761,10 @@ export interface components {
             /** Format: date-time */
             started?: string;
             total?: number;
+        };
+        Stremio_ProfileLiveSettings: {
+            measure_on_open?: boolean;
+            premeasure_at?: string;
         };
         Stremio_ReasonCount: {
             count?: number;
@@ -8194,6 +8235,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope"];
+                };
+            };
+            /** @description Error with a stable code. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getStreamingSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. 202 means the work was queued; 204 means an idempotent no-op. */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"] & {
+                        data?: components["schemas"]["StreamingSettingsView"];
+                    };
+                };
+            };
+            /** @description Error with a stable code. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    putStreamingSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Stremio_LiveSettings"];
+            };
+        };
+        responses: {
+            /** @description Success. 202 means the work was queued; 204 means an idempotent no-op. */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"] & {
+                        data?: components["schemas"]["StreamingSettingsView"];
+                    };
                 };
             };
             /** @description Error with a stable code. */
