@@ -145,3 +145,32 @@ export function diagnose(history: APIPlaybackSession[], limit = 20): Diagnosis[]
   }
   return results
 }
+
+export type ScreenTime = { name: string; days: number[]; total: number }
+
+/**
+ * Watch time per child (the kids profile, Unge and Børn) per day for the last
+ * `days` days, oldest first. A session counts on the day it started.
+ */
+export function kidsScreenTime(history: APIPlaybackSession[], days: number, now = new Date()): { labels: string[]; children: ScreenTime[] } {
+  const keys: string[] = []
+  const labels: string[] = []
+  for (let offset = days - 1; offset >= 0; offset--) {
+    const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() - offset)
+    keys.push(dayKey(date))
+    labels.push(date.toLocaleDateString("da-DK", { weekday: "short", day: "numeric" }))
+  }
+  const index = new Map(keys.map((key, i) => [key, i]))
+  const children = new Map<string, ScreenTime>()
+  for (const session of history) {
+    if (session.profile !== "kids" || !session.viewer) continue
+    const day = index.get(dayKey(new Date(session.started_at)))
+    if (day === undefined) continue
+    const child = children.get(session.viewer) ?? { name: session.viewer, days: Array(days).fill(0), total: 0 }
+    const seconds = sessionLength(session)
+    child.days[day] += seconds
+    child.total += seconds
+    children.set(session.viewer, child)
+  }
+  return { labels, children: [...children.values()].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, "da")) }
+}
