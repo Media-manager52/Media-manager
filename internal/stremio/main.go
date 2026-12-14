@@ -339,9 +339,9 @@ type ViewerLink struct {
 	Device      string `json:"device"`
 }
 
-// Playback returns the live sessions (newest first) and the finished ones.
-func (server *Server) Playback() (live, history []PlaybackSession) {
-	return server.tracker.snapshot()
+// Playback returns the live sessions (newest first) and optionally the finished ones.
+func (server *Server) Playback(liveOnly bool) (live, history []PlaybackSession) {
+	return server.tracker.snapshotFor(liveOnly)
 }
 
 // FlushPlayback writes active playback sessions to disk during graceful shutdown.

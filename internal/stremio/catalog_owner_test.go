@@ -52,3 +52,41 @@ func TestCatalogViewReadsHeldAttemptAndBoundsLog(t *testing.T) {
 		t.Fatalf("%+v", p)
 	}
 }
+
+func TestCatalogSummariesAndRowsUseTheSameProfileSnapshot(t *testing.T) {
+	profile := func(kids bool, title string) *addon {
+		a := &addon{cfg: config{KidsMode: kids}, catalogs: &catalogSet{defs: []catalogDefinition{
+			{ID: "films", ShortName: "Film"}, {ID: "empty"}, {ID: "search", Search: true}, {ID: "episodes", Episodes: "new"},
+		}}}
+		a.snapshot.Store(&catalogSnapshot{GeneratedAt: "today", Catalogs: map[string][]catalogSnapshotItem{
+			"films": {{Name: title, Poster: "poster", ReleaseInfo: "2026"}}, "search": {{Name: "hidden"}},
+		}})
+		return a
+	}
+	s := Server{profiles: []*addon{profile(false, "Adult"), profile(true, "Kids")}}
+	for _, summary := range []bool{false, true} {
+		got, err := s.CatalogProfiles(t.Context(), summary)
+		if err != nil || len(got) != 2 || len(got[1].Rows) != 2 {
+			t.Fatalf("catalogs=%+v err=%v", got, err)
+		}
+		row := got[1].Rows[0]
+		if row.TitleCount != 1 || row.Titles == nil || summary != (len(row.Titles) == 0) || got[1].Rows[1].TitleCount != 0 {
+			t.Fatalf("summary=%v row=%+v", summary, row)
+		}
+		if !summary && row.Titles[0].Name != "Kids" {
+			t.Fatal(row)
+		}
+	}
+	row, ok := s.CatalogRow("kids", "films")
+	if !ok || row.TitleCount != 1 || row.Titles[0].Name != "Kids" {
+		t.Fatal(row)
+	}
+	for _, id := range []string{"hidden", "episodes", "search"} {
+		if _, ok := s.CatalogRow("main", id); ok {
+			t.Fatal(id)
+		}
+	}
+	if _, ok := s.CatalogRow("missing", "films"); ok {
+		t.Fatal("crossed profile boundary")
+	}
+}

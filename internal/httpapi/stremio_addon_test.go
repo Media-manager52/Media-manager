@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/media-manager/media-manager/internal/postgres"
 	"github.com/media-manager/media-manager/internal/stremio"
@@ -19,8 +20,12 @@ type fakeStremioControl struct {
 	device        string
 }
 
-func (f *fakeStremioControl) Playback() ([]stremio.PlaybackSession, []stremio.PlaybackSession) {
-	return nil, nil
+func (f *fakeStremioControl) Playback(liveOnly bool) ([]stremio.PlaybackSession, []stremio.PlaybackSession) {
+	live := []stremio.PlaybackSession{{ID: "watching"}}
+	if liveOnly {
+		return live, nil
+	}
+	return live, []stremio.PlaybackSession{{ID: "finished", StartedAt: time.Now()}}
 }
 func (f *fakeStremioControl) ClearSharedPlaybackHistory() int    { return f.sharedCleared }
 func (f *fakeStremioControl) Viewers() []stremio.ViewerLink      { return nil }
@@ -121,7 +126,7 @@ func TestStremioSharedSettingsAndHistoryCleanupRoutes(t *testing.T) {
 	}
 }
 
-func (f *fakeStremioControl) CatalogProfiles(context.Context) ([]stremio.CatalogProfile, error) {
+func (f *fakeStremioControl) CatalogProfiles(context.Context, bool) ([]stremio.CatalogProfile, error) {
 	return []stremio.CatalogProfile{}, nil
 }
 
@@ -156,5 +161,37 @@ func TestOwnerCatalogBuildIsAuditedBeforeAcceptance(t *testing.T) {
 	err = store.Pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_events WHERE actor='owner' AND action='catalog.build_requested' AND detail->>'profile'='main'`).Scan(&count)
 	if err != nil || count != 1 {
 		t.Fatalf("audit count %d: %v", count, err)
+	}
+}
+
+func (f *fakeStremioControl) CatalogRow(profile, id string) (stremio.CatalogRowView, bool) {
+	return stremio.CatalogRowView{ID: id, TitleCount: 1, Titles: []stremio.CatalogTitle{{Name: "Film"}}}, profile == "kids" && id == "films"
+}
+
+func TestPlaybackAndCatalogReadModes(t *testing.T) {
+	owner := strings.Repeat("x", 32)
+	s, err := New(Config{OwnerToken: owner, Version: "test"}, &postgres.Store{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.SetStremio(&fakeStremioControl{})
+	for _, tc := range []struct {
+		path     string
+		code     int
+		fragment string
+	}{
+		{"playback?live_only=true", 200, `"history":[]`},
+		{"playback?live_only=true", 200, `"id":"watching"`},
+		{"playback?days=1", 200, `"id":"finished"`},
+		{"catalogs/kids/rows/films", 200, `"name":"Film"`},
+		{"catalogs/main/rows/films", 404, "catalog_missing"},
+	} {
+		req := httptest.NewRequest("GET", "/api/v1/system/"+tc.path, nil)
+		req.Header.Set("Authorization", "Bearer "+owner)
+		res := httptest.NewRecorder()
+		s.Handler().ServeHTTP(res, req)
+		if res.Code != tc.code || !strings.Contains(res.Body.String(), tc.fragment) {
+			t.Fatalf("%s status=%d body=%s", tc.path, res.Code, res.Body.String())
+		}
 	}
 }

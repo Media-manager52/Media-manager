@@ -175,6 +175,11 @@ function Queue() {
   return (
     <Card>
       <CardHeader title="Baggrundskø" description={`${pluralize(q.completed_last_hour, "opgave", "opgaver")} løst den seneste time · ${formatNumber(q.due)} klar · ${formatNumber(q.scheduled)} planlagt · ${formatNumber(q.retrying)} prøver igen`} />
+      {q.background_tasks_enabled === false ? (
+        <p className="border-b border-line bg-surface-2 px-5 py-3 text-sm text-text-2">
+          <strong className="text-text">Baggrundsarbejdet er slået fra.</strong> Serveren gemmer opgaverne i køen. Når baggrundsarbejdet starter igen, kan den behandle ventende søgninger og hentninger.
+        </p>
+      ) : null}
       <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Køen pr. opgavetype">
         <table className="w-full text-sm sm:min-w-[36rem]">
           <thead className="text-left text-text-3">

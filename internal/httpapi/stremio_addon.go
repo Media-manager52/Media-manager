@@ -44,9 +44,10 @@ func (server *Server) stremioAddon(writer http.ResponseWriter, _ *http.Request) 
 
 // StremioControl is the running addon's playback and viewer list.
 type StremioControl interface {
-	CatalogProfiles(context.Context) ([]stremio.CatalogProfile, error)
+	CatalogRow(profile, id string) (stremio.CatalogRowView, bool)
+	CatalogProfiles(context.Context, bool) ([]stremio.CatalogProfile, error)
 	StartCatalog(string, func() error) error
-	Playback() (live, history []stremio.PlaybackSession)
+	Playback(liveOnly bool) (live, history []stremio.PlaybackSession)
 	ClearSharedPlaybackHistory() int
 	Viewers() []stremio.ViewerLink
 	AddViewer(name, profile string) (stremio.ViewerLink, error)
@@ -88,7 +89,11 @@ func (server *Server) stremioPlayback(writer http.ResponseWriter, request *http.
 	if value, err := strconv.Atoi(request.URL.Query().Get("days")); err == nil && value > 0 && value <= 90 {
 		days = value
 	}
-	live, history := server.stremio.Playback()
+	liveOnly := request.URL.Query().Get("live_only") == "true"
+	live, history := server.stremio.Playback(liveOnly)
+	if liveOnly {
+		history = nil
+	}
 	since := time.Now().Add(-time.Duration(days) * 24 * time.Hour)
 	recent := []stremio.PlaybackSession{}
 	for _, session := range history {
@@ -228,13 +233,26 @@ func (s *Server) catalogProfiles(w http.ResponseWriter, r *http.Request) {
 	if !s.requireStremio(w) {
 		return
 	}
-	profiles, err := s.stremio.CatalogProfiles(r.Context())
+	profiles, err := s.stremio.CatalogProfiles(r.Context(), r.URL.Query().Get("summary") == "true")
 	if err != nil {
 		writeError(w, 500, "catalog_unavailable", "could not read catalog status")
 		return
 	}
 	writeJSON(w, 200, dataEnvelope{Data: profiles})
 }
+
+func (s *Server) catalogRow(w http.ResponseWriter, r *http.Request) {
+	if !s.requireStremio(w) {
+		return
+	}
+	row, ok := s.stremio.CatalogRow(r.PathValue("profile"), r.PathValue("row"))
+	if !ok {
+		writeError(w, 404, "catalog_missing", "unknown catalog row")
+		return
+	}
+	writeJSON(w, http.StatusOK, dataEnvelope{Data: row})
+}
+
 func (s *Server) startCatalog(w http.ResponseWriter, r *http.Request) {
 	if !s.requireStremio(w) {
 		return

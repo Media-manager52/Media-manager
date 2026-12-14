@@ -33,13 +33,18 @@ func (server *Server) systemInfo(writer http.ResponseWriter, request *http.Reque
 	}})
 }
 
+type dashboardResponse struct {
+	postgres.DashboardSnapshot
+	BackgroundTasksEnabled bool `json:"background_tasks_enabled"`
+}
+
 func (server *Server) dashboard(writer http.ResponseWriter, request *http.Request) {
 	snapshot, err := server.store.Dashboard(request.Context(), time.Now().UTC())
 	if err != nil {
 		writeDatabaseError(writer, err, "could not load dashboard")
 		return
 	}
-	writeJSON(writer, http.StatusOK, dataEnvelope{Data: snapshot})
+	writeJSON(writer, http.StatusOK, dataEnvelope{Data: dashboardResponse{DashboardSnapshot: snapshot, BackgroundTasksEnabled: server.config.BackgroundTasksEnabled}})
 }
 
 func (server *Server) listSources(writer http.ResponseWriter, request *http.Request) {

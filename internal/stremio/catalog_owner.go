@@ -22,10 +22,11 @@ type CatalogTitle struct {
 	Year   string `json:"year"`
 }
 type CatalogRowView struct {
-	ID      string         `json:"id"`
-	Name    string         `json:"name"`
-	Library string         `json:"library"`
-	Titles  []CatalogTitle `json:"titles"`
+	ID         string         `json:"id"`
+	Name       string         `json:"name"`
+	Library    string         `json:"library"`
+	TitleCount int            `json:"title_count"`
+	Titles     []CatalogTitle `json:"titles"`
 }
 type CatalogProfile struct {
 	Profile     string            `json:"profile"`
@@ -66,7 +67,7 @@ func (s *Server) StartCatalog(profile string, audit func() error) error {
 	return ErrCatalogMissing
 }
 
-func (s *Server) CatalogProfiles(ctx context.Context) ([]CatalogProfile, error) {
+func (s *Server) CatalogProfiles(ctx context.Context, summary bool) ([]CatalogProfile, error) {
 	var profiles []CatalogProfile
 	key := catalogMDBListKey(ctx, s.secrets) != ""
 	for _, a := range s.profiles {
@@ -101,18 +102,44 @@ func (s *Server) CatalogProfiles(ctx context.Context) ([]CatalogProfile, error) 
 				if d.Search || d.Episodes != "" {
 					continue
 				}
-				row := CatalogRowView{ID: d.ID, Name: d.ShortName, Library: d.Shelf, Titles: []CatalogTitle{}}
-				if snap != nil {
-					for _, item := range snap.Catalogs[d.ID] {
-						row.Titles = append(row.Titles, CatalogTitle{item.Name, item.Poster, item.ReleaseInfo})
-					}
-				}
-				p.Rows = append(p.Rows, row)
+				p.Rows = append(p.Rows, catalogRowView(d, snap, summary))
 			}
 		}
 		profiles = append(profiles, p)
 	}
 	return profiles, nil
+}
+
+// CatalogRow reads the same immutable snapshot as the overview. Only
+// curated rows visible in that profile may be expanded.
+func (s *Server) CatalogRow(profile, id string) (CatalogRowView, bool) {
+	for _, a := range s.profiles {
+		if a.profileID() != profile || a.catalogs == nil {
+			continue
+		}
+		for _, d := range a.catalogs.defs {
+			if d.ID == id && !d.Search && d.Episodes == "" {
+				return catalogRowView(d, a.currentSnapshot(), false), true
+			}
+		}
+	}
+	return CatalogRowView{}, false
+}
+
+func catalogRowView(d catalogDefinition, snap *catalogSnapshot, summary bool) CatalogRowView {
+	row := CatalogRowView{ID: d.ID, Name: d.ShortName, Library: d.Shelf, Titles: []CatalogTitle{}}
+	if snap == nil {
+		return row
+	}
+	items := snap.Catalogs[d.ID]
+	row.TitleCount = len(items)
+	if !summary {
+		row.Titles = make([]CatalogTitle, 0, len(items))
+		for _, item := range items {
+			row.Titles = append(row.Titles, CatalogTitle{item.Name, item.Poster, item.ReleaseInfo})
+		}
+	}
+	return row
 }
 
 func (p *CatalogProfile) readLog(path string) error {

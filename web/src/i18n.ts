@@ -413,7 +413,7 @@ const errorCodes: Record<string, string> = {
   invalid_dolby_vision: "Vælg Ja, Nej eller Ved ikke for Dolby Vision.",
   catalog_busy: "Et katalogbyggeri er allerede i gang.",
   catalog_disabled: "Katalogbyggeren er slået fra.",
-  catalog_missing: "Katalogprofilen findes ikke.",
+  catalog_missing: "Katalogprofilen eller rækken findes ikke.",
   catalog_start_failed: "Byggeriet kunne ikke startes.",
   catalog_unavailable: "Katalogstatus kunne ikke læses.",
   stremio_off: "Tilføjelsen til Stremio og Nuvio kører ikke.",

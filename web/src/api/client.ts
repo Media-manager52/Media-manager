@@ -55,6 +55,7 @@ export type APIProwlarrCandidate = { id: string; import_id: string; name: string
 export type APIProwlarrImport = { id: string; state: string; parser_version: string; created_at: string; completed_at?: string; candidates: APIProwlarrCandidate[] }
 export type APIActivity = { id: string; kind: "audit" | "workflow_transition"; actor: string; action: string; aggregate_type: string; aggregate_id?: string; detail: Record<string, unknown>; occurred_at: string; media_id?: string; title?: string; variant?: string }
 export type APIDashboard = {
+  background_tasks_enabled?: boolean
   counts: { movies: number; series: number; active_workflows: number; needs_attention: number; current_files: number; recycle_entries: number; pending_events: number }
   recent_workflows: APIWorkflow[]
   recent_activity: APIActivity[]
@@ -222,6 +223,7 @@ export type APIPlaybackSession = {
   bits_per_second: number; state: "playing" | "paused" | "stopped"; device?: string; address?: string; started_at: string; last_activity: string; ended_at?: string
 }
 export type APIPlayback = { live: APIPlaybackSession[]; history: APIPlaybackSession[] }
+export const loadLivePlayback = (signal?: AbortSignal) => requestJSON<APIPlayback>("/api/v1/system/playback?live_only=true", { signal })
 export const loadPlayback = (days = 30, signal?: AbortSignal) => requestJSON<APIPlayback>(`/api/v1/system/playback?days=${days}`, { signal })
 export const clearSharedPlaybackHistory = () => requestJSON<{ removed: number }>("/api/v1/system/playback/shared-history", { method: "DELETE" })
 export type StreamDevice = "" | "4k" | "hd" | "mobile"
@@ -458,6 +460,7 @@ export type APIOutboxTiming = {
   ready_wait_total_ms: number; active_total_ms: number
 }
 export type APIQueueSnapshot = {
+  background_tasks_enabled?: boolean
   timing_started_at?: string; legacy_pending?: number; timings_last_24h?: APIOutboxTiming[]
   checked_at: string; due: number; scheduled: number; leased: number; retrying: number
   completed_last_10m: number; completed_last_hour: number
@@ -499,10 +502,12 @@ export async function runWorkflowAction(action: APIWorkflowAction, extraBody?: R
 export const loadWorkflowsByState = async ({ state, active, limit, offset, signal }: { state: string; active: boolean; limit: number; offset: number; signal?: AbortSignal }) =>
   await requestJSON<APIWorkflow[] | null>(`/api/v1/workflows?state=${encodeURIComponent(state)}&active=${active}&limit=${limit}&offset=${offset}`, { signal }) ?? []
 
+export type CatalogRow = { id: string; library: string; name: string; title_count: number; titles: { name: string; poster: string; year: string }[] }
 export type CatalogProfile = {
   profile: string; snapshot_at: string; last_attempt: string; outcome: string; next_night?: string
   running: boolean; mdblist: boolean; log: string[]; shrunk: Record<string, string>
-  rows: { id: string; library: string; name: string; titles: { name: string; poster: string; year: string }[] }[]
+  rows: CatalogRow[]
 }
-export const loadCatalogs = (signal?: AbortSignal) => requestJSON<CatalogProfile[]>("/api/v1/system/catalogs", { signal })
+export const loadCatalogs = (signal?: AbortSignal) => requestJSON<CatalogProfile[]>("/api/v1/system/catalogs?summary=true", { signal })
+export const loadCatalogRow = (profile: string, id: string, signal?: AbortSignal) => requestJSON<CatalogRow>(`/api/v1/system/catalogs/${encodeURIComponent(profile)}/rows/${encodeURIComponent(id)}`, { signal })
 export const buildCatalog = (profile: string) => requestJSON<{ profile: string }>(`/api/v1/system/catalogs/${encodeURIComponent(profile)}/refresh`, { method: "POST" })

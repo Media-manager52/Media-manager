@@ -18,12 +18,13 @@ import { displaySetupSteps } from "@/lib/setup"
 export function OverviewPage() {
   const dashboard = useQuery({ queryKey: ["dashboard"], queryFn: ({ signal }) => loadDashboard(signal), refetchInterval: 60_000 })
   const counts = dashboard.data?.counts
+  const paused = dashboard.data?.background_tasks_enabled === false
   return (
     <>
       <PageHeader
         title="Oversigt"
         eyebrow={greeting(new Date())}
-        description={counts ? summary(counts.needs_attention, counts.active_workflows) : "Hvad der sker i dit bibliotek lige nu, og hvad der kræver dig."}
+        description={counts ? summary(counts.needs_attention, counts.active_workflows, paused) : "Hvad der sker i dit bibliotek lige nu, og hvad der kræver dig."}
         actions={(
           <>
             <Link to="/bibliotek/mangler" className="inline-flex h-9 items-center gap-2 rounded-lg border border-line bg-surface px-3.5 text-sm font-medium hover:bg-surface-2"><SearchCheck aria-hidden className="size-4" />Find manglende</Link>
@@ -33,7 +34,7 @@ export function OverviewPage() {
       />
       {dashboard.error ? <ErrorBox error={dashboard.error} retry={() => dashboard.refetch()} /> : null}
       <SetupBanner />
-      <OverviewHero counts={counts} />
+      <OverviewHero counts={counts} paused={paused} />
       <NowPlayingCard />
       <RecentlyAdded />
       <div className="mt-6 grid gap-6 xl:grid-cols-[1.4fr_1fr]">
@@ -50,9 +51,10 @@ export function OverviewPage() {
   )
 }
 
-function summary(attention: number, active: number): string {
+function summary(attention: number, active: number, paused: boolean): string {
   const waiting = attention === 0 ? "Intet venter på dig." : attention === 1 ? "1 sag venter på dig." : `${formatNumber(attention)} sager venter på dig.`
-  return `${waiting} ${formatNumber(active)} er i gang med at blive fundet, hentet eller tjekket.`
+  if (paused) return `${waiting} Baggrundsarbejdet er slået fra. Du kan stadig afspille film og serier.`
+  return `${waiting} ${formatNumber(active)} åbne forløb i alt.`
 }
 
 /** Shown only while a required setup step is missing. */
