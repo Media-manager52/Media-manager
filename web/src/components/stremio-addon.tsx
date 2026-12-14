@@ -115,6 +115,14 @@ export function StremioAddonSection() {
 }
 
 /** People with their own address, so Afspilning can say who watches what. */
+// Unge (teen) and Børn (kids) both use the kids addon; Børn never shows the
+// teen section, whichever address is installed.
+const viewerProfiles: Record<string, string> = {
+  main: "Voksenprofil",
+  teen: "Ungeprofil",
+  kids: "Børneprofil (uden Unge)",
+}
+
 function ViewersCard({ kids }: { kids: boolean }) {
   const toast = useToast()
   const client = useQueryClient()
@@ -157,6 +165,10 @@ function ViewersCard({ kids }: { kids: boolean }) {
       client.setQueryData<APIStremioViewer[]>(["stremio-viewers"], (list) => list?.map((item) => (item.name === viewer.name ? viewer : item)))
       if ("max_concurrent_streams" in setting) {
         toast("good", setting.max_concurrent_streams ? `Grænsen for ${viewer.name} er nu ${setting.max_concurrent_streams}.` : `${viewer.name} har nu ubegrænset antal streams.`)
+        return
+      }
+      if ("profile" in setting) {
+        toast("good", setting.profile === "kids" ? `${viewer.name} ser nu børneprofilen uden Unge.` : `${viewer.name} ser nu ungeprofilen.`)
         return
       }
       toast("good", "device" in setting ? `${viewer.name} bruger nu indstillingen ${streamDevices[viewer.device ?? ""]}.` : `${viewer.name}: ${dolbyVisionText(viewer.dolby_vision ?? "")}`)
@@ -216,10 +228,25 @@ function ViewersCard({ kids }: { kids: boolean }) {
                   <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white" style={{ background: chipColor(viewer.name) }}>{initials(viewer.name)}</span>
                   <div className="min-w-0 flex-1">
                     <div className="truncate font-medium">{viewer.name}</div>
-                    <div className="text-xs text-text-3">{viewer.profile === "kids" ? "Børneprofil" : "Voksenprofil"}</div>
+                    <div className="text-xs text-text-3">{viewerProfiles[viewer.profile] ?? "Voksenprofil"}</div>
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-3 xl:justify-end">
+                  {viewer.profile !== "main" ? (
+                    <label className="text-xs text-text-3">
+                      Profil
+                      <select
+                        aria-label={`Profil for ${viewer.name}`}
+                        value={viewer.profile}
+                        disabled={playback.isPending}
+                        onChange={(event) => playback.mutate({ viewer, setting: { profile: event.target.value as "teen" | "kids" } })}
+                        className="ml-2 h-8 rounded-lg border border-line bg-surface px-2 text-sm text-text"
+                      >
+                        <option value="teen">Unge</option>
+                        <option value="kids">Børn</option>
+                      </select>
+                    </label>
+                  ) : null}
                   <label className="text-xs text-text-3">
                     Samtidige streams
                     <select
@@ -300,7 +327,7 @@ function ViewersCard({ kids }: { kids: boolean }) {
       <form onSubmit={submit} className="flex flex-wrap items-end gap-3 border-t border-line px-5 py-4">
         <label className="min-w-40 flex-1 text-sm font-medium">Navn<input value={name} onChange={(event) => setName(event.target.value)} maxLength={40} placeholder="Fx Mor eller Liv" className={fieldClass} /></label>
         {kids ? (
-          <label className="text-sm font-medium">Profil<select value={profile} onChange={(event) => setProfile(event.target.value)} className={fieldClass}><option value="main">Voksen</option><option value="kids">Børn</option></select></label>
+          <label className="text-sm font-medium">Profil<select value={profile} onChange={(event) => setProfile(event.target.value)} className={fieldClass}><option value="main">Voksen</option><option value="teen">Unge</option><option value="kids">Børn</option></select></label>
         ) : null}
         <Button variant="primary" type="submit" busy={add.isPending} disabled={!name.trim()}>Tilføj person</Button>
       </form>

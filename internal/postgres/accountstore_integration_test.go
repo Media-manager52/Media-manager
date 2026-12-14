@@ -109,7 +109,7 @@ func TestStreamingViewersStoreCRUDAndIdempotentLegacyImport(t *testing.T) {
 	newDV := "no"
 	newDevice := "mobile"
 	maxStreams := 2
-	updated, err := store.UpdateStreamingViewer(ctx, "MOR", &newName, &newDV, &newDevice, &maxStreams, now.Add(2*time.Minute))
+	updated, err := store.UpdateStreamingViewer(ctx, "MOR", &newName, &newDV, &newDevice, &maxStreams, nil, now.Add(2*time.Minute))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,7 +119,7 @@ func TestStreamingViewersStoreCRUDAndIdempotentLegacyImport(t *testing.T) {
 
 	// Rename collision is rejected.
 	collide := "liv"
-	if _, err := store.UpdateStreamingViewer(ctx, "Mamma", &collide, nil, nil, nil, now.Add(3*time.Minute)); !errors.Is(err, ErrStreamingViewerExists) {
+	if _, err := store.UpdateStreamingViewer(ctx, "Mamma", &collide, nil, nil, nil, nil, now.Add(3*time.Minute)); !errors.Is(err, ErrStreamingViewerExists) {
 		t.Fatalf("rename collision err = %v, want ErrStreamingViewerExists", err)
 	}
 

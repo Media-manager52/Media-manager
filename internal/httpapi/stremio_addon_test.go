@@ -47,7 +47,7 @@ func (f *fakeStremioControl) RemoveViewer(string) error          { return nil }
 func (f *fakeStremioControl) AddViewer(string, string) (stremio.ViewerLink, error) {
 	return stremio.ViewerLink{}, nil
 }
-func (f *fakeStremioControl) UpdateViewer(name string, newName, dolbyVision, device *string, maxStreams *int) (stremio.ViewerLink, error) {
+func (f *fakeStremioControl) UpdateViewer(name string, newName, dolbyVision, device *string, maxStreams *int, profile *string) (stremio.ViewerLink, error) {
 	if newName != nil {
 		name = *newName
 	}

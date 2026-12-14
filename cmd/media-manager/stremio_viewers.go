@@ -141,8 +141,8 @@ func (backend *pgViewerBackend) Add(ctx context.Context, viewer stremio.Viewer) 
 	return mapViewerError(err)
 }
 
-func (backend *pgViewerBackend) Update(ctx context.Context, currentName string, newName, dolbyVision, device *string, maxStreams *int) (stremio.Viewer, error) {
-	rec, err := backend.store.UpdateStreamingViewer(ctx, currentName, newName, dolbyVision, device, maxStreams, time.Now().UTC())
+func (backend *pgViewerBackend) Update(ctx context.Context, currentName string, newName, dolbyVision, device *string, maxStreams *int, profile *string) (stremio.Viewer, error) {
+	rec, err := backend.store.UpdateStreamingViewer(ctx, currentName, newName, dolbyVision, device, maxStreams, profile, time.Now().UTC())
 	if err != nil {
 		return stremio.Viewer{}, mapViewerError(err)
 	}

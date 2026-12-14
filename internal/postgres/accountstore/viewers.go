@@ -72,7 +72,13 @@ func validViewerName(name string) bool {
 }
 
 func validViewerProfile(profile string) bool {
-	return profile == "main" || profile == "kids"
+	return profile == "main" || profile == "teen" || profile == "kids"
+}
+
+// sameAddon reports whether two viewer profiles open the same addon: teen
+// (Unge) and kids (Børn) both use the kids addon, main its own.
+func sameAddon(a, b string) bool {
+	return (a == "main") == (b == "main")
 }
 
 func validDolbyVision(value string) bool {
@@ -174,7 +180,7 @@ func (store *Accounts) CreateStreamingViewer(ctx context.Context, rec StreamingV
 
 // UpdateStreamingViewer renames a viewer and/or updates playback preferences in
 // one transaction while keeping their token and history identity intact.
-func (store *Accounts) UpdateStreamingViewer(ctx context.Context, currentName string, nextName, dolbyVision, device *string, maxStreams *int, now time.Time) (StreamingViewerRecord, error) {
+func (store *Accounts) UpdateStreamingViewer(ctx context.Context, currentName string, nextName, dolbyVision, device *string, maxStreams *int, profile *string, now time.Time) (StreamingViewerRecord, error) {
 	currentName = strings.TrimSpace(currentName)
 	if currentName == "" {
 		return StreamingViewerRecord{}, ErrViewerNotFound
@@ -193,6 +199,9 @@ func (store *Accounts) UpdateStreamingViewer(ctx context.Context, currentName st
 		return StreamingViewerRecord{}, ErrViewerInvalid
 	}
 	if maxStreams != nil && (*maxStreams < 0 || *maxStreams > 20) {
+		return StreamingViewerRecord{}, ErrViewerInvalid
+	}
+	if profile != nil && !validViewerProfile(*profile) {
 		return StreamingViewerRecord{}, ErrViewerInvalid
 	}
 	if now.IsZero() {
@@ -222,12 +231,20 @@ func (store *Accounts) UpdateStreamingViewer(ctx context.Context, currentName st
 	if maxStreams != nil {
 		rec.MaxConcurrentStreams = *maxStreams
 	}
+	if profile != nil {
+		// Only Unge <-> Børn: moving between the adult and kids addon would
+		// change which catalogue and history an existing address belongs to.
+		if !sameAddon(rec.Profile, *profile) {
+			return StreamingViewerRecord{}, ErrViewerInvalid
+		}
+		rec.Profile = *profile
+	}
 	rec.UpdatedAt = now.UTC()
 	_, err = tx.Exec(ctx, `
 		UPDATE streaming_viewers
-		SET name=$2, dolby_vision=$3, device=$4, max_concurrent_streams=$5, updated_at=$6
+		SET name=$2, dolby_vision=$3, device=$4, max_concurrent_streams=$5, updated_at=$6, profile=$7
 		WHERE id=$1`,
-		rec.ID.String(), rec.Name, rec.DolbyVision, rec.Device, rec.MaxConcurrentStreams, rec.UpdatedAt,
+		rec.ID.String(), rec.Name, rec.DolbyVision, rec.Device, rec.MaxConcurrentStreams, rec.UpdatedAt, rec.Profile,
 	)
 	if isUniqueViolation(err) {
 		return StreamingViewerRecord{}, ErrViewerExists
@@ -240,6 +257,7 @@ func (store *Accounts) UpdateStreamingViewer(ctx context.Context, currentName st
 		"dolby_vision":           rec.DolbyVision,
 		"device":                 rec.Device,
 		"max_concurrent_streams": rec.MaxConcurrentStreams,
+		"profile":                rec.Profile,
 	})
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO audit_events(id,actor,action,aggregate_type,aggregate_id,detail,occurred_at)
@@ -342,6 +360,10 @@ func (store *Accounts) ImportLegacyStreamingViewers(ctx context.Context, records
 	inserted := 0
 	for _, rec := range records {
 		rec.Name = strings.TrimSpace(rec.Name)
+		if rec.Profile == "kids" {
+			// A legacy kids address always included the teen section (Unge).
+			rec.Profile = "teen"
+		}
 		if !validViewerName(rec.Name) || !validViewerProfile(rec.Profile) {
 			continue
 		}

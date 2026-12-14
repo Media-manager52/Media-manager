@@ -27,7 +27,7 @@ import (
 type Viewer struct {
 	ID        string    `json:"-"`
 	Name      string    `json:"name"`
-	Profile   string    `json:"profile"` // "main" or "kids"
+	Profile   string    `json:"profile"` // "main" (Voksen), "teen" (Unge) or "kids" (Børn)
 	Token     string    `json:"token"`
 	CreatedAt time.Time `json:"created_at"`
 	// DolbyVision is whether the person's TV shows Dolby Vision: "yes",
@@ -50,7 +50,7 @@ type ViewerBackend interface {
 	Load(ctx context.Context) (ViewerState, error)
 	ImportLegacy(ctx context.Context, state ViewerState) (imported int, ran bool, err error)
 	Add(ctx context.Context, viewer Viewer) error
-	Update(ctx context.Context, currentName string, newName, dolbyVision, device *string, maxConcurrentStreams *int) (Viewer, error)
+	Update(ctx context.Context, currentName string, newName, dolbyVision, device *string, maxConcurrentStreams *int, profile *string) (Viewer, error)
 	Remove(ctx context.Context, name string) error
 	SetSharedLinksDisabled(ctx context.Context, disabled bool) error
 }
@@ -272,7 +272,7 @@ func validViewerName(name string) bool {
 
 func (store *viewerStore) add(name, profile string) (Viewer, error) {
 	name = strings.TrimSpace(name)
-	if !validViewerName(name) || (profile != "main" && profile != "kids") {
+	if !validViewerName(name) || !ValidViewerProfile(profile) {
 		return Viewer{}, ErrViewerInvalid
 	}
 	random := make([]byte, 24)
@@ -396,6 +396,24 @@ func (store *viewerStore) setSharedLinksEnabled(enabled bool) error {
 	store.sharedLinksDisabled = disabled
 	return nil
 }
+
+// ValidViewerProfile reports whether profile is a viewer profile: "main"
+// (Voksen), "teen" (Unge) or "kids" (Børn).
+func ValidViewerProfile(profile string) bool {
+	return profile == "main" || profile == "teen" || profile == "kids"
+}
+
+// addonProfile is the addon a viewer profile opens: Unge and Børn share the
+// kids addon; Børn leaves out its teen section (noTeen).
+func addonProfile(profile string) string {
+	if profile == "main" {
+		return "main"
+	}
+	return "kids"
+}
+
+// noTeen reports whether a viewer's own address leaves out the teen section.
+func (viewer Viewer) noTeen() bool { return viewer.Profile == "kids" }
 
 type viewerKey struct{}
 

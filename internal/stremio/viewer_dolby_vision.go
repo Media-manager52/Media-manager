@@ -93,7 +93,7 @@ func viewerLink(base string, viewer Viewer) ViewerLink {
 
 // update renames a person and/or sets their playback preferences under one
 // lock and one save. A nil field is kept.
-func (store *viewerStore) update(name string, newName, dolbyVision, device *string, maxStreams *int) (Viewer, error) {
+func (store *viewerStore) update(name string, newName, dolbyVision, device *string, maxStreams *int, profile *string) (Viewer, error) {
 	if device != nil && !ValidDevice(*device) {
 		return Viewer{}, ErrViewerInvalid
 	}
@@ -101,6 +101,9 @@ func (store *viewerStore) update(name string, newName, dolbyVision, device *stri
 		return Viewer{}, ErrViewerInvalid
 	}
 	if maxStreams != nil && !ValidMaxConcurrentStreams(*maxStreams) {
+		return Viewer{}, ErrViewerInvalid
+	}
+	if profile != nil && !ValidViewerProfile(*profile) {
 		return Viewer{}, ErrViewerInvalid
 	}
 	if newName != nil {
@@ -115,7 +118,7 @@ func (store *viewerStore) update(name string, newName, dolbyVision, device *stri
 		defer store.writeMu.Unlock()
 		ctx, cancel := context.WithTimeout(context.Background(), viewerBackendTimeout)
 		defer cancel()
-		updated, err := store.backend.Update(ctx, strings.TrimSpace(name), newName, dolbyVision, device, maxStreams)
+		updated, err := store.backend.Update(ctx, strings.TrimSpace(name), newName, dolbyVision, device, maxStreams, profile)
 		if err != nil {
 			return Viewer{}, err
 		}
@@ -165,6 +168,13 @@ func (store *viewerStore) update(name string, newName, dolbyVision, device *stri
 	if maxStreams != nil {
 		next[index].MaxConcurrentStreams = *maxStreams
 	}
+	if profile != nil {
+		// Only Unge <-> Børn; see accountstore.sameAddon.
+		if addonProfile(next[index].Profile) != addonProfile(*profile) {
+			return Viewer{}, ErrViewerInvalid
+		}
+		next[index].Profile = *profile
+	}
 	updated := next[index]
 	sort.SliceStable(next, func(i, j int) bool {
 		return strings.ToLower(next[i].Name) < strings.ToLower(next[j].Name)
@@ -178,13 +188,13 @@ func (store *viewerStore) update(name string, newName, dolbyVision, device *stri
 
 // UpdateViewer applies the supplied preferences and name in one save.
 // Omitted fields keep their values. Earlier playback moves to a new name.
-func (server *Server) UpdateViewer(name string, newName, dolbyVision, device *string, maxStreams *int) (ViewerLink, error) {
-	viewer, err := server.viewers.update(name, newName, dolbyVision, device, maxStreams)
+func (server *Server) UpdateViewer(name string, newName, dolbyVision, device *string, maxStreams *int, profile *string) (ViewerLink, error) {
+	viewer, err := server.viewers.update(name, newName, dolbyVision, device, maxStreams, profile)
 	if err != nil {
 		return ViewerLink{}, err
 	}
 	if newName != nil {
 		server.tracker.renameViewer(viewer.ID, name, viewer.Name)
 	}
-	return viewerLink(server.bases[viewer.Profile], viewer), nil
+	return viewerLink(server.bases[addonProfile(viewer.Profile)], viewer), nil
 }
