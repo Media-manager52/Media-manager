@@ -57,6 +57,7 @@ const routes: Array<[RegExp, (url: URL) => unknown]> = [
   [/^\/api\/v1\/system\/info$/, () => ({ version: "test", owner_only: true, browser_auth: "cosmos", api_auth: "bearer", seerr_webhook_enabled: true, metadata_providers: {}, recycle_retention_days: 30, checked_at: now })],
   [/^\/api\/v1\/system\/queue$/, () => ({ checked_at: now, due: 0, scheduled: 1, leased: 0, retrying: 0, completed_last_10m: 4, completed_last_hour: 20, by_type: [{ event_type: "workflow.search_requested", due: 0, scheduled: 1, leased: 0, retrying: 0 }] })],
   [/^\/api\/v1\/support\/tickets$/, () => []],
+  [/^\/api\/v1\/system\/nuvio-collections\/(main|kids)$/, () => [{ id: "c", title: "Biblioteker", folders: [{ id: "mm-film", title: "Film", emoji: "🎬", own_cover: false, own_logo: false, rows: 2 }] }]],
   [/^\/api\/v1\/system\/catalogs\/(main|kids)\/config$/, () => ({ profile: "main", config: { libraries: [{ id: "film", name: "Film", type: "movie", rows: [{ id: "a", name: "Populære" }] }] }, follows_builtin: true, versions: [] })],
   [/^\/api\/v1\/system\/logs$/, () => [{ time: now, level: "WARN", message: "indexer slow apikey=…" }, { time: now, level: "INFO", message: "started" }]],
   [/^\/api\/v1\/system\/host$/, () => ({ at: now, cpus: 12, cpu_percent: 23, load1: 1.2, load5: 0.9, mem_total_bytes: 32e9, mem_available_bytes: 24e9, disks: [{ label: "Media Managers data", path: "/var/lib/media-manager", total_bytes: 1e12, free_bytes: 4e11 }], net_rx_bytes: 1000, net_tx_bytes: 2000, uptime_hours: 600 })],

@@ -58,6 +58,10 @@ type StremioControl interface {
 	Viewers() []stremio.ViewerLink
 	AddViewer(name, profile string, expiresAt *time.Time) (stremio.ViewerLink, error)
 	Readiness() []stremio.StreamingReadiness
+	Collections(ctx context.Context, profile string) ([]stremio.CollectionView, error)
+	SetTileArt(ctx context.Context, profile, tile, kind string, picture []byte) error
+	SetTileHero(ctx context.Context, profile, tile, hero string) error
+	RemoveTileArt(ctx context.Context, profile, tile, kind string) error
 	UpdateViewer(name string, newName, dolbyVision, device *string, maxStreams *int, profile *string, expiresAt *time.Time) (stremio.ViewerLink, error)
 	RemoveViewer(name string) error
 	SharedLinksEnabled() bool

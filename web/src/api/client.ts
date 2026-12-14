@@ -572,3 +572,13 @@ export const saveCatalogStudio = (profile: string, config: CatalogConfigDoc, not
 export const restoreBuiltinCatalog = (profile: string) => requestJSON<{ lint: CatalogLint }>(`/api/v1/system/catalogs/${profile}/config/builtin`, { method: "POST" })
 export const restoreCatalogVersion = (profile: string, id: string) =>
   requestJSON<{ lint: CatalogLint }>(`/api/v1/system/catalogs/${profile}/versions/${encodeURIComponent(id)}/restore`, { method: "POST" })
+
+export type NuvioTile = { id: string; title: string; cover?: string; emoji?: string; logo?: string; hero?: string; own_cover: boolean; own_logo: boolean; rows: number }
+export type NuvioCollection = { id: string; title: string; folders: NuvioTile[] }
+export const loadNuvioCollections = (profile: string, signal?: AbortSignal) => requestJSON<NuvioCollection[]>(`/api/v1/system/nuvio-collections/${profile}`, { signal })
+export const uploadTileArt = (profile: string, tile: string, kind: "cover" | "logo", file: Blob) =>
+  requestJSON<void>(`/api/v1/system/nuvio-collections/${profile}/tiles/${encodeURIComponent(tile)}/${kind}`, { method: "PUT", body: file, headers: { "Content-Type": kind === "cover" ? "image/jpeg" : "image/png" } })
+export const removeTileArt = (profile: string, tile: string, kind: "cover" | "logo") =>
+  requestJSON<void>(`/api/v1/system/nuvio-collections/${profile}/tiles/${encodeURIComponent(tile)}/${kind}`, { method: "DELETE" })
+export const setTileHero = (profile: string, tile: string, hero: string) =>
+  requestJSON<void>(`/api/v1/system/nuvio-collections/${profile}/tiles/${encodeURIComponent(tile)}/hero`, { method: "PUT", body: JSON.stringify({ hero }) })

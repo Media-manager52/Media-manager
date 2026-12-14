@@ -63,11 +63,31 @@ type nuvioSource struct {
 // library. Opening a tile shows the library's rows as tabs, like a Plex
 // library, so only the few home rows need to be on Nuvio's front page.
 func (a *addon) collections(w http.ResponseWriter, r *http.Request) {
+	cached, err := a.collectionsJSON(r.Context())
+	if err != nil {
+		http.Error(w, "collection unavailable", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(cached)
+}
+
+// forgetCollections makes the next request build the collections again, for
+// example after the owner changed a tile's art.
+func (a *addon) forgetCollections() {
+	a.collectionsMu.Lock()
+	a.collectionsCache = nil
+	a.collectionsMu.Unlock()
+}
+
+// collectionsJSON is the profile's Nuvio collections, cached for 12 hours.
+func (a *addon) collectionsJSON(parent context.Context) ([]byte, error) {
 	a.collectionsMu.Lock()
 	cached, until := a.collectionsCache, a.collectionsUntil
 	a.collectionsMu.Unlock()
 	if cached == nil || time.Now().After(until) {
-		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+		ctx, cancel := context.WithTimeout(parent, 20*time.Second)
 		art := a.loadArtManifest()
 		collections := []nuvioCollection{a.buildCollection(ctx, art)}
 		if streaming, ok := a.streamingCollection(); ok {
@@ -83,17 +103,14 @@ func (a *addon) collections(w http.ResponseWriter, r *http.Request) {
 		a.applyArtWithManifest(collections, art)
 		raw, err := json.Marshal(collections)
 		if err != nil {
-			http.Error(w, "collection unavailable", http.StatusInternalServerError)
-			return
+			return nil, err
 		}
 		cached = raw
 		a.collectionsMu.Lock()
 		a.collectionsCache, a.collectionsUntil = raw, time.Now().Add(12*time.Hour)
 		a.collectionsMu.Unlock()
 	}
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	_, _ = w.Write(cached)
+	return cached, nil
 }
 
 func (a *addon) collectionsFile(w http.ResponseWriter, r *http.Request) {
