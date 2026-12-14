@@ -702,7 +702,7 @@ func (u *usenetService) fetchRawSearchEntries(ctx context.Context, t target) ([]
 	healthChecked := map[string]bool{}
 	for _, release := range result.Releases {
 		key := releaseHealthKey(release)
-		if u.isBlocked(key) {
+		if u.isBlocked(key) || releaseBanned(release.Title) {
 			continue
 		}
 		entries = append(entries, u.rememberChoiceWithHealth(ctx, release, t, title, year, ctx.Value(backgroundSearch{}) != nil, healthChecked))

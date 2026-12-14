@@ -207,7 +207,7 @@ func (u *usenetService) filterLiveRawEntries(entries []streamEntry) []streamEntr
 	}
 	kept := entries[:0]
 	for _, entry := range entries {
-		if u.isBlocked(releaseHealthKey(entry.release)) {
+		if u.isBlocked(releaseHealthKey(entry.release)) || releaseBanned(entry.release.Title) {
 			continue
 		}
 		kept = append(kept, entry)

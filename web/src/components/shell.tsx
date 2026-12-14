@@ -5,7 +5,7 @@ import {
 import { Suspense, useEffect, useRef, useState, type ReactNode } from "react"
 import { Link, NavLink, Outlet, useLocation } from "react-router"
 
-import { loadDashboard, loadLivePlayback } from "@/api/client"
+import { loadDashboard, loadLivePlayback, loadSupportTickets } from "@/api/client"
 import { usePlexModule } from "@/lib/modules"
 import { GlobalSearch } from "@/components/global-search"
 import { cx, ListSkeleton } from "@/components/ui"
@@ -17,7 +17,7 @@ type NavItem = {
   label: string
   icon: typeof Home
   end?: boolean
-  badge?: "attention" | "live"
+  badge?: "attention" | "live" | "reports"
   count?: "movies" | "series"
   type?: string
   /** Part of the optional Plex library module (Indstillinger → Moduler). */
@@ -29,7 +29,7 @@ const groups: NavGroup[] = [
   { items: [
     { to: "/", label: "Oversigt", icon: Home, end: true },
     { to: "/afspilning", label: "Afspilning", icon: PlayCircle, badge: "live" },
-    { to: "/fejlrapporter", label: "Fejlrapporter", icon: MessageSquareWarning },
+    { to: "/fejlrapporter", label: "Fejlrapporter", icon: MessageSquareWarning, badge: "reports" },
     { to: "/kataloger", label: "Kataloger", icon: Clapperboard },
     { to: "/klargoering", label: "Klargøring", icon: Gauge },
   ] },
@@ -68,7 +68,7 @@ const mobileBarPlex: NavItem[] = [
 const mobileBarStreaming: NavItem[] = [
   { to: "/", label: "Oversigt", icon: Home, end: true },
   { to: "/afspilning", label: "Afspilning", icon: PlayCircle, badge: "live" },
-  { to: "/fejlrapporter", label: "Rapporter", icon: MessageSquareWarning },
+  { to: "/fejlrapporter", label: "Rapporter", icon: MessageSquareWarning, badge: "reports" },
   { to: "/kataloger", label: "Kataloger", icon: Clapperboard },
 ]
 
@@ -77,7 +77,7 @@ function visibleGroups(plex: boolean): NavGroup[] {
   return groups.map((group) => ({ ...group, items: group.items.filter((item) => plex || !item.plex) })).filter((group) => group.items.length > 0)
 }
 
-type Counts = { attention?: number; movies?: number; series?: number; live?: number }
+type Counts = { attention?: number; movies?: number; series?: number; live?: number; reports?: number }
 
 function useCounts(): Counts {
   const { data } = useQuery({ queryKey: ["dashboard"], queryFn: ({ signal }) => loadDashboard(signal), refetchInterval: 60_000 })
@@ -87,7 +87,9 @@ function useCounts(): Counts {
     refetchInterval: (state) => playbackPollInterval(state.state.data?.live.length ?? 0, "card"),
     refetchIntervalInBackground: false,
   })
+  const reports = useQuery({ queryKey: ["support", "open"], queryFn: ({ signal }) => loadSupportTickets("open", signal), refetchInterval: 60_000 })
   return {
+    reports: reports.data?.length,
     attention: data?.counts.needs_attention,
     movies: data?.counts.movies,
     series: data?.counts.series,
@@ -134,6 +136,9 @@ function NavEntry({ item, counts, onNavigate }: { item: NavItem; counts: Counts;
                 <span aria-hidden className="size-1.5 rounded-full bg-good animate-pulse" />
                 {formatNumber(counts.live)}
               </span>
+            ) : null}
+            {item.badge === "reports" && counts.reports ? (
+              <span className="tabular rounded-full bg-warn-soft px-2 py-0.5 text-xs font-semibold text-warn" aria-label={`${counts.reports} åbne`}>{formatNumber(counts.reports)}</span>
             ) : null}
             {item.badge === "attention" && counts.attention ? (
               <span className="tabular rounded-full bg-warn-soft px-2 py-0.5 text-xs font-semibold text-warn">{formatNumber(counts.attention)}</span>
@@ -336,7 +341,7 @@ export function AppShell({ children }: { children?: ReactNode }) {
       <nav aria-label="Genveje" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
         {(plex ? mobileBarPlex : mobileBarStreaming).map((item) => {
           const Icon = item.icon
-          const badgeCount = item.badge === "live" ? counts.live : item.badge === "attention" ? counts.attention : undefined
+          const badgeCount = item.badge === "live" ? counts.live : item.badge === "attention" ? counts.attention : item.badge === "reports" ? counts.reports : undefined
           return (
             <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => cx("relative flex h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium", isActive ? "text-accent-strong" : "text-text-2")}>
               <Icon aria-hidden className="size-5" />

@@ -596,3 +596,8 @@ export type APIWanted = { workflow_id: string; media_id: string; media_kind: str
 export const loadWanted = (offset: number, signal?: AbortSignal) => requestPage<APIWanted>(`/api/v1/wanted?limit=100&offset=${offset}`, 100, offset, signal)
 export const archiveMedia = (id: string) => requestJSON<unknown>(`/api/v1/media/${encodeURIComponent(id)}/archive`, { method: "POST" })
 export const unarchiveMedia = (id: string) => requestJSON<unknown>(`/api/v1/media/${encodeURIComponent(id)}/unarchive`, { method: "POST" })
+
+export type APIReleaseBan = { key: string; release: string; reason: string; created_at: string }
+export const loadReleaseBans = (signal?: AbortSignal) => requestJSON<APIReleaseBan[]>("/api/v1/streaming/release-bans", { signal })
+export const banRelease = (release: string, reason: string) => requestJSON<APIReleaseBan>("/api/v1/streaming/release-bans", { method: "POST", body: JSON.stringify({ release, reason }) })
+export const unbanRelease = (key: string) => requestJSON<void>(`/api/v1/streaming/release-bans/${encodeURIComponent(key)}`, { method: "DELETE" })

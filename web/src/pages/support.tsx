@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { CheckCircle2, MessageSquareWarning } from "lucide-react"
+import { Ban, CheckCircle2, MessageSquareWarning, Undo2 } from "lucide-react"
 import { useState } from "react"
 
-import { loadSupportTickets, resolveSupportTicket, type APISupportTicket } from "@/api/client"
+import { banRelease, loadReleaseBans, loadSupportTickets, resolveSupportTicket, unbanRelease, type APISupportTicket } from "@/api/client"
 import { useToast } from "@/components/toast"
 import { Badge, Button, Card, Empty, ErrorBox, ListSkeleton, PageHeader, Segmented } from "@/components/ui"
 import { formatDateTime, formatRelative } from "@/format"
@@ -20,6 +20,15 @@ function TicketCard({ ticket }: { ticket: APISupportTicket }) {
     onSuccess: () => {
       toast("good", `${ticket.viewer}s sag er markeret som løst.`)
       void client.invalidateQueries({ queryKey: ["support"] })
+    },
+    onError: (error) => toast("bad", errorMessage(error)),
+  })
+  const release = typeof ticket.telemetry?.release === "string" ? ticket.telemetry.release : ""
+  const ban = useMutation({
+    mutationFn: () => banRelease(release, `Fejlrapport: ${supportCategoryLabels[ticket.category]}`),
+    onSuccess: () => {
+      toast("good", "Udgivelsen er spærret. Nuvio viser den ikke mere for nogen.")
+      void client.invalidateQueries({ queryKey: ["release-bans"] })
     },
     onError: (error) => toast("bad", errorMessage(error)),
   })
@@ -51,10 +60,17 @@ function TicketCard({ ticket }: { ticket: APISupportTicket }) {
           Svar til {ticket.viewer || "personen"} (vises på deres egen side)
           <textarea value={reply} onChange={(event) => setReply(event.target.value)} maxLength={500} rows={2} className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm" placeholder="Fx: Rettet, prøv igen – nu er der en dansk udgave." />
         </label>
-        <Button variant="primary" busy={resolve.isPending} onClick={() => resolve.mutate()}>
-          <CheckCircle2 aria-hidden className="size-4" />
-          {ticket.status === "open" ? "Marker som løst" : "Opdatér svar"}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="primary" busy={resolve.isPending} onClick={() => resolve.mutate()}>
+            <CheckCircle2 aria-hidden className="size-4" />
+            {ticket.status === "open" ? "Marker som løst" : "Opdatér svar"}
+          </Button>
+          {release ? (
+            <Button busy={ban.isPending} onClick={() => ban.mutate()} title="Udgivelsen vises ikke mere i Nuvio for nogen, heller ikke fra andre indexere. Kan fjernes igen nederst på siden.">
+              <Ban aria-hidden className="size-4" />Spær udgivelsen i Nuvio
+            </Button>
+          ) : null}
+        </div>
       </div>
     </Card>
   )
@@ -79,6 +95,39 @@ export function SupportPage() {
       <div className="grid gap-4 xl:grid-cols-2">
         {(tickets.data ?? []).map((ticket) => <TicketCard key={ticket.id} ticket={ticket} />)}
       </div>
+      <ReleaseBans />
     </div>
+  )
+}
+
+/** The releases banned from Nuvio, with a way to lift a ban. */
+function ReleaseBans() {
+  const toast = useToast()
+  const client = useQueryClient()
+  const bans = useQuery({ queryKey: ["release-bans"], queryFn: ({ signal }) => loadReleaseBans(signal) })
+  const lift = useMutation({
+    mutationFn: (key: string) => unbanRelease(key),
+    onSuccess: () => {
+      toast("good", "Spærringen er fjernet.")
+      void client.invalidateQueries({ queryKey: ["release-bans"] })
+    },
+    onError: (error) => toast("bad", errorMessage(error)),
+  })
+  if (!bans.data || bans.data.length === 0) return null
+  return (
+    <Card>
+      <div className="p-5 pb-2">
+        <h2 className="font-semibold">Spærrede udgivelser</h2>
+        <p className="text-sm text-text-2">Vises ikke i Nuvio for nogen, uanset indexer.</p>
+      </div>
+      <ul className="divide-y divide-line" aria-label="Spærrede udgivelser">
+        {bans.data.map((ban) => (
+          <li key={ban.key} className="flex flex-wrap items-center justify-between gap-3 px-5 py-2 text-sm">
+            <span className="min-w-0"><span className="block break-all font-mono text-xs">{ban.release}</span><span className="text-xs text-text-3">{ban.reason || "Spærret"} · {formatRelative(ban.created_at)}</span></span>
+            <Button variant="ghost" className="h-8 text-xs" busy={lift.isPending && lift.variables === ban.key} onClick={() => lift.mutate(ban.key)} aria-label={`Fjern spærring af ${ban.release}`}><Undo2 aria-hidden className="size-3.5" />Fjern spærring</Button>
+          </li>
+        ))}
+      </ul>
+    </Card>
   )
 }
