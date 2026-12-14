@@ -5,6 +5,7 @@ import { Link } from "react-router"
 
 import { clearSharedPlaybackHistory, loadLivePlayback, loadPlayback, terminatePlayback, type APIPlaybackSession } from "@/api/client"
 import { chipColor, initials } from "@/components/icon-chip"
+import { PlaybackStats } from "@/components/playback-stats"
 import { useToast } from "@/components/toast"
 import { Badge, Button, Card, CardHeader, cx, Dialog, Empty, ErrorBox, ListSkeleton, SearchField, Segmented, ShowMore } from "@/components/ui"
 import { formatBytes, formatDateTime, formatRelative } from "@/format"
@@ -375,6 +376,8 @@ export function PlaybackSection() {
           </div>
         )}
       </section>
+
+      <PlaybackStats history={history} days={Number(days)} windowLabel={windowLabels[days]} />
 
       {people.length > 0 ? (
         <Card>

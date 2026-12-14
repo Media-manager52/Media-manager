@@ -227,7 +227,8 @@ export const updateStremioSettings = (sharedLinksEnabled: boolean) => requestJSO
 export type APIPlaybackSession = {
   id: string; viewer_id?: string; viewer: string; profile: string; kind: string; title: string; year?: number; season?: number; episode?: number; imdb?: string; poster?: string
   release?: string; source: string; quality?: string; size_bytes?: number; position_bytes: number; duration_seconds?: number; bytes_sent: number
-  bits_per_second: number; state: "playing" | "paused" | "stopped"; device?: string; address?: string; started_at: string; last_activity: string; ended_at?: string
+  bits_per_second: number; peak_bits_per_second?: number; ttfb_ms?: number; failure_code?: string; indexer?: string
+  state: "playing" | "paused" | "stopped"; device?: string; address?: string; started_at: string; last_activity: string; ended_at?: string
 }
 export type APIPlayback = { live: APIPlaybackSession[]; history: APIPlaybackSession[] }
 export const loadLivePlayback = (signal?: AbortSignal) => requestJSON<APIPlayback>("/api/v1/system/playback?live_only=true", { signal })
