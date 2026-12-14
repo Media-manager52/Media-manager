@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/media-manager/media-manager/internal/postgres"
 	"github.com/media-manager/media-manager/internal/workflows"
@@ -32,6 +33,10 @@ type workflowView struct {
 	postgres.WorkflowSummary
 	AvailableActions []workflowAction `json:"available_actions"`
 }
+
+// stuckSubmissionAfter is when an unsettled AltMount submission may be
+// resolved by hand.
+const stuckSubmissionAfter = 15 * time.Minute
 
 func newWorkflowView(item postgres.WorkflowSummary) workflowView {
 	return workflowView{WorkflowSummary: item, AvailableActions: workflowActions(item)}
@@ -127,6 +132,16 @@ func workflowActions(item postgres.WorkflowSummary) []workflowAction {
 		{Action: "reject_published_release", OperationID: "rejectPublishedRelease", Method: http.MethodPost, Path: path("/reject-published-release"), Effect: effectProvider, Available: rejectable, Reason: unless(rejectable, "Only after a Plex confirmation timed out or publication failed (attention_code plex_timeout or publication_failed).")},
 		{Action: "cancel", OperationID: "cancelWorkflow", Method: http.MethodPost, Path: path("/cancel"), Effect: effectWrite, Available: cancellable, Reason: cancelReason},
 	}
+	// A submission to AltMount that has not settled for a while can be
+	// resolved by the owner; a rejected-archive revival only helps once the
+	// round ran out of releases. The server re-checks both.
+	stuckSubmission := state == workflows.StateSubmitting && time.Since(item.UpdatedAt) > stuckSubmissionAfter
+	actions = append(actions,
+		workflowAction{Action: "recover_altmount_submission", OperationID: "recoverAltMountSubmission", Method: http.MethodPost, Path: path("/recover-altmount-submission"), Effect: effectWrite, Available: stuckSubmission,
+			Reason: unless(stuckSubmission, "Only for a submission to AltMount that has not settled for 15 minutes.")},
+		workflowAction{Action: "revive_rejected_archives", OperationID: "reviveRejectedArchives", Method: http.MethodPost, Path: path("/revive-rejected-archives"), Effect: effectWrite, Available: waitingExhausted,
+			Reason: unless(waitingExhausted, "Only for waiting workflows whose round is exhausted."), Note: "Refused when no release was rejected as an archive before submission."},
+	)
 	if item.AccessRejectedCandidateID != nil {
 		actions = append(actions, workflowAction{Action: "retry_access_rejected_release", OperationID: "retryAccessRejectedRelease", Method: http.MethodPost, Path: path("/retry-access-rejected-release"), Effect: effectProvider, Available: true,
 			Note: strings.TrimSpace(fmt.Sprintf("Retries %s from %s after the provider access problem was fixed.", item.AccessRejectedReleaseTitle, item.AccessRejectedIndexerName)),

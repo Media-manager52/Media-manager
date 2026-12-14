@@ -11,6 +11,8 @@ const CalendarPage = lazy(() => import("@/pages/calendar").then((m) => ({ defaul
 const ReadinessPage = lazy(() => import("@/pages/readiness").then((m) => ({ default: m.ReadinessPage })))
 const CatalogStudioPage = lazy(() => import("@/pages/catalog-studio").then((m) => ({ default: m.CatalogStudioPage })))
 const CollectionsEditorPage = lazy(() => import("@/pages/collections-editor").then((m) => ({ default: m.CollectionsEditorPage })))
+const FilesPage = lazy(() => import("@/pages/files").then((m) => ({ default: m.FilesPage })))
+const PlexCollectionsPage = lazy(() => import("@/pages/plex-collections").then((m) => ({ default: m.PlexCollectionsPage })))
 const SupportPage = lazy(() => import("@/pages/support").then((m) => ({ default: m.SupportPage })))
 const CatalogsPage = lazy(() => import("@/pages/catalogs").then((m) => ({ default: m.CatalogsPage })))
 const ErrorLogPage = lazy(() => import("@/pages/error-log").then((m) => ({ default: m.ErrorLogPage })))
@@ -68,6 +70,8 @@ export const router = createBrowserRouter([
       { path: "handling", element: <AttentionPage /> },
       { path: "fejl", element: <ErrorLogPage /> },
       { path: "fejlrapporter", element: <SupportPage /> },
+      { path: "bibliotek/filer", element: <FilesPage /> },
+      { path: "bibliotek/samlinger", element: <PlexCollectionsPage /> },
       { path: "klargoering", element: <ReadinessPage /> },
       { path: "bibliotek", element: <LibraryPage /> },
       { path: "bibliotek/mangler", element: <MissingPage /> },

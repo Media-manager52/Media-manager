@@ -588,3 +588,11 @@ export type NuvioSyncStatus = { available: boolean; pending?: { mode: "check" | 
 export const loadNuvioSync = (signal?: AbortSignal) => requestJSON<NuvioSyncStatus>("/api/v1/system/nuvio-profiles", { signal })
 export const requestNuvioSync = (mode: "check" | "apply") => requestJSON<{ mode: string }>("/api/v1/system/nuvio-profiles", { method: "POST", body: JSON.stringify({ mode }) })
 export const rotateStremioViewer = (name: string) => requestJSON<APIStremioViewer>(`/api/v1/settings/stremio/viewers/${encodeURIComponent(name)}/rotate`, { method: "POST" })
+
+export type APITaskType = { event_type: string; pending: number; due: number; retrying: number; completed: number; highest_attempts: number; oldest_due_at?: string; latest_at?: string }
+export const loadSystemTasks = (signal?: AbortSignal) => requestJSON<{ event_types: APITaskType[] | null }>("/api/v1/system/tasks", { signal })
+export const loadManagedFiles = (offset: number, signal?: AbortSignal) => requestPage<APIManagedFile>(`/api/v1/files?limit=100&offset=${offset}`, 100, offset, signal)
+export type APIWanted = { workflow_id: string; media_id: string; media_kind: string; title: string; year?: number; variant?: string; gap: string; current_state: string; target_profile?: string; attention_detail?: string; owner_action_required?: boolean; updated_at: string }
+export const loadWanted = (offset: number, signal?: AbortSignal) => requestPage<APIWanted>(`/api/v1/wanted?limit=100&offset=${offset}`, 100, offset, signal)
+export const archiveMedia = (id: string) => requestJSON<unknown>(`/api/v1/media/${encodeURIComponent(id)}/archive`, { method: "POST" })
+export const unarchiveMedia = (id: string) => requestJSON<unknown>(`/api/v1/media/${encodeURIComponent(id)}/unarchive`, { method: "POST" })

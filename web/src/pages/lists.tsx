@@ -3,7 +3,7 @@ import { ChevronDown, ExternalLink } from "lucide-react"
 import { useState } from "react"
 import { Link } from "react-router"
 
-import { ApiError, createMDBList, deleteImportList, loadImportListEntries, loadImportLists, loadLibraryRoots, loadQualityProfiles, syncImportList, updateImportList, type APIImportList, type MDBListInput } from "@/api/client"
+import { ApiError, createImportList, createMDBList, deleteImportList, loadImportListEntries, loadImportLists, loadLibraryRoots, loadQualityProfiles, syncImportList, updateImportList, uploadImportListSnapshot, type APIImportList, type MDBListInput } from "@/api/client"
 import { OptionPicker } from "@/components/option-picker"
 import { useToast } from "@/components/toast"
 import { Badge, Button, Card, cx, Dialog, Empty, ErrorBox, PageHeader, Segmented, ListSkeleton } from "@/components/ui"
@@ -32,7 +32,62 @@ export function ListsPage() {
       <div className="space-y-4">
         {lists.map((list) => <ListCard key={list.id} list={list} />)}
       </div>
+      <IMDbLists lists={(query.data ?? []).filter((list) => list.provider === "imdb_export")} />
     </>
+  )
+}
+
+/** IMDb lists: the owner exports a list from IMDb as CSV and uploads it here. */
+function IMDbLists({ lists }: { lists: APIImportList[] }) {
+  const queryClient = useQueryClient()
+  const toast = useToast()
+  const [name, setName] = useState("")
+  const create = useMutation({
+    mutationFn: () => createImportList({ name: name.trim(), provider: "imdb_export", enabled: true }),
+    onSuccess: async (list) => {
+      toast("good", `${list.name} er oprettet. Upload nu listens CSV-fil fra IMDb.`)
+      setName("")
+      await queryClient.invalidateQueries({ queryKey: ["import-lists"] })
+    },
+    onError: (error) => toast("bad", errorMessage(error)),
+  })
+  const upload = useMutation({
+    mutationFn: ({ list, file }: { list: APIImportList; file: File }) => uploadImportListSnapshot(list.id, file),
+    onSuccess: async (snapshot, { list }) => {
+      toast("good", `${list.name}: ${formatNumber(snapshot.item_count)} titler læst, ${formatNumber(snapshot.pending_count)} nye, ${formatNumber(snapshot.existing_count)} har du allerede.`)
+      await queryClient.invalidateQueries({ queryKey: ["import-lists"] })
+    },
+    onError: (error) => toast("bad", errorMessage(error)),
+  })
+  return (
+    <Card className="mt-6">
+      <div className="space-y-3 p-5">
+        <div>
+          <h2 className="font-semibold">IMDb-lister</h2>
+          <p className="text-sm text-text-2">På imdb.com: åbn din liste, vælg "Eksportér", og upload CSV-filen her. Upload igen, når listen ændrer sig.</p>
+        </div>
+        {lists.length > 0 ? (
+          <ul className="divide-y divide-line rounded-lg border border-line">
+            {lists.map((list) => (
+              <li key={list.id} className="flex flex-wrap items-center justify-between gap-3 px-3 py-2 text-sm">
+                <span>
+                  <span className="font-medium">{list.name}</span>
+                  <span className="block text-xs text-text-3">{list.latest_snapshot ? `Sidst uploadet ${formatRelative(list.latest_snapshot.created_at)} · ${formatNumber(list.latest_snapshot.item_count)} titler` : "Ingen fil uploadet endnu"}</span>
+                </span>
+                <label className="inline-flex h-8 cursor-pointer items-center rounded-lg border border-line bg-surface px-3 text-xs font-medium hover:bg-surface-2">
+                  Upload CSV
+                  <input type="file" accept=".csv,text/csv" className="sr-only" aria-label={`Upload CSV til ${list.name}`} onChange={(event) => { const file = event.target.files?.[0]; if (file) upload.mutate({ list, file }); event.target.value = "" }} />
+                </label>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="min-w-48 flex-1 text-sm font-medium">Ny IMDb-liste<input value={name} onChange={(event) => setName(event.target.value)} maxLength={120} placeholder="Fx Min watchlist" className="mt-1 h-9 w-full rounded-lg border border-line bg-surface px-3 text-sm" /></label>
+          <Button busy={create.isPending} disabled={!name.trim()} onClick={() => create.mutate()}>Opret</Button>
+        </div>
+      </div>
+    </Card>
   )
 }
 

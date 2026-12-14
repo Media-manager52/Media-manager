@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Download, FolderInput, Plus, Trash2 } from "lucide-react"
+import { Archive, Download, FolderInput, Plus, Trash2 } from "lucide-react"
 import { useState, type ReactNode } from "react"
 import { useNavigate } from "react-router"
 
-import { ApiError, createMediaWorkflow, loadDiscoveryMetadata, loadLibraryRoots, seasonWorkflowInput, loadQualityProfiles, recycleMedia, relocateMedia, type APILibraryRoot, type APIMediaDetail, type APIQualityProfile } from "@/api/client"
+import { ApiError, archiveMedia, createMediaWorkflow, loadDiscoveryMetadata, loadLibraryRoots, seasonWorkflowInput, loadQualityProfiles, recycleMedia, relocateMedia, unarchiveMedia, type APILibraryRoot, type APIMediaDetail, type APIQualityProfile } from "@/api/client"
 import { useToast } from "@/components/toast"
 import { Badge, Button, cx, Dialog } from "@/components/ui"
 import { errorMessage } from "@/i18n"
@@ -37,7 +37,7 @@ function currentRoots(detail: APIMediaDetail): { ids: Set<string>; editions: Set
 }
 
 export function TitleActions({ detail, extra }: { detail: APIMediaDetail; extra?: ReactNode }) {
-  const [dialog, setDialog] = useState<"get" | "move" | "delete" | null>(null)
+  const [dialog, setDialog] = useState<"get" | "move" | "delete" | "archive" | null>(null)
   const series = detail.media.kind === "series"
   const inPlex = detail.files.some((file) => file.state === "current")
   // A film that is already being fetched shows Søg under Status instead; a
@@ -51,10 +51,14 @@ export function TitleActions({ detail, extra }: { detail: APIMediaDetail; extra?
       )}
       <Button variant="secondary" className="h-10 text-xs sm:h-8" onClick={() => setDialog("move")}><FolderInput aria-hidden className="size-3.5" />Flyt</Button>
       {extra}
-      <Button variant="ghost" className="h-10 text-xs text-bad sm:ml-auto sm:h-8" onClick={() => setDialog("delete")}><Trash2 aria-hidden className="size-3.5" />Slet</Button>
+      {!inPlex && !detail.workflows.some((workflow) => !workflow.terminal_at) ? (
+        <Button variant="ghost" className="h-10 text-xs sm:ml-auto sm:h-8" onClick={() => setDialog("archive")}><Archive aria-hidden className="size-3.5" />Arkivér</Button>
+      ) : null}
+      <Button variant="ghost" className={`h-10 text-xs text-bad sm:h-8 ${!inPlex && !detail.workflows.some((workflow) => !workflow.terminal_at) ? "" : "sm:ml-auto"}`} onClick={() => setDialog("delete")}><Trash2 aria-hidden className="size-3.5" />Slet</Button>
       {dialog === "get" ? <GetDialog detail={detail} onClose={() => setDialog(null)} /> : null}
       {dialog === "move" ? <MoveDialog detail={detail} onClose={() => setDialog(null)} /> : null}
       {dialog === "delete" ? <DeleteDialog detail={detail} onClose={() => setDialog(null)} /> : null}
+      {dialog === "archive" ? <ArchiveDialog detail={detail} onClose={() => setDialog(null)} /> : null}
     </>
   )
 }
@@ -280,6 +284,48 @@ function GetDialog({ detail, onClose }: { detail: APIMediaDetail; onClose: () =>
         </label>
         {mutation.error ? <p role="alert" className="text-sm text-bad">{startWorkError(mutation.error, series)}</p> : null}
       </div>
+    </Dialog>
+  )
+}
+
+/** Arkivér: take a title without files out of the catalogue; nothing is deleted. */
+function ArchiveDialog({ detail, onClose }: { detail: APIMediaDetail; onClose: () => void }) {
+  const { media } = detail
+  const queryClient = useQueryClient()
+  const toast = useToast()
+  const navigate = useNavigate()
+  const [done, setDone] = useState(false)
+  const archive = useMutation({
+    mutationFn: () => archiveMedia(media.id),
+    onSuccess: () => setDone(true),
+    onError: (error) => toast("bad", errorMessage(error)),
+  })
+  const undo = useMutation({
+    mutationFn: () => unarchiveMedia(media.id),
+    onSuccess: () => {
+      toast("good", `${media.title} er tilbage i biblioteket.`)
+      onClose()
+    },
+    onError: (error) => toast("bad", errorMessage(error)),
+  })
+  const leave = async () => {
+    await queryClient.invalidateQueries({ queryKey: ["catalog"] })
+    navigate("/bibliotek")
+  }
+  return (
+    <Dialog
+      open
+      onClose={() => { if (!archive.isPending && !undo.isPending) { if (done) void leave(); else onClose() } }}
+      title={done ? `${media.title} er arkiveret` : `Arkivér ${media.title}?`}
+      footer={done ? <>
+        <Button variant="ghost" busy={undo.isPending} onClick={() => undo.mutate()}>Fortryd</Button>
+        <Button variant="primary" onClick={() => void leave()}>Til biblioteket</Button>
+      </> : <>
+        <Button variant="ghost" disabled={archive.isPending} onClick={onClose}>Fortryd</Button>
+        <Button variant="primary" busy={archive.isPending} onClick={() => archive.mutate()}>Arkivér</Button>
+      </>}
+    >
+      <p className="text-sm text-text-2">{done ? "Titlen er væk fra biblioteket og hentes ikke mere." : "Titlen forsvinder fra biblioteket og hentes ikke mere. Intet slettes: historikken bevares, og titlen kan komme tilbage, hvis den tilføjes igen."}</p>
     </Dialog>
   )
 }
