@@ -25,7 +25,13 @@ type WatchlistBackend interface {
 	Add(ctx context.Context, viewerID string, item WatchItem) error
 	Remove(ctx context.Context, viewerID, imdb string) error
 	List(ctx context.Context, viewerID string) ([]WatchItem, error)
+	// ProfileTitles are the titles saved by the people of one addon profile,
+	// most saved first.
+	ProfileTitles(ctx context.Context, profile string, limit int) ([]WatchItem, error)
 }
+
+// premeasureFavoritesLimit bounds the saved titles a night run prepares first.
+const premeasureFavoritesLimit = 60
 
 // ErrWatchlistFull is returned when a list holds the most titles allowed.
 var ErrWatchlistFull = errors.New("the list is full")
@@ -147,4 +153,26 @@ func (a *addon) snapshotTitle(imdb string) (catalogSnapshotItem, bool) {
 		}
 	}
 	return catalogSnapshotItem{}, false
+}
+
+// premeasureFavorites are the saved titles of this profile's people that the
+// profile's catalogs contain, most saved first.
+func (a *addon) premeasureFavorites(snapshot *catalogSnapshot) []catalogSnapshotItem {
+	if a.watchlist == nil || snapshot == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	saved, err := a.watchlist.ProfileTitles(ctx, a.profileID(), premeasureFavoritesLimit)
+	if err != nil {
+		logf("premeasure: saved titles: %v", err)
+		return nil
+	}
+	var items []catalogSnapshotItem
+	for _, title := range saved {
+		if item, ok := a.snapshotTitle(title.IMDb); ok {
+			items = append(items, item)
+		}
+	}
+	return items
 }

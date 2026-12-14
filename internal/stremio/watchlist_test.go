@@ -37,6 +37,14 @@ func (m *memoryWatchlist) List(_ context.Context, viewerID string) ([]WatchItem,
 	return m.items[viewerID], nil
 }
 
+func (m *memoryWatchlist) ProfileTitles(context.Context, string, int) ([]WatchItem, error) {
+	var all []WatchItem
+	for _, items := range m.items {
+		all = append(all, items...)
+	}
+	return all, nil
+}
+
 func TestMinListeSearchesOwnCatalogAndBecomesAPersonalRow(t *testing.T) {
 	viewers := newViewerStore(filepath.Join(t.TempDir(), "viewers.json"))
 	liv, _ := viewers.add("Liv", "kids", nil)
@@ -97,5 +105,19 @@ func TestMinListeSearchesOwnCatalogAndBecomesAPersonalRow(t *testing.T) {
 	}
 	if body := page(liv, http.MethodPost, url.Values{"action": {"watch_remove"}, "imdb": {"tt0000001"}}); !strings.Contains(body, "Fjernet fra Min liste") || len(list.items[liv.ID]) != 0 {
 		t.Fatal("not removed")
+	}
+}
+
+func TestPremeasureRunsSavedTitlesFirst(t *testing.T) {
+	a := newTeenKidsAddon(t)
+	a.watchlist = &memoryWatchlist{items: map[string][]WatchItem{"x": {{IMDb: "tt0388595", Kind: "series"}, {IMDb: "tt9999999", Kind: "movie"}}}}
+	films := a.premeasureFilms()
+	if len(films) == 0 || films[0].ID != "tt0388595" || films[0].Places[0] != "Min liste #1" || films[0].Phase != phaseFirstScreen {
+		t.Fatalf("films = %+v", films)
+	}
+	for _, film := range films {
+		if film.ID == "tt9999999" {
+			t.Fatal("a saved title outside the catalogs was prepared")
+		}
 	}
 }

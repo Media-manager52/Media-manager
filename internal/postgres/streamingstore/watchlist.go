@@ -67,3 +67,26 @@ func (store *Streaming) Watchlist(ctx context.Context, viewerID string) ([]Watch
 	}
 	return items, rows.Err()
 }
+
+// ProfileWatchlistTitles returns the titles saved by the people of one addon
+// profile ("main", or "kids" for Unge and Børn), most saved first, so the
+// night run can prepare them before anything else.
+func (store *Streaming) ProfileWatchlistTitles(ctx context.Context, profile string, limit int) ([]WatchlistItem, error) {
+	rows, err := store.Pool.Query(ctx, `SELECT w.imdb_id, min(w.kind), min(w.title), max(w.added_at)
+		FROM viewer_watchlist w JOIN streaming_viewers v ON v.id = w.viewer_id
+		WHERE CASE WHEN $1 = 'main' THEN v.profile = 'main' ELSE v.profile IN ('teen', 'kids') END
+		GROUP BY w.imdb_id ORDER BY count(*) DESC, max(w.added_at) DESC LIMIT $2`, normalizeHealthProfile(profile), limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []WatchlistItem{}
+	for rows.Next() {
+		var item WatchlistItem
+		if err := rows.Scan(&item.IMDb, &item.Kind, &item.Title, &item.AddedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	return items, rows.Err()
+}

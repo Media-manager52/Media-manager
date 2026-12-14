@@ -66,3 +66,15 @@ func (b pgWatchlistBackend) List(ctx context.Context, viewerID string) ([]stremi
 	}
 	return out, nil
 }
+
+func (b pgWatchlistBackend) ProfileTitles(ctx context.Context, profile string, limit int) ([]stremio.WatchItem, error) {
+	items, err := b.store.ProfileWatchlistTitles(ctx, profile, limit)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]stremio.WatchItem, 0, len(items))
+	for _, item := range items {
+		out = append(out, stremio.WatchItem{IMDb: item.IMDb, Kind: item.Kind, Title: item.Title, AddedAt: item.AddedAt})
+	}
+	return out, nil
+}

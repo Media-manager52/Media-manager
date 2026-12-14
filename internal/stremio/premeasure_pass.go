@@ -189,6 +189,10 @@ func (a *addon) premeasureFilms() []premeasureFilm {
 		index[item.ID] = len(films)
 		films = append(films, premeasureFilm{ID: item.ID, Kind: kind, Name: item.Name, Language: item.Language, Places: []string{place}, Phase: phase})
 	}
+	// Titles people saved on Min liste come first: they asked for them.
+	for position, item := range a.premeasureFavorites(snapshot) {
+		add("Min liste", position, item, phaseFirstScreen)
+	}
 	rows := a.premeasureRows()
 	for _, row := range rows {
 		for position, item := range snapshot.Catalogs[row] {
