@@ -15,7 +15,7 @@ export function TasksSection() {
     <Card>
       <CardHeader title="Opgaver" description="Baggrundsarbejdet pr. slags: hvad der venter, hvad der prøves igen, og hvornår det sidst skete. Opdateres hver halve minut." />
       {types.length === 0 ? <Empty title="Ingen opgaver endnu" /> : (
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Opgaver pr. slags">
           <table className="w-full text-left text-sm">
             <thead className="text-xs text-text-3">
               <tr className="border-b border-line"><th className="px-5 py-2 font-medium">Opgave</th><th className="px-3 font-medium">Venter</th><th className="px-3 font-medium">Prøves igen</th><th className="px-3 font-medium">Færdige</th><th className="px-5 font-medium">Senest</th></tr>
