@@ -105,3 +105,10 @@ describe("playback dashboard", () => {
     expect(episodeRanges([{ season: 34, episode: 47 }])).toBe("S34 E47")
   })
 })
+
+it("keeps deleted viewers, namesakes and unassigned legacy history separate", () => {
+  const rows = [session({ viewer_id: "one" }), session({ viewer_id: "two" }), session(), session({ viewer: "Renamed", viewer_id: "two" })]
+  expect(watchSummaries(rows)).toHaveLength(3)
+  expect(playsPerViewer(rows)).toHaveLength(3)
+  expect(namedViewerSummaries(rows)).toHaveLength(3)
+})

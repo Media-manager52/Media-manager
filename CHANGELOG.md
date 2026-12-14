@@ -32,6 +32,7 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ### Fixed
 
+- Fase 1.5 stabilisation: admin stream termination now actually stops an active file transfer (cancel checks inside the copy loop plus an immediate write deadline), the per-viewer concurrent stream limit is decided atomically together with session registration and no longer lets a paused stream resume past the limit, playback history keeps a permanent `viewer_id` (schema v77) so a re-created viewer with the same name never inherits old watches, `ttfb_ms` is stamped on the first body byte instead of after the first 4 MiB slice, and PostgreSQL playback/release-health writes go through a bounded ordered queue with retries that never blocks playback. The owner UI can set 1–20 or unlimited streams per viewer and confirms viewer and title before stopping a stream.
 - Nuvio's `Klar med det samme` (`ready-movies` / `ready-series`) now includes library titles only when they actually have a current playable AltMount library file (`playable_files > 0` on `GET /api/v1/media`), preventing unacquired wanted titles from appearing as ready.
 - SQL season and episode variant matching in PostgreSQL (`readmodels.go`, `seerr_status.go`, `seerr_requests.go`, `servarrstore`) no longer truncates three- or four-digit season/episode numbers via `lpad(..., 2, '0')`.
 - Background pre-measuring extends its post-search cooldown when an incomplete search leaves slow indexers finishing in the background.

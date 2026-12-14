@@ -141,32 +141,12 @@ func (a *addon) waitForPlaybackShield(ctx context.Context, until time.Time, thre
 	}
 }
 
-// isTerminated reports whether session key was recently terminated by the admin.
-func (tracker *playbackTracker) isTerminated(key string) bool {
-	if tracker == nil || key == "" {
-		return false
-	}
-	now := tracker.now()
-	tracker.mu.Lock()
-	defer tracker.mu.Unlock()
-	until, ok := tracker.terminatedUntil[key]
-	if !ok {
-		return false
-	}
-	if !now.Before(until) {
-		delete(tracker.terminatedUntil, key)
-		return false
-	}
-	return true
-}
-
-// registerCancel binds an active HTTP request's cancel func to session key so
+// registerCancelLocked binds an active HTTP request's cancel func to session key so
 // TerminatePlayback can immediately abort live TCP transfers.
-func (tracker *playbackTracker) registerCancel(key string, cancel context.CancelFunc) func() {
+func (tracker *playbackTracker) registerCancelLocked(key string, cancel context.CancelFunc) func() {
 	if tracker == nil || cancel == nil {
 		return func() {}
 	}
-	tracker.mu.Lock()
 	if tracker.cancels == nil {
 		tracker.cancels = map[string]map[uint64]context.CancelFunc{}
 	}
@@ -176,16 +156,13 @@ func (tracker *playbackTracker) registerCancel(key string, cancel context.Cancel
 		tracker.cancels[key] = map[uint64]context.CancelFunc{}
 	}
 	tracker.cancels[key][id] = cancel
-	tracker.mu.Unlock()
 	return func() {
-		tracker.mu.Lock()
 		if group := tracker.cancels[key]; group != nil {
 			delete(group, id)
 			if len(group) == 0 {
 				delete(tracker.cancels, key)
 			}
 		}
-		tracker.mu.Unlock()
 	}
 }
 
@@ -203,9 +180,7 @@ func (tracker *playbackTracker) terminate(sessionID string) (bool, int) {
 
 	target, ok := tracker.sessions[sessionID]
 	if !ok {
-		ops := tracker.takePendingOpsLocked()
 		tracker.mu.Unlock()
-		tracker.dispatchOps(ops)
 		return false, 0
 	}
 	targetWatch := playbackWatchKey(target.PlaybackSession)
@@ -247,28 +222,28 @@ func (tracker *playbackTracker) terminate(sessionID string) (bool, int) {
 		tracker.pruneAndSaveHistoryLocked(now)
 	}
 	tracker.notifyIdleLocked(now)
-	ops := tracker.takePendingOpsLocked()
 	tracker.mu.Unlock()
 
 	for _, fn := range toCancel {
 		fn()
 	}
-	tracker.dispatchOps(ops)
 	return true, len(toCancel)
 }
 
-// checkConcurrentLimit reports whether viewer is allowed to start or continue
+// allowsLocked reports whether viewer is allowed to start or continue
 // streaming key under their MaxConcurrentStreams limit (0 = unlimited).
 // Range requests on an already active stream and switching to another episode
 // of the same show from the same address are never blocked.
-func (tracker *playbackTracker) checkConcurrentLimit(viewer requestViewer, key string, info playbackInfo, r *http.Request) bool {
+func (tracker *playbackTracker) allowsLocked(now time.Time, viewer requestViewer, key string, info playbackInfo, r *http.Request) bool {
 	if tracker == nil || viewer.Name == "" || viewer.MaxConcurrentStreams <= 0 {
 		return true
 	}
-	now := tracker.now()
+	if existing := tracker.sessions[key]; existing != nil {
+		info = fillPlaybackInfoFromSession(info, existing.PlaybackSession)
+	}
 	incoming := PlaybackSession{
-		ID:      key,
-		Viewer:  viewer.Name,
+		ID:       key,
+		ViewerID: viewer.ID, Viewer: viewer.Name,
 		Profile: viewer.Profile,
 		Kind:    info.Kind,
 		Title:   info.Title,
@@ -279,21 +254,9 @@ func (tracker *playbackTracker) checkConcurrentLimit(viewer requestViewer, key s
 	}
 	incomingWatch := playbackWatchKey(incoming)
 
-	tracker.mu.Lock()
-	tracker.loadLocked()
-	tracker.expireLocked(now)
-
-	// Range seeks on an already open/live session are always allowed.
-	if _, exists := tracker.sessions[key]; exists {
-		ops := tracker.takePendingOpsLocked()
-		tracker.mu.Unlock()
-		tracker.dispatchOps(ops)
-		return true
-	}
-
 	activeWatches := map[playbackGroupKey]struct{}{}
 	for _, s := range tracker.sessions {
-		if !strings.EqualFold(s.Viewer, viewer.Name) {
+		if !s.belongsTo(viewer.ID, viewer.Name) {
 			continue
 		}
 		if s.open == 0 {
@@ -313,13 +276,9 @@ func (tracker *playbackTracker) checkConcurrentLimit(viewer requestViewer, key s
 		}
 		watchKey := playbackWatchKey(s.PlaybackSession)
 		if watchKey == incomingWatch {
-			continue
+			return true
 		}
 		activeWatches[watchKey] = struct{}{}
 	}
-	allowed := len(activeWatches) < viewer.MaxConcurrentStreams
-	ops := tracker.takePendingOpsLocked()
-	tracker.mu.Unlock()
-	tracker.dispatchOps(ops)
-	return allowed
+	return len(activeWatches) < viewer.MaxConcurrentStreams
 }

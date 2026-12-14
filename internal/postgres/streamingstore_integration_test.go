@@ -25,6 +25,7 @@ func TestStreamingPlaybackAndReleaseHealthStores(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	ended1 := now.Add(-2 * time.Hour)
 	ttfb1 := int64(1450)
+	viewerID := uuid.NewV7().String()
 	row1 := PlaybackHistoryRecord{
 		ID:           uuid.NewV7(),
 		SessionKey:   "main|Mor|usenet/aaaa",
@@ -100,8 +101,18 @@ func TestStreamingPlaybackAndReleaseHealthStores(t *testing.T) {
 		t.Fatalf("merged row1 = %+v", gotRow1)
 	}
 
-	// Rename viewer updates case-insensitively.
-	renamed, err := store.RenameStreamingPlaybackViewer(ctx, "mor", "Mamma")
+	// Leaving an orphaned legacy row unbound prevents name reuse.
+	if gotRow1.ViewerID != "" {
+		t.Fatal("orphan acquired viewer")
+	}
+	personal := row1
+	personal.ID = uuid.NewV7()
+	personal.ViewerID = viewerID
+	if err := store.UpsertStreamingPlaybackHistory(ctx, personal); err != nil {
+		t.Fatal(err)
+	}
+	// Rename only one identity, never all rows sharing the display name.
+	renamed, err := store.RenameStreamingPlaybackViewer(ctx, viewerID, "Mamma")
 	if err != nil || renamed != 1 {
 		t.Fatalf("rename = %d, %v", renamed, err)
 	}
@@ -111,8 +122,13 @@ func TestStreamingPlaybackAndReleaseHealthStores(t *testing.T) {
 		t.Fatalf("clear shared = %d, %v", cleared, err)
 	}
 	history, err = store.ListStreamingPlaybackHistory(ctx, now.Add(-24*time.Hour), 100)
-	if err != nil || len(history) != 1 || history[0].Viewer != "Mamma" {
-		t.Fatalf("after rename+clear = %+v, %v", history, err)
+	if err != nil || len(history) != 2 {
+		t.Fatalf("history %v %d", err, len(history))
+	}
+	for _, h := range history {
+		if (h.ID == personal.ID && (h.ViewerID != viewerID || h.Viewer != "Mamma")) || (h.ID == row1.ID && h.Viewer != "Mor") {
+			t.Fatalf("after rename+clear = %+v, %v", history, err)
+		}
 	}
 
 	// Prune drops expired rows cleanly.
@@ -133,7 +149,7 @@ func TestStreamingPlaybackAndReleaseHealthStores(t *testing.T) {
 		t.Fatal(err)
 	}
 	history, err = store.ListStreamingPlaybackHistory(ctx, now.Add(-365*24*time.Hour), 100)
-	if err != nil || len(history) != 1 || history[0].Title != "Druk" {
+	if err != nil || len(history) != 2 || history[0].Title != "Druk" {
 		t.Fatalf("after prune = %+v, %v", history, err)
 	}
 

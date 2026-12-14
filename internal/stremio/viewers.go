@@ -25,6 +25,7 @@ import (
 
 // Viewer is one person with an own install address.
 type Viewer struct {
+	ID        string    `json:"-"`
 	Name      string    `json:"name"`
 	Profile   string    `json:"profile"` // "main" or "kids"
 	Token     string    `json:"token"`
@@ -284,6 +285,7 @@ func (store *viewerStore) add(name, profile string) (Viewer, error) {
 		defer store.writeMu.Unlock()
 		ctx, cancel := context.WithTimeout(context.Background(), viewerBackendTimeout)
 		defer cancel()
+		viewer.ID = newRecordID()
 		if err := store.backend.Add(ctx, viewer); err != nil {
 			return Viewer{}, err
 		}
@@ -400,6 +402,7 @@ type viewerKey struct{}
 // requestViewer is the person (or the shared profile link) a request came
 // through.
 type requestViewer struct {
+	ID                   string
 	Name                 string // "" for the profile's shared link
 	Profile              string
 	DolbyVision          string

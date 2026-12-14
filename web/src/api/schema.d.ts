@@ -4202,6 +4202,7 @@ export interface components {
             title?: string;
             ttfb_ms?: number;
             viewer?: string;
+            viewer_id?: string;
             year?: number;
         };
         Stremio_PlaybackShieldStatus: {

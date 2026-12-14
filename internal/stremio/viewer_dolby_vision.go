@@ -184,7 +184,7 @@ func (server *Server) UpdateViewer(name string, newName, dolbyVision, device *st
 		return ViewerLink{}, err
 	}
 	if newName != nil {
-		server.tracker.renameViewer(name, viewer.Name)
+		server.tracker.renameViewer(viewer.ID, name, viewer.Name)
 	}
 	return viewerLink(server.bases[viewer.Profile], viewer), nil
 }

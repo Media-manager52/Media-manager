@@ -21,6 +21,7 @@ import (
 
 // PlaybackSession is one viewer watching one stream.
 type PlaybackSession struct {
+	ViewerID          string     `json:"viewer_id,omitempty"`
 	RecordID          string     `json:"record_id,omitempty"`
 	ID                string     `json:"id"`
 	Viewer            string     `json:"viewer"`
@@ -100,7 +101,6 @@ type playbackTracker struct {
 	mu              sync.Mutex
 	sessions        map[string]*liveSession
 	history         []PlaybackSession
-	pendingOps      []playbackPersistOp
 	cancels         map[string]map[uint64]context.CancelFunc
 	nextCancelID    uint64
 	terminatedUntil map[string]time.Time
@@ -156,9 +156,7 @@ func (tracker *playbackTracker) known(key string) bool {
 	tracker.expireLocked(tracker.now())
 	session, ok := tracker.sessions[key]
 	known := ok && session.Title != ""
-	ops := tracker.takePendingOpsLocked()
 	tracker.mu.Unlock()
-	tracker.dispatchOps(ops)
 	return known
 }
 
@@ -207,12 +205,25 @@ func fillPlaybackInfoFromSession(info playbackInfo, prev PlaybackSession) playba
 
 // begin notes one video request; the returned function records the bytes it
 // sent and must be called once more, with done=true, when it ends.
-func (tracker *playbackTracker) begin(key string, viewer requestViewer, info playbackInfo, r *http.Request, rangeStart int64) func(sent int64, done bool) {
+// admit makes cooldown, capacity, cancel registration and session creation
+// one atomic decision. Description lookup and all network writes stay outside mu.
+func (tracker *playbackTracker) admit(key string, viewer requestViewer, info playbackInfo, r *http.Request, rangeStart int64, stop context.CancelFunc) (func(int64, bool), int) {
 	now := tracker.now()
 	tracker.mu.Lock()
 	tracker.loadLocked()
 	prev := tracker.sessions[key]
 	tracker.expireLocked(now)
+	status := 0
+	if now.Before(tracker.terminatedUntil[key]) {
+		status = http.StatusGone
+	} else if !tracker.allowsLocked(now, viewer, key, info, r) {
+		status = http.StatusTooManyRequests
+	}
+	if status != 0 {
+		tracker.mu.Unlock()
+		return nil, status
+	}
+	unregister := tracker.registerCancelLocked(key, stop)
 	session := tracker.sessions[key]
 	if session == nil {
 		if info.Title == "" {
@@ -228,7 +239,7 @@ func (tracker *playbackTracker) begin(key string, viewer requestViewer, info pla
 			}
 		}
 		session = &liveSession{PlaybackSession: PlaybackSession{
-			ID: key, Viewer: viewer.Name, Profile: viewer.Profile, Kind: info.Kind, Title: info.Title, Year: info.Year,
+			ID: key, ViewerID: viewer.ID, Viewer: viewer.Name, Profile: viewer.Profile, Kind: info.Kind, Title: info.Title, Year: info.Year,
 			Season: info.Season, Episode: info.Episode, IMDb: info.IMDb, Poster: info.Poster, Release: info.Release,
 			Source: info.Source, Indexer: info.Indexer, Quality: info.Quality, SizeBytes: info.SizeBytes, DurationSeconds: info.DurationSeconds,
 			StartedAt: now,
@@ -253,13 +264,18 @@ func (tracker *playbackTracker) begin(key string, viewer requestViewer, info pla
 	session.open++
 	session.LastActivity = now
 	session.Device, session.Address = deviceName(r.UserAgent()), clientAddress(r)
-	initOps := tracker.takePendingOpsLocked()
 	tracker.mu.Unlock()
-	tracker.dispatchOps(initOps)
 	var reported int64
 	var retireCheckedAt time.Time
 	return func(sent int64, done bool) {
 		tracker.mu.Lock()
+		if done {
+			unregister()
+		}
+		if tracker.sessions[key] != session {
+			tracker.mu.Unlock()
+			return
+		}
 		delta := sent - reported
 		reported = sent
 		at := tracker.now()
@@ -289,10 +305,8 @@ func (tracker *playbackTracker) begin(key string, viewer requestViewer, info pla
 			session.open--
 			tracker.notifyIdleLocked(at)
 		}
-		ops := tracker.takePendingOpsLocked()
 		tracker.mu.Unlock()
-		tracker.dispatchOps(ops)
-	}
+	}, 0
 }
 
 // noteTTFB records time-to-first-byte (ms) on the first video byte written for
@@ -339,7 +353,7 @@ func (tracker *playbackTracker) retireSupersededLocked(key string, current *live
 		if otherKey == key || other.open > 0 {
 			continue
 		}
-		if other.Profile != current.Profile || other.Viewer != current.Viewer || other.Address != current.Address {
+		if other.Profile != current.Profile || !other.belongsTo(current.ViewerID, current.Viewer) || other.Address != current.Address {
 			continue
 		}
 		if current.Viewer == "" && other.Device != "" && current.Device != "" && other.Device != current.Device {
@@ -391,30 +405,45 @@ func sameShow(a, b PlaybackSession) bool {
 
 // playbackGroupKey identifies one person watching one title (or episode) from
 // one address, independent of which release choice or stream path was opened.
+func (s PlaybackSession) belongsTo(id, name string) bool {
+	if id != "" || s.ViewerID != "" {
+		return id == s.ViewerID
+	}
+	return strings.EqualFold(s.Viewer, name)
+}
+
 type playbackGroupKey struct {
-	viewer  string
-	profile string
-	address string
-	kind    string
-	imdb    string
-	title   string
-	season  int
-	episode int
+	viewerID string
+	stream   string
+	viewer   string
+	profile  string
+	address  string
+	kind     string
+	imdb     string
+	title    string
+	season   int
+	episode  int
 }
 
 func playbackWatchKey(session PlaybackSession) playbackGroupKey {
 	key := playbackGroupKey{
-		viewer:  session.Viewer,
+		viewerID: session.ViewerID, viewer: session.Viewer,
 		profile: session.Profile,
 		address: session.Address,
 		kind:    session.Kind,
 		season:  session.Season,
 		episode: session.Episode,
 	}
+	if session.ViewerID != "" {
+		key.viewer = ""
+	}
 	if session.IMDb != "" {
 		key.imdb = session.IMDb
 	} else {
 		key.title = session.Title
+		if key.title == "" {
+			key.stream = session.ID
+		}
 	}
 	return key
 }
@@ -529,7 +558,7 @@ func (tracker *playbackTracker) recordHistoryLocked(finished PlaybackSession) {
 		tracker.history[bestIdx] = merged
 		if tracker.backend != nil {
 			copySession := merged
-			tracker.pendingOps = append(tracker.pendingOps, playbackPersistOp{upsert: &copySession})
+			tracker.writer.enqueue(playbackPersistOp{upsert: &copySession})
 		}
 		return
 	}
@@ -539,7 +568,7 @@ func (tracker *playbackTracker) recordHistoryLocked(finished PlaybackSession) {
 	tracker.history = append([]PlaybackSession{finished}, tracker.history...)
 	if tracker.backend != nil {
 		copySession := finished
-		tracker.pendingOps = append(tracker.pendingOps, playbackPersistOp{upsert: &copySession})
+		tracker.writer.enqueue(playbackPersistOp{upsert: &copySession})
 	}
 }
 
@@ -561,7 +590,7 @@ func (tracker *playbackTracker) pruneAndSaveHistoryLocked(now time.Time) {
 		tracker.dirty = false
 		if pruned {
 			keepAfter := now.Add(-playbackHistoryKeep)
-			tracker.pendingOps = append(tracker.pendingOps, playbackPersistOp{pruneAt: &keepAfter})
+			tracker.writer.enqueue(playbackPersistOp{pruneAt: &keepAfter})
 		}
 		return
 	}
@@ -572,6 +601,11 @@ func (tracker *playbackTracker) pruneAndSaveHistoryLocked(now time.Time) {
 // playbackEOFEndAfter once end credits are reached) to the history; short
 // looks at a file are dropped.
 func (tracker *playbackTracker) expireLocked(now time.Time) {
+	for k, until := range tracker.terminatedUntil {
+		if !now.Before(until) {
+			delete(tracker.terminatedUntil, k)
+		}
+	}
 	var expired []PlaybackSession
 	for key, session := range tracker.sessions {
 		if session.open > 0 {
@@ -607,7 +641,7 @@ func (tracker *playbackTracker) expireLocked(now time.Time) {
 // renameViewer moves a person's live and finished playback to their new
 // name, so a renamed person keeps one history. It returns how many history
 // rows changed.
-func (tracker *playbackTracker) renameViewer(oldName, newName string) int {
+func (tracker *playbackTracker) renameViewer(viewerID, oldName, newName string) int {
 	oldName = strings.TrimSpace(oldName)
 	if tracker == nil || oldName == "" || newName == "" {
 		return 0
@@ -617,27 +651,25 @@ func (tracker *playbackTracker) renameViewer(oldName, newName string) int {
 	tracker.loadLocked()
 	changed := 0
 	for i := range tracker.history {
-		if strings.EqualFold(tracker.history[i].Viewer, oldName) && tracker.history[i].Viewer != newName {
+		if tracker.history[i].belongsTo(viewerID, oldName) && tracker.history[i].Viewer != newName {
 			tracker.history[i].Viewer = newName
 			changed++
 		}
 	}
 	for _, session := range tracker.sessions {
-		if strings.EqualFold(session.Viewer, oldName) {
+		if session.belongsTo(viewerID, oldName) {
 			session.Viewer = newName
 		}
 	}
 	if changed > 0 {
 		if tracker.backend != nil {
-			tracker.pendingOps = append(tracker.pendingOps, playbackPersistOp{renameOld: oldName, renameNew: newName})
+			tracker.writer.enqueue(playbackPersistOp{viewerID: viewerID, renameOld: oldName, renameNew: newName})
 		} else {
 			tracker.dirty = true
 			tracker.pruneAndSaveHistoryLocked(now)
 		}
 	}
-	ops := tracker.takePendingOpsLocked()
 	tracker.mu.Unlock()
-	tracker.dispatchOps(ops)
 	return changed
 }
 
@@ -662,15 +694,13 @@ func (tracker *playbackTracker) clearSharedHistory() int {
 	if removed > 0 {
 		tracker.history = kept
 		if tracker.backend != nil {
-			tracker.pendingOps = append(tracker.pendingOps, playbackPersistOp{clearShr: true})
+			tracker.writer.enqueue(playbackPersistOp{clearShr: true})
 		} else {
 			tracker.dirty = true
 			tracker.pruneAndSaveHistoryLocked(now)
 		}
 	}
-	ops := tracker.takePendingOpsLocked()
 	tracker.mu.Unlock()
-	tracker.dispatchOps(ops)
 	return removed
 }
 
@@ -720,9 +750,7 @@ func (tracker *playbackTracker) flush() {
 		tracker.dirty = true
 	}
 	tracker.pruneAndSaveHistoryLocked(now)
-	ops := tracker.takePendingOpsLocked()
 	tracker.mu.Unlock()
-	tracker.dispatchOps(ops)
 	if tracker.writer != nil {
 		tracker.writer.close()
 	}
@@ -881,9 +909,7 @@ func (tracker *playbackTracker) snapshotFor(liveOnly bool) (live, history []Play
 	if !liveOnly {
 		histCopy = append([]PlaybackSession(nil), tracker.history...)
 	}
-	ops := tracker.takePendingOpsLocked()
 	tracker.mu.Unlock()
-	tracker.dispatchOps(ops)
 	if liveOnly {
 		return live, nil
 	}
