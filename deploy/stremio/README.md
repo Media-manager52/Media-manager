@@ -116,7 +116,9 @@ URL is installed). Unge and Børn can be switched at any time (`PATCH
 /api/v1/settings/stremio/viewers/{name}` with `profile`); the adult profile cannot. Every address the addon hands out to that person
 carries their token, so their playback is shown under their name. Each person also has an own page, **Min side** (`<base>/<personal token>/min-side`, linked from the
 website), with install help and a QR code, their TV settings (device and Dolby Vision) and what they
-watched in the last 30 days; send that link to the person. Renaming a person keeps their address; removing a person stops it at once. Playback through a profile's shared address is shown as "Voksen (fælles link)" or
+watched in the last 30 days; send that link to the person. A person can also get a **guest pass**: an address that stops working by itself after 48 hours,
+7 days or 30 days (`expires_in_hours`), extendable or made permanent later without a new address.
+Renaming a person keeps their address; removing a person stops it at once. Playback through a profile's shared address is shown as "Voksen (fælles link)" or
 "Børn (fælles link)". The people are kept in `viewers.json` and the history in
 `playback-history.json` (90 days, at most 2000 sessions) in the data folder. A stream counts after
 1 MB, so a player's quick look at a file is not a session; a stream nobody reads for ten minutes

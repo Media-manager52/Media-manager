@@ -3391,6 +3391,9 @@
       },
       "StremioViewerInput": {
         "properties": {
+          "expires_in_hours": {
+            "type": "integer"
+          },
           "name": {
             "type": "string"
           },
@@ -3407,6 +3410,9 @@
           },
           "dolby_vision": {
             "type": "string"
+          },
+          "expires_in_hours": {
+            "type": "integer"
           },
           "max_concurrent_streams": {
             "type": "integer"
@@ -3624,6 +3630,10 @@
             "type": "string"
           },
           "dolby_vision": {
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
             "type": "string"
           },
           "manifest_url": {

@@ -35,6 +35,14 @@ type Viewer struct {
 	DolbyVision          string `json:"dolby_vision,omitempty"`
 	Device               string `json:"device,omitempty"`
 	MaxConcurrentStreams int    `json:"max_concurrent_streams,omitempty"`
+	// ExpiresAt ends a guest pass: after it the address no longer works.
+	// Nil keeps the address until the owner removes it.
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+}
+
+// expired reports whether a guest pass has ended.
+func (viewer Viewer) expired(now time.Time) bool {
+	return viewer.ExpiresAt != nil && !now.Before(*viewer.ExpiresAt)
 }
 
 // ViewerState is the durable snapshot of all personal viewers and the
@@ -50,7 +58,7 @@ type ViewerBackend interface {
 	Load(ctx context.Context) (ViewerState, error)
 	ImportLegacy(ctx context.Context, state ViewerState) (imported int, ran bool, err error)
 	Add(ctx context.Context, viewer Viewer) error
-	Update(ctx context.Context, currentName string, newName, dolbyVision, device *string, maxConcurrentStreams *int, profile *string) (Viewer, error)
+	Update(ctx context.Context, currentName string, newName, dolbyVision, device *string, maxConcurrentStreams *int, profile *string, expiresAt *time.Time) (Viewer, error)
 	Remove(ctx context.Context, name string) error
 	SetSharedLinksDisabled(ctx context.Context, disabled bool) error
 }
@@ -248,7 +256,7 @@ func (store *viewerStore) lookup(token string) (Viewer, bool) {
 		store.mu.RLock()
 		viewer, ok := store.byTokenHash[sum]
 		store.mu.RUnlock()
-		if !ok || subtle.ConstantTimeCompare([]byte(token), []byte(viewer.Token)) != 1 {
+		if !ok || subtle.ConstantTimeCompare([]byte(token), []byte(viewer.Token)) != 1 || viewer.expired(time.Now()) {
 			return Viewer{}, false
 		}
 		return viewer, true
@@ -257,7 +265,7 @@ func (store *viewerStore) lookup(token string) (Viewer, bool) {
 	store.reloadLocked()
 	viewer, ok := store.byTokenHash[sum]
 	store.mu.Unlock()
-	if !ok || subtle.ConstantTimeCompare([]byte(token), []byte(viewer.Token)) != 1 {
+	if !ok || subtle.ConstantTimeCompare([]byte(token), []byte(viewer.Token)) != 1 || viewer.expired(time.Now()) {
 		return Viewer{}, false
 	}
 	return viewer, true
@@ -270,7 +278,7 @@ func validViewerName(name string) bool {
 	return !strings.ContainsAny(name, "\n\r\t/\\")
 }
 
-func (store *viewerStore) add(name, profile string) (Viewer, error) {
+func (store *viewerStore) add(name, profile string, expiresAt *time.Time) (Viewer, error) {
 	name = strings.TrimSpace(name)
 	if !validViewerName(name) || !ValidViewerProfile(profile) {
 		return Viewer{}, ErrViewerInvalid
@@ -279,7 +287,7 @@ func (store *viewerStore) add(name, profile string) (Viewer, error) {
 	if _, err := rand.Read(random); err != nil {
 		return Viewer{}, err
 	}
-	viewer := Viewer{Name: name, Profile: profile, Token: hex.EncodeToString(random), CreatedAt: time.Now().UTC()}
+	viewer := Viewer{Name: name, Profile: profile, Token: hex.EncodeToString(random), CreatedAt: time.Now().UTC(), ExpiresAt: expiresAt}
 	if store.backend != nil {
 		store.writeMu.Lock()
 		defer store.writeMu.Unlock()

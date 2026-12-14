@@ -193,3 +193,37 @@ test("an owner confirms stopping only the selected playback session", async ({ p
   await expect(card).toHaveCount(0)
   expect(stops).toEqual([{ session_id: live.id }])
 })
+
+test("a guest pass is created, shown with its end and can be extended", async ({ page }) => {
+  const writes = await mockApi(page)
+  await page.route("**/api/v1/settings/stremio", (route) => route.fulfill({ json: { data: { enabled: true, manifest_url: "https://stremio.example.test/t/manifest.json" } } }))
+  const viewers: Array<Record<string, unknown>> = []
+  await page.route("**/api/v1/settings/stremio/viewers**", async (route) => {
+    const method = route.request().method()
+    const body = JSON.parse(route.request().postData() ?? "{}")
+    if (method === "POST") {
+      writes.push({ method, path: "/api/v1/settings/stremio/viewers", body })
+      viewers.push({ name: body.name, profile: body.profile, manifest_url: "https://stremio.example.test/g/manifest.json", created_at: "2026-12-14T10:00:00Z", expires_at: "2020-01-01T00:00:00Z" })
+      return route.fulfill({ status: 201, json: { data: viewers[0] } })
+    }
+    if (method === "PATCH") {
+      writes.push({ method, path: new URL(route.request().url()).pathname, body })
+      viewers[0] = { ...viewers[0], expires_at: body.expires_in_hours ? "2099-01-01T12:00:00Z" : undefined }
+      return route.fulfill({ json: { data: viewers[0] } })
+    }
+    return route.fulfill({ json: { data: viewers } })
+  })
+  await page.goto("/indstillinger/stremio")
+  await page.locator("form").getByLabel("Navn").fill("Gæst")
+  await page.locator("form").getByLabel("Adgang").selectOption("48")
+  await page.getByRole("button", { name: "Tilføj person" }).click()
+  expect(writes.at(-1)).toEqual({ method: "POST", path: "/api/v1/settings/stremio/viewers", body: { name: "Gæst", profile: "main", expires_in_hours: 48 } })
+  const row = page.getByRole("listitem").filter({ hasText: "Gæst" })
+  await expect(row).toContainText("Gæstepas udløbet")
+  await page.getByLabel("Forlæng Gæsts adgang").selectOption("168")
+  await expect.poll(() => writes.at(-1)?.body).toEqual({ expires_in_hours: 168 })
+  await expect(row).toContainText("Gæstepas til")
+  await page.getByLabel("Forlæng Gæsts adgang").selectOption("0")
+  await expect.poll(() => writes.at(-1)?.body).toEqual({ expires_in_hours: 0 })
+  await expect(row).not.toContainText("Gæstepas")
+})

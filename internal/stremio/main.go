@@ -355,6 +355,8 @@ type ViewerLink struct {
 	DolbyVision          string `json:"dolby_vision"`
 	Device               string `json:"device"`
 	MaxConcurrentStreams int    `json:"max_concurrent_streams,omitempty"`
+	// ExpiresAt is when a guest pass stops working (absent: no end).
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
 }
 
 // Playback returns the live sessions (newest first) and optionally the finished ones.
@@ -406,12 +408,12 @@ func (server *Server) Viewers() []ViewerLink {
 }
 
 // AddViewer gives a person an own install address for a profile.
-func (server *Server) AddViewer(name, profile string) (ViewerLink, error) {
+func (server *Server) AddViewer(name, profile string, expiresAt *time.Time) (ViewerLink, error) {
 	base, ok := server.bases[addonProfile(profile)]
 	if !ok || !ValidViewerProfile(profile) {
 		return ViewerLink{}, ErrViewerInvalid
 	}
-	viewer, err := server.viewers.add(name, profile)
+	viewer, err := server.viewers.add(name, profile, expiresAt)
 	if err != nil {
 		return ViewerLink{}, err
 	}

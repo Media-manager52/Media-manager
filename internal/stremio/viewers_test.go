@@ -17,18 +17,18 @@ func TestViewerTokenOpensItsProfileUnderItsOwnName(t *testing.T) {
 	kids.cfg.AddonToken = kidsTestToken
 	owner := newAddon(config{AddonToken: testToken, PublicBaseURL: "https://owner.example.test", AltMountRoot: kids.cfg.AltMountRoot}, kids.mm, cinemeta{})
 	store := newViewerStore(filepath.Join(t.TempDir(), "viewers.json"))
-	liv, err := store.add("Liv", "kids")
+	liv, err := store.add("Liv", "kids", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	mommy, err := store.add("Mommy", "main")
+	mommy, err := store.add("Mommy", "main", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.add("liv", "main"); err != ErrViewerExists {
+	if _, err := store.add("liv", "main", nil); err != ErrViewerExists {
 		t.Fatalf("duplicate name = %v", err)
 	}
-	if _, err := store.add("Somebody", "both"); err != ErrViewerInvalid {
+	if _, err := store.add("Somebody", "both", nil); err != ErrViewerInvalid {
 		t.Fatalf("bad profile = %v", err)
 	}
 	handler, err := newProfileHandler(store, nil, owner, kids)
@@ -54,11 +54,11 @@ func TestViewerTokenOpensItsProfileUnderItsOwnName(t *testing.T) {
 	if response.StatusCode != http.StatusPartialContent || body == "" {
 		t.Fatalf("viewer playback: %d %q", response.StatusCode, body)
 	}
-	renamed, err := store.update("Mommy", ptr("Mor"), nil, nil, nil, nil)
+	renamed, err := store.update("Mommy", ptr("Mor"), nil, nil, nil, nil, nil)
 	if err != nil || renamed.Token != mommy.Token || renamed.Name != "Mor" {
 		t.Fatalf("rename = %+v, %v", renamed, err)
 	}
-	if _, err := store.update("Mor", ptr("liv"), nil, nil, nil, nil); err != ErrViewerExists {
+	if _, err := store.update("Mor", ptr("liv"), nil, nil, nil, nil, nil); err != ErrViewerExists {
 		t.Fatalf("rename onto another name = %v", err)
 	}
 	if err := store.remove("Liv"); err != nil {

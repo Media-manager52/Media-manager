@@ -4134,12 +4134,14 @@ export interface components {
             shared_links_enabled?: boolean;
         };
         StremioViewerInput: {
+            expires_in_hours?: number;
             name?: string;
             profile?: string;
         };
         StremioViewerRename: {
             device?: string;
             dolby_vision?: string;
+            expires_in_hours?: number;
             max_concurrent_streams?: number;
             name?: string;
             profile?: string;
@@ -4216,6 +4218,8 @@ export interface components {
             created_at?: string;
             device?: string;
             dolby_vision?: string;
+            /** Format: date-time */
+            expires_at?: string;
             manifest_url?: string;
             max_concurrent_streams?: number;
             name?: string;

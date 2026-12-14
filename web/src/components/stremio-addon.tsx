@@ -123,16 +123,31 @@ const viewerProfiles: Record<string, string> = {
   kids: "Børneprofil (uden Unge)",
 }
 
+// Guest passes: a personal address that stops working by itself.
+const guestPassChoices = [
+  { hours: 0, label: "Altid" },
+  { hours: 48, label: "48 timer" },
+  { hours: 24 * 7, label: "7 dage" },
+  { hours: 24 * 30, label: "30 dage" },
+]
+
+const guestPassEnded = (at: string) => new Date(at).getTime() <= Date.now()
+
+const guestPassEnd = (at?: string) =>
+  at ? new Date(at).toLocaleString("da-DK", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : ""
+
 function ViewersCard({ kids }: { kids: boolean }) {
   const toast = useToast()
   const client = useQueryClient()
   const viewers = useQuery({ queryKey: ["stremio-viewers"], queryFn: ({ signal }) => loadStremioViewers(signal) })
   const [name, setName] = useState("")
   const [profile, setProfile] = useState("main")
+  const [access, setAccess] = useState(0)
   const add = useMutation({
-    mutationFn: () => createStremioViewer(name.trim(), profile),
+    mutationFn: () => createStremioViewer(name.trim(), profile, access),
     onSuccess: (viewer) => {
       setName("")
+      setAccess(0)
       void client.invalidateQueries({ queryKey: ["stremio-viewers"] })
       toast("good", `${viewer.name} har fået sin egen adresse.`)
     },
@@ -165,6 +180,10 @@ function ViewersCard({ kids }: { kids: boolean }) {
       client.setQueryData<APIStremioViewer[]>(["stremio-viewers"], (list) => list?.map((item) => (item.name === viewer.name ? viewer : item)))
       if ("max_concurrent_streams" in setting) {
         toast("good", setting.max_concurrent_streams ? `Grænsen for ${viewer.name} er nu ${setting.max_concurrent_streams}.` : `${viewer.name} har nu ubegrænset antal streams.`)
+        return
+      }
+      if ("expires_in_hours" in setting) {
+        toast("good", setting.expires_in_hours ? `${viewer.name}s adgang gælder nu til ${guestPassEnd(viewer.expires_at)}.` : `${viewer.name}s adresse virker nu, til du sletter den.`)
         return
       }
       if ("profile" in setting) {
@@ -228,7 +247,14 @@ function ViewersCard({ kids }: { kids: boolean }) {
                   <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white" style={{ background: chipColor(viewer.name) }}>{initials(viewer.name)}</span>
                   <div className="min-w-0 flex-1">
                     <div className="truncate font-medium">{viewer.name}</div>
-                    <div className="text-xs text-text-3">{viewerProfiles[viewer.profile] ?? "Voksenprofil"}</div>
+                    <div className="text-xs text-text-3">
+                      {viewerProfiles[viewer.profile] ?? "Voksenprofil"}
+                      {viewer.expires_at ? (
+                        guestPassEnded(viewer.expires_at)
+                          ? <span className="ml-1 font-medium text-bad">· Gæstepas udløbet</span>
+                          : <span className="ml-1">· Gæstepas til {guestPassEnd(viewer.expires_at)}</span>
+                      ) : null}
+                    </div>
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-3 xl:justify-end">
@@ -244,6 +270,22 @@ function ViewersCard({ kids }: { kids: boolean }) {
                       >
                         <option value="teen">Unge</option>
                         <option value="kids">Børn</option>
+                      </select>
+                    </label>
+                  ) : null}
+                  {viewer.expires_at ? (
+                    <label className="text-xs text-text-3">
+                      Forlæng
+                      <select
+                        aria-label={`Forlæng ${viewer.name}s adgang`}
+                        value=""
+                        disabled={playback.isPending}
+                        onChange={(event) => { if (event.target.value !== "") playback.mutate({ viewer, setting: { expires_in_hours: Number(event.target.value) } }) }}
+                        className="ml-2 h-8 rounded-lg border border-line bg-surface px-2 text-sm text-text"
+                      >
+                        <option value="">Vælg</option>
+                        {guestPassChoices.filter((choice) => choice.hours).map((choice) => <option key={choice.hours} value={choice.hours}>{choice.label} fra nu</option>)}
+                        <option value="0">Altid</option>
                       </select>
                     </label>
                   ) : null}
@@ -342,6 +384,7 @@ function ViewersCard({ kids }: { kids: boolean }) {
         {kids ? (
           <label className="text-sm font-medium">Profil<select value={profile} onChange={(event) => setProfile(event.target.value)} className={fieldClass}><option value="main">Voksen</option><option value="teen">Unge</option><option value="kids">Børn</option></select></label>
         ) : null}
+        <label className="text-sm font-medium">Adgang<select value={access} onChange={(event) => setAccess(Number(event.target.value))} className={fieldClass}>{guestPassChoices.map((choice) => <option key={choice.hours} value={choice.hours}>{choice.hours ? `Gæstepas, ${choice.label}` : choice.label}</option>)}</select></label>
         <Button variant="primary" type="submit" busy={add.isPending} disabled={!name.trim()}>Tilføj person</Button>
       </form>
       <Dialog

@@ -32,8 +32,10 @@ type StreamingViewerRecord struct {
 	DolbyVision          string
 	Device               string
 	MaxConcurrentStreams int
-	CreatedAt            time.Time
-	UpdatedAt            time.Time
+	// ExpiresAt ends a guest pass; nil keeps the address until removed.
+	ExpiresAt *time.Time
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 // StreamingAddonSettings holds durable addon-wide access settings.
@@ -43,7 +45,7 @@ type StreamingAddonSettings struct {
 	UpdatedAt               time.Time
 }
 
-const viewerColumns = `id::text,name,profile,token_hash,token_ciphertext,dolby_vision,device,max_concurrent_streams,created_at,updated_at`
+const viewerColumns = `id::text,name,profile,token_hash,token_ciphertext,dolby_vision,device,max_concurrent_streams,created_at,updated_at,expires_at`
 
 func scanStreamingViewer(row dbcore.RowScanner) (StreamingViewerRecord, error) {
 	var rec StreamingViewerRecord
@@ -52,7 +54,7 @@ func scanStreamingViewer(row dbcore.RowScanner) (StreamingViewerRecord, error) {
 		&idText, &rec.Name, &rec.Profile,
 		&rec.TokenHash, &rec.TokenCiphertext,
 		&rec.DolbyVision, &rec.Device, &rec.MaxConcurrentStreams,
-		&rec.CreatedAt, &rec.UpdatedAt,
+		&rec.CreatedAt, &rec.UpdatedAt, &rec.ExpiresAt,
 	)
 	if err != nil {
 		return StreamingViewerRecord{}, err
@@ -79,6 +81,13 @@ func validViewerProfile(profile string) bool {
 // (Unge) and kids (Børn) both use the kids addon, main its own.
 func sameAddon(a, b string) bool {
 	return (a == "main") == (b == "main")
+}
+
+func utcOrNil(at *time.Time) any {
+	if at == nil {
+		return nil
+	}
+	return at.UTC()
 }
 
 func validDolbyVision(value string) bool {
@@ -154,12 +163,12 @@ func (store *Accounts) CreateStreamingViewer(ctx context.Context, rec StreamingV
 	defer tx.Rollback(ctx)
 	_, err = tx.Exec(ctx, `
 		INSERT INTO streaming_viewers
-			(id, name, profile, token_hash, token_ciphertext, dolby_vision, device, max_concurrent_streams, created_at, updated_at)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+			(id, name, profile, token_hash, token_ciphertext, dolby_vision, device, max_concurrent_streams, created_at, updated_at, expires_at)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
 		rec.ID.String(), rec.Name, rec.Profile,
 		rec.TokenHash, rec.TokenCiphertext,
 		rec.DolbyVision, rec.Device, rec.MaxConcurrentStreams,
-		rec.CreatedAt.UTC(), rec.UpdatedAt.UTC(),
+		rec.CreatedAt.UTC(), rec.UpdatedAt.UTC(), utcOrNil(rec.ExpiresAt),
 	)
 	if isUniqueViolation(err) {
 		return StreamingViewerRecord{}, ErrViewerExists
@@ -180,7 +189,7 @@ func (store *Accounts) CreateStreamingViewer(ctx context.Context, rec StreamingV
 
 // UpdateStreamingViewer renames a viewer and/or updates playback preferences in
 // one transaction while keeping their token and history identity intact.
-func (store *Accounts) UpdateStreamingViewer(ctx context.Context, currentName string, nextName, dolbyVision, device *string, maxStreams *int, profile *string, now time.Time) (StreamingViewerRecord, error) {
+func (store *Accounts) UpdateStreamingViewer(ctx context.Context, currentName string, nextName, dolbyVision, device *string, maxStreams *int, profile *string, expiresAt *time.Time, now time.Time) (StreamingViewerRecord, error) {
 	currentName = strings.TrimSpace(currentName)
 	if currentName == "" {
 		return StreamingViewerRecord{}, ErrViewerNotFound
@@ -239,12 +248,20 @@ func (store *Accounts) UpdateStreamingViewer(ctx context.Context, currentName st
 		}
 		rec.Profile = *profile
 	}
+	if expiresAt != nil {
+		// A zero time removes the end date; any other time sets it.
+		rec.ExpiresAt = nil
+		if !expiresAt.IsZero() {
+			at := expiresAt.UTC()
+			rec.ExpiresAt = &at
+		}
+	}
 	rec.UpdatedAt = now.UTC()
 	_, err = tx.Exec(ctx, `
 		UPDATE streaming_viewers
-		SET name=$2, dolby_vision=$3, device=$4, max_concurrent_streams=$5, updated_at=$6, profile=$7
+		SET name=$2, dolby_vision=$3, device=$4, max_concurrent_streams=$5, updated_at=$6, profile=$7, expires_at=$8
 		WHERE id=$1`,
-		rec.ID.String(), rec.Name, rec.DolbyVision, rec.Device, rec.MaxConcurrentStreams, rec.UpdatedAt, rec.Profile,
+		rec.ID.String(), rec.Name, rec.DolbyVision, rec.Device, rec.MaxConcurrentStreams, rec.UpdatedAt, rec.Profile, utcOrNil(rec.ExpiresAt),
 	)
 	if isUniqueViolation(err) {
 		return StreamingViewerRecord{}, ErrViewerExists
@@ -258,6 +275,7 @@ func (store *Accounts) UpdateStreamingViewer(ctx context.Context, currentName st
 		"device":                 rec.Device,
 		"max_concurrent_streams": rec.MaxConcurrentStreams,
 		"profile":                rec.Profile,
+		"expires_at":             rec.ExpiresAt,
 	})
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO audit_events(id,actor,action,aggregate_type,aggregate_id,detail,occurred_at)

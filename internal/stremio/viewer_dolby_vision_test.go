@@ -39,16 +39,16 @@ func TestDolbyVisionChoicePerViewer(t *testing.T) {
 
 func TestViewerDolbyVisionChoiceIsStored(t *testing.T) {
 	store := newViewerStore(filepath.Join(t.TempDir(), "viewers.json"))
-	if _, err := store.add("Far", "main"); err != nil {
+	if _, err := store.add("Far", "main", nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.update("far", nil, ptr("maybe"), nil, nil, nil); err == nil {
+	if _, err := store.update("far", nil, ptr("maybe"), nil, nil, nil, nil); err == nil {
 		t.Fatal("invalid choice stored")
 	}
-	if _, err := store.update("Nobody", nil, ptr(DolbyVisionYes), nil, nil, nil); err != ErrViewerNotFound {
+	if _, err := store.update("Nobody", nil, ptr(DolbyVisionYes), nil, nil, nil, nil); err != ErrViewerNotFound {
 		t.Fatalf("unknown viewer: %v", err)
 	}
-	viewer, err := store.update("far", nil, ptr(DolbyVisionYes), nil, nil, nil)
+	viewer, err := store.update("far", nil, ptr(DolbyVisionYes), nil, nil, nil, nil)
 	if err != nil || viewer.DolbyVision != DolbyVisionYes {
 		t.Fatalf("set: %+v %v", viewer, err)
 	}

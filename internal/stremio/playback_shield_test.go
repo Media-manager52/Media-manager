@@ -123,12 +123,12 @@ func TestTerminatePlaybackCancelsActiveStreamAndBlocksImmediateReconnect(t *test
 	owner := newAddon(config{AddonToken: testToken, PublicBaseURL: "https://owner.example.test", AltMountRoot: kids.cfg.AltMountRoot}, kids.mm, cinemeta{})
 	dir := t.TempDir()
 	store := newViewerStore(filepath.Join(dir, "viewers.json"))
-	liv, err := store.add("Liv", "kids")
+	liv, err := store.add("Liv", "kids", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	limit := 1
-	if _, err := store.update("Liv", nil, nil, nil, &limit, nil); err != nil {
+	if _, err := store.update("Liv", nil, nil, nil, &limit, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 

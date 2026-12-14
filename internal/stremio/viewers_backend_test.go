@@ -55,7 +55,7 @@ func (m *memoryViewerBackend) Add(_ context.Context, viewer Viewer) error {
 	return nil
 }
 
-func (m *memoryViewerBackend) Update(_ context.Context, currentName string, newName, dolbyVision, device *string, maxStreams *int, profile *string) (Viewer, error) {
+func (m *memoryViewerBackend) Update(_ context.Context, currentName string, newName, dolbyVision, device *string, maxStreams *int, profile *string, expiresAt *time.Time) (Viewer, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	idx := -1
@@ -86,6 +86,13 @@ func (m *memoryViewerBackend) Update(_ context.Context, currentName string, newN
 			return Viewer{}, ErrViewerInvalid
 		}
 		m.viewers[idx].Profile = *profile
+	}
+	if expiresAt != nil {
+		m.viewers[idx].ExpiresAt = nil
+		if !expiresAt.IsZero() {
+			at := *expiresAt
+			m.viewers[idx].ExpiresAt = &at
+		}
 	}
 	return m.viewers[idx], nil
 }
@@ -183,14 +190,14 @@ func TestViewerBackendImportsLegacyJSONAndPreservesExactTokens(t *testing.T) {
 	}
 
 	// Mutations update both backend and in-memory O(1) index immediately.
-	far, err := store.add("Far", "main")
+	far, err := store.add("Far", "main", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got, ok := store.lookup(far.Token); !ok || got.Name != "Far" {
 		t.Fatalf("lookup(Far) after add = %+v, %v", got, ok)
 	}
-	updated, err := store.update("Far", ptr("Papa"), ptr("yes"), ptr("mobile"), nil, nil)
+	updated, err := store.update("Far", ptr("Papa"), ptr("yes"), ptr("mobile"), nil, nil, nil)
 	if err != nil || updated.Name != "Papa" || updated.Token != far.Token || updated.Device != "mobile" {
 		t.Fatalf("update(Far) = %+v, %v", updated, err)
 	}
