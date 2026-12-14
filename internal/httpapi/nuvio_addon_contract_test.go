@@ -38,7 +38,7 @@ var nuvioAddonRoutes = []string{
 }
 
 var addonMediaFields = []string{
-	"id", "kind", "title", "year", "created_at",
+	"id", "kind", "title", "year", "playable_files", "created_at",
 	"identities.namespace", "identities.value", "identities.state", "identities.source",
 	"metadata.overview", "metadata.poster_url", "metadata.genres", "metadata.keywords",
 	"metadata.countries", "metadata.networks.name", "metadata.companies.name",

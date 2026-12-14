@@ -113,3 +113,54 @@ func TestDashboardUsesOnlyLatestNonemptySeasonExpectation(t *testing.T) {
 	exec(`INSERT INTO pack_expected_episodes(expectation_id,season,episode) VALUES($1,1,2)`, newest)
 	check(1) // The old complete set must not hide a missing episode.
 }
+
+func TestCoveredSeasonHandlesThreeDigitEpisodeNumbers(t *testing.T) {
+	store, root, profile, client := openAiringTestStore(t)
+	ctx := t.Context()
+	now := time.Now().UTC()
+	series, season := createAiringSeries(t, ctx, store, root, profile, client, "Long Running Show", []ManualEpisode{
+		{Number: 10, ProviderID: "tmdb:10", Title: "Episode 10", AirDate: now.AddDate(0, 0, -20).Format("2006-01-02")},
+		{Number: 100, ProviderID: "tmdb:100", Title: "Episode 100", AirDate: now.AddDate(0, 0, -10).Format("2006-01-02")},
+	})
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := store.Pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`UPDATE workflows SET state='waiting' WHERE id=$1`, season.String())
+	// Confirm only episode 10. With lpad(episode, 2, '0'), episode 100 would
+	// truncate to "10" and falsely look covered by episode 10.
+	exec(`INSERT INTO workflows(id,media_id,state,root_id,quality_profile_id,download_client_id,variant,revision,created_at,updated_at,terminal_at)
+		VALUES($1,$2,'plex_confirmed',$3,$4,$5,$6,1,$7,$7,$7)`,
+		uuid.NewV7().String(), series.ID.String(), root.String(), profile.String(), client.String(), episodeVariantForTest(1, 10), now)
+
+	snap, err := store.Dashboard(ctx, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snap.Counts.ActiveWorkflows != 1 {
+		t.Fatalf("episode 100 missing: active=%d, want 1 (must not collide with episode 10)", snap.Counts.ActiveWorkflows)
+	}
+	summary, err := store.WorkflowSummary(ctx, season)
+	if err != nil || summary.CoveredByEpisodes {
+		t.Fatalf("episode 100 missing: summary=%+v err=%v, want CoveredByEpisodes=false", summary, err)
+	}
+
+	// Confirm episode 100 ("season:01:episode:100"): now the season is covered.
+	exec(`INSERT INTO workflows(id,media_id,state,root_id,quality_profile_id,download_client_id,variant,revision,created_at,updated_at,terminal_at)
+		VALUES($1,$2,'plex_confirmed',$3,$4,$5,$6,1,$7,$7,$7)`,
+		uuid.NewV7().String(), series.ID.String(), root.String(), profile.String(), client.String(), episodeVariantForTest(1, 100), now)
+
+	snap, err = store.Dashboard(ctx, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snap.Counts.ActiveWorkflows != 0 {
+		t.Fatalf("all episodes confirmed: active=%d, want 0", snap.Counts.ActiveWorkflows)
+	}
+	summary, err = store.WorkflowSummary(ctx, season)
+	if err != nil || !summary.CoveredByEpisodes {
+		t.Fatalf("all episodes confirmed: summary=%+v err=%v, want CoveredByEpisodes=true", summary, err)
+	}
+}

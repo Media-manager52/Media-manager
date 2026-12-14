@@ -20,6 +20,10 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ### Fixed
 
+- Nuvio's `Klar med det samme` (`ready-movies` / `ready-series`) now includes library titles only when they actually have a current playable AltMount library file (`playable_files > 0` on `GET /api/v1/media`), preventing unacquired wanted titles from appearing as ready.
+- SQL season and episode variant matching in PostgreSQL (`readmodels.go`, `seerr_status.go`, `seerr_requests.go`, `servarrstore`) no longer truncates three- or four-digit season/episode numbers via `lpad(..., 2, '0')`.
+- Background pre-measuring extends its post-search cooldown when an incomplete search leaves slow indexers finishing in the background.
+- Healthy TMDB episode-schedule refreshes no longer log `(0 failed)`, avoiding false `WARN` entries in the addon log.
 - Nuvio catalog rows no longer duplicate each other or surface late-night talk shows and soap operas in *Engelske serier*: `english-series` excludes `Talk`, `News` and `Soap`, `Mest populære` and *Anbefalet af Common Sense* use vote-count sorting (`most_voted`) instead of cloning `Nyt og populært`/`Populære`, and `Nyt og populært` focuses on recent releases.
 - Pre-measured single-episode TV series (`S01E01`, etc.) now appear in Nuvio's `Klar med det samme · Serier` (`ready-series`) instead of being misclassified as movies and filtered out or leaked into `ready-movies`.
 - Live playback sessions created without a title now stay open to metadata backfill on subsequent range requests.

@@ -162,8 +162,8 @@ func (store *Store) ListMedia(ctx context.Context, limit, offset int) ([]catalog
 	return store.attachMediaDetails(ctx, items, idStrings)
 }
 
-// attachMediaDetails adds identities and metadata to items (idStrings in the
-// same order).
+// attachMediaDetails adds identities, metadata and current playable AltMount
+// file counts to items (idStrings in the same order).
 func (store *Store) attachMediaDetails(ctx context.Context, items []catalog.MediaItem, idStrings []string) ([]catalog.MediaItem, error) {
 	if len(items) == 0 {
 		return items, nil
@@ -176,6 +176,10 @@ func (store *Store) attachMediaDetails(ctx context.Context, items []catalog.Medi
 	if err != nil {
 		return nil, err
 	}
+	playableByMedia, err := store.playableFilesByMediaIDs(ctx, idStrings)
+	if err != nil {
+		return nil, err
+	}
 	for index := range items {
 		key := items[index].ID.String()
 		if ids, ok := identitiesByMedia[key]; ok {
@@ -184,8 +188,34 @@ func (store *Store) attachMediaDetails(ctx context.Context, items []catalog.Medi
 			items[index].Identities = []catalog.ExternalIdentity{}
 		}
 		items[index].Metadata = metadataByMedia[key]
+		items[index].PlayableFiles = playableByMedia[key]
 	}
 	return items, nil
+}
+
+func (store *Store) playableFilesByMediaIDs(ctx context.Context, mediaIDs []string) (map[string]int, error) {
+	result := make(map[string]int, len(mediaIDs))
+	if len(mediaIDs) == 0 {
+		return result, nil
+	}
+	rows, err := store.Pool.Query(ctx, `SELECT workflow.media_id::text,count(*)::int
+		FROM workflows workflow
+		JOIN library_link_versions version ON version.workflow_id=workflow.id AND version.state='current'
+		WHERE workflow.media_id=ANY($1::uuid[])
+		GROUP BY workflow.media_id`, mediaIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var mediaID string
+		var count int
+		if err := rows.Scan(&mediaID, &count); err != nil {
+			return nil, err
+		}
+		result[mediaID] = count
+	}
+	return result, rows.Err()
 }
 
 func (store *Store) identitiesByMediaIDs(ctx context.Context, mediaIDs []string) (map[string][]catalog.ExternalIdentity, error) {

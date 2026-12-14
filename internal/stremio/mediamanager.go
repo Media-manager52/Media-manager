@@ -77,13 +77,14 @@ type mediaMetadata struct {
 }
 
 type mediaItem struct {
-	ID         string         `json:"id"`
-	Kind       string         `json:"kind"`
-	Title      string         `json:"title"`
-	Year       int            `json:"year"`
-	Identities []identity     `json:"identities"`
-	Metadata   *mediaMetadata `json:"metadata"`
-	CreatedAt  time.Time      `json:"created_at"`
+	ID            string         `json:"id"`
+	Kind          string         `json:"kind"`
+	Title         string         `json:"title"`
+	Year          int            `json:"year"`
+	Identities    []identity     `json:"identities"`
+	Metadata      *mediaMetadata `json:"metadata"`
+	PlayableFiles int            `json:"playable_files"`
+	CreatedAt     time.Time      `json:"created_at"`
 }
 
 func (item mediaItem) identity(namespace string) string {

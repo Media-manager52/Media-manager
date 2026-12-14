@@ -95,7 +95,7 @@ func setPremeasureSearchGap(gap time.Duration) func() {
 	}
 }
 
-func runPacedPremeasureSearch(ctx context.Context, fn func() ([]streamEntry, error)) ([]streamEntry, error) {
+func runPacedPremeasureSearch(ctx context.Context, fn func() ([]streamEntry, bool, error)) ([]streamEntry, error) {
 	premeasureSearchGateMu.Lock()
 	gap := premeasureSearchGap
 	premeasureSearchGateMu.Unlock()
@@ -103,7 +103,8 @@ func runPacedPremeasureSearch(ctx context.Context, fn func() ([]streamEntry, err
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		return fn()
+		entries, _, err := fn()
+		return entries, err
 	}
 	select {
 	case premeasureSearchSlot <- struct{}{}:
@@ -126,10 +127,17 @@ func runPacedPremeasureSearch(ctx context.Context, fn func() ([]streamEntry, err
 		}
 	}
 	started := time.Now()
-	entries, err := fn()
+	entries, incomplete, err := fn()
 	if gap > 0 && time.Since(started) >= premeasureCacheSkip {
+		// When providers miss the browse deadline they keep running in the
+		// background; give them an extra pacing window before the next worker
+		// starts so late completions do not collide with the next search.
+		cooldown := gap
+		if incomplete {
+			cooldown *= 2
+		}
 		premeasureSearchGateMu.Lock()
-		premeasureNextSearchAt = time.Now().Add(gap)
+		premeasureNextSearchAt = time.Now().Add(cooldown)
 		premeasureSearchGateMu.Unlock()
 	}
 	return entries, err
@@ -377,19 +385,21 @@ func (a *addon) noteKidsList(ctx context.Context, t target, streams []map[string
 // each uncached search and asked again when a slow provider was still loading,
 // so its uploads are not missed.
 func (u *usenetService) premeasureSearch(ctx context.Context, t target) ([]streamEntry, error) {
-	entries, err := runPacedPremeasureSearch(ctx, func() ([]streamEntry, error) {
-		return u.searchEntries(ctx, t)
-	})
 	key := t.Kind + ":" + t.stremioID()
+	searchOnce := func() ([]streamEntry, error) {
+		return runPacedPremeasureSearch(ctx, func() ([]streamEntry, bool, error) {
+			entries, err := u.searchEntries(ctx, t)
+			return entries, err == nil && u.wasIncomplete(key), err
+		})
+	}
+	entries, err := searchOnce()
 	for again := 0; err == nil && again < 2 && u.wasIncomplete(key); again++ {
 		select {
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		case <-time.After(premeasureIncompleteWait):
 		}
-		entries, err = runPacedPremeasureSearch(ctx, func() ([]streamEntry, error) {
-			return u.searchEntries(ctx, t)
-		})
+		entries, err = searchOnce()
 	}
 	return entries, err
 }

@@ -292,6 +292,13 @@ func (a *addon) episodeRowsEnabled() bool {
 	return a.episodes != nil && a.tmdb != nil && len(a.episodeShows("")) > 0
 }
 
+func episodeRefreshLog(checked, failed int) string {
+	if failed > 0 {
+		return fmt.Sprintf("episodes: checked %d shows on TMDB (%d failed)", checked, failed)
+	}
+	return fmt.Sprintf("episodes: checked %d shows on TMDB", checked)
+}
+
 // runEpisodeSchedule refreshes the due shows now and every 15 minutes.
 func (a *addon) runEpisodeSchedule(ctx context.Context) {
 	if a.episodes == nil {
@@ -304,7 +311,7 @@ func (a *addon) runEpisodeSchedule(ctx context.Context) {
 			case err != nil && ctx.Err() == nil:
 				logf("episodes: %v", err)
 			case checked > 0:
-				logf("episodes: checked %d shows on TMDB (%d failed)", checked, failed)
+				logf("%s", episodeRefreshLog(checked, failed))
 			}
 		}
 		select {

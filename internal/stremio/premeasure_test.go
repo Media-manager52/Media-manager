@@ -845,17 +845,38 @@ func TestPremeasureSearchSpacingPreventsConcurrentCollisions(t *testing.T) {
 		t.Fatalf("second premeasure search did not wait after first finished: start2-end1=%v, want >= 45ms", gapAfterFinish)
 	}
 
+	// Incomplete searches (slow providers still running in the background) double
+	// the post-search cooldown before the next worker starts.
+	setPremeasureSearchGap(60 * time.Millisecond)
+	_, err := runPacedPremeasureSearch(t.Context(), func() ([]streamEntry, bool, error) {
+		time.Sleep(premeasureCacheSkip + 5*time.Millisecond)
+		return nil, true, nil
+	})
+	if err != nil {
+		t.Fatalf("incomplete paced search: %v", err)
+	}
+	afterIncomplete := time.Now()
+	_, err = runPacedPremeasureSearch(t.Context(), func() ([]streamEntry, bool, error) {
+		return nil, false, nil
+	})
+	if err != nil {
+		t.Fatalf("follow-up paced search: %v", err)
+	}
+	if waited := time.Since(afterIncomplete); waited < 95*time.Millisecond {
+		t.Fatalf("expected doubled cooldown after incomplete search, waited %v (want >= 95ms)", waited)
+	}
+
 	// Context cancellation stops waiting promptly instead of blocking for the gap.
 	setPremeasureSearchGap(5 * time.Second)
-	_, _ = runPacedPremeasureSearch(t.Context(), func() ([]streamEntry, error) {
+	_, _ = runPacedPremeasureSearch(t.Context(), func() ([]streamEntry, bool, error) {
 		time.Sleep(premeasureCacheSkip + 5*time.Millisecond)
-		return nil, nil
+		return nil, false, nil
 	})
 	cancelCtx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
 	defer cancel()
-	if _, err := runPacedPremeasureSearch(cancelCtx, func() ([]streamEntry, error) {
+	if _, err := runPacedPremeasureSearch(cancelCtx, func() ([]streamEntry, bool, error) {
 		t.Fatal("cancelled premeasure search should not run")
-		return nil, nil
+		return nil, false, nil
 	}); err == nil {
 		t.Fatal("expected cancelled context to abort premeasure search wait")
 	}

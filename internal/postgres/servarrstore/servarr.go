@@ -117,7 +117,7 @@ func (store *ServarrViews) servarrSeasons(ctx context.Context, edition string) (
 		JOIN media_items media ON media.id=monitoring.media_id AND media.kind='series' AND media.deleted_at IS NULL
 		LEFT JOIN LATERAL (
 			SELECT item.id,item.state FROM workflows item
-			WHERE item.media_id=monitoring.media_id AND item.edition=$1 AND item.variant='season:' || lpad(monitoring.season_number::text,2,'0')
+			WHERE item.media_id=monitoring.media_id AND item.edition=$1 AND item.variant='season:' || lpad(monitoring.season_number::text,GREATEST(2,length(monitoring.season_number::text)),'0')
 			ORDER BY item.updated_at DESC,item.id DESC LIMIT 1
 		) workflow ON true
 		LEFT JOIN LATERAL (
@@ -128,7 +128,7 @@ func (store *ServarrViews) servarrSeasons(ctx context.Context, edition string) (
 		LEFT JOIN LATERAL (
 			SELECT count(*)::int AS confirmed_episodes FROM workflows episode
 			WHERE episode.media_id=monitoring.media_id AND episode.edition=$1
-				AND episode.variant LIKE 'season:' || lpad(monitoring.season_number::text,2,'0') || ':episode:%'
+				AND episode.variant LIKE 'season:' || lpad(monitoring.season_number::text,GREATEST(2,length(monitoring.season_number::text)),'0') || ':episode:%'
 				AND episode.state='plex_confirmed'
 		) episodes ON true
 		ORDER BY monitoring.media_id,monitoring.season_number`, edition)
