@@ -235,7 +235,7 @@ export const loadPlayback = (days = 30, signal?: AbortSignal) => requestJSON<API
 export const terminatePlayback = (sessionID: string) => requestJSON<{ terminated: boolean; cancelled_requests: number }>("/api/v1/system/playback/terminate", { method: "POST", body: JSON.stringify({ session_id: sessionID }) })
 export const clearSharedPlaybackHistory = () => requestJSON<{ removed: number }>("/api/v1/system/playback/shared-history", { method: "DELETE" })
 export type StreamDevice = "" | "4k" | "hd" | "mobile"
-export type APIStremioViewer = { max_concurrent_streams?: number; device?: StreamDevice; name: string; profile: "main" | "kids"; manifest_url: string; created_at: string; dolby_vision?: "yes" | "no" | "" }
+export type APIStremioViewer = { max_concurrent_streams?: number; device?: StreamDevice; name: string; profile: "main" | "teen" | "kids"; manifest_url: string; portal_url?: string; created_at: string; dolby_vision?: "yes" | "no" | "" }
 export const loadStremioViewers = (signal?: AbortSignal) => requestJSON<APIStremioViewer[]>("/api/v1/settings/stremio/viewers", { signal })
 export const createStremioViewer = (name: string, profile: string) => requestJSON<APIStremioViewer>("/api/v1/settings/stremio/viewers", { method: "POST", body: JSON.stringify({ name, profile }) })
 export const renameStremioViewer = (name: string, newName: string) => requestJSON<APIStremioViewer>(`/api/v1/settings/stremio/viewers/${encodeURIComponent(name)}`, { method: "PATCH", body: JSON.stringify({ name: newName }) })

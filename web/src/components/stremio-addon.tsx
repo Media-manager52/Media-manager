@@ -300,6 +300,19 @@ function ViewersCard({ kids }: { kids: boolean }) {
                       <ExternalLink aria-hidden className="size-3.5" />
                       <span className="hidden xl:inline">Stremio</span>
                     </a>
+                    {viewer.portal_url ? (
+                      <a
+                        href={viewer.portal_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        aria-label={`Åbn ${viewer.name}s egen side`}
+                        title="Personens egen side: hjælp til at installere, tv-valg og hvad de har set. Send linket til personen."
+                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-line bg-surface px-2.5 text-xs font-medium text-text hover:bg-surface-2"
+                      >
+                        <ExternalLink aria-hidden className="size-3.5" />
+                        Min side
+                      </a>
+                    ) : null}
                     {canShare ? (
                       <button type="button" aria-label={`Del ${viewer.name}s adresse`} title="Del adresse" onClick={() => void share(viewer)} className="rounded-lg p-2 text-text-3 hover:bg-surface-2 hover:text-text"><Share2 className="size-4" /></button>
                     ) : null}

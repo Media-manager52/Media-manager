@@ -143,6 +143,10 @@ func newProfileHandler(viewers *viewerStore, tracker *playbackTracker, profiles 
 						selected = i
 					}
 				}
+				if rest := strings.TrimPrefix(r.URL.Path, "/"+token+"/"); selected >= 0 && strings.TrimSuffix(rest, "/") == portalSegment {
+					servePortal(w, r, viewers, tracker, viewer, profiles[selected], token)
+					return
+				}
 				if selected >= 0 {
 					identity.Name = viewer.Name
 					// Børn never sees the teen section, whichever address it installed.

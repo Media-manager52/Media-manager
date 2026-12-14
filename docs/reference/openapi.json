@@ -3635,6 +3635,9 @@
           "name": {
             "type": "string"
           },
+          "portal_url": {
+            "type": "string"
+          },
           "profile": {
             "type": "string"
           }

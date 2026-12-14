@@ -343,10 +343,13 @@ type Server struct {
 
 // ViewerLink is a viewer with the address it installs the addon with.
 type ViewerLink struct {
-	Name        string    `json:"name"`
-	Profile     string    `json:"profile"`
-	ManifestURL string    `json:"manifest_url"`
-	CreatedAt   time.Time `json:"created_at"`
+	Name        string `json:"name"`
+	Profile     string `json:"profile"`
+	ManifestURL string `json:"manifest_url"`
+	// PortalURL is the person's own page (Min side): install help, their TV
+	// preferences and what they watched. It carries the personal token.
+	PortalURL string    `json:"portal_url"`
+	CreatedAt time.Time `json:"created_at"`
 	// DolbyVision is "yes", "no" or "" (not known): whether the person's
 	// TV shows Dolby Vision.
 	DolbyVision          string `json:"dolby_vision"`
