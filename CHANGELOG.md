@@ -38,6 +38,7 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ### Changed
 
+- A restart or update no longer starts a full premeasure run when one finished in the last 20 hours; the next run waits for the night. On 14 December each restart had cost 400–900 indexer queries for no new ready title.
 - The night premeasure run prepares the titles people saved on **Min liste** first (most saved first, per profile, up to 60, only titles in the profile's catalogs), so they start at once.
 - Hot-path streaming scaling: restored kernel zero-copy `sendfile(2)`/`io.ReaderFrom` on `/play` and `/usenet` (in 4 MiB slices preserving TTFB & live bitrate), shared viewer-independent Usenet search results across `device`/`dolby_vision` preferences with singleflight coalescing, raised interactive browse concurrency from 4 to 12 while capping background premeasure searches at 4, and replaced `mm.Library()`'s paginated HTTP loop with direct bulk SQL reads.
 - `/tilfoej` now looks up existing library matches by TMDB ID batch (`GET /api/v1/media?tmdb_ids=...`) instead of serially paging the full catalog on open; UI mutations now invalidate targeted query keys instead of resetting the whole cache, and the largest `internal/stremio` files (`playback.go`, `usenet.go`, `addon.go`) were split for maintainability.

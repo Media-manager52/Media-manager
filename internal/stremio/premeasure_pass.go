@@ -2,7 +2,9 @@ package stremio
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"os"
 	"sort"
 	"strconv"
 	"sync"
@@ -80,6 +82,24 @@ func nextPremeasure(now time.Time, at string) time.Time {
 // premeasureStartDelay is the wait before the first run after a start.
 var premeasureStartDelay = 30 * time.Second
 
+// premeasureCatchUpAfter is how old the last finished run must be before a
+// start runs one at once.
+const premeasureCatchUpAfter = 20 * time.Hour
+
+// premeasuredRecently reports whether a run finished within
+// premeasureCatchUpAfter, from the saved report.
+func (a *addon) premeasuredRecently(now time.Time) bool {
+	raw, err := os.ReadFile(a.usenet.premeasurePath("report.json"))
+	if err != nil {
+		return false
+	}
+	var report premeasureReport
+	if json.Unmarshal(raw, &report) != nil || report.Running || report.Finished.IsZero() {
+		return false
+	}
+	return now.Sub(report.Finished) < premeasureCatchUpAfter
+}
+
 func (a *addon) runPremeasure(ctx context.Context) {
 	if a.usenet == nil || a.cfg.AltMountRoot == "" || a.cfg.MMBaseURL == "" {
 		return
@@ -89,16 +109,21 @@ func (a *addon) runPremeasure(ctx context.Context) {
 	if a.live != nil {
 		wake = a.live.wake
 	}
-	// A run starts shortly after a start (as before) and then at the chosen
-	// time each night. A changed time only moves the next run; it never
-	// starts an extra one. The short wait lets the owner's saved settings
-	// (which may turn the night run off) apply first.
+	// After a start a run catches up only when none finished recently: an
+	// update or restart must not search every first-screen film again (each
+	// restart used to cost hundreds of indexer queries for no new result).
+	// Then a run starts at the chosen time each night. A changed time only
+	// moves the next run; it never starts an extra one. The short wait lets
+	// the owner's saved settings (which may turn the night run off) apply.
 	select {
 	case <-ctx.Done():
 		return
 	case <-time.After(premeasureStartDelay):
 	}
-	runNow := true
+	runNow := !a.premeasuredRecently(time.Now())
+	if !runNow {
+		logf("premeasure: a run finished less than %s ago; waiting for the next night", premeasureCatchUpAfter)
+	}
 	for {
 		at := a.premeasureAt()
 		if at == "" {

@@ -1,6 +1,9 @@
 package stremio
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -45,5 +48,36 @@ func TestLiveSettingsApplyAtOnceAndFallBackToEnv(t *testing.T) {
 	case <-main.live.wake:
 	default:
 		t.Fatal("night scheduler not nudged after a new time")
+	}
+}
+
+func TestARestartDoesNotRepeatARecentPremeasureRun(t *testing.T) {
+	state := t.TempDir()
+	a := &addon{cfg: config{UsenetStateDir: state}}
+	a.usenet = &usenetService{a: a}
+	now := time.Now()
+	if a.premeasuredRecently(now) {
+		t.Fatal("no report but recent")
+	}
+	write := func(report premeasureReport) {
+		raw, _ := json.Marshal(report)
+		if err := os.MkdirAll(filepath.Join(state, premeasureDir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(a.usenet.premeasurePath("report.json"), raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(premeasureReport{Finished: now.Add(-2 * time.Hour)})
+	if !a.premeasuredRecently(now) {
+		t.Fatal("a run two hours ago is not recent")
+	}
+	write(premeasureReport{Finished: now.Add(-30 * time.Hour)})
+	if a.premeasuredRecently(now) {
+		t.Fatal("a run 30 hours ago counts as recent")
+	}
+	write(premeasureReport{Running: true, Started: now.Add(-time.Hour)})
+	if a.premeasuredRecently(now) {
+		t.Fatal("an unfinished run counts as recent")
 	}
 }
