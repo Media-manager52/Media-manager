@@ -6,6 +6,7 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ### Added
 
+- **Stream relay** (`media-manager stream-relay`, `internal/relay`, optional): a stateless proxy in front of the Stremio/Nuvio addon, run outside updates, so a Media Manager restart no longer stops what people watch. Requests wait for Media Manager to come back, and a cut-off video continues from the exact byte it reached once the answer is provably the same file. Tested end to end on a copy with a real 1080p film: a 25-second outage mid-stream gave byte-identical output.
 - **Nyt i Media Manager**: a one-time card on Oversigt that explains the new features in plain Danish with a link to each; closing it keeps it closed in that browser.
 - **Skærmtid** on Afspilning (7 days or more): each child's (Unge and Børn) watch time per day for the last week, and the week's total.
 - **Spær udgivelsen i Nuvio** on a problem report (schema v84, `streaming_release_bans`): bans a release from every Nuvio/Stremio list for good, matched by normalized release name so copies on other indexers disappear too; cached source lists are dropped at once. Bans are listed under Fejlrapporter and can be lifted (`GET/POST /api/v1/streaming/release-bans`, `DELETE …/{key}`). The menu shows the number of open problem reports.

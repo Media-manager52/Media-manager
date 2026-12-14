@@ -22,7 +22,8 @@ func main() {
 }
 
 // run runs one command: serve (the default), version, healthcheck,
-// backup-decrypt, backup-worker, mcp, migrate or prune-observations.
+// backup-decrypt, backup-worker, mcp, migrate, prune-observations or
+// stream-relay.
 func run() error {
 	command := "serve"
 	if len(os.Args) > 1 {
@@ -40,6 +41,8 @@ func run() error {
 		return runMCP()
 	case "backup-worker":
 		return runBackupWorker()
+	case "stream-relay":
+		return runStreamRelay()
 	case "serve", "migrate", "prune-observations":
 	default:
 		return fmt.Errorf("unknown command %q", command)
