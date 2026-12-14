@@ -100,7 +100,7 @@ export function CatalogsPage() {
   const busy = query.data?.some((p) => p.running) || build.isPending
   return (
     <>
-      <PageHeader title="Kataloger" description="Katalogrækker i Stremio og Nuvio. Alle tider vises i dansk tid." actions={<div className="flex flex-wrap items-center gap-3"><Link to="/kataloger/studie" className="inline-flex h-9 items-center rounded-lg bg-accent px-3 text-sm font-semibold text-white hover:bg-accent-strong">Ret rækker i Katalogstudie</Link><SearchField label="Søg i katalogrækker" placeholder="Række eller bibliotek" value={filter} onChange={setFilter} /></div>} />
+      <PageHeader title="Kataloger" description="Katalogrækker i Stremio og Nuvio. Alle tider vises i dansk tid." actions={<div className="flex flex-wrap items-center gap-3"><Link to="/kataloger/studie" className="inline-flex h-9 items-center rounded-lg bg-text px-3.5 text-sm font-semibold text-bg hover:opacity-90">Ret rækker i Katalogstudie</Link><SearchField label="Søg i katalogrækker" placeholder="Række eller bibliotek" value={filter} onChange={setFilter} /></div>} />
       {query.isPending ? <Card><ListSkeleton rows={6} /></Card> : null}
       {query.error ? <ErrorBox error={query.error} retry={() => void query.refetch()} /> : null}
       {build.error ? <div className="mb-4"><ErrorBox error={build.error} /></div> : null}
