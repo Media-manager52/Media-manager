@@ -24,6 +24,7 @@ const pages: Array<[string, string]> = [
   ["/indstillinger/profiler", "Indstillinger"],
   ["/indstillinger/biblioteker", "Indstillinger"],
   ["/indstillinger/seerr", "Indstillinger"],
+  ["/indstillinger/moduler", "Indstillinger"],
   ["/indstillinger/notifikationer", "Indstillinger"],
   ["/indstillinger/forbindelser", "Indstillinger"],
   ["/indstillinger/usenet-servere", "Indstillinger"],

@@ -1223,6 +1223,22 @@
         },
         "type": "object"
       },
+      "ModulesInput": {
+        "properties": {
+          "plex_library": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "ModulesSetting": {
+        "properties": {
+          "plex_library": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "Oldboyscredentials_Credentials": {
         "properties": {
           "api_token": {
@@ -8294,6 +8310,106 @@
           }
         },
         "summary": "Rename a library root, make it the default for its media kind, or enable/disable it",
+        "tags": [
+          "settings"
+        ],
+        "x-mm-auth": "owner",
+        "x-mm-effect": "write"
+      }
+    },
+    "/api/v1/settings/modules": {
+      "get": {
+        "description": "No state change and no provider contact. Always safe.",
+        "operationId": "getModules",
+        "responses": {
+          "2XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/ModulesSetting"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success. 202 means the work was queued; 204 means an idempotent no-op."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error with a stable code."
+          }
+        },
+        "summary": "Which optional parts of the website are shown",
+        "tags": [
+          "settings"
+        ],
+        "x-mm-auth": "owner",
+        "x-mm-effect": "read"
+      },
+      "patch": {
+        "description": "plex_library=false hides the Plex library and acquisition pages from the menu; nothing is deleted and background work is unchanged.\n\nChanges Media Manager state or queues local work. Audited.",
+        "operationId": "updateModules",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModulesInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "2XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/ModulesSetting"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success. 202 means the work was queued; 204 means an idempotent no-op."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error with a stable code."
+          }
+        },
+        "summary": "Show or hide optional parts of the website",
         "tags": [
           "settings"
         ],

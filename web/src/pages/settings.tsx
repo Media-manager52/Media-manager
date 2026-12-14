@@ -15,6 +15,7 @@ import { useToast } from "@/components/toast"
 import { StremioAddonSection } from "@/components/stremio-addon"
 import { UsenetServersSection } from "@/components/usenet-servers"
 import { Badge, Button, Card, CardHeader, Dialog, Empty, ErrorBox, PageHeader, PillNav, ShowMore, ListSkeleton } from "@/components/ui"
+import { ModulesSection } from "@/components/modules-section"
 import { formatDateTime, formatNumber, formatRelative, pluralize } from "@/format"
 import { activityLabel, errorMessage, kindLabel, languageName, notificationDeliveryLabel, notificationDeliveryTone } from "@/i18n"
 import { profileOptions, rootOptions } from "@/lib/pickers"
@@ -29,6 +30,7 @@ const sections = [
   { id: "forbindelser", label: "Forbindelser" },
   { id: "usenet-servere", label: "Usenet-servere" },
   { id: "stremio", label: "Stremio og Nuvio" },
+  { id: "moduler", label: "Moduler" },
   { id: "overtag", label: "Overtag bibliotek" },
 ]
 
@@ -45,6 +47,7 @@ export function SettingsPage() {
       {section === "forbindelser" ? <ConnectionsSection /> : null}
       {section === "usenet-servere" ? <UsenetServersSection /> : null}
       {section === "stremio" ? <StremioAddonSection /> : null}
+      {section === "moduler" ? <ModulesSection /> : null}
       {section === "overtag" ? <AdoptionGuide /> : null}
       {!sections.some((entry) => entry.id === section) ? <Card><Empty title="Ukendt indstillingsside">Vælg en fane ovenfor.</Empty></Card> : null}
     </>

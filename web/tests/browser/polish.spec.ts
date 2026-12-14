@@ -101,7 +101,7 @@ test("the menu is grouped, counts films and series, and Ctrl+K jumps to search",
   test.skip(test.info().project.name !== "desktop", "the grouped menu and top search are the desktop layout")
   await page.goto("/")
   const menu = page.getByRole("navigation", { name: "Hovedmenu" })
-  for (const group of ["Bibliotek", "Opgaver", "Opsætning"]) await expect(menu.getByText(group, { exact: true })).toBeVisible()
+  for (const group of ["Bibliotek", "Opgaver", "Drift"]) await expect(menu.getByText(group, { exact: true })).toBeVisible()
   await menu.getByRole("link", { name: /^Serier/ }).click()
   await expect(page).toHaveURL(/\/bibliotek\?type=serier$/)
   await expect(menu.getByRole("link", { name: /^Serier/ })).toHaveClass(/font-semibold/)

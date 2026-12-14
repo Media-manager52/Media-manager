@@ -532,3 +532,7 @@ export const loadSupportTickets = (status: "" | "open" | "resolved", signal?: Ab
   requestJSON<APISupportTicket[]>(`/api/v1/support/tickets${status ? `?status=${status}` : ""}`, { signal })
 export const resolveSupportTicket = (id: string, reply: string) =>
   requestJSON<APISupportTicket>(`/api/v1/support/tickets/${encodeURIComponent(id)}/resolve`, { method: "POST", body: JSON.stringify({ reply }) })
+
+export type APIModules = { plex_library: boolean }
+export const loadModules = (signal?: AbortSignal) => requestJSON<APIModules>("/api/v1/settings/modules", { signal })
+export const saveModules = (modules: APIModules) => requestJSON<APIModules>("/api/v1/settings/modules", { method: "PATCH", body: JSON.stringify(modules) })
