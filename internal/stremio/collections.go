@@ -63,11 +63,31 @@ type nuvioSource struct {
 // library. Opening a tile shows the library's rows as tabs, like a Plex
 // library, so only the few home rows need to be on Nuvio's front page.
 func (a *addon) collections(w http.ResponseWriter, r *http.Request) {
+	cached, err := a.collectionsJSON(r.Context())
+	if err != nil {
+		http.Error(w, "collection unavailable", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(cached)
+}
+
+// forgetCollections makes the next request build the collections again, for
+// example after the owner changed a tile's art.
+func (a *addon) forgetCollections() {
+	a.collectionsMu.Lock()
+	a.collectionsCache = nil
+	a.collectionsMu.Unlock()
+}
+
+// collectionsJSON is the profile's Nuvio collections, cached for 12 hours.
+func (a *addon) collectionsJSON(parent context.Context) ([]byte, error) {
 	a.collectionsMu.Lock()
 	cached, until := a.collectionsCache, a.collectionsUntil
 	a.collectionsMu.Unlock()
 	if cached == nil || time.Now().After(until) {
-		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+		ctx, cancel := context.WithTimeout(parent, 20*time.Second)
 		art := a.loadArtManifest()
 		collections := []nuvioCollection{a.buildCollection(ctx, art)}
 		if streaming, ok := a.streamingCollection(); ok {
@@ -83,17 +103,14 @@ func (a *addon) collections(w http.ResponseWriter, r *http.Request) {
 		a.applyArtWithManifest(collections, art)
 		raw, err := json.Marshal(collections)
 		if err != nil {
-			http.Error(w, "collection unavailable", http.StatusInternalServerError)
-			return
+			return nil, err
 		}
 		cached = raw
 		a.collectionsMu.Lock()
 		a.collectionsCache, a.collectionsUntil = raw, time.Now().Add(12*time.Hour)
 		a.collectionsMu.Unlock()
 	}
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	_, _ = w.Write(cached)
+	return cached, nil
 }
 
 func (a *addon) collectionsFile(w http.ResponseWriter, r *http.Request) {
@@ -106,7 +123,7 @@ func (a *addon) buildCollection(ctx context.Context, art map[string]artEntry) nu
 	if a.cfg.KidsMode {
 		collection.ID, collection.Title = nuvioKidsCollectionID, "Børn"
 	}
-	for _, library := range a.catalogs.Libraries() {
+	for _, library := range a.cat().Libraries() {
 		folder := nuvioFolder{ID: "mm-" + library.ID, Title: library.Name, TileShape: "LANDSCAPE", Sources: []nuvioSource{}}
 		for _, row := range library.Rows {
 			if a.currentSnapshot() != nil && !a.currentSnapshot().Has(row) && !a.episodeRowServed(row) {
@@ -153,7 +170,7 @@ var streamingHubs = []streamingHubSpec{
 // into one dedicated hub row on the adult Nuvio home screen. Each tile opens
 // that platform's new releases, series and films as tabs.
 func (a *addon) streamingCollection() (nuvioCollection, bool) {
-	if a.cfg.KidsMode || a.catalogs == nil {
+	if a.cfg.KidsMode || a.cat() == nil {
 		return nuvioCollection{}, false
 	}
 	return a.hubCollection(nuvioStreamingCollectionID, "Streaming", streamingHubs)
@@ -175,7 +192,7 @@ var kidsHubs = []streamingHubSpec{
 // visual logo hub row on the kids Nuvio home screen. On the /uden-unge
 // variant, teenFilter automatically strips teen-only hubs such as DR Ultra.
 func (a *addon) kidsHubsCollection() (nuvioCollection, bool) {
-	if !a.cfg.KidsMode || a.catalogs == nil {
+	if !a.cfg.KidsMode || a.cat() == nil {
 		return nuvioCollection{}, false
 	}
 	return a.hubCollection(nuvioKidsHubsCollectionID, "Kanaler & Studier", kidsHubs)
@@ -188,7 +205,7 @@ func (a *addon) hubCollection(id, title string, specs []streamingHubSpec) (nuvio
 		folder := nuvioFolder{ID: hub.id, Title: hub.title, TileShape: "LANDSCAPE", Sources: []nuvioSource{}}
 		seenTabs := map[string]bool{}
 		for _, rowID := range hub.rows {
-			def, ok := a.catalogs.byID[rowID]
+			def, ok := a.cat().byID[rowID]
 			if !ok {
 				continue
 			}

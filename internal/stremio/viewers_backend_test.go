@@ -97,6 +97,18 @@ func (m *memoryViewerBackend) Update(_ context.Context, currentName string, newN
 	return m.viewers[idx], nil
 }
 
+func (m *memoryViewerBackend) Rotate(_ context.Context, viewer Viewer) (Viewer, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i := range m.viewers {
+		if m.viewers[i].ID == viewer.ID {
+			m.viewers[i].Token = viewer.Token
+			return m.viewers[i], nil
+		}
+	}
+	return Viewer{}, ErrViewerNotFound
+}
+
 func (m *memoryViewerBackend) Remove(_ context.Context, name string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()

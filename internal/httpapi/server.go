@@ -6,6 +6,7 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
+	"github.com/media-manager/media-manager/internal/ops"
 	"io"
 	"net"
 	"net/http"
@@ -85,6 +86,10 @@ type Config struct {
 	// ResolveSecret resolves an integration's secret_ref exactly as the
 	// workers do, for connection checks.
 	ResolveSecret func(string) (string, error)
+	// LogRing holds the newest log lines for the website (secrets hidden).
+	LogRing *ops.LogRing
+	// Host reads the server's CPU, memory, disk and network use.
+	Host *ops.Sampler
 }
 
 type Server struct {

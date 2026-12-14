@@ -31,14 +31,18 @@ var (
 )
 
 type addon struct {
-	usenet           *usenetService
-	cfg              config
-	mm               *mediaManager
-	cinemeta         cinemeta
-	tmdb             *tmdbResolver
-	tvdb             *tvdbClient // optional episode-list enrichment
-	share            *plexShare  // nil when no Plex share is configured
-	catalogs         *catalogSet
+	usenet   *usenetService
+	cfg      config
+	mm       *mediaManager
+	cinemeta cinemeta
+	tmdb     *tmdbResolver
+	tvdb     *tvdbClient // optional episode-list enrichment
+	share    *plexShare  // nil when no Plex share is configured
+	// watchlist holds Min liste per person (nil without PostgreSQL).
+	watchlist WatchlistBackend
+	// catalogSet holds the curated catalog settings; SaveCatalogConfig
+	// swaps it when the owner saves new settings, without a restart.
+	catalogSet       atomic.Pointer[catalogSet]
 	snapshot         atomic.Pointer[catalogSnapshot]
 	snapshotReloadMu sync.Mutex
 	snapshotStamp    string
@@ -181,7 +185,7 @@ func newAddon(cfg config, mm *mediaManager, meta cinemeta) *addon {
 				logf("catalog config: %v", err)
 			}
 		} else {
-			a.catalogs = catalogs
+			a.catalogSet.Store(catalogs)
 		}
 	}
 	if cfg.CatalogSnapshot != "" {
@@ -194,8 +198,8 @@ func newAddon(cfg config, mm *mediaManager, meta cinemeta) *addon {
 			logf("catalog snapshot: %d catalogs from %s", len(snapshot.Catalogs), snapshot.Source)
 		}
 	}
-	if a.catalogs != nil {
-		for _, def := range a.catalogs.defs {
+	if a.cat() != nil {
+		for _, def := range a.cat().defs {
 			if def.Episodes != "" {
 				a.episodes = newEpisodeSchedule(cfg.UsenetStateDir)
 				break
@@ -255,25 +259,25 @@ func (a *addon) baseURL() string { return a.cfg.PublicBaseURL + "/" + a.cfg.Addo
 func (a *addon) manifest(w http.ResponseWriter, r *http.Request) {
 	extra := []map[string]any{{"name": "search"}, {"name": "skip"}}
 	catalogs := []map[string]any{}
-	snapshotMode := a.currentSnapshot() != nil && a.catalogs != nil
+	snapshotMode := a.currentSnapshot() != nil && a.cat() != nil
 	if snapshotMode {
-		for _, entry := range a.catalogs.Manifest(a.currentSnapshot().Genres()) {
+		for _, entry := range a.cat().Manifest(a.currentSnapshot().Genres()) {
 			id, _ := entry["id"].(string)
 			if a.currentSnapshot().Has(id) || len(a.snapshotSearchRows(id)) > 0 || a.episodeRowServed(id) {
 				catalogs = append(catalogs, entry)
 			}
 		}
 	} else if !a.cfg.KidsMode { // kids without a snapshot (yet) list no library rows
-		if a.catalogs != nil {
+		if a.cat() != nil {
 			counts, genres := map[string]int{}, map[string][]string{}
 			loaded := false
 			if library, err := a.mm.Library(r.Context()); err == nil {
-				counts, genres = catalogCounts(a.catalogs, library)
+				counts, genres = catalogCounts(a.cat(), library)
 				loaded = true
 			} else {
 				logf("manifest: catalog counts: %v", err)
 			}
-			for _, entry := range a.catalogs.Manifest(genres) {
+			for _, entry := range a.cat().Manifest(genres) {
 				id, _ := entry["id"].(string)
 				if !loaded || counts[id] > 0 {
 					catalogs = append(catalogs, entry)
@@ -285,6 +289,7 @@ func (a *addon) manifest(w http.ResponseWriter, r *http.Request) {
 			map[string]any{"type": "series", "id": "mm-series", "name": "Alle serier", "extra": extra},
 		)
 	}
+	catalogs = append(a.watchlistManifestRows(r.Context()), catalogs...)
 	catalogs = append(catalogs, a.episodeManifestRows()...)
 	catalogs = append(catalogs, a.liveManifestRows(r.Context())...)
 	catalogs = append(catalogs, a.tmdbSearchManifestRows()...)
@@ -352,6 +357,9 @@ func (a *addon) catalog(w http.ResponseWriter, r *http.Request) {
 		a.historyCatalog(w, r, kind, extraRaw)
 		return
 	}
+	if a.watchlistCatalog(w, r, kind, catalogID) {
+		return
+	}
 	if a.tmdbSearchCatalog(w, r, kind, catalogID, extraRaw) {
 		return
 	}
@@ -372,7 +380,7 @@ func (a *addon) catalog(w http.ResponseWriter, r *http.Request) {
 	}
 	if a.currentSnapshot() != nil && a.currentSnapshot().Has(catalogID) {
 		mediaType := kind
-		if def, ok := a.catalogs.Lookup(catalogID); ok {
+		if def, ok := a.cat().Lookup(catalogID); ok {
 			if !def.servesType(kind) {
 				http.NotFound(w, r)
 				return
@@ -384,7 +392,7 @@ func (a *addon) catalog(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if rows := a.snapshotSearchRows(catalogID); len(rows) > 0 {
-		if def, _ := a.catalogs.Lookup(catalogID); def.Type != kind {
+		if def, _ := a.cat().Lookup(catalogID); def.Type != kind {
 			http.NotFound(w, r)
 			return
 		}
@@ -397,7 +405,7 @@ func (a *addon) catalog(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if def, ok := a.catalogs.Lookup(catalogID); ok {
+	if def, ok := a.cat().Lookup(catalogID); ok {
 		if !def.servesType(kind) {
 			http.NotFound(w, r)
 			return
@@ -685,11 +693,11 @@ func (a *addon) snapshotSearchRows(id string) []string {
 	if a.currentSnapshot() == nil {
 		return nil
 	}
-	def, ok := a.catalogs.Lookup(id)
+	def, ok := a.cat().Lookup(id)
 	if !ok || !def.Search {
 		return nil
 	}
-	for _, library := range a.catalogs.Libraries() {
+	for _, library := range a.cat().Libraries() {
 		if library.ID != def.Library {
 			continue
 		}

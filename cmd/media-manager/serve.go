@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/media-manager/media-manager/internal/ops"
+	"io"
+	"log"
 	"log/slog"
 	"net/http"
 	"os"
@@ -32,6 +35,9 @@ import (
 // services, starts the background work (unless BACKGROUND_TASKS=off) and the
 // built-in Stremio addon, and answers HTTP until it is stopped.
 func serve(store *postgres.Store) error {
+	// Keep the newest log lines for System → Log; the console output is unchanged.
+	logRing := ops.NewLogRing(1000)
+	log.SetOutput(io.MultiWriter(os.Stderr, logRing.Writer()))
 	if strings.EqualFold(os.Getenv("AUTO_MIGRATE"), "true") {
 		if err := backupBeforeUpgrade(store); err != nil {
 			return err
@@ -100,7 +106,13 @@ func serve(store *postgres.Store) error {
 	coreEnabled := coreBackgroundTasksEnabled(os.Getenv("CORE_BACKGROUND_TASKS"))
 	api, err := httpapi.New(httpapi.Config{
 		BackgroundTasksEnabled: backgroundEnabled,
-		OwnerToken:             ownerToken, PlayerToken: playerToken, Version: version, Commit: commit,
+		LogRing:                logRing,
+		Host: &ops.Sampler{Disks: []ops.Disk{
+			{Label: "Media Managers data", Path: "/var/lib/media-manager"},
+			{Label: "Filmbibliotek", Path: "/libraries/movies"},
+			{Label: "Seriebibliotek", Path: "/libraries/tv"},
+		}},
+		OwnerToken: ownerToken, PlayerToken: playerToken, Version: version, Commit: commit,
 		Streaming: browseService, StreamPreparer: streamPreparer,
 		OldBoysCredentials: oldBoysCredentials, CommissionOldBoys: oldBoysCommission.Commission, CommissionNewznab: commissionService.Commission,
 		SeerrEnabled: seerr.Enabled, SeerrWebhookSecret: seerr.WebhookSecret, SeerrInstanceID: seerr.InstanceID, MetadataProvider: intake.SeerrProviderOrNil(seerr.Client),
@@ -137,6 +149,7 @@ func serve(store *postgres.Store) error {
 		ReleaseHealth: newPGReleaseHealthBackend(store),
 		Library:       newPGLibraryBackend(store),
 		Support:       pgSupportBackend{store: store},
+		Watchlist:     pgWatchlistBackend{store: store},
 	}
 	serveErr := serveHTTP(api, ownerToken, playerToken, stremio.Secrets{TMDBToken: metadata.TMDB.AccessToken, MDBListKey: mdblistKey}, backends, stremioInfo, stopWorker)
 	stopWorker()

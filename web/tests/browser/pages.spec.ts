@@ -24,6 +24,7 @@ const pages: Array<[string, string]> = [
   ["/indstillinger/profiler", "Indstillinger"],
   ["/indstillinger/biblioteker", "Indstillinger"],
   ["/indstillinger/seerr", "Indstillinger"],
+  ["/indstillinger/moduler", "Indstillinger"],
   ["/indstillinger/notifikationer", "Indstillinger"],
   ["/indstillinger/forbindelser", "Indstillinger"],
   ["/indstillinger/usenet-servere", "Indstillinger"],
@@ -35,8 +36,16 @@ const pages: Array<[string, string]> = [
   ["/system/backup", "System"],
   ["/system/reparationer", "System"],
   ["/system/aktivitet", "System"],
+  ["/system/server", "System"],
+  ["/system/opgaver", "System"],
+  ["/bibliotek/filer", "Filer"],
+  ["/bibliotek/samlinger", "Titelsamlinger"],
+  ["/system/log", "System"],
   ["/fejl", "Fejllog"],
   ["/fejlrapporter", "Fejlrapporter"],
+  ["/kataloger/studie", "Katalogstudie"],
+  ["/kataloger/samlinger", "Samlinger"],
+  ["/klargoering", "Klargøring"],
 ]
 
 for (const [path, heading] of pages) {

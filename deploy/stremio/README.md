@@ -89,7 +89,9 @@ Compose install.
    built-in ones. It installs them when there are none, and updates them with each new version
    as long as they were not changed locally (equal to a version listed in
    `deploy/stremio/config/builtin-history.sha256`; append the new hash when you change the
-   built-in files); settings changed locally are kept. It builds each
+   built-in files); settings changed locally are kept. Change them on the website under
+   **Kataloger → Katalogstudie**: changes apply at once, every save keeps the previous version
+   for restore, and *Brug de indbyggede igen* returns to following the built-in settings. It builds each
    profile's snapshot about a minute after the first start (and again soon after its settings
    change), then every night (main 03:45, kids 04:15, Danish time). It needs a TMDB access
    token (`TMDB_ACCESS_TOKEN` or the TMDB connection on the website). Rows built from public
@@ -99,6 +101,16 @@ Compose install.
    connection under Indstillinger → Forbindelser (or set `STREMIO_MDBLIST_API_KEY`). The addon reloads a new snapshot within 30
    seconds; the log is `refresh.log` beside the snapshot. `STREMIO_CATALOG_REFRESH=off` leaves
    the snapshots to an outside job such as `deploy/stremio/scripts/refresh-catalog-snapshot.sh`.
+
+## Updating Nuvio profiles from the website (optional)
+
+If Nuvio profiles are managed with a profile tool on the host (for example the owner's
+`nuvio-sync.mjs check|apply` in a Nuvio Account Manager container), **Kataloger → Samlinger →
+Nuvio-profiler** can run it. Media Manager never runs the tool itself: it writes
+`<stremio data>/nuvio-sync/request.json` (`{"mode":"check"|"apply"}`); a helper on the host
+(for example a systemd path unit) runs the tool and writes `result.json` (`mode`, `finished_at`,
+`ok`, `summary`, `output` lines) and removes the request. The card is shown only when the helper
+has created `nuvio-sync/enabled`.
 
 ## Who watches what
 
@@ -116,7 +128,7 @@ URL is installed). Unge and Børn can be switched at any time (`PATCH
 /api/v1/settings/stremio/viewers/{name}` with `profile`); the adult profile cannot. Every address the addon hands out to that person
 carries their token, so their playback is shown under their name. Each person also has an own page, **Min side** (`<base>/<personal token>/min-side`, linked from the
 website), with install help and a QR code, their TV settings (device and Dolby Vision) and what they
-watched in the last 30 days; send that link to the person. From Min side a person can also report a problem with something they watched; reports and replies are under **Fejlrapporter** on the website. A person can also get a **guest pass**: an address that stops working by itself after 48 hours,
+watched in the last 30 days; send that link to the person. On Min side a person can also save films and series to **Min liste**, a personal row at the top of their own address, and report a problem with something they watched; reports and replies are under **Fejlrapporter** on the website. A person can also get a **guest pass**: an address that stops working by itself after 48 hours,
 7 days or 30 days (`expires_in_hours`), extendable or made permanent later without a new address.
 Renaming a person keeps their address; removing a person stops it at once. Playback through a profile's shared address is shown as "Voksen (fælles link)" or
 "Børn (fælles link)". The people are kept in `viewers.json` and the history in

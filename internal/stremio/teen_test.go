@@ -20,6 +20,18 @@ func newTeenKidsServer(t *testing.T) *httptest.Server {
 
 func newTeenKidsServerWith(t *testing.T, viewers *viewerStore) *httptest.Server {
 	t.Helper()
+	handler, err := newProfileHandler(viewers, nil, newTeenKidsAddon(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+	return server
+}
+
+// newTeenKidsAddon is the kids profile with a teen library ("Unge").
+func newTeenKidsAddon(t *testing.T) *addon {
+	t.Helper()
 	mm, root := fixture(t)
 	dir := t.TempDir()
 	configPath := filepath.Join(dir, "catalogs-kids.json")
@@ -39,14 +51,7 @@ func newTeenKidsServerWith(t *testing.T, viewers *viewerStore) *httptest.Server 
 	mmServer := httptest.NewServer(mm.handler(t))
 	t.Cleanup(mmServer.Close)
 	cfg := config{KidsMode: true, AddonToken: testToken, PublicBaseURL: "https://kids.example.test", AltMountRoot: root, CatalogConfig: configPath, CatalogSnapshot: snapshotPath}
-	a := newAddon(cfg, newMediaManager(mmServer.URL, "owner-token", mmServer.Client()), cinemeta{})
-	handler, err := newProfileHandler(viewers, nil, a)
-	if err != nil {
-		t.Fatal(err)
-	}
-	server := httptest.NewServer(handler)
-	t.Cleanup(server.Close)
-	return server
+	return newAddon(cfg, newMediaManager(mmServer.URL, "owner-token", mmServer.Client()), cinemeta{})
 }
 
 func manifestCatalogIDs(t *testing.T, body string) string {

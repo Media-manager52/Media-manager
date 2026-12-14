@@ -47,12 +47,24 @@ type StremioControl interface {
 	CatalogRow(profile, id string) (stremio.CatalogRowView, bool)
 	CatalogProfiles(context.Context, bool) ([]stremio.CatalogProfile, error)
 	StartCatalog(string, func() error) error
+	CatalogConfig(profile string) (stremio.CatalogConfig, error)
+	BuiltinCatalogConfig(profile string) ([]byte, error)
+	CheckCatalogConfig(profile string, raw []byte) (stremio.CatalogLint, error)
+	SaveCatalogConfig(profile string, raw []byte, audit func(previous []byte) error) (stremio.CatalogLint, error)
 	Playback(liveOnly bool) (live, history []stremio.PlaybackSession)
 	PlaybackShield() stremio.PlaybackShieldStatus
 	TerminatePlayback(sessionID string) (found bool, cancelled int)
 	ClearSharedPlaybackHistory() int
 	Viewers() []stremio.ViewerLink
 	AddViewer(name, profile string, expiresAt *time.Time) (stremio.ViewerLink, error)
+	Readiness() []stremio.StreamingReadiness
+	RotateViewer(name string) (stremio.ViewerLink, error)
+	NuvioSync() stremio.NuvioSyncStatus
+	RequestNuvioSync(mode string) (stremio.NuvioSyncOrder, error)
+	Collections(ctx context.Context, profile string) ([]stremio.CollectionView, error)
+	SetTileArt(ctx context.Context, profile, tile, kind string, picture []byte) error
+	SetTileHero(ctx context.Context, profile, tile, hero string) error
+	RemoveTileArt(ctx context.Context, profile, tile, kind string) error
 	UpdateViewer(name string, newName, dolbyVision, device *string, maxStreams *int, profile *string, expiresAt *time.Time) (stremio.ViewerLink, error)
 	RemoveViewer(name string) error
 	SharedLinksEnabled() bool
@@ -355,5 +367,66 @@ func (s *Server) startCatalog(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 500, "catalog_start_failed", "could not start the catalog build")
 	default:
 		writeJSON(w, http.StatusAccepted, dataEnvelope{Data: map[string]string{"profile": profile}})
+	}
+}
+
+func (server *Server) streamingReadiness(writer http.ResponseWriter, _ *http.Request) {
+	if server.stremio == nil {
+		writeJSON(writer, http.StatusOK, dataEnvelope{Data: []stremio.StreamingReadiness{}})
+		return
+	}
+	readiness := server.stremio.Readiness()
+	if readiness == nil {
+		readiness = []stremio.StreamingReadiness{}
+	}
+	writeJSON(writer, http.StatusOK, dataEnvelope{Data: readiness})
+}
+
+type nuvioSyncInput struct {
+	// Mode is "check" (show what would change) or "apply" (update the profiles).
+	Mode string `json:"mode"`
+}
+
+func (server *Server) nuvioSyncStatus(writer http.ResponseWriter, _ *http.Request) {
+	if !server.requireStremio(writer) {
+		return
+	}
+	writeJSON(writer, http.StatusOK, dataEnvelope{Data: server.stremio.NuvioSync()})
+}
+
+func (server *Server) requestNuvioSync(writer http.ResponseWriter, request *http.Request) {
+	if !server.requireStremio(writer) {
+		return
+	}
+	var input nuvioSyncInput
+	if err := decodeJSON(request, &input, 1<<10); err != nil || (input.Mode != "check" && input.Mode != "apply") {
+		writeError(writer, http.StatusBadRequest, "invalid_mode", "mode must be check or apply")
+		return
+	}
+	order, err := server.stremio.RequestNuvioSync(input.Mode)
+	switch {
+	case errors.Is(err, stremio.ErrBridgeMissing):
+		writeError(writer, http.StatusConflict, "bridge_missing", err.Error())
+	case errors.Is(err, stremio.ErrBridgeBusy):
+		writeError(writer, http.StatusConflict, "bridge_busy", err.Error())
+	case err != nil:
+		writeError(writer, http.StatusInternalServerError, "bridge_failed", "the request could not be written")
+	default:
+		writeJSON(writer, http.StatusAccepted, dataEnvelope{Data: order})
+	}
+}
+
+func (server *Server) rotateStremioViewer(writer http.ResponseWriter, request *http.Request) {
+	if !server.requireStremio(writer) {
+		return
+	}
+	viewer, err := server.stremio.RotateViewer(request.PathValue("name"))
+	switch {
+	case errors.Is(err, stremio.ErrViewerNotFound):
+		writeError(writer, http.StatusNotFound, "not_found", "no viewer with that name")
+	case err != nil:
+		writeError(writer, http.StatusInternalServerError, "viewer_not_saved", "the new address could not be saved")
+	default:
+		writeJSON(writer, http.StatusOK, dataEnvelope{Data: viewer})
 	}
 }

@@ -1,0 +1,43 @@
+import { expect, test } from "@playwright/test"
+
+import { mockApi } from "./mock-api"
+
+test("Katalogstudie renames, hides and moves rows, checks, saves and restores", async ({ page }) => {
+  const writes = await mockApi(page)
+  const config = { libraries: [
+    { id: "film", name: "Film", type: "movie", rows: [{ id: "a", name: "Populære", home: true, sort: "popularity" }, { id: "b", name: "Nye" }] },
+    { id: "serier", name: "Serier", type: "series", rows: [{ id: "c", name: "Danske serier" }] },
+  ] }
+  let follows = true
+  await page.route("**/api/v1/system/catalogs/main/**", async (route) => {
+    const url = new URL(route.request().url())
+    const method = route.request().method()
+    if (method === "GET") return route.fulfill({ json: { data: { profile: "main", config, follows_builtin: follows, versions: follows ? [] : [{ id: "v1", note: "Test", created_at: new Date().toISOString() }] } } })
+    const body = route.request().postData() ? route.request().postDataJSON() : null
+    writes.push({ method, path: url.pathname, body })
+    if (url.pathname.endsWith("/check")) return route.fulfill({ json: { data: { lint: { errors: [], warnings: ["Rækkerne \"Nye\" og \"Populære\" viser næsten de samme titler (85 % fælles)."], rows: 2 } } } })
+    if (method === "PUT") follows = false
+    if (url.pathname.endsWith("/builtin")) follows = true
+    return route.fulfill({ json: { data: { lint: { errors: [], warnings: [], rows: 2 } } } })
+  })
+  await page.goto("/kataloger/studie")
+  await expect(page.getByText("Indbyggede indstillinger", { exact: true })).toBeVisible()
+  await page.getByLabel("Navn på rækken Nye").fill("Nye film")
+  await page.getByRole("button", { name: "Flyt rækken Nye film op" }).click()
+  await page.getByRole("listitem").filter({ has: page.getByLabel("Navn på rækken Populære") }).getByLabel("Vises").uncheck()
+  await page.getByRole("button", { name: "Flyt Serier op" }).click()
+  await page.getByRole("button", { name: "Tjek" }).click()
+  await expect(page.getByText(/næsten de samme titler/)).toBeVisible()
+  await page.getByLabel(/Hvad har du ændret/).fill("Nye film først")
+  await page.getByRole("button", { name: "Gem og byg kataloget" }).click()
+  await expect.poll(() => writes.find((w) => w.method === "PUT")).toBeTruthy()
+  const saved = writes.find((w) => w.method === "PUT")!.body as { config: typeof config; note: string }
+  expect(saved.note).toBe("Nye film først")
+  expect(saved.config.libraries.map((l) => l.id)).toEqual(["serier", "film"])
+  expect(saved.config.libraries[1].rows).toEqual([{ id: "b", name: "Nye film" }, { id: "a", name: "Populære", home: true, sort: "popularity", enabled: false }])
+  await expect(page.getByText("Egne indstillinger")).toBeVisible()
+  await page.getByRole("button", { name: "Brug de indbyggede igen" }).click()
+  await page.getByRole("dialog").getByRole("button", { name: "Brug de indbyggede" }).click()
+  await expect.poll(() => writes.at(-1)?.path).toBe("/api/v1/system/catalogs/main/config/builtin")
+  await expect(page.getByText("Indbyggede indstillinger", { exact: true })).toBeVisible()
+})

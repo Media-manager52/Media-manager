@@ -95,7 +95,7 @@ func newProfileHandler(viewers *viewerStore, tracker *playbackTracker, profiles 
 		// be missing when Media Manager builds it (catalog_refresh.go):
 		// until then the kids catalogs are empty and nothing can be played,
 		// because only titles in the snapshot are allowed.
-		if a.cfg.KidsMode && (a.catalogs == nil || (a.currentSnapshot() == nil && catalogScript() == "")) {
+		if a.cfg.KidsMode && (a.cat() == nil || (a.currentSnapshot() == nil && catalogScript() == "")) {
 			return nil, errors.New("kids catalog configuration or snapshot did not load")
 		}
 		handlers[i] = a.routeMux()

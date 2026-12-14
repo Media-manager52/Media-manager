@@ -223,18 +223,18 @@ func airsSameDay(item catalogSnapshotItem) bool {
 // once, in library and row order. library "" means every such library.
 func (a *addon) episodeShows(library string) []catalogSnapshotItem {
 	snapshot := a.currentSnapshot()
-	if snapshot == nil || a.catalogs == nil {
+	if snapshot == nil || a.cat() == nil {
 		return nil
 	}
 	withEpisodes := map[string]bool{}
-	for _, def := range a.catalogs.defs {
+	for _, def := range a.cat().defs {
 		if def.Episodes != "" && (library == "" || def.Library == library) {
 			withEpisodes[def.Library] = true
 		}
 	}
 	seen := map[string]bool{}
 	out := []catalogSnapshotItem{}
-	for _, lib := range a.catalogs.Libraries() {
+	for _, lib := range a.cat().Libraries() {
 		if !withEpisodes[lib.ID] || lib.Type != "series" {
 			continue
 		}
@@ -262,7 +262,7 @@ var episodeSkipGenres = map[string]bool{"talk": true, "news": true, "soap": true
 var nordicLanguages = map[string]bool{"da": true, "sv": true, "no": true, "nb": true, "nn": true}
 
 func (a *addon) skipEpisodes(item catalogSnapshotItem) bool {
-	if a.catalogs != nil && a.catalogs.episodesExclude[item.ID] {
+	if a.cat() != nil && a.cat().episodesExclude[item.ID] {
 		return true
 	}
 	return dailyShow(item, a.cfg.KidsMode)
@@ -620,10 +620,10 @@ func (a *addon) episodeRow(id string) (library, mode string, days int, ok bool) 
 	case upcomingEpisodesRowID:
 		return "", episodesUpcoming, 365, true
 	}
-	if a.catalogs == nil {
+	if a.cat() == nil {
 		return "", "", 0, false
 	}
-	def, found := a.catalogs.Lookup(id)
+	def, found := a.cat().Lookup(id)
 	if !found || def.Episodes == "" {
 		return "", "", 0, false
 	}
@@ -636,7 +636,7 @@ func (a *addon) episodesCatalog(w http.ResponseWriter, r *http.Request, kind, ca
 		return false
 	}
 	served := kind == "series"
-	if def, found := a.catalogs.Lookup(catalogID); found && def.servesType(kind) {
+	if def, found := a.cat().Lookup(catalogID); found && def.servesType(kind) {
 		served = true // a library's own episode row, asked for by its shelf
 	}
 	if !served {

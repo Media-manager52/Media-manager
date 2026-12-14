@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query"
 import {
-  Activity, AlertTriangle, Bug, CalendarDays, Clapperboard, Film, Home, Inbox, LibraryBig, ListChecks, ListPlus, Menu, MessageSquareWarning, Monitor, Moon, PlayCircle, Plus, Radio, Search, SearchCheck, Server, Settings, Sun, Tv, X,
+  Activity, AlertTriangle, Bug, CalendarDays, Clapperboard, FileStack, Film, Gauge, Home, Inbox, Layers, LibraryBig, ListChecks, ListPlus, Menu, MessageSquareWarning, Monitor, Moon, PlayCircle, Plus, Radio, Search, SearchCheck, Server, Settings, Sun, Tv, X,
 } from "lucide-react"
 import { Suspense, useEffect, useRef, useState, type ReactNode } from "react"
 import { Link, NavLink, Outlet, useLocation } from "react-router"
 
 import { loadDashboard, loadLivePlayback } from "@/api/client"
+import { usePlexModule } from "@/lib/modules"
 import { GlobalSearch } from "@/components/global-search"
 import { cx, ListSkeleton } from "@/components/ui"
 import { formatNumber } from "@/format"
@@ -19,6 +20,8 @@ type NavItem = {
   badge?: "attention" | "live"
   count?: "movies" | "series"
   type?: string
+  /** Part of the optional Plex library module (Indstillinger → Moduler). */
+  plex?: boolean
 }
 type NavGroup = { label?: string; items: NavItem[] }
 
@@ -26,38 +29,53 @@ const groups: NavGroup[] = [
   { items: [
     { to: "/", label: "Oversigt", icon: Home, end: true },
     { to: "/afspilning", label: "Afspilning", icon: PlayCircle, badge: "live" },
-    { to: "/tilfoej", label: "Tilføj", icon: Plus },
-    { to: "/kalender", label: "Kalender", icon: CalendarDays },
+    { to: "/fejlrapporter", label: "Fejlrapporter", icon: MessageSquareWarning },
+    { to: "/kataloger", label: "Kataloger", icon: Clapperboard },
+    { to: "/klargoering", label: "Klargøring", icon: Gauge },
   ] },
   { label: "Bibliotek", items: [
-    { to: "/bibliotek", label: "Alle titler", icon: LibraryBig, end: true, type: "" },
-    { to: "/bibliotek?type=film", label: "Film", icon: Film, end: true, type: "film", count: "movies" },
-    { to: "/bibliotek?type=serier", label: "Serier", icon: Tv, end: true, type: "serier", count: "series" },
-    { to: "/bibliotek/mangler", label: "Find manglende", icon: SearchCheck },
-    { to: "/kataloger", label: "Kataloger", icon: Clapperboard },
+    { to: "/bibliotek", label: "Alle titler", icon: LibraryBig, end: true, type: "", plex: true },
+    { to: "/bibliotek?type=film", label: "Film", icon: Film, end: true, type: "film", count: "movies", plex: true },
+    { to: "/bibliotek?type=serier", label: "Serier", icon: Tv, end: true, type: "serier", count: "series", plex: true },
+    { to: "/bibliotek/mangler", label: "Find manglende", icon: SearchCheck, plex: true },
+    { to: "/bibliotek/filer", label: "Filer", icon: FileStack, plex: true },
+    { to: "/bibliotek/samlinger", label: "Titelsamlinger", icon: Layers, plex: true },
+    { to: "/tilfoej", label: "Tilføj", icon: Plus, plex: true },
+    { to: "/kalender", label: "Kalender", icon: CalendarDays, plex: true },
   ] },
   { label: "Opgaver", items: [
-    { to: "/handling", label: "Kræver handling", icon: AlertTriangle, badge: "attention" },
-    { to: "/anmodninger", label: "Anmodninger", icon: Inbox },
-    { to: "/arbejde", label: "Arbejde", icon: Activity },
-    { to: "/fejlrapporter", label: "Fejlrapporter", icon: MessageSquareWarning },
-    { to: "/fejl", label: "Fejllog", icon: Bug },
+    { to: "/handling", label: "Kræver handling", icon: AlertTriangle, badge: "attention", plex: true },
+    { to: "/anmodninger", label: "Anmodninger", icon: Inbox, plex: true },
+    { to: "/arbejde", label: "Arbejde", icon: Activity, plex: true },
+    { to: "/lister", label: "Lister", icon: ListPlus, plex: true },
   ] },
-  { label: "Opsætning", items: [
+  { label: "Drift", items: [
+    { to: "/fejl", label: "Fejllog", icon: Bug },
     { to: "/kilder", label: "Kilder", icon: Radio },
-    { to: "/lister", label: "Lister", icon: ListPlus },
     { to: "/indstillinger", label: "Indstillinger", icon: Settings },
     { to: "/system", label: "System", icon: Server },
     { to: "/kom-i-gang", label: "Kom i gang", icon: ListChecks },
   ] },
 ]
 
-const mobileBar: NavItem[] = [
+const mobileBarPlex: NavItem[] = [
   { to: "/", label: "Oversigt", icon: Home, end: true },
   { to: "/bibliotek", label: "Bibliotek", icon: Clapperboard },
   { to: "/handling", label: "Kræver handling", icon: AlertTriangle, badge: "attention" },
   { to: "/anmodninger", label: "Anmodninger", icon: Inbox },
 ]
+
+const mobileBarStreaming: NavItem[] = [
+  { to: "/", label: "Oversigt", icon: Home, end: true },
+  { to: "/afspilning", label: "Afspilning", icon: PlayCircle, badge: "live" },
+  { to: "/fejlrapporter", label: "Rapporter", icon: MessageSquareWarning },
+  { to: "/kataloger", label: "Kataloger", icon: Clapperboard },
+]
+
+
+function visibleGroups(plex: boolean): NavGroup[] {
+  return groups.map((group) => ({ ...group, items: group.items.filter((item) => plex || !item.plex) })).filter((group) => group.items.length > 0)
+}
 
 type Counts = { attention?: number; movies?: number; series?: number; live?: number }
 
@@ -191,10 +209,11 @@ function Brand() {
 }
 
 function Sidebar({ counts, onNavigate }: { counts: Counts; onNavigate?: () => void }) {
+  const plex = usePlexModule()
   return (
     <nav aria-label="Hovedmenu" className="flex h-full flex-col gap-5 overflow-y-auto px-3 py-4">
       <Brand />
-      {groups.map((group, index) => (
+      {visibleGroups(plex).map((group, index) => (
         <div key={group.label ?? index} className="flex flex-col gap-0.5">
           {group.label ? <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-text-3">{group.label}</div> : null}
           {group.items.map((item) => <NavEntry key={item.to} item={item} counts={counts} onNavigate={onNavigate} />)}
@@ -209,6 +228,7 @@ function Sidebar({ counts, onNavigate }: { counts: Counts; onNavigate?: () => vo
 
 export function AppShell({ children }: { children?: ReactNode }) {
   const counts = useCounts()
+  const plex = usePlexModule()
   const [drawer, setDrawer] = useState(false)
   const [searching, setSearching] = useState(false)
   const drawerRef = useRef<HTMLDivElement>(null)
@@ -294,10 +314,12 @@ export function AppShell({ children }: { children?: ReactNode }) {
             <GlobalSearch shortcut />
           </div>
           <div className="flex justify-end">
-            <Link to="/tilfoej" className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-xs font-semibold text-text hover:bg-surface-2">
-              <Plus aria-hidden className="size-3.5" />
-              Tilføj titel
-            </Link>
+            {plex ? (
+              <Link to="/tilfoej" className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-xs font-semibold text-text hover:bg-surface-2">
+                <Plus aria-hidden className="size-3.5" />
+                Tilføj titel
+              </Link>
+            ) : null}
           </div>
         </div>
         {searching ? (
@@ -312,7 +334,7 @@ export function AppShell({ children }: { children?: ReactNode }) {
         </main>
       </div>
       <nav aria-label="Genveje" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
-        {mobileBar.map((item) => {
+        {(plex ? mobileBarPlex : mobileBarStreaming).map((item) => {
           const Icon = item.icon
           const badgeCount = item.badge === "live" ? counts.live : item.badge === "attention" ? counts.attention : undefined
           return (

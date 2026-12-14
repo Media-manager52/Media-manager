@@ -532,3 +532,67 @@ export const loadSupportTickets = (status: "" | "open" | "resolved", signal?: Ab
   requestJSON<APISupportTicket[]>(`/api/v1/support/tickets${status ? `?status=${status}` : ""}`, { signal })
 export const resolveSupportTicket = (id: string, reply: string) =>
   requestJSON<APISupportTicket>(`/api/v1/support/tickets/${encodeURIComponent(id)}/resolve`, { method: "POST", body: JSON.stringify({ reply }) })
+
+export type APIModules = { plex_library: boolean }
+export const loadModules = (signal?: AbortSignal) => requestJSON<APIModules>("/api/v1/settings/modules", { signal })
+export const saveModules = (modules: APIModules) => requestJSON<APIModules>("/api/v1/settings/modules", { method: "PATCH", body: JSON.stringify(modules) })
+
+export type APIReadiness = {
+  profile: string
+  premeasure?: {
+    started: string; finished?: string; running: boolean; total: number; covered: number; from_library: number; missing: number; covered_tonight: number
+    first_screen: { films: number; covered: number }
+    missing_reasons: Array<{ reason: string; count: number }>
+    missing_titles: Array<{ imdb: string; name: string; reason: string }>
+  }
+  searches: Array<{ title: string; episode?: string; at: string; providers: Array<{ name: string; status: string; found: number; listed: number }> }>
+}
+export const loadReadiness = (signal?: AbortSignal) => requestJSON<APIReadiness[]>("/api/v1/system/streaming", { signal })
+
+export type APILogEntry = { time: string; level: "DEBUG" | "INFO" | "WARN" | "ERROR"; message: string }
+export const loadSystemLogs = (level: string, q: string, signal?: AbortSignal) =>
+  requestJSON<APILogEntry[]>(`/api/v1/system/logs?${new URLSearchParams({ level, q, limit: "300" })}`, { signal })
+export type APIHost = {
+  at: string; cpus: number; cpu_percent?: number; load1: number; load5: number; mem_total_bytes: number; mem_available_bytes: number
+  disks: Array<{ label: string; path: string; total_bytes: number; free_bytes: number }>
+  net_rx_bytes: number; net_tx_bytes: number; uptime_hours: number
+}
+export const loadHost = (signal?: AbortSignal) => requestJSON<APIHost>("/api/v1/system/host", { signal })
+
+export type CatalogLint = { errors: string[]; warnings: string[]; rows: number }
+export type CatalogStudio = { profile: string; config: CatalogConfigDoc; follows_builtin: boolean; versions: Array<{ id: string; note: string; created_at: string }> }
+export type CatalogConfigRow = { id?: string; name: string; enabled?: boolean; home?: boolean; [key: string]: unknown }
+export type CatalogConfigLibrary = { id: string; name: string; type: "movie" | "series"; teen?: boolean; rows: CatalogConfigRow[]; [key: string]: unknown }
+export type CatalogConfigDoc = { libraries: CatalogConfigLibrary[]; [key: string]: unknown }
+export const loadCatalogStudio = (profile: string, signal?: AbortSignal) => requestJSON<CatalogStudio>(`/api/v1/system/catalogs/${profile}/config`, { signal })
+export const checkCatalogStudio = (profile: string, config: CatalogConfigDoc) =>
+  requestJSON<{ lint: CatalogLint }>(`/api/v1/system/catalogs/${profile}/config/check`, { method: "POST", body: JSON.stringify({ config }) })
+export const saveCatalogStudio = (profile: string, config: CatalogConfigDoc, note: string) =>
+  requestJSON<{ lint: CatalogLint }>(`/api/v1/system/catalogs/${profile}/config`, { method: "PUT", body: JSON.stringify({ config, note }) })
+export const restoreBuiltinCatalog = (profile: string) => requestJSON<{ lint: CatalogLint }>(`/api/v1/system/catalogs/${profile}/config/builtin`, { method: "POST" })
+export const restoreCatalogVersion = (profile: string, id: string) =>
+  requestJSON<{ lint: CatalogLint }>(`/api/v1/system/catalogs/${profile}/versions/${encodeURIComponent(id)}/restore`, { method: "POST" })
+
+export type NuvioTile = { id: string; title: string; cover?: string; emoji?: string; logo?: string; hero?: string; own_cover: boolean; own_logo: boolean; rows: number }
+export type NuvioCollection = { id: string; title: string; folders: NuvioTile[] }
+export const loadNuvioCollections = (profile: string, signal?: AbortSignal) => requestJSON<NuvioCollection[]>(`/api/v1/system/nuvio-collections/${profile}`, { signal })
+export const uploadTileArt = (profile: string, tile: string, kind: "cover" | "logo", file: Blob) =>
+  requestJSON<void>(`/api/v1/system/nuvio-collections/${profile}/tiles/${encodeURIComponent(tile)}/${kind}`, { method: "PUT", body: file, headers: { "Content-Type": kind === "cover" ? "image/jpeg" : "image/png" } })
+export const removeTileArt = (profile: string, tile: string, kind: "cover" | "logo") =>
+  requestJSON<void>(`/api/v1/system/nuvio-collections/${profile}/tiles/${encodeURIComponent(tile)}/${kind}`, { method: "DELETE" })
+export const setTileHero = (profile: string, tile: string, hero: string) =>
+  requestJSON<void>(`/api/v1/system/nuvio-collections/${profile}/tiles/${encodeURIComponent(tile)}/hero`, { method: "PUT", body: JSON.stringify({ hero }) })
+
+export type NuvioSyncRun = { mode: "check" | "apply"; requested_at?: string; finished_at: string; ok: boolean; summary: string; output: string[] }
+export type NuvioSyncStatus = { available: boolean; pending?: { mode: "check" | "apply"; requested_at: string }; last?: NuvioSyncRun }
+export const loadNuvioSync = (signal?: AbortSignal) => requestJSON<NuvioSyncStatus>("/api/v1/system/nuvio-profiles", { signal })
+export const requestNuvioSync = (mode: "check" | "apply") => requestJSON<{ mode: string }>("/api/v1/system/nuvio-profiles", { method: "POST", body: JSON.stringify({ mode }) })
+export const rotateStremioViewer = (name: string) => requestJSON<APIStremioViewer>(`/api/v1/settings/stremio/viewers/${encodeURIComponent(name)}/rotate`, { method: "POST" })
+
+export type APITaskType = { event_type: string; pending: number; due: number; retrying: number; completed: number; highest_attempts: number; oldest_due_at?: string; latest_at?: string }
+export const loadSystemTasks = (signal?: AbortSignal) => requestJSON<{ event_types: APITaskType[] | null }>("/api/v1/system/tasks", { signal })
+export const loadManagedFiles = (offset: number, signal?: AbortSignal) => requestPage<APIManagedFile>(`/api/v1/files?limit=100&offset=${offset}`, 100, offset, signal)
+export type APIWanted = { workflow_id: string; media_id: string; media_kind: string; title: string; year?: number; variant?: string; gap: string; current_state: string; target_profile?: string; attention_detail?: string; owner_action_required?: boolean; updated_at: string }
+export const loadWanted = (offset: number, signal?: AbortSignal) => requestPage<APIWanted>(`/api/v1/wanted?limit=100&offset=${offset}`, 100, offset, signal)
+export const archiveMedia = (id: string) => requestJSON<unknown>(`/api/v1/media/${encodeURIComponent(id)}/archive`, { method: "POST" })
+export const unarchiveMedia = (id: string) => requestJSON<unknown>(`/api/v1/media/${encodeURIComponent(id)}/unarchive`, { method: "POST" })

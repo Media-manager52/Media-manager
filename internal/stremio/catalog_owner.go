@@ -97,8 +97,8 @@ func (s *Server) CatalogProfiles(ctx context.Context, summary bool) ([]CatalogPr
 		if snap != nil {
 			p.SnapshotAt = snap.GeneratedAt
 		}
-		if a.catalogs != nil {
-			for _, d := range a.catalogs.defs {
+		if a.cat() != nil {
+			for _, d := range a.cat().defs {
 				if d.Search || d.Episodes != "" {
 					continue
 				}
@@ -114,10 +114,10 @@ func (s *Server) CatalogProfiles(ctx context.Context, summary bool) ([]CatalogPr
 // curated rows visible in that profile may be expanded.
 func (s *Server) CatalogRow(profile, id string) (CatalogRowView, bool) {
 	for _, a := range s.profiles {
-		if a.profileID() != profile || a.catalogs == nil {
+		if a.profileID() != profile || a.cat() == nil {
 			continue
 		}
-		for _, d := range a.catalogs.defs {
+		for _, d := range a.cat().defs {
 			if d.ID == id && !d.Search && d.Episodes == "" {
 				return catalogRowView(d, a.currentSnapshot(), false), true
 			}

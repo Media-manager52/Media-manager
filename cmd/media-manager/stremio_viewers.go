@@ -158,3 +158,15 @@ func (backend *pgViewerBackend) Remove(ctx context.Context, name string) error {
 func (backend *pgViewerBackend) SetSharedLinksDisabled(ctx context.Context, disabled bool) error {
 	return backend.store.SetStreamingSharedLinksDisabled(ctx, disabled, time.Now().UTC())
 }
+
+func (backend *pgViewerBackend) Rotate(ctx context.Context, viewer stremio.Viewer) (stremio.Viewer, error) {
+	sealed, err := backend.sealViewer(viewer, time.Now().UTC())
+	if err != nil {
+		return stremio.Viewer{}, err
+	}
+	rec, err := backend.store.RotateStreamingViewerToken(ctx, sealed.ID, sealed.TokenHash, sealed.TokenCiphertext, time.Now().UTC())
+	if err != nil {
+		return stremio.Viewer{}, mapViewerError(err)
+	}
+	return backend.openViewer(rec)
+}

@@ -22,6 +22,8 @@ const patterns: Array<[RegExp, (match: RegExpMatchArray) => string]> = [
   [/^Only waiting workflows with an exhausted round can open a round from known releases\.$/, () => "Kun arbejde, der venter med en opbrugt runde, kan prøve kendte udgivelser."],
   [/^Only for needs_attention with an AltMount or inspection attention code\.$/, () => "Kun når arbejdet kræver handling på grund af AltMount eller filkontrollen."],
   [/^Only after a Plex confirmation timed out \(attention_code plex_timeout\)\.$/, () => "Kun når Plex ikke nåede at bekræfte filen i tide."],
+  [/^Only for a submission to AltMount that has not settled for 15 minutes\.$/, () => "Kun når en afsendelse til AltMount har hængt i over et kvarter."],
+  [/^Only for waiting workflows whose round is exhausted\.$/, () => "Kun når alle udgivelser i runden er prøvet."],
   [/^Workflows that are acquiring, publishing, published or finished cannot be cancelled\.$/, () => "Arbejde, der henter, udgiver, er udgivet eller er afsluttet, kan ikke annulleres."],
   [/^Evidence-only rescan: finds new releases, never grabs\.$/, () => ""],
   [/^Refused with no_known_eligible_release when no stored release is both eligible and untried\.$/, () => "Afvises, hvis alle kendte egnede udgivelser allerede er prøvet."],

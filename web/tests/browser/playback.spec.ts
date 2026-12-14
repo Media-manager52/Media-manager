@@ -245,3 +245,26 @@ test("Afspilning shows trends, sources, top titles and Stream Doctor findings", 
   await expect(page.getByRole("listitem").filter({ hasText: "Frost" }).filter({ hasText: "2 personer" })).toBeVisible()
   await expect(page.getByText("Problem: Langsom start (25 s).")).toBeVisible()
 })
+
+test("a person can get a new address, and a shared-looking address is flagged", async ({ page }) => {
+  const writes = await mockApi(page)
+  const viewer = { name: "Thor", profile: "main", manifest_url: "https://stremio.example.test/old/manifest.json", created_at: "2026-12-05T00:00:00Z" }
+  await page.route("**/api/v1/settings/stremio", (route) => route.fulfill({ json: { data: { enabled: true, manifest_url: "https://stremio.example.test/t/manifest.json" } } }))
+  await page.route("**/api/v1/settings/stremio/viewers**", async (route) => {
+    if (route.request().method() === "POST") {
+      writes.push({ method: "POST", path: new URL(route.request().url()).pathname, body: null })
+      viewer.manifest_url = "https://stremio.example.test/new/manifest.json"
+      return route.fulfill({ json: { data: viewer } })
+    }
+    return route.fulfill({ json: { data: [viewer] } })
+  })
+  const history = ["203.0.113.5", "198.51.100.7", "192.0.2.9", "100.64.1.1"].map((address, i) => ({ ...finished, id: `h${i}`, viewer: "Thor", address }))
+  await page.route("**/api/v1/system/playback**", (route) => route.fulfill({ json: { data: { live: [], history } } }))
+  await page.goto("/indstillinger/stremio")
+  await expect(page.getByRole("listitem").filter({ hasText: "Thor" })).toContainText("Brugt fra 4 steder de sidste 7 dage")
+  await page.getByRole("button", { name: "Ny adresse til Thor" }).click()
+  await page.getByRole("dialog").getByRole("button", { name: "Lav ny adresse" }).click()
+  await expect.poll(() => writes.at(-1)?.path).toBe("/api/v1/settings/stremio/viewers/Thor/rotate")
+  await page.getByRole("button", { name: "Vis Thors adresse" }).click()
+  await expect(page.getByLabel("Thors personlige adresse")).toHaveValue("https://stremio.example.test/new/manifest.json")
+})

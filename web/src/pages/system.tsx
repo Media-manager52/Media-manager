@@ -3,13 +3,15 @@ import { useMemo, useState, type ReactNode } from "react"
 import { ChevronRight, Download, HardDriveDownload, Inbox, Play, Radar, Trash2 } from "lucide-react"
 import { Link, useParams } from "react-router"
 
-import { backupDownloadHref, createBackup, loadActivity, loadBackups, loadQueue, loadRecycle, loadRepairs, loadSupportBundle, loadSystemHealth, loadSystemInfo, restoreRecycle, retryBackupOffsite, type APIRecycleEntry } from "@/api/client"
+import { backupDownloadHref, confirmRealFilePurge, createBackup, loadActivity, loadBackups, loadQueue, loadRecycle, loadRepairs, loadSupportBundle, loadSystemHealth, loadSystemInfo, restoreAdoptedFiles, restoreRecycle, retryBackupOffsite, type APIRecycleEntry } from "@/api/client"
 import { AltMountStatusSection } from "@/components/altmount-status"
 import { chipColor, IconChip, initials } from "@/components/icon-chip"
 import { PlexAccessFix } from "@/components/plex-access"
 import { QueueTimings } from "@/components/queue-timings"
 import { useToast } from "@/components/toast"
-import { Badge, Button, Card, CardHeader, cx, Dot, Empty, ErrorBox, KeyValue, PageHeader, PillNav, ShowMore, ListSkeleton } from "@/components/ui"
+import { Dialog, Badge, Button, Card, CardHeader, cx, Dot, Empty, ErrorBox, KeyValue, PageHeader, PillNav, ShowMore, ListSkeleton } from "@/components/ui"
+import { HostSection, LogSection } from "@/components/ops-sections"
+import { TasksSection } from "@/components/tasks-section"
 import { formatBytes, formatDateTime, formatNumber, formatRelative, pluralize } from "@/format"
 import { activityActorLabel, activityLabel, backupStateLabel, componentKindLabel, componentOutcomeLabel, errorMessage, externalCopyLabel, humanize, queueEventLabel, repairReasonLabel, translateDetail } from "@/i18n"
 import { plexAltMountGuide, plexAltMountLine } from "@/lib/altmount-status"
@@ -21,8 +23,11 @@ import type { Tone } from "@/lib/tone"
 
 const sections = [
   { id: "", label: "Status" },
+  { id: "server", label: "Server" },
+  { id: "log", label: "Log" },
   { id: "altmount", label: "AltMount" },
   { id: "koe", label: "Baggrundskø" },
+  { id: "opgaver", label: "Opgaver" },
   { id: "backup", label: "Backup" },
   { id: "reparationer", label: "Reparationer" },
   { id: "papirkurv", label: "Papirkurv" },
@@ -45,8 +50,11 @@ export function SystemPage() {
       <PageHeader title="System" description="Hvordan Media Manager og forbindelserne har det." />
       <PillNav label="System" items={sections.map((entry) => ({ to: entry.id ? `/system/${entry.id}` : "/system", label: entry.label, end: true }))} />
       {section === "" ? <Status /> : null}
+      {section === "server" ? <HostSection /> : null}
+      {section === "log" ? <LogSection /> : null}
       {section === "altmount" ? <AltMountStatusSection /> : null}
       {section === "koe" ? <Queue /> : null}
+      {section === "opgaver" ? <TasksSection /> : null}
       {section === "backup" ? <Backups /> : null}
       {section === "reparationer" ? <Repairs /> : null}
       {section === "papirkurv" ? <RecycleBin /> : null}
@@ -359,6 +367,7 @@ const recycleState: Record<string, string> = { planned: "Flyttes til papirkurven
 
 /** Deleted titles, one row per delete, newest first. */
 function RecycleBin() {
+  const [adopted, setAdopted] = useState<{ entry: APIRecycleEntry; action: "restore" | "purge" } | null>(null)
   const queryClient = useQueryClient()
   const toast = useToast()
   const query = useQuery({ queryKey: ["recycle"], queryFn: ({ signal }) => loadRecycle(signal), refetchInterval: 30_000 })
@@ -395,11 +404,61 @@ function RecycleBin() {
               </div>
               <Badge tone={first.state === "failed" ? "bad" : "neutral"}>{state}</Badge>
               {restorable ? <Button className="h-10 text-xs sm:h-8" busy={restore.isPending && restore.variables?.cycle_id === first.cycle_id} onClick={() => restore.mutate(first)}>Gendan</Button> : null}
+              {entries.some((entry) => entry.entry_kind === "real_file" && entry.state === "retained") ? (
+                <>
+                  <Button className="h-10 text-xs sm:h-8" onClick={() => setAdopted({ entry: entries.find((entry) => entry.entry_kind === "real_file" && entry.state === "retained")!, action: "restore" })}>Gendan fil</Button>
+                  <Button variant="ghost" className="h-10 text-xs text-bad sm:h-8" onClick={() => setAdopted({ entry: entries.find((entry) => entry.entry_kind === "real_file" && entry.state === "retained")!, action: "purge" })}>Slet for altid</Button>
+                </>
+              ) : null}
             </li>
           )
         })}
       </ul>
+      <AdoptedFileDialog target={adopted} onClose={() => setAdopted(null)} />
     </Card>
+  )
+}
+
+const restoreAdoptedPhrase = "RESTORE RETAINED ADOPTED FILE AFTER PLEX VERIFICATION"
+const purgeAdoptedPhrase = "PURGE RETAINED ADOPTED FILE"
+
+/** An overtaget (adopted) real file in the recycle bin: restore it, or delete it for good. */
+function AdoptedFileDialog({ target, onClose }: { target: { entry: APIRecycleEntry; action: "restore" | "purge" } | null; onClose: () => void }) {
+  const queryClient = useQueryClient()
+  const toast = useToast()
+  const [understood, setUnderstood] = useState(false)
+  const run = useMutation({
+    mutationFn: () => target!.action === "restore" ? restoreAdoptedFiles(target!.entry.id, restoreAdoptedPhrase) : confirmRealFilePurge(target!.entry.id, purgeAdoptedPhrase),
+    onSuccess: async () => {
+      toast("good", target!.action === "restore" ? `${target!.entry.media_title} bliver lagt tilbage og tjekket i Plex.` : `Filen til ${target!.entry.media_title} er slettet for altid.`)
+      setUnderstood(false)
+      onClose()
+      await invalidateRecycleMutation(queryClient)
+    },
+    onError: (error) => toast("bad", errorMessage(error)),
+  })
+  if (!target) return null
+  const purge = target.action === "purge"
+  return (
+    <Dialog
+      open
+      onClose={() => { if (!run.isPending) { setUnderstood(false); onClose() } }}
+      title={purge ? `Slet filen til ${target.entry.media_title} for altid?` : `Læg filen til ${target.entry.media_title} tilbage?`}
+      footer={<>
+        <Button variant="ghost" disabled={run.isPending} onClick={() => { setUnderstood(false); onClose() }}>Fortryd</Button>
+        <Button variant={purge ? "danger" : "primary"} busy={run.isPending} disabled={purge && !understood} onClick={() => run.mutate()}>{purge ? "Slet for altid" : "Læg tilbage"}</Button>
+      </>}
+    >
+      <div className="space-y-3 text-sm text-text-2">
+        <p>Det er en fil, du selv havde i biblioteket, og som Media Manager overtog: <span className="break-all font-mono text-xs">{target.entry.original_relative}</span></p>
+        {purge ? (
+          <label className="flex items-start gap-2 font-medium text-text">
+            <input type="checkbox" checked={understood} onChange={(event) => setUnderstood(event.target.checked)} className="mt-0.5" />
+            Jeg forstår, at filen slettes fra disken og ikke kan fås tilbage.
+          </label>
+        ) : <p>Filen lægges tilbage på sin plads, og Media Manager tjekker bagefter, at Plex kan se den.</p>}
+      </div>
+    </Dialog>
   )
 }
 

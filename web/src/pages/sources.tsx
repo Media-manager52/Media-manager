@@ -7,6 +7,7 @@ import { AddIndexerDialog, DeleteSettingDialog, IndexerSetupActions } from "@/co
 import { chipColor, IconChip, initials } from "@/components/icon-chip"
 import { useToast } from "@/components/toast"
 import { Badge, Button, Card, CardHeader, Dialog, Empty, ErrorBox, PageHeader, Progress, ShowMore, ListSkeleton } from "@/components/ui"
+import { ProwlarrImportCard } from "@/components/prowlarr-import"
 import { formatDateTime, formatNumber, formatRelative } from "@/format"
 import { errorMessage, releaseBlockScopeLabel } from "@/i18n"
 import { invalidateOldBoysMutation } from "@/lib/cache"
@@ -39,6 +40,7 @@ export function SourcesPage() {
       </div>
       <OldBoysCard />
       <ReleaseBlocklistCard />
+      <div className="mt-6"><ProwlarrImportCard /></div>
     </>
   )
 }

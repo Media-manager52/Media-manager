@@ -33,9 +33,9 @@ func TestWorkflowActionsFollowTheReadModel(t *testing.T) {
 		available []string
 	}{
 		{"held searchable", postgres.WorkflowSummary{State: workflows.StateHeld, SearchAllowed: true, RoundState: "open"}, []string{"search", "cancel"}},
-		{"exhausted, discovery waiting", postgres.WorkflowSummary{State: workflows.StateWaiting, RoundState: "exhausted", RetryDiscoveryState: "waiting", RetainedOutputLimit: 8, RetainedOutputCount: 2, SearchBlockedReason: "The round is exhausted"}, []string{"discover", "open_round_from_known", "cancel"}},
-		{"exhausted, new release ready", postgres.WorkflowSummary{State: workflows.StateWaiting, RoundState: "exhausted", RetryDiscoveryState: "ready", NewReleaseReady: true, OpenNextRoundAllowed: true, RetainedOutputLimit: 8}, []string{"open_next_round", "open_round_from_known", "cancel"}},
-		{"retained limit reached", postgres.WorkflowSummary{State: workflows.StateWaiting, RoundState: "exhausted", RetryDiscoveryState: "waiting", RetainedOutputLimit: 8, RetainedOutputCount: 8}, []string{"discover", "cancel"}},
+		{"exhausted, discovery waiting", postgres.WorkflowSummary{State: workflows.StateWaiting, RoundState: "exhausted", RetryDiscoveryState: "waiting", RetainedOutputLimit: 8, RetainedOutputCount: 2, SearchBlockedReason: "The round is exhausted"}, []string{"discover", "open_round_from_known", "cancel", "revive_rejected_archives"}},
+		{"exhausted, new release ready", postgres.WorkflowSummary{State: workflows.StateWaiting, RoundState: "exhausted", RetryDiscoveryState: "ready", NewReleaseReady: true, OpenNextRoundAllowed: true, RetainedOutputLimit: 8}, []string{"open_next_round", "open_round_from_known", "cancel", "revive_rejected_archives"}},
+		{"retained limit reached", postgres.WorkflowSummary{State: workflows.StateWaiting, RoundState: "exhausted", RetryDiscoveryState: "waiting", RetainedOutputLimit: 8, RetainedOutputCount: 8}, []string{"discover", "cancel", "revive_rejected_archives"}},
 		{"retained cap reached", postgres.WorkflowSummary{State: workflows.StateNeedsAttention, AttentionCode: "retained_failed_output_limit", SearchAllowed: true, RoundState: "open", RetainedOutputLimit: 8, RetainedOutputCount: 8}, []string{"cancel"}},
 		{"AltMount attention", postgres.WorkflowSummary{State: workflows.StateNeedsAttention, AttentionCode: "altmount_job_attention", SearchBlockedReason: "Recover the current AltMount job"}, []string{"reconcile_altmount", "cancel"}},
 		{"AltMount attention with active job", postgres.WorkflowSummary{State: workflows.StateNeedsAttention, AttentionCode: "altmount_job_attention", ActiveAltMountJob: true}, []string{"reconcile_altmount"}},
@@ -43,6 +43,8 @@ func TestWorkflowActionsFollowTheReadModel(t *testing.T) {
 		{"publication failed", postgres.WorkflowSummary{State: workflows.StateNeedsAttention, AttentionCode: "publication_failed"}, []string{"reject_published_release", "cancel"}},
 		{"access rejected", postgres.WorkflowSummary{State: workflows.StateNeedsAttention, Revision: 14, AccessRejectedCandidateID: &candidate, RoundState: "open"}, []string{"cancel", "retry_access_rejected_release"}},
 		{"published", postgres.WorkflowSummary{State: workflows.StatePlexConfirmed, TerminalAt: &finished}, nil},
+		{"submission settling", postgres.WorkflowSummary{State: workflows.StateSubmitting, UpdatedAt: time.Now()}, nil},
+		{"submission stuck", postgres.WorkflowSummary{State: workflows.StateSubmitting, UpdatedAt: time.Now().Add(-time.Hour)}, []string{"recover_altmount_submission"}},
 		{"downloading", postgres.WorkflowSummary{State: workflows.StateQueued, ActiveAltMountJob: true}, nil},
 	} {
 		spec.item.ID = id

@@ -39,11 +39,55 @@ func (f *fakeStremioControl) TerminatePlayback(sessionID string) (bool, int) {
 	f.terminatedID = sessionID
 	return true, 2
 }
-func (f *fakeStremioControl) ClearSharedPlaybackHistory() int    { return f.sharedCleared }
-func (f *fakeStremioControl) Viewers() []stremio.ViewerLink      { return nil }
-func (f *fakeStremioControl) SharedLinksEnabled() bool           { return f.sharedEnabled }
-func (f *fakeStremioControl) SetSharedLinksEnabled(v bool) error { f.sharedEnabled = v; return nil }
-func (f *fakeStremioControl) RemoveViewer(string) error          { return nil }
+func (f *fakeStremioControl) ClearSharedPlaybackHistory() int         { return f.sharedCleared }
+func (f *fakeStremioControl) Viewers() []stremio.ViewerLink           { return nil }
+func (f *fakeStremioControl) SharedLinksEnabled() bool                { return f.sharedEnabled }
+func (f *fakeStremioControl) SetSharedLinksEnabled(v bool) error      { f.sharedEnabled = v; return nil }
+func (f *fakeStremioControl) RemoveViewer(string) error               { return nil }
+func (f *fakeStremioControl) Readiness() []stremio.StreamingReadiness { return nil }
+
+func (f *fakeStremioControl) RotateViewer(string) (stremio.ViewerLink, error) {
+	return stremio.ViewerLink{}, stremio.ErrViewerNotFound
+}
+
+func (f *fakeStremioControl) NuvioSync() stremio.NuvioSyncStatus { return stremio.NuvioSyncStatus{} }
+
+func (f *fakeStremioControl) RequestNuvioSync(string) (stremio.NuvioSyncOrder, error) {
+	return stremio.NuvioSyncOrder{}, stremio.ErrBridgeMissing
+}
+
+func (f *fakeStremioControl) Collections(context.Context, string) ([]stremio.CollectionView, error) {
+	return nil, stremio.ErrCatalogMissing
+}
+
+func (f *fakeStremioControl) SetTileArt(context.Context, string, string, string, []byte) error {
+	return stremio.ErrCatalogMissing
+}
+
+func (f *fakeStremioControl) SetTileHero(context.Context, string, string, string) error {
+	return stremio.ErrCatalogMissing
+}
+
+func (f *fakeStremioControl) RemoveTileArt(context.Context, string, string, string) error {
+	return stremio.ErrCatalogMissing
+}
+
+func (f *fakeStremioControl) CatalogConfig(string) (stremio.CatalogConfig, error) {
+	return stremio.CatalogConfig{}, stremio.ErrCatalogMissing
+}
+
+func (f *fakeStremioControl) BuiltinCatalogConfig(string) ([]byte, error) {
+	return nil, stremio.ErrCatalogMissing
+}
+
+func (f *fakeStremioControl) CheckCatalogConfig(string, []byte) (stremio.CatalogLint, error) {
+	return stremio.CatalogLint{}, stremio.ErrCatalogMissing
+}
+
+func (f *fakeStremioControl) SaveCatalogConfig(string, []byte, func([]byte) error) (stremio.CatalogLint, error) {
+	return stremio.CatalogLint{}, stremio.ErrCatalogMissing
+}
+
 func (f *fakeStremioControl) AddViewer(string, string, *time.Time) (stremio.ViewerLink, error) {
 	return stremio.ViewerLink{}, nil
 }

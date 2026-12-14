@@ -1,13 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Check, Copy, ExternalLink, Eye, EyeOff, Pencil, Share2, Trash2 } from "lucide-react"
+import { Check, Copy, ExternalLink, Eye, EyeOff, Pencil, RefreshCw, Share2, Trash2 } from "lucide-react"
 import { useEffect, useRef, useState, type FormEvent } from "react"
 
-import { createStremioViewer, deleteStremioViewer, loadStremioAddon, loadStremioViewers, renameStremioViewer, setStremioPlayback, type StreamDevice, updateStremioSettings, type APIStremioViewer } from "@/api/client"
+import { createStremioViewer, deleteStremioViewer, loadPlayback, loadStremioAddon, rotateStremioViewer, loadStremioViewers, renameStremioViewer, setStremioPlayback, type StreamDevice, updateStremioSettings, type APIStremioViewer } from "@/api/client"
 import { chipColor, initials } from "@/components/icon-chip"
 import { fieldClass } from "@/components/setup-forms"
 import { useToast } from "@/components/toast"
 import { Badge, Button, Card, CardHeader, Dialog, Empty, ErrorBox, ListSkeleton } from "@/components/ui"
 import { errorMessage, streamDevices } from "@/i18n"
+import { networksPerViewer, sharedAddressNetworks } from "@/lib/playback"
 
 /** stremio:// opens the address in the Stremio app instead of the browser. */
 export function stremioAppLink(manifestURL: string): string {
@@ -155,6 +156,18 @@ function ViewersCard({ kids }: { kids: boolean }) {
   })
   const [renaming, setRenaming] = useState<APIStremioViewer | null>(null)
   const [renameText, setRenameText] = useState("")
+  const [rotating, setRotating] = useState<APIStremioViewer | null>(null)
+  const recent = useQuery({ queryKey: ["playback", 7], queryFn: ({ signal }) => loadPlayback(7, signal), staleTime: 60_000 })
+  const networks = networksPerViewer(recent.data?.history ?? [])
+  const rotate = useMutation({
+    mutationFn: (viewer: APIStremioViewer) => rotateStremioViewer(viewer.name),
+    onSuccess: (viewer) => {
+      setRotating(null)
+      client.setQueryData<APIStremioViewer[]>(["stremio-viewers"], (list) => list?.map((item) => (item.name === viewer.name ? viewer : item)))
+      toast("good", `${viewer.name} har fået en ny adresse. Den gamle virker ikke længere – installér den nye på personens enheder.`)
+    },
+    onError: (error) => toast("bad", errorMessage(error)),
+  })
   const [removing, setRemoving] = useState<APIStremioViewer | null>(null)
   const remove = useMutation({
     mutationFn: (viewer: APIStremioViewer) => deleteStremioViewer(viewer.name),
@@ -253,6 +266,9 @@ function ViewersCard({ kids }: { kids: boolean }) {
                         guestPassEnded(viewer.expires_at)
                           ? <span className="ml-1 font-medium text-bad">· Gæstepas udløbet</span>
                           : <span className="ml-1">· Gæstepas til {guestPassEnd(viewer.expires_at)}</span>
+                      ) : null}
+                      {(networks.get(viewer.name) ?? 0) >= sharedAddressNetworks ? (
+                        <span className="ml-1 font-medium text-warn">· Brugt fra {networks.get(viewer.name)} steder de sidste 7 dage – er adressen delt?</span>
                       ) : null}
                     </div>
                   </div>
@@ -362,6 +378,7 @@ function ViewersCard({ kids }: { kids: boolean }) {
                       {isRevealed ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                     </button>
                     <button type="button" aria-label={`Omdøb ${viewer.name}`} onClick={() => { setRenaming(viewer); setRenameText(viewer.name) }} className="rounded-lg p-2 text-text-3 hover:bg-surface-2 hover:text-text"><Pencil className="size-4" /></button>
+                    <button type="button" aria-label={`Ny adresse til ${viewer.name}`} title="Ny adresse (den gamle holder op med at virke)" onClick={() => setRotating(viewer)} className="rounded-lg p-2 text-text-3 hover:bg-surface-2 hover:text-text"><RefreshCw className="size-4" /></button>
                     <button type="button" aria-label={`Slet ${viewer.name}`} onClick={() => setRemoving(viewer)} className="rounded-lg p-2 text-text-3 hover:bg-surface-2 hover:text-bad"><Trash2 className="size-4" /></button>
                   </div>
                 </div>
@@ -417,6 +434,19 @@ function ViewersCard({ kids }: { kids: boolean }) {
         }
       >
         {removing ? `${removing.name}s adresse holder op med at virke med det samme i Stremio og Nuvio.` : null}
+      </Dialog>
+      <Dialog
+        open={rotating !== null}
+        onClose={() => { if (!rotate.isPending) setRotating(null) }}
+        title={rotating ? `Ny adresse til ${rotating.name}?` : "Ny adresse"}
+        footer={
+          <>
+            <Button variant="ghost" disabled={rotate.isPending} onClick={() => setRotating(null)}>Fortryd</Button>
+            <Button variant="primary" busy={rotate.isPending} onClick={() => { if (rotating) rotate.mutate(rotating) }}>Lav ny adresse</Button>
+          </>
+        }
+      >
+        {rotating ? `Den nuværende adresse holder op med at virke med det samme. ${rotating.name} beholder sine indstillinger, Min liste og historik, men den nye adresse skal installeres på personens enheder. Brug det, hvis adressen er blevet delt med nogen.` : null}
       </Dialog>
     </Card>
   )

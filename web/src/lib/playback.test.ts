@@ -112,3 +112,19 @@ it("keeps deleted viewers, namesakes and unassigned legacy history separate", ()
   expect(playsPerViewer(rows)).toHaveLength(3)
   expect(namedViewerSummaries(rows)).toHaveLength(3)
 })
+
+describe("networksPerViewer", () => {
+  it("counts networks, not single addresses, per person", async () => {
+    const { networksPerViewer, addressNetwork } = await import("./playback")
+    expect(addressNetwork("203.0.113.5")).toBe("203.0.113")
+    expect(addressNetwork("2001:db8:1:2:3:4:5:6")).toBe("2001:db8:1:2")
+    const counts = networksPerViewer([
+      session({ viewer: "Liv", address: "203.0.113.5" }),
+      session({ viewer: "Liv", address: "203.0.113.77" }),
+      session({ viewer: "Liv", address: "198.51.100.1" }),
+      session({ viewer: "", address: "192.0.2.1" }),
+    ])
+    expect(counts.get("Liv")).toBe(2)
+    expect(counts.has("")).toBe(false)
+  })
+})

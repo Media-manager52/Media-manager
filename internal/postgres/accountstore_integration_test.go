@@ -148,3 +148,30 @@ func TestStreamingViewersStoreCRUDAndIdempotentLegacyImport(t *testing.T) {
 		t.Fatalf("import after deleting all viewers = (%d, %v, %v), want (0, false, nil)", imported3, ran3, err)
 	}
 }
+
+func TestStreamingViewerTokenRotation(t *testing.T) {
+	databaseURL := os.Getenv("MEDIA_MANAGER_TEST_DATABASE_URL")
+	if databaseURL == "" {
+		t.Skip("MEDIA_MANAGER_TEST_DATABASE_URL is not set")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	store := subtitleIntegrationStore(t, ctx, databaseURL)
+	defer store.Close()
+	now := time.Now().UTC()
+	oldHash, newHash := sha256.Sum256([]byte("old")), sha256.Sum256([]byte("new"))
+	rec, err := store.CreateStreamingViewer(ctx, StreamingViewerRecord{ID: uuid.NewV7(), Name: "Liv", Profile: "kids", TokenHash: oldHash[:], TokenCiphertext: make([]byte, 64), CreatedAt: now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rotated, err := store.RotateStreamingViewerToken(ctx, rec.ID, newHash[:], bytes.Repeat([]byte{7}, 64), now.Add(time.Minute))
+	if err != nil || rotated.ID != rec.ID || !bytes.Equal(rotated.TokenHash, newHash[:]) {
+		t.Fatalf("rotated = %+v, %v", rotated, err)
+	}
+	if _, err := store.StreamingViewerByTokenHash(ctx, oldHash[:]); !errors.Is(err, ErrStreamingViewerNotFound) {
+		t.Fatalf("old hash err = %v", err)
+	}
+	if _, err := store.RotateStreamingViewerToken(ctx, uuid.NewV7(), newHash[:], make([]byte, 64), now); !errors.Is(err, ErrStreamingViewerNotFound) {
+		t.Fatalf("unknown err = %v", err)
+	}
+}
