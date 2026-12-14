@@ -1253,6 +1253,80 @@
         },
         "type": "object"
       },
+      "Ops_Disk": {
+        "properties": {
+          "free_bytes": {
+            "type": "integer"
+          },
+          "label": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "total_bytes": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "Ops_Host": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "cpu_percent": {
+            "type": "number"
+          },
+          "cpus": {
+            "type": "integer"
+          },
+          "disks": {
+            "items": {
+              "$ref": "#/components/schemas/Ops_Disk"
+            },
+            "type": "array"
+          },
+          "load1": {
+            "type": "number"
+          },
+          "load5": {
+            "type": "number"
+          },
+          "mem_available_bytes": {
+            "type": "integer"
+          },
+          "mem_total_bytes": {
+            "type": "integer"
+          },
+          "net_rx_bytes": {
+            "type": "integer"
+          },
+          "net_tx_bytes": {
+            "type": "integer"
+          },
+          "uptime_hours": {
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "Ops_LogEntry": {
+        "properties": {
+          "level": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "time": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "PlaybackView": {
         "properties": {
           "history": {
@@ -11071,6 +11145,52 @@
         "x-mm-effect": "read"
       }
     },
+    "/api/v1/system/host": {
+      "get": {
+        "description": "cpu_percent is the share busy since the previous call (absent on the first). Network counters are this service's own traffic since its start; poll twice for a rate.\n\nNo state change and no provider contact. Always safe.",
+        "operationId": "systemHost",
+        "responses": {
+          "2XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Ops_Host"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success. 202 means the work was queued; 204 means an idempotent no-op."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error with a stable code."
+          }
+        },
+        "summary": "CPU, memory, disk and network use of the server",
+        "tags": [
+          "system"
+        ],
+        "x-mm-auth": "owner",
+        "x-mm-effect": "read"
+      }
+    },
     "/api/v1/system/info": {
       "get": {
         "description": "No state change and no provider contact. Always safe.",
@@ -11098,6 +11218,84 @@
           }
         },
         "summary": "Version, commit and schema",
+        "tags": [
+          "system"
+        ],
+        "x-mm-auth": "owner",
+        "x-mm-effect": "read"
+      }
+    },
+    "/api/v1/system/logs": {
+      "get": {
+        "description": "Kept in memory only (the last 1000 lines since start), newest first. API keys, passwords, bearer tokens, URL passwords and long tokens such as personal addresses are replaced by …; record ids stay.\n\nNo state change and no provider contact. Always safe.",
+        "operationId": "systemLogs",
+        "parameters": [
+          {
+            "description": "Lowest level: DEBUG, INFO (default), WARN or ERROR",
+            "in": "query",
+            "name": "level",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only lines containing this text",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "At most this many lines (1-1000, default 300)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "items": {
+                            "$ref": "#/components/schemas/Ops_LogEntry"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success. 202 means the work was queued; 204 means an idempotent no-op."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error with a stable code."
+          }
+        },
+        "summary": "The newest log lines of this server, with keys and tokens hidden",
         "tags": [
           "system"
         ],

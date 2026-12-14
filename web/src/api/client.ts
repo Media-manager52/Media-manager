@@ -548,3 +548,13 @@ export type APIReadiness = {
   searches: Array<{ title: string; episode?: string; at: string; providers: Array<{ name: string; status: string; found: number; listed: number }> }>
 }
 export const loadReadiness = (signal?: AbortSignal) => requestJSON<APIReadiness[]>("/api/v1/system/streaming", { signal })
+
+export type APILogEntry = { time: string; level: "DEBUG" | "INFO" | "WARN" | "ERROR"; message: string }
+export const loadSystemLogs = (level: string, q: string, signal?: AbortSignal) =>
+  requestJSON<APILogEntry[]>(`/api/v1/system/logs?${new URLSearchParams({ level, q, limit: "300" })}`, { signal })
+export type APIHost = {
+  at: string; cpus: number; cpu_percent?: number; load1: number; load5: number; mem_total_bytes: number; mem_available_bytes: number
+  disks: Array<{ label: string; path: string; total_bytes: number; free_bytes: number }>
+  net_rx_bytes: number; net_tx_bytes: number; uptime_hours: number
+}
+export const loadHost = (signal?: AbortSignal) => requestJSON<APIHost>("/api/v1/system/host", { signal })

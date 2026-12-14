@@ -36,6 +36,8 @@ const pages: Array<[string, string]> = [
   ["/system/backup", "System"],
   ["/system/reparationer", "System"],
   ["/system/aktivitet", "System"],
+  ["/system/server", "System"],
+  ["/system/log", "System"],
   ["/fejl", "Fejllog"],
   ["/fejlrapporter", "Fejlrapporter"],
   ["/klargoering", "Klargøring"],

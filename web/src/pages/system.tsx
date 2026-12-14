@@ -10,6 +10,7 @@ import { PlexAccessFix } from "@/components/plex-access"
 import { QueueTimings } from "@/components/queue-timings"
 import { useToast } from "@/components/toast"
 import { Badge, Button, Card, CardHeader, cx, Dot, Empty, ErrorBox, KeyValue, PageHeader, PillNav, ShowMore, ListSkeleton } from "@/components/ui"
+import { HostSection, LogSection } from "@/components/ops-sections"
 import { formatBytes, formatDateTime, formatNumber, formatRelative, pluralize } from "@/format"
 import { activityActorLabel, activityLabel, backupStateLabel, componentKindLabel, componentOutcomeLabel, errorMessage, externalCopyLabel, humanize, queueEventLabel, repairReasonLabel, translateDetail } from "@/i18n"
 import { plexAltMountGuide, plexAltMountLine } from "@/lib/altmount-status"
@@ -21,6 +22,8 @@ import type { Tone } from "@/lib/tone"
 
 const sections = [
   { id: "", label: "Status" },
+  { id: "server", label: "Server" },
+  { id: "log", label: "Log" },
   { id: "altmount", label: "AltMount" },
   { id: "koe", label: "Baggrundskø" },
   { id: "backup", label: "Backup" },
@@ -45,6 +48,8 @@ export function SystemPage() {
       <PageHeader title="System" description="Hvordan Media Manager og forbindelserne har det." />
       <PillNav label="System" items={sections.map((entry) => ({ to: entry.id ? `/system/${entry.id}` : "/system", label: entry.label, end: true }))} />
       {section === "" ? <Status /> : null}
+      {section === "server" ? <HostSection /> : null}
+      {section === "log" ? <LogSection /> : null}
       {section === "altmount" ? <AltMountStatusSection /> : null}
       {section === "koe" ? <Queue /> : null}
       {section === "backup" ? <Backups /> : null}
