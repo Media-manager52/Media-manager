@@ -456,6 +456,12 @@ const errorCodes: Record<string, string> = {
   restore_failed: "Gendannelsen mislykkedes. Se fejlloggen for detaljer.",
   viewer_not_saved: "Brugeren kunne ikke gemmes. Prøv igen.",
   settings_not_saved: "Indstillingerne kunne ikke gemmes. Prøv igen.",
+  already_blocked: "Denne udgivelse er allerede blokeret.",
+  invalid_block: "Blokeringen kunne ikke gemmes. Tjek omfang og begrundelse.",
+  invalid_candidate: "Udgivelsen kunne ikke genkendes.",
+  invalid_expiry: "Udløbstiden skal være 30 dage, 90 dage eller uden udløb.",
+  backup_integrity_failed: "Sikkerhedskopien stemmer ikke længere med sit kontrolsum-tjek.",
+  offsite_unavailable: "Den eksterne sikkerhedskopi kunne ikke hentes eller bestod ikke kontrollen.",
 }
 
 /** A replacement request is an acquisition attempt, never proof of a new file. */
@@ -554,3 +560,28 @@ const catalogLabels: Record<string, string> = {
   unchanged: "Gennemført · samme indhold", held: "Tilbageholdt · for mange rækker eller titler forsvandt", failed: "Byggeriet mislykkedes",
 }
 export const catalogLabel = (code: string) => catalogLabels[code] ?? humanize(code)
+
+const notificationDeliveryStates: Record<string, string> = {
+  pending: "Afventer",
+  delivered: "Leveret",
+  failed: "Fejlede",
+}
+
+export function notificationDeliveryLabel(state: string): string {
+  return notificationDeliveryStates[state] ?? humanize(state)
+}
+
+export function notificationDeliveryTone(state: string): Tone {
+  if (state === "delivered") return "good"
+  if (state === "failed") return "bad"
+  return "info"
+}
+
+const releaseBlockScopes: Record<string, string> = {
+  native_release: "Én udgivelse",
+  pack_release: "Sæsonpakke",
+}
+
+export function releaseBlockScopeLabel(scope: string): string {
+  return releaseBlockScopes[scope] ?? humanize(scope)
+}

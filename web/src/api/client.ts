@@ -435,6 +435,7 @@ export const loadImportListEntries = async (id: string, signal?: AbortSignal) =>
 export const uploadImportListSnapshot = (id: string, file: File) => requestJSON<APIImportListSnapshot>(`/api/v1/import-lists/${encodeURIComponent(id)}/snapshots`, { method: "POST", headers: { "Content-Type": "text/csv" }, body: file })
 export const createBackup = () => requestJSON<APIBackupRecord>("/api/v1/backups", { method: "POST" })
 export const retryBackupOffsite = (id: string) => requestJSON<{ id: string; state: string }>(`/api/v1/backups/${encodeURIComponent(id)}/offsite`, { method: "POST" })
+export const backupDownloadHref = (id: string) => `/api/v1/backups/${encodeURIComponent(id)}/download`
 export const uploadProwlarrBackup = (file: File) => requestJSON<APIProwlarrImport>("/api/v1/imports/prowlarr", { method: "POST", headers: { "Content-Type": "application/zip" }, body: file })
 export const approveProwlarrImport = (id: string, candidates: Array<{ id: string; secret_ref: string }>) => requestJSON<APIProwlarrImport>(`/api/v1/imports/prowlarr/${encodeURIComponent(id)}/approve`, { method: "POST", body: JSON.stringify({ candidates }) })
 

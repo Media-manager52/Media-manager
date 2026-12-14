@@ -102,10 +102,10 @@ Compose install.
 
 ## Who watches what
 
-**System → Afspilning** on the website is a live playback dashboard, refreshed every two seconds:
+**Afspilning** on the website is a live playback dashboard (refreshed automatically while active):
 each stream someone watches through the addon, with poster, title and episode, the person, quality,
 source (library, Usenet, shared Plex), how far they are (as time when the running time is known),
-playing or paused, bandwidth, player and address. Below it, the last 30 days of playback per person.
+playing or paused, bandwidth, player and address. Below it, up to 90 days of playback per person.
 The overview shows a "ser lige nu" card while someone watches.
 
 To see *who* watches, give each person an own address under **Indstillinger → Stremio og Nuvio →

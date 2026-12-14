@@ -6,9 +6,15 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ### Added
 
+- Verified database backups under **System → Backup** now offer a direct download link (`GET /api/v1/backups/{id}/download`, including off-site fallback when the local file was pruned).
+- **Afspilning** now supports a 90-day history window in addition to 24 hours, 7 days and 30 days.
+- **Indstillinger → Notifikationer** now shows the recent notification delivery log with delivery status, HTTP response code and failure details.
+- Release blocklist management is now exposed in the web UI: owners can block candidates directly from a workflow's candidate list and review or remove active blocks under **Kilder → Blokerede udgivelser**.
 - Personal Stremio and Nuvio addresses now have [device preferences](deploy/stremio/README.md#device-preferences-and-stream-cards) for automatic ordering, 4K TVs, HD TVs and mobile devices.
 
 ### Changed
+
+- Removed the duplicate **Afspilning** tab from **System**; `/system/afspilning` now redirects cleanly to `/afspilning`.
 
 - Nuvio collection builds skip remote TMDB, Wikipedia and UFC artwork lookups when local tile art and hero backdrops already exist, and `ready-movies`/`ready-series` checks run outside the pre-measure lock with fast manifest probing.
 - Background pre-measuring spaces consecutive searches past the indexer pacing interval across profiles so parallel runs do not collide into the browse soft deadline.

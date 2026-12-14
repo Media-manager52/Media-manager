@@ -1,12 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useMemo, useState, type ReactNode } from "react"
-import { ChevronRight, HardDriveDownload, Inbox, Play, Radar, Trash2 } from "lucide-react"
+import { ChevronRight, Download, HardDriveDownload, Inbox, Play, Radar, Trash2 } from "lucide-react"
 import { Link, useParams } from "react-router"
 
-import { createBackup, loadActivity, loadBackups, loadQueue, loadRecycle, loadRepairs, loadSupportBundle, loadSystemHealth, loadSystemInfo, restoreRecycle, retryBackupOffsite, type APIRecycleEntry } from "@/api/client"
+import { backupDownloadHref, createBackup, loadActivity, loadBackups, loadQueue, loadRecycle, loadRepairs, loadSupportBundle, loadSystemHealth, loadSystemInfo, restoreRecycle, retryBackupOffsite, type APIRecycleEntry } from "@/api/client"
 import { AltMountStatusSection } from "@/components/altmount-status"
 import { chipColor, IconChip, initials } from "@/components/icon-chip"
-import { PlaybackSection } from "@/components/playback"
 import { PlexAccessFix } from "@/components/plex-access"
 import { QueueTimings } from "@/components/queue-timings"
 import { useToast } from "@/components/toast"
@@ -21,7 +20,6 @@ import type { Tone } from "@/lib/tone"
 
 const sections = [
   { id: "", label: "Status" },
-  { id: "afspilning", label: "Afspilning" },
   { id: "altmount", label: "AltMount" },
   { id: "koe", label: "Baggrundskø" },
   { id: "backup", label: "Backup" },
@@ -46,7 +44,6 @@ export function SystemPage() {
       <PageHeader title="System" description="Hvordan Media Manager og forbindelserne har det." />
       <PillNav label="System" items={sections.map((entry) => ({ to: entry.id ? `/system/${entry.id}` : "/system", label: entry.label, end: true }))} />
       {section === "" ? <Status /> : null}
-      {section === "afspilning" ? <PlaybackSection /> : null}
       {section === "altmount" ? <AltMountStatusSection /> : null}
       {section === "koe" ? <Queue /> : null}
       {section === "backup" ? <Backups /> : null}
@@ -279,6 +276,17 @@ function Backups() {
             <Badge tone={record.local_file_deleted ? "neutral" : record.state === "verified" ? "good" : record.state === "failed" ? "bad" : "info"}>{backupStateLabel(record.state, record.local_file_deleted)}</Badge>
             <span className="flex-1">{formatDateTime(record.completed_at ?? record.created_at)}{record.automatic ? <span className="ml-2 text-text-3">Automatisk</span> : null}</span>
             <span className="tabular text-text-3">{formatBytes(record.size_bytes)}</span>
+            {record.state === "verified" && (!record.local_file_deleted || confirmedExternalCopy(record)) ? (
+              <a
+                href={backupDownloadHref(record.id)}
+                download={record.filename ?? ""}
+                aria-label={`Hent backup fra ${formatDateTime(record.completed_at ?? record.created_at)}`}
+                className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-xs font-medium text-text transition-colors hover:bg-surface-2 sm:h-8"
+              >
+                <Download aria-hidden className="size-3.5" />
+                Hent fil
+              </a>
+            ) : null}
             {(!record.local_file_deleted || confirmedExternalCopy(record)) && externalCopyState(record, b.offsite.configured) !== "not_configured" ? (
               <div className="flex w-full flex-wrap items-center justify-between gap-2 text-text-2">
                 <span>{externalCopyLabel(externalCopyState(record, b.offsite.configured))}</span>
