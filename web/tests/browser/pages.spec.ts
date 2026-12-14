@@ -36,6 +36,7 @@ const pages: Array<[string, string]> = [
   ["/system/reparationer", "System"],
   ["/system/aktivitet", "System"],
   ["/fejl", "Fejllog"],
+  ["/fejlrapporter", "Fejlrapporter"],
 ]
 
 for (const [path, heading] of pages) {

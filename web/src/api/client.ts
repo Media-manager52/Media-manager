@@ -521,3 +521,14 @@ export type CatalogProfile = {
 export const loadCatalogs = (signal?: AbortSignal) => requestJSON<CatalogProfile[]>("/api/v1/system/catalogs?summary=true", { signal })
 export const loadCatalogRow = (profile: string, id: string, signal?: AbortSignal) => requestJSON<CatalogRow>(`/api/v1/system/catalogs/${encodeURIComponent(profile)}/rows/${encodeURIComponent(id)}`, { signal })
 export const buildCatalog = (profile: string) => requestJSON<{ profile: string }>(`/api/v1/system/catalogs/${encodeURIComponent(profile)}/refresh`, { method: "POST" })
+
+export type APISupportCategory = "danish_audio" | "danish_subtitles" | "stutters" | "wrong_title" | "poor_quality" | "other"
+export type APISupportTicket = {
+  id: string; viewer: string; profile: string; title: string; imdb?: string; kind?: string; season?: number; episode?: number
+  category: APISupportCategory; message: string; telemetry: Record<string, unknown>; status: "open" | "resolved"; reply: string
+  created_at: string; resolved_at?: string
+}
+export const loadSupportTickets = (status: "" | "open" | "resolved", signal?: AbortSignal) =>
+  requestJSON<APISupportTicket[]>(`/api/v1/support/tickets${status ? `?status=${status}` : ""}`, { signal })
+export const resolveSupportTicket = (id: string, reply: string) =>
+  requestJSON<APISupportTicket>(`/api/v1/support/tickets/${encodeURIComponent(id)}/resolve`, { method: "POST", body: JSON.stringify({ reply }) })

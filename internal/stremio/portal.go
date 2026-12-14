@@ -1,6 +1,8 @@
 package stremio
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"html/template"
 	"net/http"
@@ -29,8 +31,13 @@ var portalDevices = []struct{ Code, Label string }{
 }
 
 type portalWatch struct {
-	Title, Detail, When string
-	Done                bool
+	ID, Title, Detail, When string
+	Done                    bool
+}
+
+type portalCase struct {
+	Title, Category, When, Reply string
+	Resolved                     bool
 }
 
 type portalView struct {
@@ -43,6 +50,9 @@ type portalView struct {
 	Ends                                       string
 	Watches                                    []portalWatch
 	HistoryDays                                int
+	CanReport                                  bool
+	Categories                                 []struct{ Code, Label string }
+	Cases                                      []portalCase
 }
 
 var portalPage = template.Must(template.New("portal").Parse(`<!doctype html>
@@ -59,7 +69,7 @@ p{color:#b8cfc2;margin:.4em 0}ol{padding-left:1.2em;color:#b8cfc2}li{margin:.3em
 input[readonly]{width:100%;padding:11px;border:1px solid #2c5a42;border-radius:10px;background:#08100c;color:#e7f2ec;font:13px ui-monospace,monospace}
 .qr{display:flex;gap:18px;align-items:center;flex-wrap:wrap}.qr svg{width:170px;height:170px;background:#fff;border-radius:12px;padding:8px;flex:none}
 a{color:#8fe0b4}.btn{display:inline-block;margin-top:10px;padding:10px 16px;border-radius:10px;background:#3fbf7f;color:#04140b;font-weight:700;text-decoration:none;border:0;font-size:1rem;cursor:pointer}
-label{display:block;margin:10px 0 4px;font-weight:600}select{width:100%;padding:10px;border-radius:10px;border:1px solid #2c5a42;background:#08100c;color:#e7f2ec;font-size:1rem}
+label{display:block;margin:10px 0 4px;font-weight:600}textarea{width:100%;padding:10px;border-radius:10px;border:1px solid #2c5a42;background:#08100c;color:#e7f2ec;font:inherit}select{width:100%;padding:10px;border-radius:10px;border:1px solid #2c5a42;background:#08100c;color:#e7f2ec;font-size:1rem}
 .ok{background:#16402b;border:1px solid #2f8a5c;color:#c9f5dd;padding:10px 14px;border-radius:10px}.bad{background:#4a1d1d;border:1px solid #8a2f2f;color:#f5c9c9;padding:10px 14px;border-radius:10px}
 ul.w{list-style:none;padding:0;margin:0}ul.w li{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid #1f3a2b}ul.w li:first-child{border-top:0}
 .muted{color:#86a394;font-size:.9rem}
@@ -92,9 +102,14 @@ ul.w{list-style:none;padding:0;margin:0}ul.w li{display:flex;justify-content:spa
 </section>
 
 <section aria-labelledby="watched"><h2 id="watched">Det har du set</h2>
-{{if .Watches}}<ul class="w">{{range .Watches}}<li><span><strong>{{.Title}}</strong>{{if .Detail}} <span class="muted">{{.Detail}}</span>{{end}}</span><span class="muted">{{if .Done}}Set{{else}}Påbegyndt{{end}} · {{.When}}</span></li>{{end}}</ul>
+{{if .Watches}}<ul class="w">{{range .Watches}}<li><div style="flex:1"><div style="display:flex;justify-content:space-between;gap:12px"><span><strong>{{.Title}}</strong>{{if .Detail}} <span class="muted">{{.Detail}}</span>{{end}}</span><span class="muted">{{if .Done}}Set{{else}}Påbegyndt{{end}} · {{.When}}</span></div>
+{{if $.CanReport}}<details><summary class="muted" style="cursor:pointer">Rapportér et problem</summary><form method="post" style="margin-top:6px"><input type="hidden" name="action" value="report"><input type="hidden" name="session" value="{{.ID}}">
+<label for="c-{{.ID}}">Hvad var galt?</label><select id="c-{{.ID}}" name="category">{{range $.Categories}}<option value="{{.Code}}">{{.Label}}</option>{{end}}</select>
+<label for="m-{{.ID}}">Vil du fortælle mere? (valgfrit)</label><textarea id="m-{{.ID}}" name="message" maxlength="500" rows="2"></textarea>
+<button class="btn" type="submit">Send</button></form></details>{{end}}</div></li>{{end}}</ul>
 {{else}}<p>Du har ikke set noget de sidste {{.HistoryDays}} dage.</p>{{end}}
 </section>
+{{if .Cases}}<section aria-labelledby="cases"><h2 id="cases">Dine sager</h2><ul class="w">{{range .Cases}}<li><div style="flex:1"><div style="display:flex;justify-content:space-between;gap:12px"><span><strong>{{.Title}}</strong> <span class="muted">{{.Category}}</span></span><span class="muted">{{if .Resolved}}Løst{{else}}Vi kigger på det{{end}} · {{.When}}</span></div>{{if .Reply}}<p>{{.Reply}}</p>{{end}}</div></li>{{end}}</ul></section>{{end}}
 </main></html>`))
 
 // servePortal answers <base>/<personal token>/min-side for one person.
@@ -102,6 +117,7 @@ func servePortal(w http.ResponseWriter, r *http.Request, viewers *viewerStore, t
 	switch r.Method {
 	case http.MethodGet, http.MethodHead:
 	case http.MethodPost:
+		r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
 		// The page posts to itself; refuse posts from any other site.
 		if !samePortalOrigin(r) {
 			http.Error(w, "forbidden", http.StatusForbidden)
@@ -113,8 +129,9 @@ func servePortal(w http.ResponseWriter, r *http.Request, viewers *viewerStore, t
 		return
 	}
 	saved, failed := "", ""
-	if r.Method == http.MethodPost {
-		r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
+	if r.Method == http.MethodPost && r.PostFormValue("action") == "report" {
+		saved, failed = portalReport(r, viewers, tracker, viewer)
+	} else if r.Method == http.MethodPost {
 		device, dolbyVision := r.PostFormValue("device"), r.PostFormValue("dolby_vision")
 		if !ValidDevice(device) || !ValidDolbyVision(dolbyVision) {
 			failed = "Det valg findes ikke. Prøv igen."
@@ -142,6 +159,10 @@ func servePortal(w http.ResponseWriter, r *http.Request, viewers *viewerStore, t
 	}
 	if tracker != nil {
 		view.Watches = portalWatches(tracker, viewer, time.Now())
+	}
+	if viewers.support != nil {
+		view.CanReport, view.Categories = true, supportCategories
+		view.Cases = portalCases(r.Context(), viewers.support, viewer)
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
@@ -184,7 +205,7 @@ func portalWatches(tracker *playbackTracker, viewer Viewer, now time.Time) []por
 			continue
 		}
 		seen[key] = true
-		watch := portalWatch{Title: s.Title, When: danishDay(s.LastActivity, now)}
+		watch := portalWatch{ID: portalSessionID(s), Title: s.Title, When: danishDay(s.LastActivity, now)}
 		if s.Season > 0 || s.Episode > 0 {
 			watch.Detail = fmt.Sprintf("sæson %d, afsnit %d", s.Season, s.Episode)
 		} else if s.Year > 0 {
@@ -230,4 +251,64 @@ func qrSVG(text string) template.HTML {
 	}
 	// Only digits and path letters are written into the markup.
 	return template.HTML(fmt.Sprintf(`<svg role="img" aria-label="QR-kode med din adresse" viewBox="-2 -2 %d %d" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges"><path fill="#000" d="%s"/></svg>`, code.Size+4, code.Size+4, path.String()))
+}
+
+// portalSessionID names one of the person's own playbacks in a report form.
+func portalSessionID(s PlaybackSession) string {
+	if s.RecordID != "" {
+		return s.RecordID
+	}
+	return s.ID
+}
+
+// portalReport files a report about one of the person's own playbacks. The
+// details come from the server's record; the form only says which one.
+func portalReport(r *http.Request, viewers *viewerStore, tracker *playbackTracker, viewer Viewer) (saved, failed string) {
+	if viewers.support == nil || tracker == nil {
+		return "", "Det kan ikke lade sig gøre lige nu."
+	}
+	category, message, id := r.PostFormValue("category"), strings.TrimSpace(r.PostFormValue("message")), r.PostFormValue("session")
+	if supportCategoryLabel(category) == "" || len([]rune(message)) > 500 || id == "" {
+		return "", "Vælg hvad der var galt, og prøv igen."
+	}
+	live, history := tracker.snapshot()
+	for _, s := range append(live, history...) {
+		if portalSessionID(s) != id || !s.belongsTo(viewer.ID, viewer.Name) {
+			continue
+		}
+		report := SupportReport{
+			ViewerID: viewer.ID, Viewer: viewer.Name, Profile: addonProfile(viewer.Profile), SessionID: id,
+			Title: s.Title, IMDb: s.IMDb, Kind: s.Kind, Season: s.Season, Episode: s.Episode,
+			Category: category, Message: message, Telemetry: sessionTelemetry(s),
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		defer cancel()
+		switch err := viewers.support.Report(ctx, report); {
+		case errors.Is(err, ErrSupportLimit):
+			return "", "Du har sendt mange beskeder i dag. Prøv igen i morgen."
+		case err != nil:
+			return "", "Beskeden kunne ikke sendes lige nu. Prøv igen om lidt."
+		}
+		return "Tak! Vi har fået din besked om " + s.Title + ".", ""
+	}
+	return "", "Den afspilning kunne ikke findes. Prøv igen."
+}
+
+func portalCases(ctx context.Context, support SupportBackend, viewer Viewer) []portalCase {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	statuses, err := support.ForViewer(ctx, viewer.ID, viewer.Name, addonProfile(viewer.Profile))
+	if err != nil {
+		return nil
+	}
+	now := time.Now()
+	cases := make([]portalCase, 0, len(statuses))
+	for _, status := range statuses {
+		title := status.Title
+		if status.Season > 0 || status.Episode > 0 {
+			title += fmt.Sprintf(" S%dE%d", status.Season, status.Episode)
+		}
+		cases = append(cases, portalCase{Title: title, Category: supportCategoryLabel(status.Category), When: danishDay(status.CreatedAt, now), Reply: status.Reply, Resolved: status.Status == "resolved"})
+	}
+	return cases
 }

@@ -76,6 +76,7 @@ type stremioBackends struct {
 	Playback      stremio.PlaybackBackend
 	ReleaseHealth stremio.ReleaseHealthBackend
 	Library       stremio.LibraryBackend
+	Support       stremio.SupportBackend
 }
 
 // startStremioAddon runs the built-in addon on its own listener when
@@ -98,6 +99,7 @@ func startStremioAddon(ctx context.Context, api http.Handler, ownerToken, player
 		Secrets:              secrets,
 		ViewerBackend:        backends.Viewers,
 		PlaybackBackend:      backends.Playback,
+		SupportBackend:       backends.Support,
 		ReleaseHealthBackend: backends.ReleaseHealth,
 		LibraryBackend:       backends.Library,
 	})
