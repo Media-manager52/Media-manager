@@ -6,6 +6,7 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ### Added
 
+- Stremio/Nuvio playback history (including Stream Doctor telemetry: `indexer`, `ttfb_ms`, `peak_bits_per_second`, `failure_code`) and Usenet release health (`blocked`/`dead`/`probed`) now persist in PostgreSQL (`streamingstore`, schema v76) via non-blocking async writers outside hot playback locks, with automatic one-time import from `playback-history.json` and `release-health.json` (`*.migrated.bak`).
 - Personal Stremio/Nuvio viewers and shared-link settings now persist in PostgreSQL (`accountstore`, schema v75) with AES-256-GCM sealed tokens, O(1) SHA-256 token lookup, S17 restore-verified backup coverage, and automatic one-time import from `viewers.json` (preserved as `viewers.json.migrated.bak`).
 - Verified database backups under **System → Backup** now offer a direct download link (`GET /api/v1/backups/{id}/download`, including off-site fallback when the local file was pruned).
 - **Afspilning** now supports a 90-day history window in addition to 24 hours, 7 days and 30 days.

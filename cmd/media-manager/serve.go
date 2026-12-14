@@ -131,7 +131,12 @@ func serve(store *postgres.Store) error {
 	mdblistKey := func(ctx context.Context) (string, error) {
 		return websiteSecret(ctx, store, resolveSecret, "mdblist")
 	}
-	serveErr := serveHTTP(api, ownerToken, playerToken, stremio.Secrets{TMDBToken: metadata.TMDB.AccessToken, MDBListKey: mdblistKey}, newPGViewerBackend(store, integrationSecrets), stremioInfo, stopWorker)
+	backends := stremioBackends{
+		Viewers:       newPGViewerBackend(store, integrationSecrets),
+		Playback:      newPGPlaybackBackend(store),
+		ReleaseHealth: newPGReleaseHealthBackend(store),
+	}
+	serveErr := serveHTTP(api, ownerToken, playerToken, stremio.Secrets{TMDBToken: metadata.TMDB.AccessToken, MDBListKey: mdblistKey}, backends, stremioInfo, stopWorker)
 	stopWorker()
 	if waitBackground != nil {
 		waitBackground()
@@ -199,7 +204,7 @@ func newViewerStreaming(store *postgres.Store, scheduler *indexers.Scheduler, re
 // serveHTTP answers the API (and the website with WEB_ROOT) on LISTEN_ADDR,
 // starts the built-in Stremio addon on its own listener, and shuts both down
 // on SIGINT or SIGTERM.
-func serveHTTP(api *httpapi.Server, ownerToken, playerToken string, secrets stremio.Secrets, viewerBackend stremio.ViewerBackend, stremioInfo *httpapi.StremioAddon, stopWorker context.CancelFunc) error {
+func serveHTTP(api *httpapi.Server, ownerToken, playerToken string, secrets stremio.Secrets, backends stremioBackends, stremioInfo *httpapi.StremioAddon, stopWorker context.CancelFunc) error {
 	address := os.Getenv("LISTEN_ADDR")
 	if address == "" {
 		address = "0.0.0.0:8080"
@@ -215,7 +220,7 @@ func serveHTTP(api *httpapi.Server, ownerToken, playerToken string, secrets stre
 	addonContext, stopAddon := context.WithCancel(context.Background())
 	waitAddon := func() {}
 	// The built-in Stremio/Nuvio addon calls the API handler in-process.
-	if addon, wait, err := startStremioAddon(addonContext, api.Handler(), ownerToken, playerToken, secrets, viewerBackend, stremioInfo); addon != nil {
+	if addon, wait, err := startStremioAddon(addonContext, api.Handler(), ownerToken, playerToken, secrets, backends, stremioInfo); addon != nil {
 		api.SetStremio(addon)
 		waitAddon = wait
 	} else if err != nil {

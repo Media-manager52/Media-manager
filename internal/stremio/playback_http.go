@@ -155,12 +155,15 @@ func parseResponseTotalSize(code int, header http.Header) int64 {
 // countingWriter reports every byte of a successful video answer to the tracker.
 type countingWriter struct {
 	http.ResponseWriter
-	status  int
-	sent    int64
-	sized   bool
-	onTotal func(total int64)
-	report  func(sent int64, done bool)
-	last    time.Time
+	status      int
+	sent        int64
+	sized       bool
+	startedAt   time.Time
+	firstByte   bool
+	onTotal     func(total int64)
+	onFirstByte func(ttfbMs int64)
+	report      func(sent int64, done bool)
+	last        time.Time
 }
 
 func (writer *countingWriter) noteSize() {
@@ -188,6 +191,14 @@ func (writer *countingWriter) Write(data []byte) (int, error) {
 	}
 	n, err := writer.ResponseWriter.Write(data)
 	if writer.status == http.StatusOK || writer.status == http.StatusPartialContent {
+		if !writer.firstByte && n > 0 {
+			writer.firstByte = true
+			if writer.onFirstByte != nil && !writer.startedAt.IsZero() {
+				if ms := time.Since(writer.startedAt).Milliseconds(); ms >= 0 {
+					writer.onFirstByte(max(ms, 1))
+				}
+			}
+		}
 		writer.sent += int64(n)
 		// Reporting takes the tracker's lock; once a second is enough for a
 		// live view and keeps big copies fast.

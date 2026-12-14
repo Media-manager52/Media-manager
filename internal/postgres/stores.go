@@ -9,6 +9,7 @@ import (
 	"github.com/media-manager/media-manager/internal/postgres/importliststore"
 	"github.com/media-manager/media-manager/internal/postgres/notificationstore"
 	"github.com/media-manager/media-manager/internal/postgres/servarrstore"
+	"github.com/media-manager/media-manager/internal/postgres/streamingstore"
 )
 
 // Store is the one storage entry point callers use. Subjects that stand on
@@ -23,6 +24,7 @@ type Store struct {
 
 	backupstore.Backups
 	accountstore.Accounts
+	streamingstore.Streaming
 	notificationstore.Notifications
 	importliststore.ImportLists
 	servarrstore.ServarrViews
@@ -35,6 +37,7 @@ func newStore(pool *pgxpool.Pool) *Store {
 		Pool:          pool,
 		Backups:       backupstore.Backups{Pool: pool},
 		Accounts:      accountstore.Accounts{Pool: pool},
+		Streaming:     streamingstore.Streaming{Pool: pool},
 		Notifications: notificationstore.Notifications{Pool: pool},
 		ImportLists:   importliststore.ImportLists{Pool: pool},
 		ServarrViews:  servarrstore.ServarrViews{Pool: pool},
@@ -47,6 +50,8 @@ type BackupRecord = backupstore.BackupRecord
 
 type StreamingViewerRecord = accountstore.StreamingViewerRecord
 type StreamingAddonSettings = accountstore.StreamingAddonSettings
+type PlaybackHistoryRecord = streamingstore.PlaybackHistoryRecord
+type ReleaseHealthRecord = streamingstore.ReleaseHealthRecord
 
 var (
 	ErrStreamingViewerExists   = accountstore.ErrViewerExists

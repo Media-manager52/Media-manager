@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 const addonVersion = "3.14.0"
@@ -184,7 +185,13 @@ func newProfileHandler(viewers *viewerStore, tracker *playbackTracker, profiles 
 					usenet.noteProgress(id, tracker, key, viewer)
 				}
 			}
-			counter := &countingWriter{ResponseWriter: w, onTotal: func(total int64) { tracker.noteFileSize(key, total) }, report: report}
+			counter := &countingWriter{
+				ResponseWriter: w,
+				startedAt:      time.Now(),
+				onTotal:        func(total int64) { tracker.noteFileSize(key, total) },
+				onFirstByte:    func(ttfbMs int64) { tracker.noteTTFB(key, ttfbMs) },
+				report:         report,
+			}
 			defer func() { report(counter.sent, true) }()
 			w = counter
 		}

@@ -90,6 +90,8 @@ type usenetService struct {
 	preparedSizes  map[string]int64 // real file size by prepared path
 	sizing         map[string]bool  // prepared paths being measured
 	healthPath     string
+	healthBackend  ReleaseHealthBackend
+	healthWriter   *healthPersistQueue
 	blocked        map[string]time.Time
 	dead           map[string]time.Time
 	probed         map[string]time.Time
@@ -267,6 +269,9 @@ func releaseHealthKey(release usenetRelease) string {
 }
 func (u *usenetService) loadHealth() {
 	u.healthPath = filepath.Join(u.a.cfg.UsenetStateDir, "release-health.json")
+	if u.loadHealthFromBackend() {
+		return
+	}
 	raw, err := os.ReadFile(u.healthPath)
 	if err == nil {
 		var data struct {
@@ -304,6 +309,9 @@ func (u *usenetService) loadHealth() {
 	}
 }
 func (u *usenetService) saveHealthLocked() {
+	if u.healthBackend != nil {
+		return
+	}
 	for key, at := range u.blocked {
 		if time.Since(at) >= blockedReleaseTTL {
 			delete(u.blocked, key)
@@ -356,11 +364,13 @@ func (u *usenetService) markReleaseDead(key, indexer, title string) {
 	if title == "" || key == "" {
 		return
 	}
+	now := time.Now()
 	u.mu.Lock()
-	u.dead[key] = time.Now()
+	u.dead[key] = now
 	delete(u.probed, key)
 	u.saveHealthLocked()
 	u.mu.Unlock()
+	u.persistHealthUpsert(key, "dead", indexer, title, now, deadReleaseTTL)
 	if u.a != nil {
 		u.a.invalidateRelease(title)
 	}
@@ -370,12 +380,17 @@ func (u *usenetService) clearDead(key string) {
 	if key == "" {
 		return
 	}
+	removed := false
 	u.mu.Lock()
 	if _, ok := u.dead[key]; ok {
 		delete(u.dead, key)
+		removed = true
 		u.saveHealthLocked()
 	}
 	u.mu.Unlock()
+	if removed {
+		u.persistHealthDelete(key)
+	}
 }
 
 // recordPrepareOutcome classifies a finished preparation even when the
@@ -405,11 +420,13 @@ func (u *usenetService) blockRelease(key, indexer, title string) {
 	if title == "" || key == "" {
 		return
 	}
+	now := time.Now()
 	u.mu.Lock()
-	u.blocked[key] = time.Now()
+	u.blocked[key] = now
 	delete(u.probed, key)
 	u.saveHealthLocked()
 	u.mu.Unlock()
+	u.persistHealthUpsert(key, "blocked", indexer, title, now, blockedReleaseTTL)
 	if u.a != nil {
 		u.a.invalidateRelease(title)
 	}
@@ -419,11 +436,13 @@ func (u *usenetService) markReleaseHealthy(key string) {
 	if key == "" {
 		return
 	}
+	now := time.Now()
 	u.mu.Lock()
 	delete(u.blocked, key)
-	u.probed[key] = time.Now()
+	u.probed[key] = now
 	u.saveHealthLocked()
 	u.mu.Unlock()
+	u.persistHealthUpsert(key, "probed", "", "", now, probedReleaseTTL)
 }
 
 // errDeadRelease marks a release whose articles are gone from Usenet
@@ -556,7 +575,10 @@ func newUsenet(a *addon) *usenetService {
 	if !a.cfg.UsenetEnabled {
 		return nil
 	}
-	u := &usenetService{a: a, streams: map[string]*preparedStream{}, choices: map[string]choiceInfo{}, preparedTitles: map[string]string{}, preparedSizes: map[string]int64{}, sizing: map[string]bool{}, blocked: map[string]time.Time{}, dead: map[string]time.Time{}, probed: map[string]time.Time{}, inflight: map[string]bool{}, client: &http.Client{Timeout: 130 * time.Second, Transport: mediaManagerTransport(a), CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}}
+	u := &usenetService{a: a, healthBackend: a.cfg.ReleaseHealth, streams: map[string]*preparedStream{}, choices: map[string]choiceInfo{}, preparedTitles: map[string]string{}, preparedSizes: map[string]int64{}, sizing: map[string]bool{}, blocked: map[string]time.Time{}, dead: map[string]time.Time{}, probed: map[string]time.Time{}, inflight: map[string]bool{}, client: &http.Client{Timeout: 130 * time.Second, Transport: mediaManagerTransport(a), CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}}
+	if u.healthBackend != nil {
+		u.healthWriter = newHealthPersistQueue(u.healthBackend, u.healthProfile())
+	}
 	u.loadPreparedTitles()
 	u.loadHealth()
 	u.loadWatchHistory()
