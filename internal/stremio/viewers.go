@@ -122,10 +122,7 @@ func (store *viewerStore) importLegacyFile(ctx context.Context) error {
 	if err := json.Unmarshal(raw, &file); err != nil {
 		return fmt.Errorf("parse %s: %w", store.path, err)
 	}
-	imported, ran, err := store.backend.ImportLegacy(ctx, ViewerState{
-		Viewers:             file.Viewers,
-		SharedLinksDisabled: file.SharedLinksDisabled,
-	})
+	imported, ran, err := store.backend.ImportLegacy(ctx, ViewerState(file))
 	if err != nil {
 		return err
 	}
