@@ -48,10 +48,12 @@ type StremioControl interface {
 	CatalogProfiles(context.Context, bool) ([]stremio.CatalogProfile, error)
 	StartCatalog(string, func() error) error
 	Playback(liveOnly bool) (live, history []stremio.PlaybackSession)
+	PlaybackShield() stremio.PlaybackShieldStatus
+	TerminatePlayback(sessionID string) (found bool, cancelled int)
 	ClearSharedPlaybackHistory() int
 	Viewers() []stremio.ViewerLink
 	AddViewer(name, profile string) (stremio.ViewerLink, error)
-	UpdateViewer(name string, newName, dolbyVision, device *string) (stremio.ViewerLink, error)
+	UpdateViewer(name string, newName, dolbyVision, device *string, maxStreams *int) (stremio.ViewerLink, error)
 	RemoveViewer(name string) error
 	SharedLinksEnabled() bool
 	SetSharedLinksEnabled(enabled bool) error
@@ -63,8 +65,9 @@ func (server *Server) SetStremio(control StremioControl) {
 }
 
 type playbackView struct {
-	Live    []stremio.PlaybackSession `json:"live"`
-	History []stremio.PlaybackSession `json:"history"`
+	Live    []stremio.PlaybackSession     `json:"live"`
+	History []stremio.PlaybackSession     `json:"history"`
+	Shield  *stremio.PlaybackShieldStatus `json:"shield,omitempty"`
 }
 
 type stremioViewerInput struct {
@@ -104,7 +107,38 @@ func (server *Server) stremioPlayback(writer http.ResponseWriter, request *http.
 	if live == nil {
 		live = []stremio.PlaybackSession{}
 	}
-	writeJSON(writer, http.StatusOK, dataEnvelope{Data: playbackView{Live: live, History: recent}})
+	view := playbackView{Live: live, History: recent}
+	if !liveOnly {
+		shield := server.stremio.PlaybackShield()
+		view.Shield = &shield
+	}
+	writeJSON(writer, http.StatusOK, dataEnvelope{Data: view})
+}
+
+type terminatePlaybackInput struct {
+	SessionID string `json:"session_id"`
+}
+
+type terminatePlaybackResult struct {
+	Terminated        bool `json:"terminated"`
+	CancelledRequests int  `json:"cancelled_requests"`
+}
+
+func (server *Server) terminateStremioPlayback(writer http.ResponseWriter, request *http.Request) {
+	if !server.requireStremio(writer) {
+		return
+	}
+	var input terminatePlaybackInput
+	if err := decodeJSON(request, &input, 4<<10); err != nil || input.SessionID == "" {
+		writeError(writer, http.StatusBadRequest, "invalid_json", "request body must specify session_id")
+		return
+	}
+	found, cancelled := server.stremio.TerminatePlayback(input.SessionID)
+	if !found {
+		writeError(writer, http.StatusNotFound, "not_found", "no active playback session with that id")
+		return
+	}
+	writeJSON(writer, http.StatusOK, dataEnvelope{Data: terminatePlaybackResult{Terminated: true, CancelledRequests: cancelled}})
 }
 
 func (server *Server) listStremioViewers(writer http.ResponseWriter, _ *http.Request) {
@@ -163,6 +197,8 @@ type stremioViewerRename struct {
 	DolbyVision *string `json:"dolby_vision,omitempty"`
 	// Device sets playback preference. An empty string restores automatic ordering.
 	Device *string `json:"device,omitempty"`
+	// MaxConcurrentStreams limits simultaneous active watches for this viewer (0 = unlimited, 1-20).
+	MaxConcurrentStreams *int `json:"max_concurrent_streams,omitempty"`
 }
 
 func (server *Server) renameStremioViewer(writer http.ResponseWriter, request *http.Request) {
@@ -170,8 +206,8 @@ func (server *Server) renameStremioViewer(writer http.ResponseWriter, request *h
 		return
 	}
 	var input stremioViewerRename
-	if err := decodeJSON(request, &input, 4<<10); err != nil || (input.Name == nil && input.DolbyVision == nil && input.Device == nil) {
-		writeError(writer, http.StatusBadRequest, "invalid_json", "provide a name, device or Dolby Vision choice")
+	if err := decodeJSON(request, &input, 4<<10); err != nil || (input.Name == nil && input.DolbyVision == nil && input.Device == nil && input.MaxConcurrentStreams == nil) {
+		writeError(writer, http.StatusBadRequest, "invalid_json", "provide a name, device, Dolby Vision choice or max_concurrent_streams")
 		return
 	}
 	if input.DolbyVision != nil && !stremio.ValidDolbyVision(*input.DolbyVision) {
@@ -182,7 +218,11 @@ func (server *Server) renameStremioViewer(writer http.ResponseWriter, request *h
 		writeError(writer, http.StatusBadRequest, "invalid_device", "device must be 4k, hd, mobile or empty")
 		return
 	}
-	viewer, err := server.stremio.UpdateViewer(request.PathValue("name"), input.Name, input.DolbyVision, input.Device)
+	if input.MaxConcurrentStreams != nil && !stremio.ValidMaxConcurrentStreams(*input.MaxConcurrentStreams) {
+		writeError(writer, http.StatusBadRequest, "invalid_max_concurrent_streams", "max_concurrent_streams must be 0 (unlimited) or between 1 and 20")
+		return
+	}
+	viewer, err := server.stremio.UpdateViewer(request.PathValue("name"), input.Name, input.DolbyVision, input.Device, input.MaxConcurrentStreams)
 	switch {
 	case errors.Is(err, stremio.ErrViewerNotFound):
 		writeError(writer, http.StatusNotFound, "not_found", "no viewer with that name")

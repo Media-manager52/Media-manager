@@ -141,7 +141,10 @@ func (a *addon) completeStreams(ctx context.Context, t target, cacheKey string, 
 		if a.cfg.ReadyFirst && (!a.cfg.MeasureOnOpen || hadReady) {
 			return streams, nil
 		}
-		claimed := a.usenet.prewarmList(t, streams)
+		var claimed string
+		if a.playbackShieldStreams() < 2 {
+			claimed = a.usenet.prewarmList(t, streams)
+		}
 		a.usenet.measureList(t, streams, claimed)
 	}
 	return streams, nil

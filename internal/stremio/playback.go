@@ -1,6 +1,7 @@
 package stremio
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"os"
@@ -90,21 +91,31 @@ type liveSession struct {
 }
 
 type playbackTracker struct {
-	path    string
-	now     func() time.Time
-	backend PlaybackBackend
-	writer  *playbackPersistQueue
+	path           string
+	now            func() time.Time
+	backend        PlaybackBackend
+	writer         *playbackPersistQueue
+	shieldDisabled bool
 
-	mu         sync.Mutex
-	sessions   map[string]*liveSession
-	history    []PlaybackSession
-	pendingOps []playbackPersistOp
-	loaded     bool
-	dirty      bool
+	mu              sync.Mutex
+	sessions        map[string]*liveSession
+	history         []PlaybackSession
+	pendingOps      []playbackPersistOp
+	cancels         map[string]map[uint64]context.CancelFunc
+	nextCancelID    uint64
+	terminatedUntil map[string]time.Time
+	idleWait        chan struct{}
+	loaded          bool
+	dirty           bool
 }
 
 func newPlaybackTracker(path string) *playbackTracker {
-	return &playbackTracker{path: path, now: time.Now, sessions: map[string]*liveSession{}}
+	return &playbackTracker{
+		path:           path,
+		now:            time.Now,
+		shieldDisabled: strings.EqualFold(getenv("PLAYBACK_SHIELD"), "off"),
+		sessions:       map[string]*liveSession{},
+	}
 }
 
 func (tracker *playbackTracker) loadLocked() {
@@ -276,6 +287,7 @@ func (tracker *playbackTracker) begin(key string, viewer requestViewer, info pla
 		}
 		if done {
 			session.open--
+			tracker.notifyIdleLocked(at)
 		}
 		ops := tracker.takePendingOpsLocked()
 		tracker.mu.Unlock()
@@ -588,6 +600,7 @@ func (tracker *playbackTracker) expireLocked(now time.Time) {
 		}
 		tracker.dirty = true
 	}
+	tracker.notifyIdleLocked(now)
 	tracker.pruneAndSaveHistoryLocked(now)
 }
 

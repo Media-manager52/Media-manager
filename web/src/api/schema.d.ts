@@ -1850,8 +1850,8 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Update a viewer’s name, playback device or Dolby Vision setting without changing their address
-         * @description name renames the person; earlier playback moves to the new name (409 viewer_exists for a name already in use). device is 4k, hd, mobile or empty (automatic). It changes stream order and keeps the existing profile and URL. dolby_vision is yes, no or empty (not known): with no, stream cards of measured Dolby Vision profile 5 files (no HDR10 fallback) are left out when the list has others; with yes they are neither marked nor moved. At least one field is required.
+         * Update a viewer’s name, playback device, Dolby Vision setting or concurrent stream limit without changing their address
+         * @description name renames the person; earlier playback moves to the new name (409 viewer_exists for a name already in use). device is 4k, hd, mobile or empty (automatic). It changes stream order and keeps the existing profile and URL. dolby_vision is yes, no or empty (not known): with no, stream cards of measured Dolby Vision profile 5 files (no HDR10 fallback) are left out when the list has others; with yes they are neither marked nor moved. max_concurrent_streams limits simultaneous active watches (0 = unlimited, 1-20). At least one field is required.
          *
          *     Changes Media Manager state or queues local work. Audited.
          */
@@ -2393,7 +2393,7 @@ export interface paths {
         };
         /**
          * Who watches what through the Stremio/Nuvio addon, live and recently
-         * @description live lists active and paused sessions (state playing or paused, smoothed bits_per_second while playing); history lists finished sessions, newest first, at most 1000. viewer is empty for the profile's shared link. Empty lists when the addon is off.
+         * @description live lists active and paused sessions (state playing or paused, smoothed bits_per_second while playing); history lists finished sessions, newest first, at most 1000. viewer is empty for the profile's shared link. shield reports the live Playback Shield QoS state when live_only is false. Empty lists when the addon is off.
          *
          *     No state change and no provider contact. Always safe.
          */
@@ -2423,6 +2423,28 @@ export interface paths {
          *     Changes Media Manager state or queues local work. Audited.
          */
         delete: operations["clearSharedPlaybackHistory"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/playback/terminate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop an active Stremio/Nuvio playback session immediately
+         * @description Cancels in-flight stream transfers for session_id (and its merged live group) and blocks immediate client reconnects for a brief cooldown. 404 not_found when no live session matches; 409 stremio_off when the addon is not running.
+         *
+         *     Changes Media Manager state or queues local work. Audited.
+         */
+        post: operations["terminateStremioPlayback"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3338,6 +3360,7 @@ export interface components {
         PlaybackView: {
             history?: components["schemas"]["Stremio_PlaybackSession"][];
             live?: components["schemas"]["Stremio_PlaybackSession"][];
+            shield?: components["schemas"]["Stremio_PlaybackShieldStatus"];
         };
         PlexAccessInput: {
             apply?: boolean;
@@ -4117,6 +4140,7 @@ export interface components {
         StremioViewerRename: {
             device?: string;
             dolby_vision?: string;
+            max_concurrent_streams?: number;
             name?: string;
         };
         Stremio_CatalogProfile: {
@@ -4180,14 +4204,27 @@ export interface components {
             viewer?: string;
             year?: number;
         };
+        Stremio_PlaybackShieldStatus: {
+            active?: boolean;
+            enabled?: boolean;
+            live_streams?: number;
+        };
         Stremio_ViewerLink: {
             /** Format: date-time */
             created_at?: string;
             device?: string;
             dolby_vision?: string;
             manifest_url?: string;
+            max_concurrent_streams?: number;
             name?: string;
             profile?: string;
+        };
+        TerminatePlaybackInput: {
+            session_id?: string;
+        };
+        TerminatePlaybackResult: {
+            cancelled_requests?: number;
+            terminated?: boolean;
         };
         UpdateImportListInput: {
             enabled?: boolean;
@@ -8636,6 +8673,41 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Envelope"] & {
                         data?: components["schemas"]["SharedHistoryCleared"];
+                    };
+                };
+            };
+            /** @description Error with a stable code. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    terminateStremioPlayback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": WithRequired<components["schemas"]["TerminatePlaybackInput"], "session_id">;
+            };
+        };
+        responses: {
+            /** @description Success. 202 means the work was queued; 204 means an idempotent no-op. */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"] & {
+                        data?: components["schemas"]["TerminatePlaybackResult"];
                     };
                 };
             };

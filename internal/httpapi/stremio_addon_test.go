@@ -18,6 +18,8 @@ type fakeStremioControl struct {
 	sharedCleared int
 	dolbyVision   string
 	device        string
+	maxStreams    int
+	terminatedID  string
 }
 
 func (f *fakeStremioControl) Playback(liveOnly bool) ([]stremio.PlaybackSession, []stremio.PlaybackSession) {
@@ -27,6 +29,16 @@ func (f *fakeStremioControl) Playback(liveOnly bool) ([]stremio.PlaybackSession,
 	}
 	return live, []stremio.PlaybackSession{{ID: "finished", StartedAt: time.Now()}}
 }
+func (f *fakeStremioControl) PlaybackShield() stremio.PlaybackShieldStatus {
+	return stremio.PlaybackShieldStatus{Enabled: true, Active: true, LiveStreams: 1}
+}
+func (f *fakeStremioControl) TerminatePlayback(sessionID string) (bool, int) {
+	if sessionID != "watching" {
+		return false, 0
+	}
+	f.terminatedID = sessionID
+	return true, 2
+}
 func (f *fakeStremioControl) ClearSharedPlaybackHistory() int    { return f.sharedCleared }
 func (f *fakeStremioControl) Viewers() []stremio.ViewerLink      { return nil }
 func (f *fakeStremioControl) SharedLinksEnabled() bool           { return f.sharedEnabled }
@@ -35,7 +47,7 @@ func (f *fakeStremioControl) RemoveViewer(string) error          { return nil }
 func (f *fakeStremioControl) AddViewer(string, string) (stremio.ViewerLink, error) {
 	return stremio.ViewerLink{}, nil
 }
-func (f *fakeStremioControl) UpdateViewer(name string, newName, dolbyVision, device *string) (stremio.ViewerLink, error) {
+func (f *fakeStremioControl) UpdateViewer(name string, newName, dolbyVision, device *string, maxStreams *int) (stremio.ViewerLink, error) {
 	if newName != nil {
 		name = *newName
 	}
@@ -45,7 +57,10 @@ func (f *fakeStremioControl) UpdateViewer(name string, newName, dolbyVision, dev
 	if device != nil {
 		f.device = *device
 	}
-	return stremio.ViewerLink{Name: name, Device: f.device}, nil
+	if maxStreams != nil {
+		f.maxStreams = *maxStreams
+	}
+	return stremio.ViewerLink{Name: name, Device: f.device, MaxConcurrentStreams: f.maxStreams}, nil
 }
 
 func TestStremioViewerDolbyVisionChoice(t *testing.T) {
@@ -86,6 +101,12 @@ func TestStremioViewerDolbyVisionChoice(t *testing.T) {
 	if w := call(`{}`); w.Code != 400 {
 		t.Fatalf("empty patch accepted: %d", w.Code)
 	}
+	if w := call(`{"max_concurrent_streams":2}`); w.Code != 200 || ctrl.maxStreams != 2 || !strings.Contains(w.Body.String(), `"max_concurrent_streams":2`) {
+		t.Fatalf("set max_concurrent_streams: %d %s", w.Code, w.Body)
+	}
+	if w := call(`{"max_concurrent_streams":25}`); w.Code != 400 || !strings.Contains(w.Body.String(), "invalid_max_concurrent_streams") {
+		t.Fatalf("invalid max_concurrent_streams accepted: %d %s", w.Code, w.Body)
+	}
 }
 
 func TestStremioSharedSettingsAndHistoryCleanupRoutes(t *testing.T) {
@@ -123,6 +144,19 @@ func TestStremioSharedSettingsAndHistoryCleanupRoutes(t *testing.T) {
 	rec = call(http.MethodDelete, "/api/v1/system/playback/shared-history", "")
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"removed":7`) {
 		t.Fatalf("DELETE shared-history: status=%d body=%s", rec.Code, rec.Body.String())
+	}
+
+	rec = call(http.MethodPost, "/api/v1/system/playback/terminate", `{"session_id":"watching"}`)
+	if rec.Code != http.StatusOK || ctrl.terminatedID != "watching" || !strings.Contains(rec.Body.String(), `"cancelled_requests":2`) {
+		t.Fatalf("POST terminate: status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	rec = call(http.MethodPost, "/api/v1/system/playback/terminate", `{"session_id":"missing"}`)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("POST terminate missing: status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	rec = call(http.MethodPost, "/api/v1/system/playback/terminate", `{}`)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("POST terminate empty: status=%d body=%s", rec.Code, rec.Body.String())
 	}
 }
 

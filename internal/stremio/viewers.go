@@ -31,8 +31,9 @@ type Viewer struct {
 	CreatedAt time.Time `json:"created_at"`
 	// DolbyVision is whether the person's TV shows Dolby Vision: "yes",
 	// "no" or "" (not known). See viewer_dolby_vision.go.
-	DolbyVision string `json:"dolby_vision,omitempty"`
-	Device      string `json:"device,omitempty"`
+	DolbyVision          string `json:"dolby_vision,omitempty"`
+	Device               string `json:"device,omitempty"`
+	MaxConcurrentStreams int    `json:"max_concurrent_streams,omitempty"`
 }
 
 // ViewerState is the durable snapshot of all personal viewers and the
@@ -48,7 +49,7 @@ type ViewerBackend interface {
 	Load(ctx context.Context) (ViewerState, error)
 	ImportLegacy(ctx context.Context, state ViewerState) (imported int, ran bool, err error)
 	Add(ctx context.Context, viewer Viewer) error
-	Update(ctx context.Context, currentName string, newName, dolbyVision, device *string) (Viewer, error)
+	Update(ctx context.Context, currentName string, newName, dolbyVision, device *string, maxConcurrentStreams *int) (Viewer, error)
 	Remove(ctx context.Context, name string) error
 	SetSharedLinksDisabled(ctx context.Context, disabled bool) error
 }
@@ -399,10 +400,11 @@ type viewerKey struct{}
 // requestViewer is the person (or the shared profile link) a request came
 // through.
 type requestViewer struct {
-	Name        string // "" for the profile's shared link
-	Profile     string
-	DolbyVision string
-	Device      string
+	Name                 string // "" for the profile's shared link
+	Profile              string
+	DolbyVision          string
+	Device               string
+	MaxConcurrentStreams int
 }
 
 func withViewer(ctx context.Context, viewer requestViewer) context.Context {

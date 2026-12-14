@@ -1250,6 +1250,9 @@
               "$ref": "#/components/schemas/Stremio_PlaybackSession"
             },
             "type": "array"
+          },
+          "shield": {
+            "$ref": "#/components/schemas/Stremio_PlaybackShieldStatus"
           }
         },
         "type": "object"
@@ -3405,6 +3408,9 @@
           "dolby_vision": {
             "type": "string"
           },
+          "max_concurrent_streams": {
+            "type": "integer"
+          },
           "name": {
             "type": "string"
           }
@@ -3588,6 +3594,20 @@
         },
         "type": "object"
       },
+      "Stremio_PlaybackShieldStatus": {
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "live_streams": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "Stremio_ViewerLink": {
         "properties": {
           "created_at": {
@@ -3603,11 +3623,33 @@
           "manifest_url": {
             "type": "string"
           },
+          "max_concurrent_streams": {
+            "type": "integer"
+          },
           "name": {
             "type": "string"
           },
           "profile": {
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "TerminatePlaybackInput": {
+        "properties": {
+          "session_id": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "TerminatePlaybackResult": {
+        "properties": {
+          "cancelled_requests": {
+            "type": "integer"
+          },
+          "terminated": {
+            "type": "boolean"
           }
         },
         "type": "object"
@@ -9101,7 +9143,7 @@
         "x-mm-effect": "write"
       },
       "patch": {
-        "description": "name renames the person; earlier playback moves to the new name (409 viewer_exists for a name already in use). device is 4k, hd, mobile or empty (automatic). It changes stream order and keeps the existing profile and URL. dolby_vision is yes, no or empty (not known): with no, stream cards of measured Dolby Vision profile 5 files (no HDR10 fallback) are left out when the list has others; with yes they are neither marked nor moved. At least one field is required.\n\nChanges Media Manager state or queues local work. Audited.",
+        "description": "name renames the person; earlier playback moves to the new name (409 viewer_exists for a name already in use). device is 4k, hd, mobile or empty (automatic). It changes stream order and keeps the existing profile and URL. dolby_vision is yes, no or empty (not known): with no, stream cards of measured Dolby Vision profile 5 files (no HDR10 fallback) are left out when the list has others; with yes they are neither marked nor moved. max_concurrent_streams limits simultaneous active watches (0 = unlimited, 1-20). At least one field is required.\n\nChanges Media Manager state or queues local work. Audited.",
         "operationId": "renameStremioViewer",
         "parameters": [
           {
@@ -9157,7 +9199,7 @@
             "description": "Error with a stable code."
           }
         },
-        "summary": "Update a viewer’s name, playback device or Dolby Vision setting without changing their address",
+        "summary": "Update a viewer’s name, playback device, Dolby Vision setting or concurrent stream limit without changing their address",
         "tags": [
           "settings"
         ],
@@ -10606,7 +10648,7 @@
     },
     "/api/v1/system/playback": {
       "get": {
-        "description": "live lists active and paused sessions (state playing or paused, smoothed bits_per_second while playing); history lists finished sessions, newest first, at most 1000. viewer is empty for the profile's shared link. Empty lists when the addon is off.\n\nNo state change and no provider contact. Always safe.",
+        "description": "live lists active and paused sessions (state playing or paused, smoothed bits_per_second while playing); history lists finished sessions, newest first, at most 1000. viewer is empty for the profile's shared link. shield reports the live Playback Shield QoS state when live_only is false. Empty lists when the addon is off.\n\nNo state change and no provider contact. Always safe.",
         "operationId": "stremioPlayback",
         "parameters": [
           {
@@ -10709,6 +10751,69 @@
           }
         },
         "summary": "Remove finished playback history entries recorded on a shared link",
+        "tags": [
+          "system"
+        ],
+        "x-mm-auth": "owner",
+        "x-mm-effect": "write"
+      }
+    },
+    "/api/v1/system/playback/terminate": {
+      "post": {
+        "description": "Cancels in-flight stream transfers for session_id (and its merged live group) and blocks immediate client reconnects for a brief cooldown. 404 not_found when no live session matches; 409 stremio_off when the addon is not running.\n\nChanges Media Manager state or queues local work. Audited.",
+        "operationId": "terminateStremioPlayback",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/TerminatePlaybackInput"
+                  }
+                ],
+                "required": [
+                  "session_id"
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "2XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/TerminatePlaybackResult"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success. 202 means the work was queued; 204 means an idempotent no-op."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error with a stable code."
+          }
+        },
+        "summary": "Stop an active Stremio/Nuvio playback session immediately",
         "tags": [
           "system"
         ],

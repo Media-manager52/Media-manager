@@ -349,13 +349,32 @@ type ViewerLink struct {
 	CreatedAt   time.Time `json:"created_at"`
 	// DolbyVision is "yes", "no" or "" (not known): whether the person's
 	// TV shows Dolby Vision.
-	DolbyVision string `json:"dolby_vision"`
-	Device      string `json:"device"`
+	DolbyVision          string `json:"dolby_vision"`
+	Device               string `json:"device"`
+	MaxConcurrentStreams int    `json:"max_concurrent_streams,omitempty"`
 }
 
 // Playback returns the live sessions (newest first) and optionally the finished ones.
 func (server *Server) Playback(liveOnly bool) (live, history []PlaybackSession) {
 	return server.tracker.snapshotFor(liveOnly)
+}
+
+// PlaybackShield reports whether the live QoS Playback Shield is enabled and
+// currently throttling background premeasure/probe bursts.
+func (server *Server) PlaybackShield() PlaybackShieldStatus {
+	if server == nil {
+		return PlaybackShieldStatus{}
+	}
+	return server.tracker.shieldStatus()
+}
+
+// TerminatePlayback immediately aborts active transfers for sessionID and
+// prevents immediate client reconnects for a brief cooldown.
+func (server *Server) TerminatePlayback(sessionID string) (bool, int) {
+	if server == nil || server.tracker == nil {
+		return false, 0
+	}
+	return server.tracker.terminate(sessionID)
 }
 
 // FlushPlayback writes active playback sessions and drains pending release
