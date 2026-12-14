@@ -881,3 +881,68 @@ func TestPremeasureSearchSpacingPreventsConcurrentCollisions(t *testing.T) {
 		t.Fatal("expected cancelled context to abort premeasure search wait")
 	}
 }
+
+const (
+	idUHD    = "5e1d8a64-0000-4000-8000-000000000101"
+	idWeb    = "5e1d8a64-0000-4000-8000-000000000102"
+	idBluRay = "5e1d8a64-0000-4000-8000-000000000103"
+)
+
+func TestPremeasureExploresOneLikelyUploadWithoutADanishHint(t *testing.T) {
+	releases := []usenetRelease{
+		{ID: idUHD, Title: "Film.2019.2160p.BluRay.REMUX-U", Indexer: "One"},
+		{ID: idWeb, Title: "Film.2019.1080p.WEB-DL-W", Indexer: "One"},
+		{ID: idBluRay, Title: "Film.2019.1080p.BluRay.x264-B", Indexer: "Two"},
+	}
+	// Danish speech, although no name says so (like a Nordic Blu-ray).
+	m := &premeasureMM{releases: releases, audio: map[string][]string{idBluRay: {"da", "en"}, idWeb: {"en"}, idUHD: {"en"}}}
+	a := newPremeasureAddon(t, m, "en")
+	a.usenet.exploreLeft.Store(1)
+	result := a.premeasureOne(context.Background(), a.premeasureFilms()[0])
+	if result.Outcome != premeasureCovered || len(result.Attempts) != 1 || !result.Attempts[0].Explored || result.Attempts[0].Release != releases[2].Title {
+		t.Fatalf("Blu-ray 1080p not explored first: %+v", result)
+	}
+	if a.usenet.exploreLeft.Load() != 0 {
+		t.Fatal("budget not used")
+	}
+}
+
+func TestPremeasureExploresAtMostOneUploadPerFilmAndOnlyWithinBudget(t *testing.T) {
+	releases := []usenetRelease{
+		{ID: idWeb, Title: "Film.2019.1080p.WEB-DL-W", Indexer: "One"},
+		{ID: idBluRay, Title: "Film.2019.1080p.BluRay.x264-B", Indexer: "Two"},
+	}
+	m := &premeasureMM{releases: releases, audio: map[string][]string{idBluRay: {"en"}, idWeb: {"da"}}}
+	a := newPremeasureAddon(t, m, "en")
+	a.usenet.exploreLeft.Store(5)
+	result := a.premeasureOne(context.Background(), a.premeasureFilms()[0])
+	if result.Outcome != premeasureMissing || len(result.Attempts) != 1 || !strings.Contains(result.Reason, "den mest sandsynlige blev målt: 1 uden dansk tale") {
+		t.Fatalf("result = %+v", result)
+	}
+	if a.usenet.exploreLeft.Load() != 4 {
+		t.Fatalf("budget = %d", a.usenet.exploreLeft.Load())
+	}
+	// Without budget nothing is measured.
+	b := newPremeasureAddon(t, &premeasureMM{releases: releases[:1], audio: map[string][]string{idWeb: {"da"}}}, "en")
+	if result := b.premeasureOne(context.Background(), b.premeasureFilms()[0]); len(result.Attempts) != 0 || !strings.Contains(result.Reason, "tyder på dansk tale (hverken navn eller indexer)") {
+		t.Fatalf("explored without budget: %+v", result)
+	}
+}
+
+func TestExploreRankSkipsKindsThatRarelyHaveDanishSpeech(t *testing.T) {
+	for title, want := range map[string]bool{
+		"Film.2019.2160p.WEB-DL-U":        false,
+		"Film.2019.1080p.DV.WEB-DL-D":     false,
+		"Film.2019.1080p.Retail.WEB-DL-R": true,
+		"Film.2019.720p.HDTV-H":           true,
+	} {
+		if _, ok := exploreRank(usenetRelease{Title: title}); ok != want {
+			t.Errorf("%s: %v", title, ok)
+		}
+	}
+	retail, _ := exploreRank(usenetRelease{Title: "Film.2019.1080p.Retail.WEB-DL-R"})
+	bluray, _ := exploreRank(usenetRelease{Title: "Film.2019.1080p.BluRay.x264-B"})
+	if !lessKey(retail[:], bluray[:]) {
+		t.Error("retail is not tried before Blu-ray")
+	}
+}

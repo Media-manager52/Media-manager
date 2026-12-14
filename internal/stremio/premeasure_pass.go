@@ -346,6 +346,9 @@ type premeasureAttempt struct {
 	Indexer string   `json:"indexer"`
 	Result  string   `json:"result"`
 	Audio   []string `json:"audio,omitempty"`
+	// Explored marks an upload measured although its name gave no hint of
+	// Danish speech (premeasure_explore.go).
+	Explored bool `json:"explored,omitempty"`
 }
 
 func coveredOutcome(outcome string) bool {
@@ -356,6 +359,7 @@ func coveredOutcome(outcome string) bool {
 // further films until the next run is due.
 func (a *addon) premeasurePass(ctx context.Context, until time.Time) {
 	u := a.usenet
+	u.exploreLeft.Store(premeasureExplorePerRun)
 	films := a.premeasureFilms()
 	report := premeasureReport{Started: time.Now().UTC(), Running: true, Catalog: a.cfg.PremeasureCatalog, Rows: a.premeasureRows(),
 		Depth: a.cfg.PremeasureDepth, Total: len(films), PreparationsByIndexer: map[string]int{}}
