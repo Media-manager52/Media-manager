@@ -20,38 +20,43 @@ import (
 
 // PlaybackSession is one viewer watching one stream.
 type PlaybackSession struct {
-	ID              string     `json:"id"`
-	Viewer          string     `json:"viewer"`
-	Profile         string     `json:"profile"`
-	Kind            string     `json:"kind"`
-	Title           string     `json:"title"`
-	Year            int        `json:"year,omitempty"`
-	Season          int        `json:"season,omitempty"`
-	Episode         int        `json:"episode,omitempty"`
-	IMDb            string     `json:"imdb,omitempty"`
-	Poster          string     `json:"poster,omitempty"`
-	Release         string     `json:"release,omitempty"`
-	Source          string     `json:"source"`
-	Quality         string     `json:"quality,omitempty"`
-	SizeBytes       int64      `json:"size_bytes,omitempty"`
-	PositionBytes   int64      `json:"position_bytes"`
-	DurationSeconds float64    `json:"duration_seconds,omitempty"`
-	BytesSent       int64      `json:"bytes_sent"`
-	BitsPerSecond   int64      `json:"bits_per_second"`
-	State           string     `json:"state"`
-	Device          string     `json:"device,omitempty"`
-	Address         string     `json:"address,omitempty"`
-	StartedAt       time.Time  `json:"started_at"`
-	LastActivity    time.Time  `json:"last_activity"`
-	EndedAt         *time.Time `json:"ended_at,omitempty"`
+	RecordID          string     `json:"record_id,omitempty"`
+	ID                string     `json:"id"`
+	Viewer            string     `json:"viewer"`
+	Profile           string     `json:"profile"`
+	Kind              string     `json:"kind"`
+	Title             string     `json:"title"`
+	Year              int        `json:"year,omitempty"`
+	Season            int        `json:"season,omitempty"`
+	Episode           int        `json:"episode,omitempty"`
+	IMDb              string     `json:"imdb,omitempty"`
+	Poster            string     `json:"poster,omitempty"`
+	Release           string     `json:"release,omitempty"`
+	Source            string     `json:"source"`
+	Indexer           string     `json:"indexer,omitempty"`
+	Quality           string     `json:"quality,omitempty"`
+	SizeBytes         int64      `json:"size_bytes,omitempty"`
+	PositionBytes     int64      `json:"position_bytes"`
+	DurationSeconds   float64    `json:"duration_seconds,omitempty"`
+	BytesSent         int64      `json:"bytes_sent"`
+	BitsPerSecond     int64      `json:"bits_per_second"`
+	PeakBitsPerSecond int64      `json:"peak_bits_per_second,omitempty"`
+	TTFBMs            int64      `json:"ttfb_ms,omitempty"`
+	State             string     `json:"state"`
+	FailureCode       string     `json:"failure_code,omitempty"`
+	Device            string     `json:"device,omitempty"`
+	Address           string     `json:"address,omitempty"`
+	StartedAt         time.Time  `json:"started_at"`
+	LastActivity      time.Time  `json:"last_activity"`
+	EndedAt           *time.Time `json:"ended_at,omitempty"`
 }
 
 // playbackInfo describes what a media path plays.
 type playbackInfo struct {
-	Kind, Title, IMDb, Poster, Release, Source, Quality string
-	Year, Season, Episode                               int
-	SizeBytes                                           int64
-	DurationSeconds                                     float64
+	Kind, Title, IMDb, Poster, Release, Source, Indexer, Quality string
+	Year, Season, Episode                                        int
+	SizeBytes                                                    int64
+	DurationSeconds                                              float64
 }
 
 const (
@@ -85,14 +90,17 @@ type liveSession struct {
 }
 
 type playbackTracker struct {
-	path string
-	now  func() time.Time
+	path    string
+	now     func() time.Time
+	backend PlaybackBackend
+	writer  *playbackPersistQueue
 
-	mu       sync.Mutex
-	sessions map[string]*liveSession
-	history  []PlaybackSession
-	loaded   bool
-	dirty    bool
+	mu         sync.Mutex
+	sessions   map[string]*liveSession
+	history    []PlaybackSession
+	pendingOps []playbackPersistOp
+	loaded     bool
+	dirty      bool
 }
 
 func newPlaybackTracker(path string) *playbackTracker {
@@ -133,11 +141,14 @@ func (tracker *playbackTracker) session(key string) (PlaybackSession, bool) {
 // known reports whether an active, titled live session already tracks key.
 func (tracker *playbackTracker) known(key string) bool {
 	tracker.mu.Lock()
-	defer tracker.mu.Unlock()
 	tracker.loadLocked()
 	tracker.expireLocked(tracker.now())
 	session, ok := tracker.sessions[key]
-	return ok && session.Title != ""
+	known := ok && session.Title != ""
+	ops := tracker.takePendingOpsLocked()
+	tracker.mu.Unlock()
+	tracker.dispatchOps(ops)
+	return known
 }
 
 func fillPlaybackInfoFromSession(info playbackInfo, prev PlaybackSession) playbackInfo {
@@ -167,6 +178,9 @@ func fillPlaybackInfoFromSession(info playbackInfo, prev PlaybackSession) playba
 	}
 	if info.Source == "" {
 		info.Source = prev.Source
+	}
+	if info.Indexer == "" {
+		info.Indexer = prev.Indexer
 	}
 	if info.Quality == "" {
 		info.Quality = prev.Quality
@@ -205,7 +219,7 @@ func (tracker *playbackTracker) begin(key string, viewer requestViewer, info pla
 		session = &liveSession{PlaybackSession: PlaybackSession{
 			ID: key, Viewer: viewer.Name, Profile: viewer.Profile, Kind: info.Kind, Title: info.Title, Year: info.Year,
 			Season: info.Season, Episode: info.Episode, IMDb: info.IMDb, Poster: info.Poster, Release: info.Release,
-			Source: info.Source, Quality: info.Quality, SizeBytes: info.SizeBytes, DurationSeconds: info.DurationSeconds,
+			Source: info.Source, Indexer: info.Indexer, Quality: info.Quality, SizeBytes: info.SizeBytes, DurationSeconds: info.DurationSeconds,
 			StartedAt: now,
 		}, burstStartAt: now}
 		tracker.sessions[key] = session
@@ -214,7 +228,7 @@ func (tracker *playbackTracker) begin(key string, viewer requestViewer, info pla
 			filled := fillPlaybackInfoFromSession(info, session.PlaybackSession)
 			session.Kind, session.Title, session.Year = filled.Kind, filled.Title, filled.Year
 			session.Season, session.Episode, session.IMDb = filled.Season, filled.Episode, filled.IMDb
-			session.Poster, session.Release, session.Source = filled.Poster, filled.Release, filled.Source
+			session.Poster, session.Release, session.Source, session.Indexer = filled.Poster, filled.Release, filled.Source, filled.Indexer
 			session.Quality, session.DurationSeconds = filled.Quality, filled.DurationSeconds
 			if session.SizeBytes == 0 {
 				session.SizeBytes = filled.SizeBytes
@@ -228,12 +242,13 @@ func (tracker *playbackTracker) begin(key string, viewer requestViewer, info pla
 	session.open++
 	session.LastActivity = now
 	session.Device, session.Address = deviceName(r.UserAgent()), clientAddress(r)
+	initOps := tracker.takePendingOpsLocked()
 	tracker.mu.Unlock()
+	tracker.dispatchOps(initOps)
 	var reported int64
 	var retireCheckedAt time.Time
 	return func(sent int64, done bool) {
 		tracker.mu.Lock()
-		defer tracker.mu.Unlock()
 		delta := sent - reported
 		reported = sent
 		at := tracker.now()
@@ -251,6 +266,9 @@ func (tracker *playbackTracker) begin(key string, viewer requestViewer, info pla
 				copy(session.samples, session.samples[cut:])
 				session.samples = session.samples[:remaining]
 			}
+			if bps := sessionBitrate(session, at); bps > session.PeakBitsPerSecond {
+				session.PeakBitsPerSecond = bps
+			}
 			if session.BytesSent >= playbackMinimumBytes && (retireCheckedAt.IsZero() || at.Sub(retireCheckedAt) >= playbackRetireCheckEvery) {
 				retireCheckedAt = at
 				tracker.retireSupersededLocked(key, session)
@@ -259,7 +277,23 @@ func (tracker *playbackTracker) begin(key string, viewer requestViewer, info pla
 		if done {
 			session.open--
 		}
+		ops := tracker.takePendingOpsLocked()
+		tracker.mu.Unlock()
+		tracker.dispatchOps(ops)
 	}
+}
+
+// noteTTFB records time-to-first-byte (ms) on the first video byte written for
+// a session so Stream Doctor can diagnose startup latency.
+func (tracker *playbackTracker) noteTTFB(key string, ttfbMs int64) {
+	if tracker == nil || ttfbMs <= 0 {
+		return
+	}
+	tracker.mu.Lock()
+	if session := tracker.sessions[key]; session != nil && session.TTFBMs == 0 {
+		session.TTFBMs = ttfbMs
+	}
+	tracker.mu.Unlock()
 }
 
 // noteFileSize updates a session's real byte length once the HTTP response
@@ -426,6 +460,23 @@ func mergeHistorySessions(existing, incoming PlaybackSession) PlaybackSession {
 	merged.BytesSent = existing.BytesSent + incoming.BytesSent
 	merged.State = "stopped"
 	merged.BitsPerSecond = 0
+	if existing.RecordID != "" {
+		merged.RecordID = existing.RecordID
+	} else if incoming.RecordID != "" {
+		merged.RecordID = incoming.RecordID
+	}
+	if earlier.PeakBitsPerSecond > merged.PeakBitsPerSecond {
+		merged.PeakBitsPerSecond = earlier.PeakBitsPerSecond
+	}
+	if merged.TTFBMs == 0 {
+		merged.TTFBMs = earlier.TTFBMs
+	}
+	if merged.Indexer == "" {
+		merged.Indexer = earlier.Indexer
+	}
+	if merged.FailureCode == "" {
+		merged.FailureCode = earlier.FailureCode
+	}
 	if merged.Title == "" {
 		merged.Title = earlier.Title
 	}
@@ -459,23 +510,49 @@ func (tracker *playbackTracker) recordHistoryLocked(finished PlaybackSession) {
 		}
 	}
 	if bestIdx >= 0 && sessionsWithinMergeWindow(tracker.history[bestIdx], finished, playbackHistoryMergeWindow) {
-		tracker.history[bestIdx] = mergeHistorySessions(tracker.history[bestIdx], finished)
+		merged := mergeHistorySessions(tracker.history[bestIdx], finished)
+		if merged.RecordID == "" && tracker.backend != nil {
+			merged.RecordID = newRecordID()
+		}
+		tracker.history[bestIdx] = merged
+		if tracker.backend != nil {
+			copySession := merged
+			tracker.pendingOps = append(tracker.pendingOps, playbackPersistOp{upsert: &copySession})
+		}
 		return
 	}
+	if finished.RecordID == "" && tracker.backend != nil {
+		finished.RecordID = newRecordID()
+	}
 	tracker.history = append([]PlaybackSession{finished}, tracker.history...)
+	if tracker.backend != nil {
+		copySession := finished
+		tracker.pendingOps = append(tracker.pendingOps, playbackPersistOp{upsert: &copySession})
+	}
 }
 
 func (tracker *playbackTracker) pruneAndSaveHistoryLocked(now time.Time) {
 	if !tracker.dirty {
 		return
 	}
+	pruned := false
 	keep := tracker.history[:0]
 	for _, session := range tracker.history {
 		if now.Sub(session.StartedAt) <= playbackHistoryKeep && len(keep) < playbackHistoryMax {
 			keep = append(keep, session)
+		} else {
+			pruned = true
 		}
 	}
 	tracker.history = keep
+	if tracker.backend != nil {
+		tracker.dirty = false
+		if pruned {
+			keepAfter := now.Add(-playbackHistoryKeep)
+			tracker.pendingOps = append(tracker.pendingOps, playbackPersistOp{pruneAt: &keepAfter})
+		}
+		return
+	}
 	tracker.saveLocked()
 }
 
@@ -524,7 +601,6 @@ func (tracker *playbackTracker) renameViewer(oldName, newName string) int {
 	}
 	now := tracker.now()
 	tracker.mu.Lock()
-	defer tracker.mu.Unlock()
 	tracker.loadLocked()
 	changed := 0
 	for i := range tracker.history {
@@ -539,9 +615,16 @@ func (tracker *playbackTracker) renameViewer(oldName, newName string) int {
 		}
 	}
 	if changed > 0 {
-		tracker.dirty = true
-		tracker.pruneAndSaveHistoryLocked(now)
+		if tracker.backend != nil {
+			tracker.pendingOps = append(tracker.pendingOps, playbackPersistOp{renameOld: oldName, renameNew: newName})
+		} else {
+			tracker.dirty = true
+			tracker.pruneAndSaveHistoryLocked(now)
+		}
 	}
+	ops := tracker.takePendingOpsLocked()
+	tracker.mu.Unlock()
+	tracker.dispatchOps(ops)
 	return changed
 }
 
@@ -553,7 +636,6 @@ func (tracker *playbackTracker) clearSharedHistory() int {
 	}
 	now := tracker.now()
 	tracker.mu.Lock()
-	defer tracker.mu.Unlock()
 	tracker.loadLocked()
 	kept := make([]PlaybackSession, 0, len(tracker.history))
 	removed := 0
@@ -566,9 +648,16 @@ func (tracker *playbackTracker) clearSharedHistory() int {
 	}
 	if removed > 0 {
 		tracker.history = kept
-		tracker.dirty = true
-		tracker.pruneAndSaveHistoryLocked(now)
+		if tracker.backend != nil {
+			tracker.pendingOps = append(tracker.pendingOps, playbackPersistOp{clearShr: true})
+		} else {
+			tracker.dirty = true
+			tracker.pruneAndSaveHistoryLocked(now)
+		}
 	}
+	ops := tracker.takePendingOpsLocked()
+	tracker.mu.Unlock()
+	tracker.dispatchOps(ops)
 	return removed
 }
 
@@ -591,14 +680,13 @@ func (tracker *playbackTracker) saveLocked() {
 }
 
 // Flush writes any active or recently finished sessions meeting the minimum
-// threshold to the history file so a graceful restart does not lose them.
+// threshold to durable storage so a graceful restart does not lose them.
 func (tracker *playbackTracker) flush() {
 	if tracker == nil {
 		return
 	}
 	now := tracker.now()
 	tracker.mu.Lock()
-	defer tracker.mu.Unlock()
 	tracker.loadLocked()
 	var finishedList []PlaybackSession
 	for key, session := range tracker.sessions {
@@ -619,6 +707,12 @@ func (tracker *playbackTracker) flush() {
 		tracker.dirty = true
 	}
 	tracker.pruneAndSaveHistoryLocked(now)
+	ops := tracker.takePendingOpsLocked()
+	tracker.mu.Unlock()
+	tracker.dispatchOps(ops)
+	if tracker.writer != nil {
+		tracker.writer.close()
+	}
 }
 
 func moreActiveLiveSession(a, b PlaybackSession) bool {
@@ -742,7 +836,6 @@ func (tracker *playbackTracker) snapshot() (live []PlaybackSession, history []Pl
 func (tracker *playbackTracker) snapshotFor(liveOnly bool) (live, history []PlaybackSession) {
 	now := tracker.now()
 	tracker.mu.Lock()
-	defer tracker.mu.Unlock()
 	tracker.loadLocked()
 	tracker.expireLocked(now)
 	var candidates []liveCandidate
@@ -771,8 +864,15 @@ func (tracker *playbackTracker) snapshotFor(liveOnly bool) (live, history []Play
 		}
 		return live[i].ID < live[j].ID
 	})
+	var histCopy []PlaybackSession
+	if !liveOnly {
+		histCopy = append([]PlaybackSession(nil), tracker.history...)
+	}
+	ops := tracker.takePendingOpsLocked()
+	tracker.mu.Unlock()
+	tracker.dispatchOps(ops)
 	if liveOnly {
 		return live, nil
 	}
-	return live, append([]PlaybackSession(nil), tracker.history...)
+	return live, histCopy
 }

@@ -36,7 +36,7 @@ func (a *addon) describePlayback(ctx context.Context, rest string) playbackInfo 
 	switch {
 	case parts[0] == "usenet" && len(parts) >= 2 && a.usenet != nil:
 		choice := a.usenet.choice(parts[1])
-		info := playbackInfo{Kind: choice.target.Kind, Title: choice.displayTitle, Year: choice.year, IMDb: choice.target.IMDb, Season: choice.target.Season, Episode: choice.target.Episode, Release: choice.title, Source: "Usenet", SizeBytes: choice.size, Quality: qualityLabel(choice.title, "")}
+		info := playbackInfo{Kind: choice.target.Kind, Title: choice.displayTitle, Year: choice.year, IMDb: choice.target.IMDb, Season: choice.target.Season, Episode: choice.target.Episode, Release: choice.title, Source: "Usenet", Indexer: choice.indexer, SizeBytes: choice.size, Quality: qualityLabel(choice.title, "")}
 		if info.Title == "" {
 			info.Title = choice.title
 		}

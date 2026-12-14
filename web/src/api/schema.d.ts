@@ -4154,15 +4154,19 @@ export interface components {
             /** Format: date-time */
             ended_at?: string;
             episode?: number;
+            failure_code?: string;
             id?: string;
             imdb?: string;
+            indexer?: string;
             kind?: string;
             /** Format: date-time */
             last_activity?: string;
+            peak_bits_per_second?: number;
             position_bytes?: number;
             poster?: string;
             profile?: string;
             quality?: string;
+            record_id?: string;
             release?: string;
             season?: number;
             size_bytes?: number;
@@ -4171,6 +4175,7 @@ export interface components {
             started_at?: string;
             state?: string;
             title?: string;
+            ttfb_ms?: number;
             viewer?: string;
             year?: number;
         };

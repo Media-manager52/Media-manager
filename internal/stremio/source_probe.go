@@ -200,13 +200,15 @@ func (u *usenetService) evictPreparedByPath(raw string) {
 		return
 	}
 	var changed []string
+	var persistBlockedAt time.Time
 	u.mu.Lock()
 	if u.blocked == nil {
 		u.blocked = make(map[string]time.Time)
 	}
-	key := fileHealthKey(prepared)
-	if !u.blockedLocked(key) {
-		u.blocked[key] = time.Now()
+	healthKey := fileHealthKey(prepared)
+	if !u.blockedLocked(healthKey) {
+		persistBlockedAt = time.Now()
+		u.blocked[healthKey] = persistBlockedAt
 		if u.healthPath != "" {
 			u.saveHealthLocked()
 		}
@@ -237,6 +239,9 @@ func (u *usenetService) evictPreparedByPath(raw string) {
 		}
 	}
 	u.mu.Unlock()
+	if !persistBlockedAt.IsZero() {
+		u.persistHealthUpsert(healthKey, "blocked", "", "", persistBlockedAt, blockedReleaseTTL)
+	}
 	u.premeasured.mu.Lock()
 	for _, film := range u.premeasured.films {
 		if film.Release != "" && measuredUpload(film.Path, prepared, true) {

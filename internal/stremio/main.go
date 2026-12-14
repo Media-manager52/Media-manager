@@ -63,6 +63,7 @@ type config struct {
 	PlexShareURL   string
 	PlexShareToken string
 	PlexShareName  string
+	ReleaseHealth  ReleaseHealthBackend
 }
 
 func loadConfig(options Options) (config, error) {
@@ -93,6 +94,7 @@ func loadConfig(options Options) (config, error) {
 		PlexShareURL:     strings.TrimRight(strings.TrimSpace(getenv("PLEX_SHARE_URL")), "/"),
 		PlexShareToken:   strings.TrimSpace(getenv("PLEX_SHARE_TOKEN")),
 		PlexShareName:    env("PLEX_SHARE_NAME", "Plex share"),
+		ReleaseHealth:    options.ReleaseHealthBackend,
 	}
 	if path := getenv("MM_OWNER_TOKEN_FILE"); path != "" && cfg.MMOwnerToken == "" {
 		raw, err := os.ReadFile(path)
@@ -258,6 +260,12 @@ type Options struct {
 	// ViewerBackend persists personal viewers in PostgreSQL when configured.
 	// When nil, the addon falls back to viewers.json in its data folder.
 	ViewerBackend ViewerBackend
+	// PlaybackBackend persists finished playback history in PostgreSQL when
+	// configured; when nil, playback-history.json is used.
+	PlaybackBackend PlaybackBackend
+	// ReleaseHealthBackend persists Usenet release health in PostgreSQL when
+	// configured; when nil, release-health.json is used.
+	ReleaseHealthBackend ReleaseHealthBackend
 }
 
 // Secrets read Media Manager's current provider keys, from its environment
@@ -347,10 +355,17 @@ func (server *Server) Playback(liveOnly bool) (live, history []PlaybackSession) 
 	return server.tracker.snapshotFor(liveOnly)
 }
 
-// FlushPlayback writes active playback sessions to disk during graceful shutdown.
+// FlushPlayback writes active playback sessions and drains pending release
+// health updates to durable storage during graceful shutdown.
 func (server *Server) FlushPlayback() {
-	if server != nil {
-		server.tracker.flush()
+	if server == nil {
+		return
+	}
+	server.tracker.flush()
+	for _, profile := range server.profiles {
+		if profile != nil && profile.usenet != nil {
+			profile.usenet.flushHealth()
+		}
 	}
 }
 
@@ -432,7 +447,10 @@ func NewServer(ctx context.Context, options Options) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	tracker := newPlaybackTracker(dataPath("playback-history.json"))
+	tracker, err := newPlaybackTrackerWithBackend(ctx, dataPath("playback-history.json"), options.PlaybackBackend)
+	if err != nil {
+		return nil, err
+	}
 	handler, err := newProfileHandler(viewers, tracker, profiles...)
 	if err != nil {
 		return nil, err

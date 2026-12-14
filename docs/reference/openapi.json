@@ -3514,10 +3514,16 @@
           "episode": {
             "type": "integer"
           },
+          "failure_code": {
+            "type": "string"
+          },
           "id": {
             "type": "string"
           },
           "imdb": {
+            "type": "string"
+          },
+          "indexer": {
             "type": "string"
           },
           "kind": {
@@ -3526,6 +3532,9 @@
           "last_activity": {
             "format": "date-time",
             "type": "string"
+          },
+          "peak_bits_per_second": {
+            "type": "integer"
           },
           "position_bytes": {
             "type": "integer"
@@ -3537,6 +3546,9 @@
             "type": "string"
           },
           "quality": {
+            "type": "string"
+          },
+          "record_id": {
             "type": "string"
           },
           "release": {
@@ -3560,6 +3572,9 @@
           },
           "title": {
             "type": "string"
+          },
+          "ttfb_ms": {
+            "type": "integer"
           },
           "viewer": {
             "type": "string"
