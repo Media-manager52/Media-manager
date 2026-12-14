@@ -1,0 +1,84 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { CheckCircle2, MessageSquareWarning } from "lucide-react"
+import { useState } from "react"
+
+import { loadSupportTickets, resolveSupportTicket, type APISupportTicket } from "@/api/client"
+import { useToast } from "@/components/toast"
+import { Badge, Button, Card, Empty, ErrorBox, ListSkeleton, PageHeader, Segmented } from "@/components/ui"
+import { formatDateTime, formatRelative } from "@/format"
+import { errorMessage } from "@/i18n"
+import { supportAdvice, supportCategoryLabels, supportFacts } from "@/lib/support"
+
+type Filter = "open" | "resolved" | ""
+
+function TicketCard({ ticket }: { ticket: APISupportTicket }) {
+  const toast = useToast()
+  const client = useQueryClient()
+  const [reply, setReply] = useState(ticket.reply)
+  const resolve = useMutation({
+    mutationFn: () => resolveSupportTicket(ticket.id, reply.trim()),
+    onSuccess: () => {
+      toast("good", `${ticket.viewer}s sag er markeret som løst.`)
+      void client.invalidateQueries({ queryKey: ["support"] })
+    },
+    onError: (error) => toast("bad", errorMessage(error)),
+  })
+  const episode = ticket.season || ticket.episode ? ` · S${ticket.season ?? 0}E${ticket.episode ?? 0}` : ""
+  const facts = supportFacts(ticket)
+  return (
+    <Card as="article">
+      <div className="space-y-3 p-5" aria-label={`${ticket.viewer}: ${ticket.title}`}>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h2 className="text-base font-semibold">{ticket.title}{episode}</h2>
+            <p className="text-sm text-text-2">{ticket.viewer || "Fælles link"} · {ticket.profile === "kids" ? "Børn/Unge" : "Voksen"} · <span title={formatDateTime(ticket.created_at)}>{formatRelative(ticket.created_at)}</span></p>
+          </div>
+          {ticket.status === "open" ? <Badge tone="warn">Åben</Badge> : <Badge tone="good">Løst</Badge>}
+        </div>
+        <p className="font-medium">{supportCategoryLabels[ticket.category]}{ticket.message ? <span className="font-normal text-text-2"> — “{ticket.message}”</span> : null}</p>
+        <p className="rounded-lg bg-surface-2 px-3 py-2 text-sm text-text-2">{supportAdvice[ticket.category]}</p>
+        {facts.length > 0 ? (
+          <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[max-content_1fr]">
+            {facts.map(([label, value]) => (
+              <div key={label} className="contents">
+                <dt className="text-text-3">{label}</dt>
+                <dd className="break-all">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : null}
+        <label className="block text-sm font-medium">
+          Svar til {ticket.viewer || "personen"} (vises på deres egen side)
+          <textarea value={reply} onChange={(event) => setReply(event.target.value)} maxLength={500} rows={2} className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm" placeholder="Fx: Rettet, prøv igen – nu er der en dansk udgave." />
+        </label>
+        <Button variant="primary" busy={resolve.isPending} onClick={() => resolve.mutate()}>
+          <CheckCircle2 aria-hidden className="size-4" />
+          {ticket.status === "open" ? "Marker som løst" : "Opdatér svar"}
+        </Button>
+      </div>
+    </Card>
+  )
+}
+
+export function SupportPage() {
+  const [filter, setFilter] = useState<Filter>("open")
+  const tickets = useQuery({ queryKey: ["support", filter], queryFn: ({ signal }) => loadSupportTickets(filter, signal), refetchInterval: 60_000 })
+  return (
+    <div className="space-y-6">
+      <PageHeader title="Fejlrapporter" description="Problemer, som folk har sendt fra deres egen side (Min side). Hver rapport har detaljerne fra afspilningen med." />
+      <Segmented label="Vis" value={filter} onChange={setFilter} options={[{ value: "open", label: "Åbne" }, { value: "resolved", label: "Løste" }, { value: "", label: "Alle" }]} />
+      {tickets.error ? <ErrorBox error={tickets.error} retry={() => tickets.refetch()} /> : null}
+      {tickets.isPending ? <Card><ListSkeleton rows={3} /></Card> : null}
+      {tickets.data && tickets.data.length === 0 ? (
+        <Card>
+          <Empty title={filter === "open" ? "Ingen åbne rapporter" : "Ingen rapporter"} icon={<MessageSquareWarning className="size-8" />}>
+            Når nogen trykker "Rapportér et problem" ud for en titel på deres egen side, kommer det her.
+          </Empty>
+        </Card>
+      ) : null}
+      <div className="grid gap-4 xl:grid-cols-2">
+        {(tickets.data ?? []).map((ticket) => <TicketCard key={ticket.id} ticket={ticket} />)}
+      </div>
+    </div>
+  )
+}

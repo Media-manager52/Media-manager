@@ -1,7 +1,9 @@
 package stremio
 
 import (
+	"context"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"path/filepath"
 	"strings"
@@ -106,5 +108,76 @@ func TestPortalWatchesListsOwnRecentTitlesOnce(t *testing.T) {
 	}
 	if watches[1].Title != "Bluey" || watches[1].Done || watches[1].When != "i går" || watches[1].Detail != "sæson 2, afsnit 3" {
 		t.Fatalf("second = %+v", watches[1])
+	}
+}
+
+type fakeSupport struct {
+	reports []SupportReport
+	limit   bool
+}
+
+func (f *fakeSupport) Report(_ context.Context, report SupportReport) error {
+	if f.limit {
+		return ErrSupportLimit
+	}
+	f.reports = append(f.reports, report)
+	return nil
+}
+
+func (f *fakeSupport) ForViewer(_ context.Context, viewerID, _, _ string) ([]SupportStatus, error) {
+	var out []SupportStatus
+	for _, r := range f.reports {
+		if r.ViewerID == viewerID {
+			out = append(out, SupportStatus{Title: r.Title, Category: r.Category, Status: "resolved", Reply: "Rettet nu", CreatedAt: time.Now()})
+		}
+	}
+	return out, nil
+}
+
+func TestPortalReportUsesTheServersOwnRecord(t *testing.T) {
+	viewers := newViewerStore(filepath.Join(t.TempDir(), "viewers.json"))
+	support := &fakeSupport{}
+	viewers.support = support
+	liv, _ := viewers.add("Liv", "kids", nil)
+	tracker := newPlaybackTracker("")
+	now := time.Now()
+	tracker.history = []PlaybackSession{
+		{RecordID: "rec-liv", ViewerID: liv.ID, Viewer: "Liv", Profile: "kids", Title: "Frost", Release: "Frost.2013.DANiSH.1080p", Source: "Usenet", Address: "203.0.113.9", LastActivity: now},
+		{RecordID: "rec-far", ViewerID: "someone-else", Viewer: "Far", Profile: "main", Title: "Hemmelig", LastActivity: now},
+	}
+	post := func(form url.Values) string {
+		request := httptest.NewRequest(http.MethodPost, "https://kids.example.test/"+liv.Token+"/min-side", strings.NewReader(form.Encode()))
+		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		request.Header.Set("Origin", "https://kids.example.test")
+		recorder := httptest.NewRecorder()
+		servePortal(recorder, request, viewers, tracker, liv, &addon{cfg: config{PublicBaseURL: "https://kids.example.test"}}, liv.Token)
+		return recorder.Body.String()
+	}
+	body := post(url.Values{"action": {"report"}, "session": {"rec-liv"}, "category": {"danish_audio"}, "message": {"Kun engelsk"}})
+	if !strings.Contains(body, "Tak! Vi har fået din besked om Frost") || len(support.reports) != 1 {
+		t.Fatalf("report not filed: %d reports", len(support.reports))
+	}
+	got := support.reports[0]
+	if got.Telemetry["release"] != "Frost.2013.DANiSH.1080p" || got.Telemetry["address"] != nil || got.Message != "Kun engelsk" || got.Profile != "kids" {
+		t.Fatalf("report = %+v", got)
+	}
+	if !strings.Contains(body, "Dine sager") || !strings.Contains(body, "Rettet nu") {
+		t.Fatal("own cases not shown")
+	}
+	// Another person's playback and unknown categories are refused.
+	for _, form := range []url.Values{
+		{"action": {"report"}, "session": {"rec-far"}, "category": {"other"}},
+		{"action": {"report"}, "session": {"rec-liv"}, "category": {"hack"}},
+	} {
+		if body := post(form); !strings.Contains(body, `class="bad"`) {
+			t.Fatalf("refused report accepted: %v", form)
+		}
+	}
+	if len(support.reports) != 1 {
+		t.Fatalf("reports = %d", len(support.reports))
+	}
+	support.limit = true
+	if body := post(url.Values{"action": {"report"}, "session": {"rec-liv"}, "category": {"stutters"}}); !strings.Contains(body, "mange beskeder i dag") {
+		t.Fatal("limit not explained")
 	}
 }

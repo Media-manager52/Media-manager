@@ -263,6 +263,8 @@ type Options struct {
 	// PlaybackBackend persists finished playback history in PostgreSQL when
 	// configured; when nil, playback-history.json is used.
 	PlaybackBackend PlaybackBackend
+	// SupportBackend stores problem reports from Min side.
+	SupportBackend SupportBackend
 	// ReleaseHealthBackend persists Usenet release health in PostgreSQL when
 	// configured; when nil, release-health.json is used.
 	ReleaseHealthBackend ReleaseHealthBackend
@@ -475,6 +477,7 @@ func NewServer(ctx context.Context, options Options) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
+	viewers.support = options.SupportBackend
 	tracker, err := newPlaybackTrackerWithBackend(ctx, dataPath("playback-history.json"), options.PlaybackBackend)
 	if err != nil {
 		return nil, err

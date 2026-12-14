@@ -2238,6 +2238,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/support/tickets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Problem reports people sent from their own page (Min side), newest first
+         * @description Each report carries the playback details the server recorded (release, source, indexer, quality, start time, speed, how far the person got); never the person's address. At most 200.
+         *
+         *     No state change and no provider contact. Always safe.
+         */
+        get: operations["listSupportTickets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/support/tickets/{id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark a problem report solved, with a reply the person sees on Min side
+         * @description Resolving again updates the reply. 404 not_found for an unknown id.
+         *
+         *     Changes Media Manager state or queues local work. Audited.
+         */
+        post: operations["resolveSupportTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/altmount": {
         parameters: {
             query?: never;
@@ -4050,6 +4094,9 @@ export interface components {
             altmount_file_path?: string;
             file_id?: string;
         };
+        ResolveSupportInput: {
+            reply?: string;
+        };
         RestoreAdoptedFilesInput: {
             confirmation?: string;
         };
@@ -4225,6 +4272,27 @@ export interface components {
             name?: string;
             portal_url?: string;
             profile?: string;
+        };
+        SupportTicketView: {
+            category?: string;
+            /** Format: date-time */
+            created_at?: string;
+            episode?: number;
+            id?: string;
+            imdb?: string;
+            kind?: string;
+            message?: string;
+            profile?: string;
+            reply?: string;
+            /** Format: date-time */
+            resolved_at?: string;
+            season?: number;
+            status?: string;
+            telemetry?: {
+                [key: string]: unknown;
+            };
+            title?: string;
+            viewer?: string;
         };
         TerminatePlaybackInput: {
             session_id?: string;
@@ -8390,6 +8458,77 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Envelope"] & {
                         data?: components["schemas"]["Acquisition_BrowseResult"];
+                    };
+                };
+            };
+            /** @description Error with a stable code. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listSupportTickets: {
+        parameters: {
+            query?: {
+                /** @description open, resolved, or empty for all */
+                status?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. 202 means the work was queued; 204 means an idempotent no-op. */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"] & {
+                        data?: components["schemas"]["SupportTicketView"][];
+                    };
+                };
+            };
+            /** @description Error with a stable code. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    resolveSupportTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolveSupportInput"];
+            };
+        };
+        responses: {
+            /** @description Success. 202 means the work was queued; 204 means an idempotent no-op. */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"] & {
+                        data?: components["schemas"]["SupportTicketView"];
                     };
                 };
             };

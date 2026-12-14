@@ -76,6 +76,8 @@ const viewerBackendTimeout = 10 * time.Second
 type viewerStore struct {
 	path    string
 	backend ViewerBackend
+	// support receives problem reports from Min side (nil: no button).
+	support SupportBackend
 
 	writeMu             sync.Mutex // serializes mutations without blocking hot token reads on DB I/O
 	mu                  sync.RWMutex

@@ -136,6 +136,7 @@ func serve(store *postgres.Store) error {
 		Playback:      newPGPlaybackBackend(store),
 		ReleaseHealth: newPGReleaseHealthBackend(store),
 		Library:       newPGLibraryBackend(store),
+		Support:       pgSupportBackend{store: store},
 	}
 	serveErr := serveHTTP(api, ownerToken, playerToken, stremio.Secrets{TMDBToken: metadata.TMDB.AccessToken, MDBListKey: mdblistKey}, backends, stremioInfo, stopWorker)
 	stopWorker()

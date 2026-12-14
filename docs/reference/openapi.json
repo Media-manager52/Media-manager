@@ -3154,6 +3154,14 @@
         },
         "type": "object"
       },
+      "ResolveSupportInput": {
+        "properties": {
+          "reply": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "RestoreAdoptedFilesInput": {
         "properties": {
           "confirmation": {
@@ -3649,6 +3657,59 @@
             "type": "string"
           },
           "profile": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SupportTicketView": {
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "episode": {
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "imdb": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "profile": {
+            "type": "string"
+          },
+          "reply": {
+            "type": "string"
+          },
+          "resolved_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "season": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string"
+          },
+          "telemetry": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "title": {
+            "type": "string"
+          },
+          "viewer": {
             "type": "string"
           }
         },
@@ -10317,6 +10378,132 @@
         ],
         "x-mm-auth": "owner_or_player",
         "x-mm-effect": "provider"
+      }
+    },
+    "/api/v1/support/tickets": {
+      "get": {
+        "description": "Each report carries the playback details the server recorded (release, source, indexer, quality, start time, speed, how far the person got); never the person's address. At most 200.\n\nNo state change and no provider contact. Always safe.",
+        "operationId": "listSupportTickets",
+        "parameters": [
+          {
+            "description": "open, resolved, or empty for all",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "items": {
+                            "$ref": "#/components/schemas/SupportTicketView"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success. 202 means the work was queued; 204 means an idempotent no-op."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error with a stable code."
+          }
+        },
+        "summary": "Problem reports people sent from their own page (Min side), newest first",
+        "tags": [
+          "system"
+        ],
+        "x-mm-auth": "owner",
+        "x-mm-effect": "read"
+      }
+    },
+    "/api/v1/support/tickets/{id}/resolve": {
+      "post": {
+        "description": "Resolving again updates the reply. 404 not_found for an unknown id.\n\nChanges Media Manager state or queues local work. Audited.",
+        "operationId": "resolveSupportTicket",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolveSupportInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "2XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/SupportTicketView"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success. 202 means the work was queued; 204 means an idempotent no-op."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error with a stable code."
+          }
+        },
+        "summary": "Mark a problem report solved, with a reply the person sees on Min side",
+        "tags": [
+          "system"
+        ],
+        "x-mm-auth": "owner",
+        "x-mm-effect": "write"
       }
     },
     "/api/v1/system/altmount": {

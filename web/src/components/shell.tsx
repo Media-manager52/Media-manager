@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 import {
-  Activity, AlertTriangle, Bug, CalendarDays, Clapperboard, Film, Home, Inbox, LibraryBig, ListChecks, ListPlus, Menu, Monitor, Moon, PlayCircle, Plus, Radio, Search, SearchCheck, Server, Settings, Sun, Tv, X,
+  Activity, AlertTriangle, Bug, CalendarDays, Clapperboard, Film, Home, Inbox, LibraryBig, ListChecks, ListPlus, Menu, MessageSquareWarning, Monitor, Moon, PlayCircle, Plus, Radio, Search, SearchCheck, Server, Settings, Sun, Tv, X,
 } from "lucide-react"
 import { Suspense, useEffect, useRef, useState, type ReactNode } from "react"
 import { Link, NavLink, Outlet, useLocation } from "react-router"
@@ -40,6 +40,7 @@ const groups: NavGroup[] = [
     { to: "/handling", label: "Kræver handling", icon: AlertTriangle, badge: "attention" },
     { to: "/anmodninger", label: "Anmodninger", icon: Inbox },
     { to: "/arbejde", label: "Arbejde", icon: Activity },
+    { to: "/fejlrapporter", label: "Fejlrapporter", icon: MessageSquareWarning },
     { to: "/fejl", label: "Fejllog", icon: Bug },
   ] },
   { label: "Opsætning", items: [
