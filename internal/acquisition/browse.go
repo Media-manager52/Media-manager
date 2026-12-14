@@ -76,6 +76,9 @@ type BrowseInput struct {
 	// only for a sports event movie, which is searched by its title (a fight
 	// card by its number or fighters), never by an identity.
 	Event string `json:"event_id,omitempty"`
+	// Background marks pre-measuring searches so live viewer searches always
+	// keep dedicated concurrency slots ahead of background work.
+	Background bool `json:"background,omitempty"`
 }
 
 var browseEvent = regexp.MustCompile(`^[a-z]{2,12}:[0-9]{4}-[0-9]{2}-[0-9]{2}$`)
@@ -175,6 +178,7 @@ type BrowseService struct {
 	EnrichDetails bool
 	flights       singleflight.Group
 	active        int
+	slotWait      chan struct{}
 }
 
 type detailBrowseCache struct {
@@ -200,6 +204,8 @@ func (s *BrowseService) Browse(ctx context.Context, in BrowseInput) (BrowseResul
 		return BrowseResult{}, ErrBrowseInput
 	}
 	in.Title = strings.TrimSpace(in.Title)
+	background := in.Background
+	in.Background = false
 	allowances, err := s.Search.Store.StreamingGrabAllowances(ctx, time.Now().UTC())
 	if err != nil {
 		return BrowseResult{}, err
@@ -215,7 +221,7 @@ func (s *BrowseService) Browse(ctx context.Context, in BrowseInput) (BrowseResul
 		// A single disconnected viewer must not cancel a shared bounded search.
 		work, cancel := context.WithTimeout(context.Background(), 35*time.Second)
 		defer cancel()
-		return s.search(work, in, allowances)
+		return s.search(work, in, allowances, background)
 	})
 	select {
 	case <-ctx.Done():
@@ -227,15 +233,12 @@ func (s *BrowseService) Browse(ctx context.Context, in BrowseInput) (BrowseResul
 		return s.withMeasurements(ctx, filterBrowseGrabBudgets(r.Val.(BrowseResult), allowances, s.grabFree)), nil
 	}
 }
-func (s *BrowseService) search(ctx context.Context, in BrowseInput, allowances map[string]postgres.IndexerAllowance) (BrowseResult, error) {
-	s.mu.Lock()
-	if s.active >= 4 {
-		s.mu.Unlock()
-		return BrowseResult{}, errors.New("streaming search capacity reached")
+func (s *BrowseService) search(ctx context.Context, in BrowseInput, allowances map[string]postgres.IndexerAllowance, background bool) (BrowseResult, error) {
+	releaseSlot, err := s.acquireSearchSlot(ctx, background)
+	if err != nil {
+		return BrowseResult{}, err
 	}
-	s.active++
-	s.mu.Unlock()
-	defer func() { s.mu.Lock(); s.active--; s.mu.Unlock() }()
+	defer releaseSlot()
 	all, err := s.Search.Store.ListIntegrations(ctx)
 	if err != nil {
 		return BrowseResult{}, err

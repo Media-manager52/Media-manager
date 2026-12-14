@@ -2932,6 +2932,7 @@ export interface components {
     schemas: {
         Acquisition_BrowseInput: {
             aired_at?: string;
+            background?: boolean;
             episode?: number;
             event_id?: string;
             imdb_id?: string;

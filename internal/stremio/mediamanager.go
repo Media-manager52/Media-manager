@@ -15,12 +15,114 @@ import (
 	"time"
 )
 
+// LibraryBackend reads active library items directly from PostgreSQL when
+// wired by cmd/media-manager, avoiding paginated in-process HTTP loops.
+// When nil, mediaManager falls back to paging GET /api/v1/media over HTTP.
+type LibraryBackend interface {
+	LoadLibrary(ctx context.Context) ([]LibraryItem, error)
+	LookupByIMDb(ctx context.Context, kind, imdb string) (LibraryItem, bool, error)
+}
+
+type LibraryIdentity struct {
+	Namespace string
+	Value     string
+	State     string
+	Source    string
+}
+
+type LibraryCompany struct {
+	Name string
+}
+
+type LibraryRating struct {
+	Source     string
+	Value      float64
+	Votes      int
+	Provenance string
+}
+
+type LibraryMetadata struct {
+	Overview         string
+	PosterURL        string
+	Genres           []string
+	Keywords         []string
+	Countries        []string
+	Networks         []LibraryCompany
+	Companies        []LibraryCompany
+	OriginalLanguage string
+	ReleaseDate      string
+	RuntimeMinutes   int
+	Certification    string
+	Status           string
+	Ratings          []LibraryRating
+}
+
+type LibraryItem struct {
+	ID            string
+	Kind          string
+	Title         string
+	Year          int
+	Identities    []LibraryIdentity
+	Metadata      *LibraryMetadata
+	PlayableFiles int
+	CreatedAt     time.Time
+}
+
+func mediaItemFromLibrary(item LibraryItem) mediaItem {
+	ids := make([]identity, len(item.Identities))
+	for i, id := range item.Identities {
+		ids[i] = identity(id)
+	}
+	var meta *mediaMetadata
+	if item.Metadata != nil {
+		m := item.Metadata
+		nets := make([]metadataCompany, len(m.Networks))
+		for i, n := range m.Networks {
+			nets[i] = metadataCompany(n)
+		}
+		comps := make([]metadataCompany, len(m.Companies))
+		for i, c := range m.Companies {
+			comps[i] = metadataCompany(c)
+		}
+		ratings := make([]metadataRating, len(m.Ratings))
+		for i, r := range m.Ratings {
+			ratings[i] = metadataRating(r)
+		}
+		meta = &mediaMetadata{
+			Overview:         m.Overview,
+			PosterURL:        m.PosterURL,
+			Genres:           m.Genres,
+			Keywords:         m.Keywords,
+			Countries:        m.Countries,
+			Networks:         nets,
+			Companies:        comps,
+			OriginalLanguage: m.OriginalLanguage,
+			ReleaseDate:      m.ReleaseDate,
+			RuntimeMinutes:   m.RuntimeMinutes,
+			Certification:    m.Certification,
+			Status:           m.Status,
+			Ratings:          ratings,
+		}
+	}
+	return mediaItem{
+		ID:            item.ID,
+		Kind:          item.Kind,
+		Title:         item.Title,
+		Year:          item.Year,
+		Identities:    ids,
+		Metadata:      meta,
+		PlayableFiles: item.PlayableFiles,
+		CreatedAt:     item.CreatedAt,
+	}
+}
+
 // mediaManager is a narrow client for the owner API. It only uses the read
 // models plus the two create endpoints the owner UI uses to add media.
 type mediaManager struct {
-	base   string
-	token  string
-	client *http.Client
+	base           string
+	token          string
+	client         *http.Client
+	libraryBackend LibraryBackend
 
 	mu         sync.Mutex
 	library    *libraryIndex
@@ -278,6 +380,21 @@ func (mm *mediaManager) refreshLibrary() {
 }
 
 func (mm *mediaManager) readLibrary(ctx context.Context) (*libraryIndex, error) {
+	if mm.libraryBackend != nil {
+		items, err := mm.libraryBackend.LoadLibrary(ctx)
+		if err != nil {
+			return nil, err
+		}
+		index := &libraryIndex{items: make([]mediaItem, 0, len(items)), byIMDb: make(map[string]mediaItem, len(items))}
+		for _, raw := range items {
+			item := mediaItemFromLibrary(raw)
+			index.items = append(index.items, item)
+			if imdb := item.identity("imdb"); imdb != "" {
+				index.byIMDb[imdb] = item
+			}
+		}
+		return index, nil
+	}
 	const pageSize, maxPages = 200, 100
 	index := &libraryIndex{byIMDb: map[string]mediaItem{}}
 	for page := 0; page < maxPages; page++ {
@@ -308,6 +425,17 @@ func (mm *mediaManager) InvalidateLibrary() {
 // Lookup reads the exact verified identity instead of paging through the
 // entire library on the playback critical path.
 func (mm *mediaManager) Lookup(ctx context.Context, kind, imdb string) (mediaItem, bool, error) {
+	if mm.libraryBackend != nil {
+		raw, found, err := mm.libraryBackend.LookupByIMDb(ctx, kind, imdb)
+		if err != nil || !found {
+			return mediaItem{}, false, err
+		}
+		item := mediaItemFromLibrary(raw)
+		if item.Kind == kind && item.identity("imdb") == imdb {
+			return item, true, nil
+		}
+		return mediaItem{}, false, nil
+	}
 	var items []mediaItem
 	err := mm.do(ctx, http.MethodGet, "/api/v1/media?kind="+url.QueryEscape(kind)+"&imdb_id="+url.QueryEscape(imdb)+"&limit=1&offset=0", nil, &items)
 	for _, item := range items {

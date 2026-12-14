@@ -1,6 +1,8 @@
 package stremio
 
 import (
+	"errors"
+	"io"
 	"net"
 	"net/http"
 	"regexp"
@@ -184,30 +186,102 @@ func (writer *countingWriter) WriteHeader(code int) {
 	writer.ResponseWriter.WriteHeader(code)
 }
 
+func (writer *countingWriter) recordSent(n int64) {
+	if n <= 0 || (writer.status != http.StatusOK && writer.status != http.StatusPartialContent) {
+		return
+	}
+	if !writer.firstByte {
+		writer.firstByte = true
+		if writer.onFirstByte != nil && !writer.startedAt.IsZero() {
+			if ms := time.Since(writer.startedAt).Milliseconds(); ms >= 0 {
+				writer.onFirstByte(max(ms, 1))
+			}
+		}
+	}
+	writer.sent += n
+	// Reporting takes the tracker's lock; once a second is enough for a
+	// live view and keeps big copies fast.
+	if now := time.Now(); now.Sub(writer.last) >= time.Second {
+		writer.last = now
+		if writer.report != nil {
+			writer.report(writer.sent, false)
+		}
+	}
+}
+
 func (writer *countingWriter) Write(data []byte) (int, error) {
 	if writer.status == 0 {
 		writer.status = http.StatusOK
 		writer.noteSize()
 	}
 	n, err := writer.ResponseWriter.Write(data)
-	if writer.status == http.StatusOK || writer.status == http.StatusPartialContent {
-		if !writer.firstByte && n > 0 {
-			writer.firstByte = true
-			if writer.onFirstByte != nil && !writer.startedAt.IsZero() {
-				if ms := time.Since(writer.startedAt).Milliseconds(); ms >= 0 {
-					writer.onFirstByte(max(ms, 1))
-				}
+	writer.recordSent(int64(n))
+	return n, err
+}
+
+// countingSendfileChunk bounds each zero-copy sendfile(2) slice so live
+// bitrate and progress stay responsive (~1 s) without falling back to
+// userspace 32 KiB copies on 4K remux streams.
+const countingSendfileChunk int64 = 4 << 20
+
+// countingOnlyWriter hides ReadFrom when falling back to io.Copy so we never
+// recurse back into countingWriter.ReadFrom.
+type countingOnlyWriter struct{ w *countingWriter }
+
+func (c countingOnlyWriter) Write(p []byte) (int, error) { return c.w.Write(p) }
+
+// ReadFrom restores Linux sendfile(2) zero-copy transfers for http.ServeContent
+// while preserving TTFB, Content-Range total size, and live progress reporting.
+// Go's net/sendfile_linux unwraps at most one *io.LimitedReader before checking
+// for *os.File, so an incoming LimitedReader is unwrapped once before slicing.
+func (writer *countingWriter) ReadFrom(src io.Reader) (int64, error) {
+	if writer.status == 0 {
+		writer.status = http.StatusOK
+		writer.noteSize()
+	}
+	rf, ok := writer.ResponseWriter.(io.ReaderFrom)
+	if !ok {
+		return io.Copy(countingOnlyWriter{writer}, src)
+	}
+	var outerLimit *io.LimitedReader
+	base := src
+	remaining := int64(-1)
+	if lr, isLimited := src.(*io.LimitedReader); isLimited {
+		outerLimit = lr
+		base = lr.R
+		remaining = lr.N
+	}
+	var total int64
+	for {
+		chunk := countingSendfileChunk
+		if remaining >= 0 {
+			if remaining == 0 {
+				return total, nil
+			}
+			if remaining < chunk {
+				chunk = remaining
 			}
 		}
-		writer.sent += int64(n)
-		// Reporting takes the tracker's lock; once a second is enough for a
-		// live view and keeps big copies fast.
-		if now := time.Now(); now.Sub(writer.last) >= time.Second {
-			writer.last = now
-			writer.report(writer.sent, false)
+		lr := &io.LimitedReader{R: base, N: chunk}
+		n, err := rf.ReadFrom(lr)
+		if n > 0 {
+			total += n
+			if outerLimit != nil {
+				outerLimit.N -= n
+				remaining -= n
+			}
+			writer.recordSent(n)
+		}
+		if err != nil {
+			if errors.Is(err, io.EOF) {
+				return total, nil
+			}
+			return total, err
+		}
+		if n < chunk {
+			return total, nil
 		}
 	}
-	return n, err
 }
 
 func (writer *countingWriter) Unwrap() http.ResponseWriter { return writer.ResponseWriter }

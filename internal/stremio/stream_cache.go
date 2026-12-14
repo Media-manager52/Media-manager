@@ -148,6 +148,9 @@ func (a *addon) completeStreams(ctx context.Context, t target, cacheKey string, 
 }
 
 func (a *addon) invalidateStreams() {
+	if a.usenet != nil {
+		a.usenet.invalidateRawSearches()
+	}
 	a.streamsMu.Lock()
 	clear(a.streamsCache)
 	for _, load := range a.streamLoads {

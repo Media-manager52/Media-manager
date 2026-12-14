@@ -6,6 +6,9 @@
           "aired_at": {
             "type": "string"
           },
+          "background": {
+            "type": "boolean"
+          },
           "episode": {
             "type": "integer"
           },

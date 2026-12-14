@@ -266,6 +266,9 @@ type Options struct {
 	// ReleaseHealthBackend persists Usenet release health in PostgreSQL when
 	// configured; when nil, release-health.json is used.
 	ReleaseHealthBackend ReleaseHealthBackend
+	// LibraryBackend reads active library items directly from PostgreSQL when
+	// configured; when nil, GET /api/v1/media is paged over HTTP.
+	LibraryBackend LibraryBackend
 }
 
 // Secrets read Media Manager's current provider keys, from its environment
@@ -433,6 +436,7 @@ func NewServer(ctx context.Context, options Options) (*Server, error) {
 	// One Media Manager client for every profile: they share the library
 	// index, which is read once at start so no viewer waits for it.
 	mm := newMediaManager(configs[0].MMBaseURL, configs[0].MMOwnerToken, mmClient)
+	mm.libraryBackend = options.LibraryBackend
 	go func() {
 		if _, err := mm.Library(ctx); err != nil {
 			logf("library: %v", err)

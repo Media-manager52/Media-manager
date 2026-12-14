@@ -378,6 +378,9 @@ func (u *usenetService) refreshAfterMeasuring(t target) {
 // builds it again with what was measured.
 func (a *addon) dropStreams(t target) {
 	key := t.Kind + ":" + t.stremioID()
+	if a.usenet != nil {
+		a.usenet.dropRawSearch(key)
+	}
 	a.streamsMu.Lock()
 	matches := func(k string) bool { return k == key || strings.HasPrefix(k, key+"|") }
 	for k := range a.streamsCache {

@@ -16,6 +16,7 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ### Changed
 
+- Hot-path streaming scaling: restored kernel zero-copy `sendfile(2)`/`io.ReaderFrom` on `/play` and `/usenet` (in 4 MiB slices preserving TTFB & live bitrate), shared viewer-independent Usenet search results across `device`/`dolby_vision` preferences with singleflight coalescing, raised interactive browse concurrency from 4 to 12 while capping background premeasure searches at 4, and replaced `mm.Library()`'s paginated HTTP loop with direct bulk SQL reads.
 - `/tilfoej` now looks up existing library matches by TMDB ID batch (`GET /api/v1/media?tmdb_ids=...`) instead of serially paging the full catalog on open; UI mutations now invalidate targeted query keys instead of resetting the whole cache, and the largest `internal/stremio` files (`playback.go`, `usenet.go`, `addon.go`) were split for maintainability.
 - Separated core background maintenance (restore-verified database backups, off-site uploads, notification deliveries and expired-state DB cleanup) from the acquisition/Plex queue so `BACKGROUND_TASKS=off` keeps automatic S17 backups and notifications running without an external backup-worker sidecar (`CORE_BACKGROUND_TASKS=off` disables the core lanes too).
 - Removed the duplicate **Afspilning** tab from **System**; `/system/afspilning` now redirects cleanly to `/afspilning`.
