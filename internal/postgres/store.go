@@ -159,6 +159,47 @@ func (store *Store) ListMediaByTMDBIDs(ctx context.Context, tmdbIDs []string) ([
 	return store.attachMediaDetails(ctx, items, idStrings)
 }
 
+// ListAllMediaForStreaming returns every active media item with identities,
+// metadata and current playable AltMount file counts in one bulk SQL pass so
+// the built-in Stremio/Nuvio addon does not page /api/v1/media over HTTP.
+func (store *Store) ListAllMediaForStreaming(ctx context.Context) ([]catalog.MediaItem, error) {
+	rows, err := store.Pool.Query(ctx, `SELECT id::text,kind,title,year,revision,created_at,updated_at FROM media_items WHERE deleted_at IS NULL ORDER BY title,id`)
+	if err != nil {
+		return nil, err
+	}
+	items, idStrings, err := scanMediaRows(rows)
+	if err != nil {
+		return nil, err
+	}
+	return store.attachMediaDetails(ctx, items, idStrings)
+}
+
+// LookupMediaByIMDb looks up one active media item by kind and verified IMDb id
+// directly in PostgreSQL for fast stream-list library checks.
+func (store *Store) LookupMediaByIMDb(ctx context.Context, kind catalog.MediaKind, imdb string) (catalog.MediaItem, bool, error) {
+	imdb = strings.TrimSpace(imdb)
+	if imdb == "" {
+		return catalog.MediaItem{}, false, nil
+	}
+	rows, err := store.Pool.Query(ctx, `SELECT media.id::text,media.kind,media.title,media.year,media.revision,media.created_at,media.updated_at
+		FROM media_items media
+		JOIN external_identities identity ON identity.media_id=media.id
+		WHERE media.deleted_at IS NULL AND media.kind=$1 AND identity.namespace='imdb' AND identity.state='verified' AND identity.value=$2
+		ORDER BY media.id LIMIT 1`, string(kind), imdb)
+	if err != nil {
+		return catalog.MediaItem{}, false, err
+	}
+	items, idStrings, err := scanMediaRows(rows)
+	if err != nil || len(items) == 0 {
+		return catalog.MediaItem{}, false, err
+	}
+	detailed, err := store.attachMediaDetails(ctx, items, idStrings)
+	if err != nil || len(detailed) == 0 {
+		return catalog.MediaItem{}, false, err
+	}
+	return detailed[0], true, nil
+}
+
 func scanMediaRows(rows pgx.Rows) ([]catalog.MediaItem, []string, error) {
 	defer rows.Close()
 	items := []catalog.MediaItem{}

@@ -62,8 +62,10 @@ func TestDeviceOrderingAndCacheIsolation(t *testing.T) {
 			}
 		}
 	}
-	if calls.Load() != 4 {
-		t.Fatalf("searches: %d", calls.Load())
+	// All four device preferences share one raw upstream search while keeping
+	// their per-device cached card order isolated.
+	if calls.Load() != 1 {
+		t.Fatalf("searches: %d, want 1 shared raw search across device preferences", calls.Load())
 	}
 	a.dropStreams(movie)
 	a.streamsMu.Lock()

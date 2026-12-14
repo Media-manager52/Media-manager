@@ -3,6 +3,9 @@ package stremio
 // A release can occur in several episodes and viewer variants. Match the
 // release name already used to group copies, even if a choice has expired.
 func (a *addon) invalidateRelease(title string) {
+	if a.usenet != nil {
+		a.usenet.invalidateRawRelease(title)
+	}
 	name := normalizeReleaseTitle(title)
 	if name == "" {
 		a.invalidateStreams()

@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"github.com/media-manager/media-manager/internal/catalog"
 	"os"
 	"testing"
 	"time"
@@ -174,5 +175,37 @@ func TestStreamingPlaybackAndReleaseHealthStores(t *testing.T) {
 	mainHealth, err = store.LoadStreamReleaseHealth(ctx, "main", now)
 	if err != nil || len(mainHealth) != 0 {
 		t.Fatalf("mainHealth after delete = %+v, %v", mainHealth, err)
+	}
+}
+
+func TestListAllMediaForStreamingAndLookupByIMDb(t *testing.T) {
+	databaseURL := os.Getenv("MEDIA_MANAGER_TEST_DATABASE_URL")
+	if databaseURL == "" {
+		t.Skip("MEDIA_MANAGER_TEST_DATABASE_URL is not set")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	store := subtitleIntegrationStore(t, ctx, databaseURL)
+	defer store.Close()
+
+	mediaID := uuid.NewV7()
+	now := time.Now().UTC()
+	if _, err := store.Pool.Exec(ctx, `INSERT INTO media_items(id,kind,title,year,revision,created_at,updated_at) VALUES($1,'movie','Druk',2020,1,$2,$2)`, mediaID.String(), now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Pool.Exec(ctx, `INSERT INTO external_identities(id,media_id,media_kind,namespace,value,state,source,observed_at) VALUES($1,$2,'movie','imdb','tt10288566','verified','tmdb',$3)`, uuid.NewV7().String(), mediaID.String(), now); err != nil {
+		t.Fatal(err)
+	}
+
+	all, err := store.ListAllMediaForStreaming(ctx)
+	if err != nil || len(all) != 1 || all[0].Title != "Druk" {
+		t.Fatalf("ListAllMediaForStreaming = %+v, %v", all, err)
+	}
+	found, ok, err := store.LookupMediaByIMDb(ctx, catalog.KindMovie, "tt10288566")
+	if err != nil || !ok || found.ID != mediaID {
+		t.Fatalf("LookupMediaByIMDb = %+v, %v, %v", found, ok, err)
+	}
+	if _, ok, err := store.LookupMediaByIMDb(ctx, catalog.KindSeries, "tt10288566"); err != nil || ok {
+		t.Fatalf("wrong kind matched: ok=%v err=%v", ok, err)
 	}
 }

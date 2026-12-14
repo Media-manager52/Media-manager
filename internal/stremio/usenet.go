@@ -103,6 +103,9 @@ type usenetService struct {
 	reports    map[target]sourceReport
 	history    watchHistory
 	lastPrune  time.Time
+	rawMu      sync.Mutex
+	rawCache   map[string]rawSearchEntry
+	rawLoads   map[string]*rawSearchLoad
 }
 type streamEntry struct {
 	release        usenetRelease
@@ -585,10 +588,25 @@ func newUsenet(a *addon) *usenetService {
 	return u
 }
 
-// searchEntries asks Media Manager for t's releases and returns every usable
-// one, one entry per file, in the order the profile shows them, before the
-// list is cut to its cards.
+// searchEntries asks Media Manager for t's releases (sharing the viewer-
+// independent search & AltMount pass across device/Dolby Vision preferences)
+// and returns every usable entry adapted and ordered for the current viewer.
 func (u *usenetService) searchEntries(ctx context.Context, t target) ([]streamEntry, error) {
+	entries, err := u.sharedRawSearchEntries(ctx, t)
+	if err != nil {
+		return nil, err
+	}
+	entries = applyDolbyVisionChoice(ctx, entries)
+	// Kids prefer Danish speech before quality and before applying the limit.
+	// Main keeps its resolution order, preferring Danish evidence within each
+	// resolution tier.
+	sort.SliceStable(entries, func(i, j int) bool {
+		return entryLessKind(entries[i], entries[j], u.a.cfg.KidsMode, u.a.cfg.ReadyFirst, t.Kind == "series")
+	})
+	return entries, nil
+}
+
+func (u *usenetService) fetchRawSearchEntries(ctx context.Context, t target) ([]streamEntry, error) {
 	tmdbID, tmdbOnly := t.tmdbID()
 	var title string
 	var year int
@@ -677,6 +695,9 @@ func (u *usenetService) searchEntries(ctx context.Context, t target) ([]streamEn
 			in["aired_at"] = aired
 		}
 	}
+	if ctx.Value(backgroundSearch{}) != nil {
+		in["background"] = true
+	}
 	if err := u.a.mm.do(ctx, "POST", "/api/v1/streaming/search", in, &result); err != nil {
 		return nil, err
 	}
@@ -724,12 +745,5 @@ func (u *usenetService) searchEntries(ctx context.Context, t target) ([]streamEn
 		best.release.Sources = len(group)
 		entries = append(entries, best)
 	}
-	entries = applyDolbyVisionChoice(ctx, mergeSameFiles(entries))
-	// Kids prefer Danish speech before quality and before applying the limit.
-	// Main keeps its resolution order, preferring Danish evidence within each
-	// resolution tier.
-	sort.SliceStable(entries, func(i, j int) bool {
-		return entryLessKind(entries[i], entries[j], u.a.cfg.KidsMode, u.a.cfg.ReadyFirst, t.Kind == "series")
-	})
-	return entries, nil
+	return mergeSameFiles(entries), nil
 }
