@@ -155,6 +155,10 @@ function ViewersCard({ kids }: { kids: boolean }) {
     mutationFn: ({ viewer, setting }: { viewer: APIStremioViewer; setting: Parameters<typeof setStremioPlayback>[1] }) => setStremioPlayback(viewer.name, setting),
     onSuccess: (viewer, { setting }) => {
       client.setQueryData<APIStremioViewer[]>(["stremio-viewers"], (list) => list?.map((item) => (item.name === viewer.name ? viewer : item)))
+      if ("max_concurrent_streams" in setting) {
+        toast("good", setting.max_concurrent_streams ? `Grænsen for ${viewer.name} er nu ${setting.max_concurrent_streams}.` : `${viewer.name} har nu ubegrænset antal streams.`)
+        return
+      }
       toast("good", "device" in setting ? `${viewer.name} bruger nu indstillingen ${streamDevices[viewer.device ?? ""]}.` : `${viewer.name}: ${dolbyVisionText(viewer.dolby_vision ?? "")}`)
     },
     onError: (error) => toast("bad", errorMessage(error)),
@@ -216,6 +220,19 @@ function ViewersCard({ kids }: { kids: boolean }) {
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-3 xl:justify-end">
+                  <label className="text-xs text-text-3">
+                    Samtidige streams
+                    <select
+                      aria-label={`Samtidige streams for ${viewer.name}`}
+                      value={viewer.max_concurrent_streams ?? 0}
+                      disabled={playback.isPending}
+                      onChange={(event) => playback.mutate({ viewer, setting: { max_concurrent_streams: Number(event.target.value) } })}
+                      className="ml-2 h-8 rounded-lg border border-line bg-surface px-2 text-sm text-text"
+                    >
+                      <option value="0">Ubegrænset</option>
+                      {Array.from({ length: 20 }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
+                    </select>
+                  </label>
                   <label className="text-xs text-text-3">
                     Enhed
                     <select

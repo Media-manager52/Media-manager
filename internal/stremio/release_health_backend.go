@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"time"
 )
 
@@ -37,57 +36,17 @@ type healthPersistOp struct {
 	delKey string
 }
 
-type healthPersistQueue struct {
-	backend ReleaseHealthBackend
-	profile string
-	ch      chan healthPersistOp
-	done    chan struct{}
-	once    sync.Once
-}
+type healthPersistQueue = persistQueue[healthPersistOp]
 
 func newHealthPersistQueue(backend ReleaseHealthBackend, profile string) *healthPersistQueue {
-	q := &healthPersistQueue{
-		backend: backend,
-		profile: profile,
-		ch:      make(chan healthPersistOp, 512),
-		done:    make(chan struct{}),
-	}
-	go q.run()
-	return q
-}
-
-func (q *healthPersistQueue) run() {
-	defer close(q.done)
-	for op := range q.ch {
-		ctx, cancel := context.WithTimeout(context.Background(), healthBackendTimeout)
-		switch {
-		case op.upsert != nil:
-			if err := q.backend.Upsert(ctx, *op.upsert); err != nil {
-				logf("release health: save %s (%s): %v", op.upsert.Status, q.profile, err)
-			}
-		case op.delKey != "":
-			if err := q.backend.Delete(ctx, q.profile, op.delKey); err != nil {
-				logf("release health: delete (%s): %v", q.profile, err)
-			}
+	return newPersistQueue("release health "+profile, func(ctx context.Context, op healthPersistOp) error {
+		if op.upsert != nil {
+			return backend.Upsert(ctx, *op.upsert)
 		}
-		cancel()
-	}
-}
-
-func (q *healthPersistQueue) enqueue(op healthPersistOp) {
-	if q == nil {
-		return
-	}
-	q.ch <- op
-}
-
-func (q *healthPersistQueue) close() {
-	if q == nil {
-		return
-	}
-	q.once.Do(func() {
-		close(q.ch)
-		<-q.done
+		if op.delKey != "" {
+			return backend.Delete(ctx, profile, op.delKey)
+		}
+		return nil
 	})
 }
 

@@ -1,6 +1,7 @@
 package stremio
 
 import (
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -99,3 +100,24 @@ func (recorder *statusRecorder) transferResult(r *http.Request) string {
 
 // Unwrap preserves http.ResponseController support for the underlying writer.
 func (recorder *statusRecorder) Unwrap() http.ResponseWriter { return recorder.ResponseWriter }
+
+// ReadFrom forwards file copies through request logging without masking sendfile.
+func (recorder *statusRecorder) ReadFrom(src io.Reader) (int64, error) {
+	rf, ok := recorder.ResponseWriter.(io.ReaderFrom)
+	if !ok {
+		return io.Copy(struct{ io.Writer }{recorder}, src)
+	}
+	if !recorder.wroteHeader {
+		recorder.WriteHeader(http.StatusOK)
+	}
+	n, err := rf.ReadFrom(src)
+	if n > 0 && !recorder.wroteBody {
+		recorder.firstWriteMS = time.Since(recorder.started).Milliseconds()
+		recorder.wroteBody = true
+	}
+	recorder.bytes += n
+	if err != nil && err != io.EOF {
+		recorder.writeFailed = true
+	}
+	return n, err
+}

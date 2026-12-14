@@ -2,6 +2,7 @@ package stremio
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/subtle"
 	"errors"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -114,6 +116,7 @@ func newProfileHandler(viewers *viewerStore, tracker *playbackTracker, profiles 
 		return list
 	}
 	return logProfileRequests(allTokens, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		startedAt := time.Now()
 		if r.URL.Path == "/healthz" && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
 			_, _ = w.Write([]byte("ok\n"))
 			return
@@ -141,11 +144,11 @@ func newProfileHandler(viewers *viewerStore, tracker *playbackTracker, profiles 
 				}
 				if selected >= 0 {
 					identity.Name = viewer.Name
-					inner := r.Clone(withViewer(r.Context(), requestViewer{Name: viewer.Name, Profile: viewer.Profile, DolbyVision: viewer.DolbyVision, Device: viewer.Device, MaxConcurrentStreams: viewer.MaxConcurrentStreams}))
+					inner := r.Clone(withViewer(r.Context(), requestViewer{ID: viewer.ID, Name: viewer.Name, Profile: viewer.Profile, DolbyVision: viewer.DolbyVision, Device: viewer.Device, MaxConcurrentStreams: viewer.MaxConcurrentStreams}))
 					inner.URL.Path = "/" + tokens[selected] + strings.TrimPrefix(r.URL.Path, "/"+token)
 					inner.URL.RawPath = ""
 					rest := strings.TrimPrefix(inner.URL.Path, "/"+tokens[selected]+"/")
-					if !isMediaPath(rest) {
+					if !isMediaPath(strings.TrimPrefix(rest, noTeenSegment+"/")) {
 						rewriter := &tokenRewriter{ResponseWriter: w, from: tokens[selected], to: token}
 						defer rewriter.finish()
 						w = rewriter
@@ -170,30 +173,39 @@ func newProfileHandler(viewers *viewerStore, tracker *playbackTracker, profiles 
 			r = r.Clone(withViewer(r.Context(), requestViewer{Profile: profile}))
 		}
 		// Video answers feed the playback dashboard.
-		if rest := strings.TrimPrefix(r.URL.Path, "/"+token+"/"); tracker != nil && isMediaPath(rest) && r.Method == http.MethodGet && r.Header.Get(prepareOnlyHeader) != "1" {
+		if rest := strings.TrimPrefix(strings.TrimPrefix(r.URL.Path, "/"+token+"/"), noTeenSegment+"/"); tracker != nil && isMediaPath(rest) && r.Method == http.MethodGet && r.Header.Get(prepareOnlyHeader) != "1" {
 			viewer := viewerFrom(r.Context())
 			key := playbackKey(viewer, rest)
-			if tracker.isTerminated(key) {
-				http.Error(w, "Afspilningen blev afsluttet af administratoren.", http.StatusGone)
-				return
+			if viewer.ID != "" {
+				key += fmt.Sprintf("|%x", sha256.Sum256([]byte(clientAddress(r))))
 			}
 			info := playbackInfo{}
 			if !tracker.known(key) {
 				info = profiles[selected].describePlayback(r.Context(), rest)
 			}
-			if !tracker.checkConcurrentLimit(viewer, key, info, r) {
+			streamCtx, cancelStream := context.WithCancel(r.Context())
+			// Never set a deadline on a connection after the handler has returned.
+			var finish sync.Once
+			defer finish.Do(cancelStream)
+			control := http.NewResponseController(w)
+			stop := func() {
+				finish.Do(func() {
+					cancelStream()
+					// Interrupt even a blocked sendfile or socket write.
+					_ = control.SetWriteDeadline(time.Now())
+				})
+			}
+			r = r.WithContext(streamCtx)
+			report, status := tracker.admit(key, viewer, info, r, rangeStart(r), stop)
+			switch status {
+			case http.StatusGone:
+				http.Error(w, "Afspilningen blev afsluttet af administratoren.", status)
+				return
+			case http.StatusTooManyRequests:
 				w.Header().Set("Retry-After", "30")
-				http.Error(w, "Maksimalt antal samtidige streams nået for denne bruger.", http.StatusTooManyRequests)
+				http.Error(w, "Maksimalt antal samtidige streams nået for denne bruger.", status)
 				return
 			}
-			streamCtx, cancelStream := context.WithCancel(r.Context())
-			unregisterCancel := tracker.registerCancel(key, cancelStream)
-			defer func() {
-				unregisterCancel()
-				cancelStream()
-			}()
-			r = r.WithContext(streamCtx)
-			report := tracker.begin(key, viewer, info, r, rangeStart(r))
 			if id, ok := strings.CutPrefix(rest, "usenet/"); ok && profiles[selected].usenet != nil {
 				// Reading progress drives the next-episode preparation.
 				usenet, inner := profiles[selected].usenet, report
@@ -204,10 +216,10 @@ func newProfileHandler(viewers *viewerStore, tracker *playbackTracker, profiles 
 			}
 			counter := &countingWriter{
 				ResponseWriter: w,
-				startedAt:      time.Now(),
-				onTotal:        func(total int64) { tracker.noteFileSize(key, total) },
-				onFirstByte:    func(ttfbMs int64) { tracker.noteTTFB(key, ttfbMs) },
-				report:         report,
+				startedAt:      startedAt, ctx: streamCtx,
+				onTotal:     func(total int64) { tracker.noteFileSize(key, total) },
+				onFirstByte: func(ttfbMs int64) { tracker.noteTTFB(key, ttfbMs) },
+				report:      report,
 			}
 			defer func() { report(counter.sent, true) }()
 			w = counter

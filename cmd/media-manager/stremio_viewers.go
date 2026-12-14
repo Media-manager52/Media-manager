@@ -43,6 +43,13 @@ func mapViewerError(err error) error {
 
 func (backend *pgViewerBackend) sealViewer(viewer stremio.Viewer, now time.Time) (postgres.StreamingViewerRecord, error) {
 	id := uuid.NewV7()
+	if viewer.ID != "" {
+		var err error
+		id, err = uuid.Parse(viewer.ID)
+		if err != nil {
+			return postgres.StreamingViewerRecord{}, stremio.ErrViewerInvalid
+		}
+	}
 	sum := sha256.Sum256([]byte(viewer.Token))
 	sealed, err := backend.secrets.SealScoped(viewerTokenPurpose, id.String(), viewer.Token)
 	if err != nil {
@@ -76,7 +83,7 @@ func (backend *pgViewerBackend) openViewer(rec postgres.StreamingViewerRecord) (
 		return stremio.Viewer{}, fmt.Errorf("viewer %q token hash mismatch", rec.Name)
 	}
 	return stremio.Viewer{
-		Name:                 rec.Name,
+		ID: rec.ID.String(), Name: rec.Name,
 		Profile:              rec.Profile,
 		Token:                token,
 		CreatedAt:            rec.CreatedAt,

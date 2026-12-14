@@ -56,7 +56,7 @@ func TestPGViewerBackendSealsAndOpensTokenWithHashVerification(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if opened.Token != rawToken || opened.Name != "Mor" || opened.Profile != "main" || opened.DolbyVision != "yes" || opened.Device != "4k" {
+	if opened.ID != rec.ID.String() || opened.Token != rawToken || opened.Name != "Mor" || opened.Profile != "main" || opened.DolbyVision != "yes" || opened.Device != "4k" {
 		t.Fatalf("opened = %+v", opened)
 	}
 

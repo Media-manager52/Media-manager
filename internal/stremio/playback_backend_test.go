@@ -7,7 +7,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -58,12 +57,12 @@ func (m *memoryPlaybackBackend) UpsertHistory(_ context.Context, session Playbac
 	return nil
 }
 
-func (m *memoryPlaybackBackend) RenameViewer(_ context.Context, oldName, newName string) (int, error) {
+func (m *memoryPlaybackBackend) RenameViewer(_ context.Context, viewerID, oldName, newName string) (int, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	changed := 0
 	for id, s := range m.rows {
-		if strings.EqualFold(s.Viewer, oldName) && s.Viewer != newName {
+		if s.belongsTo(viewerID, oldName) && s.Viewer != newName {
 			s.Viewer = newName
 			m.rows[id] = s
 			changed++
@@ -213,7 +212,7 @@ func TestPlaybackTrackerBackendImportsLegacyAndPersistsAsync(t *testing.T) {
 	if len(history) != 3 {
 		t.Fatalf("history len = %d, want 3", len(history))
 	}
-	tracker.renameViewer("Mor", "Mamma")
+	tracker.renameViewer("", "Mor", "Mamma")
 	tracker.clearSharedHistory()
 	tracker.flush()
 

@@ -238,10 +238,10 @@ func (u *usenetService) evictPreparedByPath(raw string) {
 			changed = append(changed, key)
 		}
 	}
-	u.mu.Unlock()
 	if !persistBlockedAt.IsZero() {
 		u.persistHealthUpsert(healthKey, "blocked", "", "", persistBlockedAt, blockedReleaseTTL)
 	}
+	u.mu.Unlock()
 	u.premeasured.mu.Lock()
 	for _, film := range u.premeasured.films {
 		if film.Release != "" && measuredUpload(film.Path, prepared, true) {

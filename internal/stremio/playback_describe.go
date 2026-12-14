@@ -26,6 +26,9 @@ func playbackKey(viewer requestViewer, rest string) string {
 			stream = strings.Join(parts[:3], "/")
 		}
 	}
+	if viewer.ID != "" {
+		return viewer.Profile + "|id:" + viewer.ID + "|" + stream
+	}
 	return viewer.Profile + "|" + viewer.Name + "|" + stream
 }
 

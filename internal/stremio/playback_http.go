@@ -1,6 +1,7 @@
 package stremio
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net"
@@ -157,6 +158,7 @@ func parseResponseTotalSize(code int, header http.Header) int64 {
 // countingWriter reports every byte of a successful video answer to the tracker.
 type countingWriter struct {
 	http.ResponseWriter
+	ctx         context.Context
 	status      int
 	sent        int64
 	sized       bool
@@ -214,6 +216,20 @@ func (writer *countingWriter) Write(data []byte) (int, error) {
 		writer.status = http.StatusOK
 		writer.noteSize()
 	}
+	if writer.ctx != nil && writer.ctx.Err() != nil {
+		return 0, writer.ctx.Err()
+	}
+	if !writer.firstByte && writer.onFirstByte != nil && len(data) > 1 && (writer.status == http.StatusOK || writer.status == http.StatusPartialContent) {
+		n, err := writer.Write(data[:1])
+		if err != nil {
+			return n, err
+		}
+		if n != 1 {
+			return n, io.ErrShortWrite
+		}
+		m, err := writer.Write(data[1:])
+		return n + m, err
+	}
 	n, err := writer.ResponseWriter.Write(data)
 	writer.recordSent(int64(n))
 	return n, err
@@ -253,7 +269,14 @@ func (writer *countingWriter) ReadFrom(src io.Reader) (int64, error) {
 	}
 	var total int64
 	for {
+		if writer.ctx != nil && writer.ctx.Err() != nil {
+			return total, writer.ctx.Err()
+		}
 		chunk := countingSendfileChunk
+		// Timestamp the first accepted body byte, before copying a large block.
+		if total == 0 && !writer.firstByte && writer.onFirstByte != nil {
+			chunk = 1
+		}
 		if remaining >= 0 {
 			if remaining == 0 {
 				return total, nil

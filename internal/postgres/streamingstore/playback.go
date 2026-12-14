@@ -13,6 +13,7 @@ import (
 type PlaybackHistoryRecord struct {
 	ID              uuid.UUID
 	SessionKey      string
+	ViewerID        string
 	Viewer          string
 	Profile         string
 	Kind            string
@@ -41,14 +42,14 @@ type PlaybackHistoryRecord struct {
 	EndedAt         *time.Time
 }
 
-const playbackHistoryColumns = `id::text,session_key,viewer,profile,kind,title,year,season,episode,imdb_id,poster,release_title,source,indexer_name,quality,size_bytes,position_bytes,duration_seconds,bytes_sent,peak_bps,ttfb_ms,state,failure_code,device,address,started_at,last_activity,ended_at`
+const playbackHistoryColumns = `id::text,session_key,COALESCE(viewer_id::text,''),COALESCE((SELECT v.name FROM streaming_viewers v WHERE v.id=viewer_id), viewer),profile,kind,title,year,season,episode,imdb_id,poster,release_title,source,indexer_name,quality,size_bytes,position_bytes,duration_seconds,bytes_sent,peak_bps,ttfb_ms,state,failure_code,device,address,started_at,last_activity,ended_at`
 
 func scanPlaybackHistory(row dbcore.RowScanner) (PlaybackHistoryRecord, error) {
 	var rec PlaybackHistoryRecord
 	var idText string
 	var ttfb *int32
 	err := row.Scan(
-		&idText, &rec.SessionKey, &rec.Viewer, &rec.Profile,
+		&idText, &rec.SessionKey, &rec.ViewerID, &rec.Viewer, &rec.Profile,
 		&rec.Kind, &rec.Title, &rec.Year, &rec.Season, &rec.Episode,
 		&rec.IMDb, &rec.Poster, &rec.Release, &rec.Source, &rec.Indexer, &rec.Quality,
 		&rec.SizeBytes, &rec.PositionBytes, &rec.DurationSeconds, &rec.BytesSent, &rec.PeakBPS,
@@ -155,13 +156,13 @@ func (store *Streaming) UpsertStreamingPlaybackHistory(ctx context.Context, rec 
 			imdb_id, poster, release_title, source, indexer_name, quality,
 			size_bytes, position_bytes, duration_seconds, bytes_sent, peak_bps,
 			ttfb_ms, state, failure_code, device, address,
-			started_at, last_activity, ended_at
+			started_at, last_activity, ended_at,viewer_id
 		) VALUES (
 			$1,$2,$3,$4,$5,$6,$7,$8,$9,
 			$10,$11,$12,$13,$14,$15,
 			$16,$17,$18,$19,$20,
 			$21,$22,$23,$24,$25,
-			$26,$27,$28
+			$26,$27,$28,NULLIF($29::text,'')::uuid
 		)
 		ON CONFLICT (id) DO UPDATE SET
 			session_key = EXCLUDED.session_key,
@@ -195,19 +196,19 @@ func (store *Streaming) UpsertStreamingPlaybackHistory(ctx context.Context, rec 
 		rec.IMDb, rec.Poster, rec.Release, rec.Source, rec.Indexer, rec.Quality,
 		rec.SizeBytes, rec.PositionBytes, rec.DurationSeconds, rec.BytesSent, rec.PeakBPS,
 		nullableTTFB(rec.TTFBMs), rec.State, rec.FailureCode, rec.Device, rec.Address,
-		rec.StartedAt, rec.LastActivity, rec.EndedAt,
+		rec.StartedAt, rec.LastActivity, rec.EndedAt, rec.ViewerID,
 	)
 	return err
 }
 
 // RenameStreamingPlaybackViewer moves finished playback history to a renamed viewer.
-func (store *Streaming) RenameStreamingPlaybackViewer(ctx context.Context, oldName, newName string) (int, error) {
-	oldName = strings.TrimSpace(oldName)
+func (store *Streaming) RenameStreamingPlaybackViewer(ctx context.Context, viewerID, newName string) (int, error) {
+	viewerID = strings.TrimSpace(viewerID)
 	newName = strings.TrimSpace(newName)
-	if oldName == "" || newName == "" {
+	if viewerID == "" || newName == "" {
 		return 0, nil
 	}
-	tag, err := store.Pool.Exec(ctx, `UPDATE streaming_playback_history SET viewer=$2 WHERE lower(viewer)=lower($1) AND viewer<>$2`, oldName, newName)
+	tag, err := store.Pool.Exec(ctx, `UPDATE streaming_playback_history SET viewer=$2 WHERE viewer_id=$1::uuid AND viewer<>$2`, viewerID, newName)
 	if err != nil {
 		return 0, err
 	}
@@ -275,14 +276,14 @@ func (store *Streaming) ImportLegacyPlaybackHistory(ctx context.Context, records
 				imdb_id, poster, release_title, source, indexer_name, quality,
 				size_bytes, position_bytes, duration_seconds, bytes_sent, peak_bps,
 				ttfb_ms, state, failure_code, device, address,
-				started_at, last_activity, ended_at
+				started_at, last_activity, ended_at,viewer_id
 			) VALUES (
 				$1,$2,$3,$4,$5,$6,$7,$8,$9,
 				$10,$11,$12,$13,$14,$15,
 				$16,$17,$18,$19,$20,
 				$21,$22,$23,$24,$25,
-				$26,$27,$28
-			) ON CONFLICT (id) DO NOTHING`,
+				$26,$27,$28,(SELECT id FROM streaming_viewers WHERE lower(name)=lower($3) AND profile=$4 AND created_at<=$26)
+   ) ON CONFLICT (id) DO NOTHING`,
 			rec.ID.String(), rec.SessionKey, rec.Viewer, rec.Profile, rec.Kind, rec.Title, rec.Year, rec.Season, rec.Episode,
 			rec.IMDb, rec.Poster, rec.Release, rec.Source, rec.Indexer, rec.Quality,
 			rec.SizeBytes, rec.PositionBytes, rec.DurationSeconds, rec.BytesSent, rec.PeakBPS,

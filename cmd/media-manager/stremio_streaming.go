@@ -31,9 +31,9 @@ func playbackRecordFromSession(s stremio.PlaybackSession) postgres.PlaybackHisto
 		ttfb = &v
 	}
 	return postgres.PlaybackHistoryRecord{
-		ID:              id,
-		SessionKey:      s.ID,
-		Viewer:          s.Viewer,
+		ID:         id,
+		SessionKey: s.ID,
+		ViewerID:   s.ViewerID, Viewer: s.Viewer,
 		Profile:         s.Profile,
 		Kind:            s.Kind,
 		Title:           s.Title,
@@ -68,9 +68,9 @@ func playbackSessionFromRecord(r postgres.PlaybackHistoryRecord) stremio.Playbac
 		ttfb = *r.TTFBMs
 	}
 	return stremio.PlaybackSession{
-		RecordID:          r.ID.String(),
-		ID:                r.SessionKey,
-		Viewer:            r.Viewer,
+		RecordID: r.ID.String(),
+		ID:       r.SessionKey,
+		ViewerID: r.ViewerID, Viewer: r.Viewer,
 		Profile:           r.Profile,
 		Kind:              r.Kind,
 		Title:             r.Title,
@@ -123,8 +123,8 @@ func (b *pgPlaybackBackend) UpsertHistory(ctx context.Context, session stremio.P
 	return b.store.UpsertStreamingPlaybackHistory(ctx, playbackRecordFromSession(session))
 }
 
-func (b *pgPlaybackBackend) RenameViewer(ctx context.Context, oldName, newName string) (int, error) {
-	return b.store.RenameStreamingPlaybackViewer(ctx, oldName, newName)
+func (b *pgPlaybackBackend) RenameViewer(ctx context.Context, viewerID, _, newName string) (int, error) {
+	return b.store.RenameStreamingPlaybackViewer(ctx, viewerID, newName)
 }
 
 func (b *pgPlaybackBackend) ClearSharedHistory(ctx context.Context) (int, error) {

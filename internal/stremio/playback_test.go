@@ -259,13 +259,13 @@ func TestRenamedViewerKeepsOneHistory(t *testing.T) {
 		{ID: "b", Viewer: "main 2", Profile: "main", Title: "Huset på Christianshavn", StartedAt: now.Add(-time.Hour)},
 		{ID: "c", Viewer: "Liv", Profile: "kids", Title: "Frost", StartedAt: now.Add(-time.Hour)},
 	}
-	if changed := tracker.renameViewer("Main 2", "Far"); changed != 2 {
+	if changed := tracker.renameViewer("", "Main 2", "Far"); changed != 2 {
 		t.Fatalf("changed = %d, want 2", changed)
 	}
-	if changed := tracker.renameViewer("FAR", "Far"); changed != 0 {
+	if changed := tracker.renameViewer("", "FAR", "Far"); changed != 0 {
 		t.Fatalf("same name changed %d rows", changed)
 	}
-	if changed := tracker.renameViewer("Nobody", "Far"); changed != 0 {
+	if changed := tracker.renameViewer("", "Nobody", "Far"); changed != 0 {
 		t.Fatalf("unknown name changed %d rows", changed)
 	}
 	reloaded := newPlaybackTracker(path)

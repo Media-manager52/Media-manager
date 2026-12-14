@@ -3,7 +3,7 @@ import { Activity, Clock, Film, Gauge, Link2Off, Pause, Play, Radio, Trash2, Tv,
 import { useState, type ReactNode } from "react"
 import { Link } from "react-router"
 
-import { clearSharedPlaybackHistory, loadLivePlayback, loadPlayback, type APIPlaybackSession } from "@/api/client"
+import { clearSharedPlaybackHistory, loadLivePlayback, loadPlayback, terminatePlayback, type APIPlaybackSession } from "@/api/client"
 import { chipColor, initials } from "@/components/icon-chip"
 import { useToast } from "@/components/toast"
 import { Badge, Button, Card, CardHeader, cx, Dialog, Empty, ErrorBox, ListSkeleton, SearchField, Segmented, ShowMore } from "@/components/ui"
@@ -21,6 +21,7 @@ import {
   remainingTimeText,
   sessionLength,
   sharedLinkSummary,
+  viewerKey,
   viewerLabel,
   watchedTitleText,
   watchSummaries,
@@ -136,7 +137,7 @@ function titleLine(session: APIPlaybackSession): string {
 }
 
 /** One live session, styled like a dedicated media-room stream monitor. */
-function LiveSessionCard({ session }: { session: APIPlaybackSession }) {
+function LiveSessionCard({ session, onStop }: { session: APIPlaybackSession; onStop: () => void }) {
   const playing = session.state === "playing"
   const percent = progressPercent(session)
   const viewer = viewerLabel(session)
@@ -212,6 +213,9 @@ function LiveSessionCard({ session }: { session: APIPlaybackSession }) {
           {session.release ? <span className="truncate" title={session.release}>{session.release}</span> : null}
         </div>
       </div>
+      <div className="relative mt-3 flex justify-end">
+        <Button className="h-8 text-xs text-bad" variant="secondary" onClick={onStop}>Afslut stream</Button>
+      </div>
     </article>
   )
 }
@@ -262,6 +266,17 @@ export function PlaybackSection() {
     refetchIntervalInBackground: false,
   })
 
+  const [stopping, setStopping] = useState<APIPlaybackSession | null>(null)
+  const stop = useMutation({
+    mutationFn: terminatePlayback,
+    onSuccess: () => {
+      setStopping(null)
+      toast("good", "Streamen er afsluttet.")
+    },
+    onError: (error) => toast("bad", errorMessage(error)),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["playback"] }),
+  })
+
   const clearShared = useMutation({
     mutationFn: () => clearSharedPlaybackHistory(),
     onSuccess: ({ removed }) => {
@@ -277,7 +292,7 @@ export function PlaybackSection() {
   const history = query.data?.history ?? []
   const needle = search.trim().toLowerCase()
   const filtered = history.filter((session) => {
-    if (person && viewerLabel(session) !== person) return false
+    if (person && viewerKey(session) !== person) return false
     if (!needle) return true
     const haystack = [session.title, viewerLabel(session), session.device ?? "", session.quality ?? "", session.release ?? ""].join(" ").toLowerCase()
     return haystack.includes(needle)
@@ -289,6 +304,7 @@ export function PlaybackSection() {
 
   const namedPeople = namedViewerSummaries(history)
   const people = watchSummaries([...live, ...history])
+  const personLabel = people.find((entry) => entry.viewerKey === person)?.name ?? "den valgte person"
   const shared = sharedLinkSummary(live, history)
 
   const playingCount = live.filter((session) => session.state === "playing").length
@@ -355,7 +371,7 @@ export function PlaybackSection() {
           </Card>
         ) : (
           <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
-            {live.map((session) => <LiveSessionCard key={session.id} session={session} />)}
+            {live.map((session) => <LiveSessionCard key={session.id} session={session} onStop={() => setStopping(session)} />)}
           </div>
         )}
       </section>
@@ -369,7 +385,7 @@ export function PlaybackSection() {
           />
           <div className="grid items-start gap-3 p-4 md:grid-cols-2 xl:grid-cols-3" role="group" aria-label="Hvem har set hvad">
             {people.map((entry) => (
-              <PersonWatchCard key={entry.name} person={entry} selected={person === entry.name} onSelect={() => setPerson(person === entry.name ? "" : entry.name)} />
+              <PersonWatchCard key={entry.viewerKey} person={entry} selected={person === entry.viewerKey} onSelect={() => setPerson(person === entry.viewerKey ? "" : entry.viewerKey)} />
             ))}
           </div>
         </Card>
@@ -419,7 +435,7 @@ export function PlaybackSection() {
       <Card>
         <CardHeader
           title="Seneste afspilninger"
-          description={person ? `Viser afspilninger for ${person}.` : "Afsluttede afspilninger, nyeste først."}
+          description={person ? `Viser afspilninger for ${personLabel}.` : "Afsluttede afspilninger, nyeste først."}
           action={(
             <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
               {person ? (
@@ -429,7 +445,7 @@ export function PlaybackSection() {
                   onClick={() => setPerson("")}
                   className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-accent/30 bg-accent-soft px-2.5 text-xs font-medium text-accent-strong hover:bg-accent-soft/80"
                 >
-                  {person}
+                  {personLabel}
                   <X aria-hidden className="size-3.5" />
                 </button>
               ) : null}
@@ -485,6 +501,19 @@ export function PlaybackSection() {
         <ShowMore remaining={remaining} onClick={showMore} />
       </Card>
 
+      <Dialog
+        open={!!stopping}
+        onClose={() => { if (!stop.isPending) setStopping(null) }}
+        title="Afslut stream?"
+        footer={(
+          <>
+            <Button variant="ghost" disabled={stop.isPending} onClick={() => setStopping(null)}>Fortryd</Button>
+            <Button variant="danger" busy={stop.isPending} onClick={() => { if (stopping) stop.mutate(stopping.id) }}>Afslut stream</Button>
+          </>
+        )}
+      >
+        {stopping ? `Du stopper “${stopping.title || "Ukendt titel"}” for ${viewerLabel(stopping)}. Samme stream kan startes igen om to minutter.` : null}
+      </Dialog>
       <Dialog
         open={confirmClearShared}
         onClose={() => { if (!clearShared.isPending) setConfirmClearShared(false) }}

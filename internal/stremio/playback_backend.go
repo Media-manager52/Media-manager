@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sync"
 	"time"
 )
 
@@ -18,82 +17,37 @@ type PlaybackBackend interface {
 	LoadHistory(ctx context.Context, since time.Time, limit int) ([]PlaybackSession, error)
 	ImportLegacyHistory(ctx context.Context, sessions []PlaybackSession) (imported int, ran bool, err error)
 	UpsertHistory(ctx context.Context, session PlaybackSession) error
-	RenameViewer(ctx context.Context, oldName, newName string) (int, error)
+	RenameViewer(ctx context.Context, viewerID, oldName, newName string) (int, error)
 	ClearSharedHistory(ctx context.Context) (int, error)
 	PruneHistory(ctx context.Context, keepAfter time.Time, maxRows int) error
 }
 
-const playbackBackendTimeout = 10 * time.Second
-
 type playbackPersistOp struct {
 	upsert    *PlaybackSession
+	viewerID  string
 	renameOld string
 	renameNew string
 	clearShr  bool
 	pruneAt   *time.Time
 }
 
-type playbackPersistQueue struct {
-	backend PlaybackBackend
-	ch      chan playbackPersistOp
-	done    chan struct{}
-	once    sync.Once
-}
+type playbackPersistQueue = persistQueue[playbackPersistOp]
 
 func newPlaybackPersistQueue(backend PlaybackBackend) *playbackPersistQueue {
-	q := &playbackPersistQueue{
-		backend: backend,
-		ch:      make(chan playbackPersistOp, 512),
-		done:    make(chan struct{}),
-	}
-	go q.run()
-	return q
-}
-
-func (q *playbackPersistQueue) run() {
-	defer close(q.done)
-	for op := range q.ch {
-		q.exec(op)
-	}
-}
-
-func (q *playbackPersistQueue) exec(op playbackPersistOp) {
-	ctx, cancel := context.WithTimeout(context.Background(), playbackBackendTimeout)
-	defer cancel()
-	switch {
-	case op.upsert != nil:
-		if err := q.backend.UpsertHistory(ctx, *op.upsert); err != nil {
-			logf("playback: save history session %s: %v", op.upsert.ID, err)
+	return newPersistQueue("playback", func(ctx context.Context, op playbackPersistOp) error {
+		switch {
+		case op.upsert != nil:
+			return backend.UpsertHistory(ctx, *op.upsert)
+		case op.renameOld != "" && op.renameNew != "":
+			_, err := backend.RenameViewer(ctx, op.viewerID, op.renameOld, op.renameNew)
+			return err
+		case op.clearShr:
+			_, err := backend.ClearSharedHistory(ctx)
+			return err
+		case op.pruneAt != nil:
+			return backend.PruneHistory(ctx, *op.pruneAt, playbackHistoryMax)
 		}
-	case op.renameOld != "" && op.renameNew != "":
-		if _, err := q.backend.RenameViewer(ctx, op.renameOld, op.renameNew); err != nil {
-			logf("playback: rename viewer in history: %v", err)
-		}
-	case op.clearShr:
-		if _, err := q.backend.ClearSharedHistory(ctx); err != nil {
-			logf("playback: clear shared history: %v", err)
-		}
-	case op.pruneAt != nil:
-		if err := q.backend.PruneHistory(ctx, *op.pruneAt, playbackHistoryMax); err != nil {
-			logf("playback: prune history: %v", err)
-		}
-	}
-}
-
-func (q *playbackPersistQueue) enqueue(op playbackPersistOp) {
-	if q == nil {
-		return
-	}
-	q.ch <- op
-}
-
-func (q *playbackPersistQueue) close() {
-	if q == nil {
-		return
-	}
-	q.once.Do(func() {
-		close(q.ch)
-		<-q.done
+		return nil
 	})
 }
 
@@ -179,25 +133,4 @@ func (tracker *playbackTracker) importLegacyHistory(ctx context.Context) error {
 		}
 	}
 	return nil
-}
-
-// dispatchOpsLocked drains pending backend operations collected under tracker.mu.
-// Callers MUST invoke dispatchOps after releasing tracker.mu so no DB I/O ever
-// runs while holding the playback mutex.
-func (tracker *playbackTracker) takePendingOpsLocked() []playbackPersistOp {
-	if len(tracker.pendingOps) == 0 {
-		return nil
-	}
-	ops := tracker.pendingOps
-	tracker.pendingOps = nil
-	return ops
-}
-
-func (tracker *playbackTracker) dispatchOps(ops []playbackPersistOp) {
-	if tracker.writer == nil || len(ops) == 0 {
-		return
-	}
-	for _, op := range ops {
-		tracker.writer.enqueue(op)
-	}
 }

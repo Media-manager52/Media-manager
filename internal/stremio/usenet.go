@@ -372,8 +372,8 @@ func (u *usenetService) markReleaseDead(key, indexer, title string) {
 	u.dead[key] = now
 	delete(u.probed, key)
 	u.saveHealthLocked()
-	u.mu.Unlock()
 	u.persistHealthUpsert(key, "dead", indexer, title, now, deadReleaseTTL)
+	u.mu.Unlock()
 	if u.a != nil {
 		u.a.invalidateRelease(title)
 	}
@@ -383,17 +383,13 @@ func (u *usenetService) clearDead(key string) {
 	if key == "" {
 		return
 	}
-	removed := false
 	u.mu.Lock()
 	if _, ok := u.dead[key]; ok {
 		delete(u.dead, key)
-		removed = true
 		u.saveHealthLocked()
-	}
-	u.mu.Unlock()
-	if removed {
 		u.persistHealthDelete(key)
 	}
+	u.mu.Unlock()
 }
 
 // recordPrepareOutcome classifies a finished preparation even when the
@@ -428,8 +424,8 @@ func (u *usenetService) blockRelease(key, indexer, title string) {
 	u.blocked[key] = now
 	delete(u.probed, key)
 	u.saveHealthLocked()
-	u.mu.Unlock()
 	u.persistHealthUpsert(key, "blocked", indexer, title, now, blockedReleaseTTL)
+	u.mu.Unlock()
 	if u.a != nil {
 		u.a.invalidateRelease(title)
 	}
@@ -444,8 +440,8 @@ func (u *usenetService) markReleaseHealthy(key string) {
 	delete(u.blocked, key)
 	u.probed[key] = now
 	u.saveHealthLocked()
-	u.mu.Unlock()
 	u.persistHealthUpsert(key, "probed", "", "", now, probedReleaseTTL)
+	u.mu.Unlock()
 }
 
 // errDeadRelease marks a release whose articles are gone from Usenet

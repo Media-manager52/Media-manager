@@ -48,6 +48,11 @@ export function viewerLabel(session: Pick<APIPlaybackSession, "viewer" | "profil
   return session.profile === "kids" ? "Børn (fælles link)" : "Voksen (fælles link)"
 }
 
+export function viewerKey(session: APIPlaybackSession): string {
+  if (session.viewer_id) return `id:${session.viewer_id}`
+  return session.viewer ? `legacy:${session.profile}:${session.viewer}` : viewerLabel(session)
+}
+
 /** "24 Mbit/s", "800 kbit/s". */
 export function formatBitrate(bits: number): string {
   if (bits >= 1_000_000) return `${(bits / 1_000_000).toFixed(bits >= 10_000_000 ? 0 : 1).replace(".", ",")} Mbit/s`
@@ -63,15 +68,15 @@ export function sessionLength(session: APIPlaybackSession): number {
 
 /** Plays per viewer label in the history, most first. */
 export function playsPerViewer(history: APIPlaybackSession[]): Array<{ name: string; plays: number; seconds: number }> {
-  const counts = new Map<string, { plays: number; seconds: number }>()
+  const counts = new Map<string, { name: string; plays: number; seconds: number }>()
   for (const session of history) {
     const name = viewerLabel(session)
-    const entry = counts.get(name) ?? { plays: 0, seconds: 0 }
+    const entry = counts.get(viewerKey(session)) ?? { name, plays: 0, seconds: 0 }
     entry.plays++
     entry.seconds += sessionLength(session)
-    counts.set(name, entry)
+    counts.set(viewerKey(session), entry)
   }
-  return [...counts.entries()].map(([name, entry]) => ({ name, ...entry })).sort((a, b) => b.plays - a.plays || a.name.localeCompare(b.name, "da"))
+  return [...counts.values()].sort((a, b) => b.plays - a.plays || a.name.localeCompare(b.name, "da"))
 }
 
 type NamedViewerSummary = {
@@ -88,11 +93,11 @@ export function namedViewerSummaries(history: APIPlaybackSession[]): NamedViewer
   const map = new Map<string, NamedViewerSummary>()
   for (const session of history) {
     if (!session.viewer) continue
-    const existing = map.get(session.viewer)
+    const existing = map.get(viewerKey(session))
     const ep = episodeLabel(session)
     const label = ep ? `${session.title} · ${ep}` : session.title
     if (!existing) {
-      map.set(session.viewer, {
+      map.set(viewerKey(session), {
         name: session.viewer,
         profile: session.profile,
         plays: 1,
@@ -172,6 +177,7 @@ export type WatchedTitle = {
 }
 
 export type PersonWatchSummary = {
+  viewerKey: string
   name: string
   shared: boolean
   plays: number
@@ -194,10 +200,11 @@ export function watchSummaries(history: APIPlaybackSession[]): PersonWatchSummar
   const people = new Map<string, PersonWatchSummary & { byTitle: Map<string, WatchedTitle & { byEpisode: Map<string, WatchedEpisode> }> }>()
   for (const session of history) {
     const name = viewerLabel(session)
-    let person = people.get(name)
+    const identity = viewerKey(session)
+    let person = people.get(identity)
     if (!person) {
-      person = { name, shared: isSharedLinkSession(session), plays: 0, seconds: 0, lastAt: session.started_at, live: false, titles: [], byTitle: new Map() }
-      people.set(name, person)
+      person = { viewerKey: identity, name, shared: isSharedLinkSession(session), plays: 0, seconds: 0, lastAt: session.started_at, live: false, titles: [], byTitle: new Map() }
+      people.set(identity, person)
     }
     const seconds = sessionLength(session)
     const lastAt = session.ended_at ?? session.last_activity

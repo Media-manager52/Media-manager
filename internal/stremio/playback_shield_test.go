@@ -138,11 +138,13 @@ func TestTerminatePlaybackCancelsActiveStreamAndBlocksImmediateReconnect(t *test
 
 	key := "kids|Liv|play/file-emhe"
 	ctx, cancel := context.WithCancel(context.Background())
-	unregister := tracker.registerCancel(key, cancel)
-	defer unregister()
+
 	req := httptest.NewRequest(http.MethodGet, "/play/file-emhe/episode.mkv", nil)
 	req.RemoteAddr = "198.51.100.50:55555"
-	report := tracker.begin(key, requestViewer{Name: "Liv", Profile: "kids", MaxConcurrentStreams: 1}, playbackInfo{Kind: "series", Title: "Show", IMDb: "tt111"}, req, 0)
+	report, status := tracker.admit(key, requestViewer{Name: "Liv", Profile: "kids", MaxConcurrentStreams: 1}, playbackInfo{Kind: "series", Title: "Show", IMDb: "tt111"}, req, 0, cancel)
+	if status != 0 {
+		t.Fatal(status)
+	}
 	report(2<<20, false)
 
 	found, cancelled := tracker.terminate(key)
@@ -178,4 +180,17 @@ func TestTerminatePlaybackCancelsActiveStreamAndBlocksImmediateReconnect(t *test
 	if resp.StatusCode != http.StatusPartialContent {
 		t.Fatalf("reconnect after cooldown = %d, want 206", resp.StatusCode)
 	}
+}
+
+func (tracker *playbackTracker) begin(key string, viewer requestViewer, info playbackInfo, r *http.Request, offset int64) func(int64, bool) {
+	report, status := tracker.admit(key, viewer, info, r, offset, nil)
+	if status != 0 {
+		panic(http.StatusText(status))
+	}
+	return report
+}
+func (tracker *playbackTracker) checkConcurrentLimit(viewer requestViewer, key string, info playbackInfo, r *http.Request) bool {
+	tracker.mu.Lock()
+	defer tracker.mu.Unlock()
+	return tracker.allowsLocked(tracker.now(), viewer, key, info, r)
 }

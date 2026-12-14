@@ -3588,6 +3588,9 @@
           "viewer": {
             "type": "string"
           },
+          "viewer_id": {
+            "type": "string"
+          },
           "year": {
             "type": "integer"
           }

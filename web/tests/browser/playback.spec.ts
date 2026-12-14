@@ -105,6 +105,14 @@ test("device and Dolby Vision preferences survive a reload on the same personal 
     return route.fulfill({ json: { data: [viewer] } })
   })
   await page.goto("/indstillinger/stremio")
+  const limit = page.getByLabel("Samtidige streams for Liv")
+  await expect(limit).toHaveValue("0")
+  await limit.selectOption("2")
+  await expect.poll(() => writes.at(-1)?.body).toEqual({ max_concurrent_streams: 2 })
+  await page.reload()
+  await expect(limit).toHaveValue("2")
+  await limit.selectOption("0")
+  await expect.poll(() => writes.at(-1)?.body).toEqual({ max_concurrent_streams: 0 })
   const device = page.getByLabel("Enhed for Liv")
   await expect(device).toHaveValue("")
   await device.selectOption("mobile")
@@ -152,4 +160,28 @@ test("shared Stremio addresses can be turned off once everyone has a personal ad
   await page.getByRole("button", { name: "Slå fælles adresser fra" }).click()
   await expect.poll(() => writes.at(-1)).toEqual({ method: "PATCH", path: "/api/v1/settings/stremio", body: { shared_links_enabled: false } })
   await expect(page.getByText("Slået fra", { exact: true })).toBeVisible()
+})
+
+test("an owner confirms stopping only the selected playback session", async ({ page }) => {
+  await mockApi(page)
+  const stops: unknown[] = []
+  await page.route("**/api/v1/system/playback**", async (route) => {
+    if (route.request().method() === "POST") {
+      expect(new URL(route.request().url()).pathname).toBe("/api/v1/system/playback/terminate")
+      stops.push(route.request().postDataJSON())
+      return route.fulfill({ json: { data: { terminated: true, cancelled_requests: 1 } } })
+    }
+    return route.fulfill({ json: { data: { live: stops.length ? [] : [live], history: [] } } })
+  })
+  await page.goto("/afspilning")
+  const card = page.getByRole("article", { name: "Liv ser Phineas and Ferb" })
+  const dialog = page.getByRole("dialog", { name: "Afslut stream?" })
+  await card.getByRole("button", { name: "Afslut stream" }).click()
+  await dialog.getByRole("button", { name: "Fortryd" }).click()
+  expect(stops).toHaveLength(0)
+  await card.getByRole("button", { name: "Afslut stream" }).click()
+  await expect(dialog).toContainText("Liv")
+  await dialog.getByRole("button", { name: "Afslut stream" }).click()
+  await expect(card).toHaveCount(0)
+  expect(stops).toEqual([{ session_id: live.id }])
 })
