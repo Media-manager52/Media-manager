@@ -107,6 +107,33 @@ func (store *viewerStore) update(name string, newName, dolbyVision, device *stri
 		}
 		newName = &trimmed
 	}
+	if store.backend != nil {
+		store.writeMu.Lock()
+		defer store.writeMu.Unlock()
+		ctx, cancel := context.WithTimeout(context.Background(), viewerBackendTimeout)
+		defer cancel()
+		updated, err := store.backend.Update(ctx, strings.TrimSpace(name), newName, dolbyVision, device)
+		if err != nil {
+			return Viewer{}, err
+		}
+		store.mu.Lock()
+		next := make([]Viewer, 0, len(store.viewers))
+		replaced := false
+		for _, existing := range store.viewers {
+			if strings.EqualFold(existing.Name, strings.TrimSpace(name)) {
+				next = append(next, updated)
+				replaced = true
+			} else {
+				next = append(next, existing)
+			}
+		}
+		if !replaced {
+			next = append(next, updated)
+		}
+		store.replaceStateLocked(next, store.sharedLinksDisabled)
+		store.mu.Unlock()
+		return updated, nil
+	}
 	store.mu.Lock()
 	defer store.mu.Unlock()
 	store.checkedAt = time.Time{}
@@ -139,7 +166,7 @@ func (store *viewerStore) update(name string, newName, dolbyVision, device *stri
 	if err := store.saveListLocked(next); err != nil {
 		return Viewer{}, fmt.Errorf("save viewers: %w", err)
 	}
-	store.viewers = next
+	store.replaceStateLocked(next, store.sharedLinksDisabled)
 	return updated, nil
 }
 

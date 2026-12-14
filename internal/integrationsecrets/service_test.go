@@ -100,3 +100,31 @@ func TestDerivedSecretsAreStablePerLabelAndKey(t *testing.T) {
 		t.Fatal("a nil service derived a secret")
 	}
 }
+
+func TestScopedSecretsAreBoundToPurposeAndScope(t *testing.T) {
+	store := &memoryStore{sealed: map[uuid.UUID][]byte{}, reference: map[uuid.UUID]string{}}
+	service, err := New(store, testKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sealed, err := service.SealScoped("streaming-viewer-token", "viewer-1", "abcd1234abcd1234abcd1234abcd1234abcd1234abcd1234")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(sealed, []byte("abcd1234")) {
+		t.Fatal("scoped secret stored in plaintext")
+	}
+	got, err := service.OpenScoped("streaming-viewer-token", "viewer-1", sealed)
+	if err != nil || got != "abcd1234abcd1234abcd1234abcd1234abcd1234abcd1234" {
+		t.Fatalf("OpenScoped = %q, %v", got, err)
+	}
+	if _, err := service.OpenScoped("streaming-viewer-token", "viewer-2", sealed); err == nil {
+		t.Fatal("ciphertext decrypted for another scope")
+	}
+	if _, err := service.OpenScoped("other-purpose", "viewer-1", sealed); err == nil {
+		t.Fatal("ciphertext decrypted for another purpose")
+	}
+	if _, err := service.SealScoped("integration-secret", "viewer-1", "abc"); err == nil {
+		t.Fatal("reserved integration-secret purpose must be rejected")
+	}
+}

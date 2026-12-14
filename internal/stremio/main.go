@@ -255,6 +255,9 @@ type Options struct {
 	Token string
 	// Secrets are Media Manager's current provider keys for addon lookups and catalog builds.
 	Secrets Secrets
+	// ViewerBackend persists personal viewers in PostgreSQL when configured.
+	// When nil, the addon falls back to viewers.json in its data folder.
+	ViewerBackend ViewerBackend
 }
 
 // Secrets read Media Manager's current provider keys, from its environment
@@ -425,7 +428,10 @@ func NewServer(ctx context.Context, options Options) (*Server, error) {
 		installDefaultCatalogConfig(cfg)
 		profiles = append(profiles, newAddon(cfg, mm, cinemeta{base: cfg.CinemetaURL, client: apiClient}))
 	}
-	viewers := newViewerStore(dataPath("viewers.json"))
+	viewers, err := newViewerStoreWithBackend(ctx, dataPath("viewers.json"), options.ViewerBackend)
+	if err != nil {
+		return nil, err
+	}
 	tracker := newPlaybackTracker(dataPath("playback-history.json"))
 	handler, err := newProfileHandler(viewers, tracker, profiles...)
 	if err != nil {

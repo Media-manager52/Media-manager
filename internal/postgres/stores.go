@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/media-manager/media-manager/internal/postgres/accountstore"
 	"github.com/media-manager/media-manager/internal/postgres/backupstore"
 	"github.com/media-manager/media-manager/internal/postgres/commissioningstore"
 	"github.com/media-manager/media-manager/internal/postgres/errorlogstore"
@@ -21,6 +22,7 @@ type Store struct {
 	relocateCheckpoint func() error
 
 	backupstore.Backups
+	accountstore.Accounts
 	notificationstore.Notifications
 	importliststore.ImportLists
 	servarrstore.ServarrViews
@@ -32,6 +34,7 @@ func newStore(pool *pgxpool.Pool) *Store {
 	return &Store{
 		Pool:          pool,
 		Backups:       backupstore.Backups{Pool: pool},
+		Accounts:      accountstore.Accounts{Pool: pool},
 		Notifications: notificationstore.Notifications{Pool: pool},
 		ImportLists:   importliststore.ImportLists{Pool: pool},
 		ServarrViews:  servarrstore.ServarrViews{Pool: pool},
@@ -41,6 +44,15 @@ func newStore(pool *pgxpool.Pool) *Store {
 }
 
 type BackupRecord = backupstore.BackupRecord
+
+type StreamingViewerRecord = accountstore.StreamingViewerRecord
+type StreamingAddonSettings = accountstore.StreamingAddonSettings
+
+var (
+	ErrStreamingViewerExists   = accountstore.ErrViewerExists
+	ErrStreamingViewerNotFound = accountstore.ErrViewerNotFound
+	ErrStreamingViewerInvalid  = accountstore.ErrViewerInvalid
+)
 
 var ErrBackupInProgress = backupstore.ErrBackupInProgress
 var ErrBackupNotDue = backupstore.ErrBackupNotDue

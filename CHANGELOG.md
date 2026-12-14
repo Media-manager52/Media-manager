@@ -6,6 +6,7 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ### Added
 
+- Personal Stremio/Nuvio viewers and shared-link settings now persist in PostgreSQL (`accountstore`, schema v75) with AES-256-GCM sealed tokens, O(1) SHA-256 token lookup, S17 restore-verified backup coverage, and automatic one-time import from `viewers.json` (preserved as `viewers.json.migrated.bak`).
 - Verified database backups under **System → Backup** now offer a direct download link (`GET /api/v1/backups/{id}/download`, including off-site fallback when the local file was pruned).
 - **Afspilning** now supports a 90-day history window in addition to 24 hours, 7 days and 30 days.
 - **Indstillinger → Notifikationer** now shows the recent notification delivery log with delivery status, HTTP response code and failure details.

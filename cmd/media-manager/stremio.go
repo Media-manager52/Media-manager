@@ -74,7 +74,7 @@ func (recorder *responseRecorder) Write(data []byte) (int, error) {
 // startStremioAddon runs the built-in addon on its own listener when
 // STREMIO_ADDON_TOKEN is set. It has its own server because playback streams
 // for hours, longer than the API's write timeout allows.
-func startStremioAddon(ctx context.Context, api http.Handler, ownerToken, playerToken string, secrets stremio.Secrets, info *httpapi.StremioAddon) (*stremio.Server, func(), error) {
+func startStremioAddon(ctx context.Context, api http.Handler, ownerToken, playerToken string, secrets stremio.Secrets, viewerBackend stremio.ViewerBackend, info *httpapi.StremioAddon) (*stremio.Server, func(), error) {
 	if !stremio.Enabled() {
 		return nil, func() {}, nil
 	}
@@ -82,7 +82,10 @@ func startStremioAddon(ctx context.Context, api http.Handler, ownerToken, player
 	if token == "" {
 		token = ownerToken
 	}
-	addon, err := stremio.NewServer(ctx, stremio.Options{Transport: handlerTransport{handler: api}, Token: token, Secrets: secrets})
+	if viewerBackend == nil {
+		slog.Warn("secret encryption key is not configured; Stremio viewers remain in viewers.json instead of PostgreSQL")
+	}
+	addon, err := stremio.NewServer(ctx, stremio.Options{Transport: handlerTransport{handler: api}, Token: token, Secrets: secrets, ViewerBackend: viewerBackend})
 	if err != nil {
 		return nil, func() {}, err
 	}
