@@ -5,6 +5,7 @@ import { Link } from "react-router"
 
 import { loadPlayback, loadReadiness, loadSupportTickets } from "@/api/client"
 import { NowPlayingCard } from "@/components/playback"
+import { WhatsNewCard } from "@/components/whats-new"
 import { Card, CardHeader, ErrorBox, PageHeader, Skeleton } from "@/components/ui"
 import { formatPlayTime } from "@/lib/playback"
 import { diagnose, topTitles } from "@/lib/playback-stats"
@@ -44,6 +45,7 @@ export function StreamingOverview() {
     <>
       <PageHeader title="Oversigt" eyebrow={greeting(new Date())} description="Hvad der sker i Nuvio og Stremio lige nu, og hvad der kræver dig." />
       {playback.error ? <ErrorBox error={playback.error} retry={() => playback.refetch()} /> : null}
+      <WhatsNewCard />
       <NowPlayingCard />
       <div className="mt-6 grid grid-cols-2 gap-3.5 lg:grid-cols-4">
         {playback.isPending ? Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-28 rounded-2xl" />) : (
