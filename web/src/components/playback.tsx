@@ -237,12 +237,13 @@ function MetricCard({ label, value, detail, icon, liveDot }: { label: string; va
   )
 }
 
-type DayWindow = "1" | "7" | "30"
+type DayWindow = "1" | "7" | "30" | "90"
 
 const windowLabels: Record<DayWindow, string> = {
   "1": "24 timer",
   "7": "7 dage",
   "30": "30 dage",
+  "90": "90 dage",
 }
 
 /** Afspilning: who watches what right now, per-person overview, and history. */
@@ -322,6 +323,7 @@ export function PlaybackSection() {
             { value: "1", label: "24 t" },
             { value: "7", label: "7 dage" },
             { value: "30", label: "30 dage" },
+            { value: "90", label: "90 dage" },
           ]}
         />
       </div>

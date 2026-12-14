@@ -4,7 +4,7 @@ import { useState } from "react"
 import { Link, useParams } from "react-router"
 
 import {
-  applyQualityProfilePolicy, ApiError, deleteLibraryRoot, deleteQualityProfile, deleteSeerrRoute, loadIntegrations, loadLibraryRoots, loadMediaStatus, loadNotificationDestinations, loadQualityProfiles, loadSeerrRouting, saveSeerrRoute,
+  applyQualityProfilePolicy, ApiError, deleteLibraryRoot, deleteQualityProfile, deleteSeerrRoute, loadIntegrations, loadLibraryRoots, loadMediaStatus, loadNotificationDeliveries, loadNotificationDestinations, loadQualityProfiles, loadSeerrRouting, saveSeerrRoute,
   setNotificationDestinationEnabled, updateLibraryRoot,
   type APIIntegration, type APILibraryRoot, type APIQualityProfile,
 } from "@/api/client"
@@ -14,11 +14,12 @@ import { AddNotificationDialog, AddProfileDialog, AddRootDialog, ConnectionsSect
 import { useToast } from "@/components/toast"
 import { StremioAddonSection } from "@/components/stremio-addon"
 import { UsenetServersSection } from "@/components/usenet-servers"
-import { Badge, Button, Card, CardHeader, Dialog, Empty, ErrorBox, PageHeader, PillNav, ListSkeleton } from "@/components/ui"
-import { formatNumber, formatRelative, pluralize } from "@/format"
-import { errorMessage, kindLabel, languageName } from "@/i18n"
+import { Badge, Button, Card, CardHeader, Dialog, Empty, ErrorBox, PageHeader, PillNav, ShowMore, ListSkeleton } from "@/components/ui"
+import { formatDateTime, formatNumber, formatRelative, pluralize } from "@/format"
+import { activityLabel, errorMessage, kindLabel, languageName, notificationDeliveryLabel, notificationDeliveryTone } from "@/i18n"
 import { profileOptions, rootOptions } from "@/lib/pickers"
 import { audioLabel, resolutionLabel, type RuleRecord } from "@/lib/quality-profile-rules"
+import { useShowMore } from "@/lib/show-more"
 
 const sections = [
   { id: "profiler", label: "Kvalitetsprofiler" },
@@ -387,21 +388,57 @@ function Notifications() {
   if (query.error) return <ErrorBox error={query.error} />
   if (query.isPending) return <Card><ListSkeleton /></Card>
   return (
+    <div className="space-y-6">
+      <Card>
+        <CardHeader title="Notifikationer" description="Steder, Media Manager sender besked til, når noget sker." action={<Button onClick={() => setAdding(true)}>Tilføj</Button>} />
+        {adding ? <AddNotificationDialog onClose={() => setAdding(false)} /> : null}
+        {query.data.length === 0 ? <Empty title="Ingen notifikationer sat op">Media Manager sender ingen beskeder lige nu.</Empty> : null}
+        <ul className="divide-y divide-line">
+          {query.data.map((destination) => (
+            <li key={destination.id} className="flex flex-wrap items-center gap-3 px-5 py-3 text-sm">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2"><span className="font-medium">{destination.name}</span>{!destination.enabled ? <Badge>Slået fra</Badge> : null}</div>
+                <div className="text-text-3">{pluralize(destination.events.length, "hændelse", "hændelser")}</div>
+              </div>
+              <Button className="h-8 text-xs" busy={toggle.isPending} onClick={() => toggle.mutate({ id: destination.id, enabled: !destination.enabled })}>{destination.enabled ? "Slå fra" : "Slå til"}</Button>
+            </li>
+          ))}
+        </ul>
+      </Card>
+      <NotificationDeliveries />
+    </div>
+  )
+}
+
+function NotificationDeliveries() {
+  const query = useQuery({ queryKey: ["settings", "notifications", "deliveries"], queryFn: ({ signal }) => loadNotificationDeliveries(signal), refetchInterval: 30_000 })
+  const items = query.data ?? []
+  const { shown, remaining, showMore } = useShowMore(items, 20)
+  return (
     <Card>
-      <CardHeader title="Notifikationer" description="Steder, Media Manager sender besked til, når noget sker." action={<Button onClick={() => setAdding(true)}>Tilføj</Button>} />
-      {adding ? <AddNotificationDialog onClose={() => setAdding(false)} /> : null}
-      {query.data.length === 0 ? <Empty title="Ingen notifikationer sat op">Media Manager sender ingen beskeder lige nu.</Empty> : null}
+      <CardHeader title="Seneste leveringer" description="Om de seneste notifikationer nåede frem, og eventuelle fejl fra modtageren." />
+      {query.error ? <div className="p-4"><ErrorBox error={query.error} retry={() => query.refetch()} /></div> : null}
+      {query.isPending ? <ListSkeleton rows={3} /> : null}
+      {!query.isPending && !query.error && items.length === 0 ? <Empty title="Ingen leveringer endnu">Når Media Manager sender en notifikation, vises resultatet her.</Empty> : null}
       <ul className="divide-y divide-line">
-        {query.data.map((destination) => (
-          <li key={destination.id} className="flex flex-wrap items-center gap-3 px-5 py-3 text-sm">
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2"><span className="font-medium">{destination.name}</span>{!destination.enabled ? <Badge>Slået fra</Badge> : null}</div>
-              <div className="text-text-3">{pluralize(destination.events.length, "hændelse", "hændelser")}</div>
-            </div>
-            <Button className="h-8 text-xs" busy={toggle.isPending} onClick={() => toggle.mutate({ id: destination.id, enabled: !destination.enabled })}>{destination.enabled ? "Slå fra" : "Slå til"}</Button>
+        {shown.map((delivery) => (
+          <li key={delivery.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-5 py-3 text-sm">
+            <Badge tone={notificationDeliveryTone(delivery.state)}>{notificationDeliveryLabel(delivery.state)}</Badge>
+            <span className="min-w-0 flex-1">
+              <span className="font-medium">{delivery.destination}</span>
+              <span className="text-text-2"> · {activityLabel(delivery.payload.action)}</span>
+            </span>
+            <span className="tabular text-xs text-text-3">
+              {delivery.response_status ? `HTTP ${delivery.response_status} · ` : ""}
+              {pluralize(delivery.attempts, "forsøg", "forsøg")} · {formatRelative(delivery.delivered_at ?? delivery.created_at)}
+            </span>
+            {delivery.last_error ? (
+              <p className="w-full break-words text-xs text-bad" title={formatDateTime(delivery.created_at)}>{delivery.last_error}</p>
+            ) : null}
           </li>
         ))}
       </ul>
+      <ShowMore remaining={remaining} onClick={showMore} />
     </Card>
   )
 }

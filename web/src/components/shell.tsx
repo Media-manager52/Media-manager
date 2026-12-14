@@ -19,14 +19,13 @@ type NavItem = {
   badge?: "attention" | "live"
   count?: "movies" | "series"
   type?: string
-  matchAlso?: string
 }
 type NavGroup = { label?: string; items: NavItem[] }
 
 const groups: NavGroup[] = [
   { items: [
     { to: "/", label: "Oversigt", icon: Home, end: true },
-    { to: "/afspilning", label: "Afspilning", icon: PlayCircle, badge: "live", matchAlso: "/system/afspilning" },
+    { to: "/afspilning", label: "Afspilning", icon: PlayCircle, badge: "live" },
     { to: "/tilfoej", label: "Tilføj", icon: Plus },
     { to: "/kalender", label: "Kalender", icon: CalendarDays },
   ] },
@@ -94,7 +93,7 @@ function NavEntry({ item, counts, onNavigate }: { item: NavItem; counts: Counts;
       className={({ isActive }) => {
         const active = item.type !== undefined
           ? libraryEntryActive(item, location.pathname, location.search)
-          : isActive || (item.matchAlso !== undefined && location.pathname === item.matchAlso)
+          : isActive
         return cx(
           "group relative flex h-9 items-center gap-2.5 rounded-xl px-3 text-sm transition-all",
           active
@@ -106,7 +105,7 @@ function NavEntry({ item, counts, onNavigate }: { item: NavItem; counts: Counts;
       {({ isActive }) => {
         const active = item.type !== undefined
           ? libraryEntryActive(item, location.pathname, location.search)
-          : isActive || (item.matchAlso !== undefined && location.pathname === item.matchAlso)
+          : isActive
         return (
           <>
             <Icon aria-hidden className={cx("size-4 shrink-0 transition-colors", active ? "text-accent-strong" : "text-text-3 group-hover:text-text")} />
@@ -316,7 +315,7 @@ export function AppShell({ children }: { children?: ReactNode }) {
           const Icon = item.icon
           const badgeCount = item.badge === "live" ? counts.live : item.badge === "attention" ? counts.attention : undefined
           return (
-            <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => cx("relative flex h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium", isActive || (item.matchAlso && location.pathname === item.matchAlso) ? "text-accent-strong" : "text-text-2")}>
+            <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => cx("relative flex h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium", isActive ? "text-accent-strong" : "text-text-2")}>
               <Icon aria-hidden className="size-5" />
               <span className="max-w-full truncate px-1">{({ "Kræver handling": "Handling", Anmodninger: "Ønsker" } as Record<string, string>)[item.label] ?? item.label}</span>
               {badgeCount ? (

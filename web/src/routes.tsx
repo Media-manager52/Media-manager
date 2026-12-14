@@ -80,6 +80,7 @@ export const router = createBrowserRouter([
       { path: "indstillinger", element: <Navigate to="/indstillinger/profiler" replace /> },
       { path: "indstillinger/:section", element: <SettingsPage /> },
       { path: "system", element: <SystemPage /> },
+      { path: "system/afspilning", element: <Navigate to="/afspilning" replace /> },
       { path: "system/:section", element: <SystemPage /> },
       ...legacy.map(([from, to]) => ({ path: from, element: <Navigate to={to} replace /> })),
       { path: "*", element: <NotFoundPage /> },

@@ -1,13 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
+import { Link } from "react-router"
 
-import { deleteIntegration, loadIndexers, loadOldBoysCredentialStatus, saveOldBoysCredentials, updateIndexer, type APIIndexerUsage } from "@/api/client"
+import { deleteIntegration, deleteReleaseBlock, loadIndexers, loadOldBoysCredentialStatus, loadReleaseBlocks, saveOldBoysCredentials, updateIndexer, type APIIndexerUsage } from "@/api/client"
 import { AddIndexerDialog, DeleteSettingDialog, IndexerSetupActions } from "@/components/setup-forms"
 import { chipColor, IconChip, initials } from "@/components/icon-chip"
 import { useToast } from "@/components/toast"
-import { Badge, Button, Card, CardHeader, Dialog, Empty, ErrorBox, PageHeader, Progress, ListSkeleton } from "@/components/ui"
+import { Badge, Button, Card, CardHeader, Dialog, Empty, ErrorBox, PageHeader, Progress, ShowMore, ListSkeleton } from "@/components/ui"
 import { formatDateTime, formatNumber, formatRelative } from "@/format"
-import { errorMessage } from "@/i18n"
+import { errorMessage, releaseBlockScopeLabel } from "@/i18n"
+import { titleHref } from "@/lib/links"
+import { useShowMore } from "@/lib/show-more"
 
 export function SourcesPage() {
   const query = useQuery({ queryKey: ["indexers"], queryFn: ({ signal }) => loadIndexers(signal), refetchInterval: 60_000 })
@@ -34,6 +37,7 @@ export function SourcesPage() {
         {items.map((indexer) => <IndexerCard key={indexer.id} indexer={indexer} />)}
       </div>
       <OldBoysCard />
+      <ReleaseBlocklistCard />
     </>
   )
 }
@@ -196,6 +200,69 @@ function OldBoysCard() {
           <label className="block">RSS Key (RID)<input type="password" autoComplete="off" value={values.rss_key} onChange={(event) => setValues({ ...values, rss_key: event.target.value })} className={field} /></label>
         </div>
       </Dialog>
+    </Card>
+  )
+}
+
+function ReleaseBlocklistCard() {
+  const queryClient = useQueryClient()
+  const toast = useToast()
+  const query = useQuery({ queryKey: ["blocklist"], queryFn: ({ signal }) => loadReleaseBlocks(signal), refetchInterval: 60_000 })
+  const remove = useMutation({
+    mutationFn: (id: string) => deleteReleaseBlock(id),
+    onSuccess: async () => {
+      toast("good", "Blokeringen er fjernet.")
+      await queryClient.invalidateQueries({ queryKey: ["blocklist"] })
+    },
+    onError: (error) => toast("bad", errorMessage(error)),
+  })
+  const items = query.data ?? []
+  const { shown, remaining, showMore } = useShowMore(items, 20)
+  return (
+    <Card className="mt-6">
+      <CardHeader
+        title="Blokerede udgivelser"
+        description="Udgivelser og sæsonpakker, du har bedt Media Manager om at springe over. Du kan tilføje en blokering fra en opgaves udgivelser."
+      />
+      {query.error ? <div className="p-4"><ErrorBox error={query.error} retry={() => query.refetch()} /></div> : null}
+      {query.isPending ? <ListSkeleton rows={3} /> : null}
+      {!query.isPending && !query.error && items.length === 0 ? (
+        <Empty title="Ingen blokerede udgivelser">Media Manager har ingen aktive blokeringer lige nu.</Empty>
+      ) : null}
+      <ul className="divide-y divide-line">
+        {shown.map((block) => (
+          <li key={block.id} className="flex flex-wrap items-start gap-3 px-5 py-3 text-sm">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge tone="warn">{releaseBlockScopeLabel(block.scope)}</Badge>
+                <span className="break-all font-medium">{block.release_title}</span>
+              </div>
+              <div className="mt-1 text-xs text-text-3">
+                {block.media_title && block.media_id ? (
+                  <>
+                    <Link to={titleHref(block.media_id)} className="font-medium text-text-2 hover:underline">{block.media_title}</Link>
+                    {" · "}
+                  </>
+                ) : block.media_title ? `${block.media_title} · ` : ""}
+                {block.indexer_name ? `${block.indexer_name.replace(/\s*\{DK\}\s*/i, "")} · ` : ""}
+                {block.expires_at ? `Udløber ${formatDateTime(block.expires_at)}` : "Uden udløb"}
+                {" · oprettet "}
+                {formatRelative(block.created_at)}
+              </div>
+              {block.reason ? <p className="mt-1 break-words text-xs text-text-2">{block.reason}</p> : null}
+            </div>
+            <Button
+              variant="ghost"
+              className="h-10 text-xs sm:h-8"
+              busy={remove.isPending && remove.variables === block.id}
+              onClick={() => remove.mutate(block.id)}
+            >
+              Fjern
+            </Button>
+          </li>
+        ))}
+      </ul>
+      <ShowMore remaining={remaining} onClick={showMore} />
     </Card>
   )
 }
