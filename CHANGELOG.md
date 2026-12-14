@@ -20,6 +20,7 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ### Fixed
 
+- Nuvio catalog rows no longer duplicate each other or surface late-night talk shows and soap operas in *Engelske serier*: `english-series` excludes `Talk`, `News` and `Soap`, `Mest populære` and *Anbefalet af Common Sense* use vote-count sorting (`most_voted`) instead of cloning `Nyt og populært`/`Populære`, and `Nyt og populært` focuses on recent releases.
 - Pre-measured single-episode TV series (`S01E01`, etc.) now appear in Nuvio's `Klar med det samme · Serier` (`ready-series`) instead of being misclassified as movies and filtered out or leaked into `ready-movies`.
 - Live playback sessions created without a title now stay open to metadata backfill on subsequent range requests.
 - A small, isolated read near the end of a movie or episode no longer moves an early playback position to the end. Progress still reflects bytes read by the player and can include buffered media.
