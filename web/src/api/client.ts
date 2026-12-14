@@ -536,3 +536,15 @@ export const resolveSupportTicket = (id: string, reply: string) =>
 export type APIModules = { plex_library: boolean }
 export const loadModules = (signal?: AbortSignal) => requestJSON<APIModules>("/api/v1/settings/modules", { signal })
 export const saveModules = (modules: APIModules) => requestJSON<APIModules>("/api/v1/settings/modules", { method: "PATCH", body: JSON.stringify(modules) })
+
+export type APIReadiness = {
+  profile: string
+  premeasure?: {
+    started: string; finished?: string; running: boolean; total: number; covered: number; from_library: number; missing: number; covered_tonight: number
+    first_screen: { films: number; covered: number }
+    missing_reasons: Array<{ reason: string; count: number }>
+    missing_titles: Array<{ imdb: string; name: string; reason: string }>
+  }
+  searches: Array<{ title: string; episode?: string; at: string; providers: Array<{ name: string; status: string; found: number; listed: number }> }>
+}
+export const loadReadiness = (signal?: AbortSignal) => requestJSON<APIReadiness[]>("/api/v1/system/streaming", { signal })

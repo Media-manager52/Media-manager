@@ -53,6 +53,7 @@ type StremioControl interface {
 	ClearSharedPlaybackHistory() int
 	Viewers() []stremio.ViewerLink
 	AddViewer(name, profile string, expiresAt *time.Time) (stremio.ViewerLink, error)
+	Readiness() []stremio.StreamingReadiness
 	UpdateViewer(name string, newName, dolbyVision, device *string, maxStreams *int, profile *string, expiresAt *time.Time) (stremio.ViewerLink, error)
 	RemoveViewer(name string) error
 	SharedLinksEnabled() bool
@@ -356,4 +357,16 @@ func (s *Server) startCatalog(w http.ResponseWriter, r *http.Request) {
 	default:
 		writeJSON(w, http.StatusAccepted, dataEnvelope{Data: map[string]string{"profile": profile}})
 	}
+}
+
+func (server *Server) streamingReadiness(writer http.ResponseWriter, _ *http.Request) {
+	if server.stremio == nil {
+		writeJSON(writer, http.StatusOK, dataEnvelope{Data: []stremio.StreamingReadiness{}})
+		return
+	}
+	readiness := server.stremio.Readiness()
+	if readiness == nil {
+		readiness = []stremio.StreamingReadiness{}
+	}
+	writeJSON(writer, http.StatusOK, dataEnvelope{Data: readiness})
 }

@@ -39,11 +39,13 @@ func (f *fakeStremioControl) TerminatePlayback(sessionID string) (bool, int) {
 	f.terminatedID = sessionID
 	return true, 2
 }
-func (f *fakeStremioControl) ClearSharedPlaybackHistory() int    { return f.sharedCleared }
-func (f *fakeStremioControl) Viewers() []stremio.ViewerLink      { return nil }
-func (f *fakeStremioControl) SharedLinksEnabled() bool           { return f.sharedEnabled }
-func (f *fakeStremioControl) SetSharedLinksEnabled(v bool) error { f.sharedEnabled = v; return nil }
-func (f *fakeStremioControl) RemoveViewer(string) error          { return nil }
+func (f *fakeStremioControl) ClearSharedPlaybackHistory() int         { return f.sharedCleared }
+func (f *fakeStremioControl) Viewers() []stremio.ViewerLink           { return nil }
+func (f *fakeStremioControl) SharedLinksEnabled() bool                { return f.sharedEnabled }
+func (f *fakeStremioControl) SetSharedLinksEnabled(v bool) error      { f.sharedEnabled = v; return nil }
+func (f *fakeStremioControl) RemoveViewer(string) error               { return nil }
+func (f *fakeStremioControl) Readiness() []stremio.StreamingReadiness { return nil }
+
 func (f *fakeStremioControl) AddViewer(string, string, *time.Time) (stremio.ViewerLink, error) {
 	return stremio.ViewerLink{}, nil
 }

@@ -1,0 +1,23 @@
+import { expect, test } from "@playwright/test"
+
+import { mockApi } from "./mock-api"
+
+test("Klargøring shows coverage, why films are missing and the latest searches per profile", async ({ page }) => {
+  await mockApi(page)
+  const now = new Date().toISOString()
+  await page.route("**/api/v1/system/streaming", (route) => route.fulfill({ json: { data: [
+    { profile: "main", premeasure: { started: now, finished: now, running: false, total: 73, covered: 71, from_library: 10, missing: 2, covered_tonight: 3, first_screen: { films: 20, covered: 20 }, missing_reasons: [{ reason: "Ingen udgaver fundet hos indexerne", count: 2 }], missing_titles: [{ imdb: "tt1", name: "Sjælden film", reason: "Ingen udgaver fundet hos indexerne" }] }, searches: [] },
+    { profile: "kids", premeasure: { started: now, finished: now, running: false, total: 2981, covered: 1236, from_library: 366, missing: 1745, covered_tonight: 0, first_screen: { films: 60, covered: 50 }, missing_reasons: [{ reason: "Ingen af de N udgaver tyder på dansk tale (hverken navn eller indexer)", count: 380 }], missing_titles: [] },
+      searches: [{ title: "Frost", at: now, providers: [{ name: "NZBgeek", status: "Søgning gennemført", found: 12, listed: 3 }, { name: "OldBoys", status: "Udbyderens kvote er opbrugt", found: 0, listed: 0 }] }] },
+  ] } }))
+  await page.goto("/klargoering")
+  await expect(page.getByRole("progressbar", { name: "Forsiden" })).toHaveAttribute("aria-valuenow", "100")
+  await expect(page.getByRole("progressbar", { name: "Hele kataloget" })).toHaveAttribute("aria-valuenow", "97")
+  await page.getByText(/Se manglende film/).click()
+  await expect(page.getByText("Sjælden film")).toBeVisible()
+  await page.getByRole("radio", { name: "Børn og Unge" }).click()
+  await expect(page.getByRole("progressbar", { name: "Hele kataloget" })).toHaveAttribute("aria-valuenow", "41")
+  await expect(page.getByText("Ingen af udgaverne tyder på dansk tale (hverken navn eller indexer)")).toBeVisible()
+  await expect(page.getByText(/NZBgeek: 12 fundet, 3 valgbare/)).toBeVisible()
+  await expect(page.getByText(/OldBoys: 0 fundet, 0 valgbare · Udbyderens kvote er opbrugt/)).toBeVisible()
+})

@@ -3532,6 +3532,20 @@
         },
         "type": "object"
       },
+      "Stremio_MissingTitle": {
+        "properties": {
+          "imdb": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "Stremio_PlaybackSession": {
         "properties": {
           "address": {
@@ -3644,6 +3658,118 @@
         },
         "type": "object"
       },
+      "Stremio_PremeasureSummary": {
+        "properties": {
+          "covered": {
+            "type": "integer"
+          },
+          "covered_tonight": {
+            "type": "integer"
+          },
+          "finished": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "first_screen": {
+            "$ref": "#/components/schemas/Stremio_premeasureCount"
+          },
+          "from_library": {
+            "type": "integer"
+          },
+          "missing": {
+            "type": "integer"
+          },
+          "missing_reasons": {
+            "items": {
+              "$ref": "#/components/schemas/Stremio_ReasonCount"
+            },
+            "type": "array"
+          },
+          "missing_titles": {
+            "items": {
+              "$ref": "#/components/schemas/Stremio_MissingTitle"
+            },
+            "type": "array"
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "started": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "Stremio_ReasonCount": {
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Stremio_SearchProvider": {
+        "properties": {
+          "found": {
+            "type": "integer"
+          },
+          "listed": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Stremio_SearchReport": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "episode": {
+            "type": "string"
+          },
+          "providers": {
+            "items": {
+              "$ref": "#/components/schemas/Stremio_SearchProvider"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Stremio_StreamingReadiness": {
+        "properties": {
+          "premeasure": {
+            "$ref": "#/components/schemas/Stremio_PremeasureSummary"
+          },
+          "profile": {
+            "type": "string"
+          },
+          "searches": {
+            "items": {
+              "$ref": "#/components/schemas/Stremio_SearchReport"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "Stremio_ViewerLink": {
         "properties": {
           "created_at": {
@@ -3674,6 +3800,17 @@
           },
           "profile": {
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Stremio_premeasureCount": {
+        "properties": {
+          "covered": {
+            "type": "integer"
+          },
+          "films": {
+            "type": "integer"
           }
         },
         "type": "object"
@@ -11182,6 +11319,55 @@
           }
         },
         "summary": "Background queue: due, scheduled, leased and retrying events per type, plus recent throughput",
+        "tags": [
+          "system"
+        ],
+        "x-mm-auth": "owner",
+        "x-mm-effect": "read"
+      }
+    },
+    "/api/v1/system/streaming": {
+      "get": {
+        "description": "Per profile: the latest night premeasure run (titles with a measured Danish choice, from the library, missing and why, up to 100 missing titles) and the last 50 searches per indexer. Reads only; starts no search.\n\nNo state change and no provider contact. Always safe.",
+        "operationId": "streamingReadiness",
+        "responses": {
+          "2XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "items": {
+                            "$ref": "#/components/schemas/Stremio_StreamingReadiness"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success. 202 means the work was queued; 204 means an idempotent no-op."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error with a stable code."
+          }
+        },
+        "summary": "How ready each Nuvio/Stremio profile's catalog is to play at once, and its latest searches",
         "tags": [
           "system"
         ],
