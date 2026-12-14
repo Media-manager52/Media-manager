@@ -116,15 +116,15 @@ func TestNoTeenURLLeavesOutTheTeenSection(t *testing.T) {
 // uden-unge path; an Unge viewer's own address always does.
 func TestViewerProfileDecidesTheTeenSection(t *testing.T) {
 	viewers := newViewerStore(filepath.Join(t.TempDir(), "viewers.json"))
-	child, err := viewers.add("Liv", "kids")
+	child, err := viewers.add("Liv", "kids", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	teen, err := viewers.add("Unge", "teen")
+	teen, err := viewers.add("Unge", "teen", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := viewers.add("Mor", "kids-ish"); err != ErrViewerInvalid {
+	if _, err := viewers.add("Mor", "kids-ish", nil); err != ErrViewerInvalid {
 		t.Fatalf("unknown profile accepted: %v", err)
 	}
 	server := newTeenKidsServerWith(t, viewers)
@@ -154,16 +154,16 @@ func TestViewerProfileDecidesTheTeenSection(t *testing.T) {
 	}
 
 	// Moving Unge to Børn takes effect at once; the adult profile cannot switch.
-	if _, err := viewers.update("Unge", nil, nil, nil, nil, ptr("kids")); err != nil {
+	if _, err := viewers.update("Unge", nil, nil, nil, nil, ptr("kids"), nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, body = get(t, teenURL+"/stream/series/tt0388595:5:13.json"); !strings.Contains(body, `"streams":[]`) {
 		t.Fatalf("switched viewer still gets teen streams: %s", body)
 	}
-	if _, err := viewers.add("Far", "main"); err != nil {
+	if _, err := viewers.add("Far", "main", nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := viewers.update("Far", nil, nil, nil, nil, ptr("kids")); err != ErrViewerInvalid {
+	if _, err := viewers.update("Far", nil, nil, nil, nil, ptr("kids"), nil); err != ErrViewerInvalid {
 		t.Fatalf("adult switched to kids: %v", err)
 	}
 }

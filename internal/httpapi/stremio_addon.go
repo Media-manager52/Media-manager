@@ -52,8 +52,8 @@ type StremioControl interface {
 	TerminatePlayback(sessionID string) (found bool, cancelled int)
 	ClearSharedPlaybackHistory() int
 	Viewers() []stremio.ViewerLink
-	AddViewer(name, profile string) (stremio.ViewerLink, error)
-	UpdateViewer(name string, newName, dolbyVision, device *string, maxStreams *int, profile *string) (stremio.ViewerLink, error)
+	AddViewer(name, profile string, expiresAt *time.Time) (stremio.ViewerLink, error)
+	UpdateViewer(name string, newName, dolbyVision, device *string, maxStreams *int, profile *string, expiresAt *time.Time) (stremio.ViewerLink, error)
 	RemoveViewer(name string) error
 	SharedLinksEnabled() bool
 	SetSharedLinksEnabled(enabled bool) error
@@ -73,6 +73,23 @@ type playbackView struct {
 type stremioViewerInput struct {
 	Name    string `json:"name"`
 	Profile string `json:"profile"`
+	// ExpiresInHours makes a guest pass that stops working after this many
+	// hours (1-8760). Absent or 0: the address works until removed.
+	ExpiresInHours int `json:"expires_in_hours,omitempty"`
+}
+
+// maxGuestPassHours is the longest guest pass: one year.
+const maxGuestPassHours = 8760
+
+// guestPassEnd turns hours into an end time; 0 means no end (zero time).
+func guestPassEnd(hours int, now time.Time) (time.Time, bool) {
+	if hours < 0 || hours > maxGuestPassHours {
+		return time.Time{}, false
+	}
+	if hours == 0 {
+		return time.Time{}, true
+	}
+	return now.Add(time.Duration(hours) * time.Hour).UTC().Truncate(time.Second), true
 }
 
 func (server *Server) requireStremio(writer http.ResponseWriter) bool {
@@ -161,7 +178,16 @@ func (server *Server) createStremioViewer(writer http.ResponseWriter, request *h
 		writeError(writer, http.StatusBadRequest, "invalid_json", "request body must be one viewer")
 		return
 	}
-	viewer, err := server.stremio.AddViewer(input.Name, input.Profile)
+	end, ok := guestPassEnd(input.ExpiresInHours, time.Now())
+	if !ok {
+		writeError(writer, http.StatusBadRequest, "invalid_expiry", "expires_in_hours must be between 0 (no end) and 8760")
+		return
+	}
+	var expiresAt *time.Time
+	if !end.IsZero() {
+		expiresAt = &end
+	}
+	viewer, err := server.stremio.AddViewer(input.Name, input.Profile, expiresAt)
 	switch {
 	case errors.Is(err, stremio.ErrViewerExists):
 		writeError(writer, http.StatusConflict, "viewer_exists", "a viewer with that name already exists")
@@ -202,6 +228,9 @@ type stremioViewerRename struct {
 	// Profile moves a kids-addon viewer between "teen" (Unge) and "kids"
 	// (Børn); the adult profile "main" cannot be changed.
 	Profile *string `json:"profile,omitempty"`
+	// ExpiresInHours sets a new end for the address counted from now
+	// (1-8760); 0 removes the end so the address works until removed.
+	ExpiresInHours *int `json:"expires_in_hours,omitempty"`
 }
 
 func (server *Server) renameStremioViewer(writer http.ResponseWriter, request *http.Request) {
@@ -209,8 +238,8 @@ func (server *Server) renameStremioViewer(writer http.ResponseWriter, request *h
 		return
 	}
 	var input stremioViewerRename
-	if err := decodeJSON(request, &input, 4<<10); err != nil || (input.Name == nil && input.DolbyVision == nil && input.Device == nil && input.MaxConcurrentStreams == nil && input.Profile == nil) {
-		writeError(writer, http.StatusBadRequest, "invalid_json", "provide a name, device, Dolby Vision choice, max_concurrent_streams or profile")
+	if err := decodeJSON(request, &input, 4<<10); err != nil || (input.Name == nil && input.DolbyVision == nil && input.Device == nil && input.MaxConcurrentStreams == nil && input.Profile == nil && input.ExpiresInHours == nil) {
+		writeError(writer, http.StatusBadRequest, "invalid_json", "provide a name, device, Dolby Vision choice, max_concurrent_streams, profile or expires_in_hours")
 		return
 	}
 	if input.DolbyVision != nil && !stremio.ValidDolbyVision(*input.DolbyVision) {
@@ -229,7 +258,16 @@ func (server *Server) renameStremioViewer(writer http.ResponseWriter, request *h
 		writeError(writer, http.StatusBadRequest, "invalid_profile", "profile can only move a kids-addon viewer between teen and kids")
 		return
 	}
-	viewer, err := server.stremio.UpdateViewer(request.PathValue("name"), input.Name, input.DolbyVision, input.Device, input.MaxConcurrentStreams, input.Profile)
+	var expiresAt *time.Time
+	if input.ExpiresInHours != nil {
+		end, ok := guestPassEnd(*input.ExpiresInHours, time.Now())
+		if !ok {
+			writeError(writer, http.StatusBadRequest, "invalid_expiry", "expires_in_hours must be between 0 (no end) and 8760")
+			return
+		}
+		expiresAt = &end
+	}
+	viewer, err := server.stremio.UpdateViewer(request.PathValue("name"), input.Name, input.DolbyVision, input.Device, input.MaxConcurrentStreams, input.Profile, expiresAt)
 	switch {
 	case errors.Is(err, stremio.ErrViewerNotFound):
 		writeError(writer, http.StatusNotFound, "not_found", "no viewer with that name")

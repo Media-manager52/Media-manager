@@ -67,6 +67,7 @@ func (backend *pgViewerBackend) sealViewer(viewer stremio.Viewer, now time.Time)
 		TokenCiphertext:      sealed,
 		DolbyVision:          viewer.DolbyVision,
 		Device:               viewer.Device,
+		ExpiresAt:            viewer.ExpiresAt,
 		MaxConcurrentStreams: viewer.MaxConcurrentStreams,
 		CreatedAt:            createdAt,
 		UpdatedAt:            now,
@@ -90,6 +91,7 @@ func (backend *pgViewerBackend) openViewer(rec postgres.StreamingViewerRecord) (
 		DolbyVision:          rec.DolbyVision,
 		Device:               rec.Device,
 		MaxConcurrentStreams: rec.MaxConcurrentStreams,
+		ExpiresAt:            rec.ExpiresAt,
 	}, nil
 }
 
@@ -141,8 +143,8 @@ func (backend *pgViewerBackend) Add(ctx context.Context, viewer stremio.Viewer) 
 	return mapViewerError(err)
 }
 
-func (backend *pgViewerBackend) Update(ctx context.Context, currentName string, newName, dolbyVision, device *string, maxStreams *int, profile *string) (stremio.Viewer, error) {
-	rec, err := backend.store.UpdateStreamingViewer(ctx, currentName, newName, dolbyVision, device, maxStreams, profile, time.Now().UTC())
+func (backend *pgViewerBackend) Update(ctx context.Context, currentName string, newName, dolbyVision, device *string, maxStreams *int, profile *string, expiresAt *time.Time) (stremio.Viewer, error) {
+	rec, err := backend.store.UpdateStreamingViewer(ctx, currentName, newName, dolbyVision, device, maxStreams, profile, expiresAt, time.Now().UTC())
 	if err != nil {
 		return stremio.Viewer{}, mapViewerError(err)
 	}

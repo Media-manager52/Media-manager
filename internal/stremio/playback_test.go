@@ -19,7 +19,7 @@ func TestPlaybackDashboardFollowsAViewersStream(t *testing.T) {
 	owner := newAddon(config{AddonToken: testToken, PublicBaseURL: "https://owner.example.test", AltMountRoot: kids.cfg.AltMountRoot}, kids.mm, cinemeta{})
 	dir := t.TempDir()
 	store := newViewerStore(filepath.Join(dir, "viewers.json"))
-	liv, _ := store.add("Liv", "kids")
+	liv, _ := store.add("Liv", "kids", nil)
 	tracker := newPlaybackTracker(filepath.Join(dir, "playback-history.json"))
 	clock := time.Now()
 	tracker.now = func() time.Time { return clock }
@@ -170,7 +170,7 @@ func TestSharedLinksToggleBlocksSharedTokensOnly(t *testing.T) {
 	kids.cfg.AddonToken = kidsTestToken
 	owner := newAddon(config{AddonToken: testToken, PublicBaseURL: "https://owner.example.test", AltMountRoot: kids.cfg.AltMountRoot}, kids.mm, cinemeta{})
 	store := newViewerStore(filepath.Join(t.TempDir(), "viewers.json"))
-	liv, err := store.add("Liv", "main")
+	liv, err := store.add("Liv", "main", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

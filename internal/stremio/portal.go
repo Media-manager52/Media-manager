@@ -40,6 +40,7 @@ type portalView struct {
 	Device, DolbyVision, Saved, Error          string
 	Devices                                    []struct{ Code, Label string }
 	MaxStreams                                 int
+	Ends                                       string
 	Watches                                    []portalWatch
 	HistoryDays                                int
 }
@@ -66,6 +67,7 @@ ul.w{list-style:none;padding:0;margin:0}ul.w li{display:flex;justify-content:spa
 <span class="tag">{{.Profile}}</span>
 <h1>Hej {{.Name}}</h1>
 <p>Det her er din egen side. Adressen er personlig, så del den ikke med andre.</p>
+{{if .Ends}}<p class="ok">Du har et gæstepas. Det virker til {{.Ends}}.</p>{{end}}
 {{if .Saved}}<p class="ok" role="status">{{.Saved}}</p>{{end}}{{if .Error}}<p class="bad" role="alert">{{.Error}}</p>{{end}}
 
 <section aria-labelledby="install"><h2 id="install">Sådan kommer du i gang</h2>
@@ -116,7 +118,7 @@ func servePortal(w http.ResponseWriter, r *http.Request, viewers *viewerStore, t
 		device, dolbyVision := r.PostFormValue("device"), r.PostFormValue("dolby_vision")
 		if !ValidDevice(device) || !ValidDolbyVision(dolbyVision) {
 			failed = "Det valg findes ikke. Prøv igen."
-		} else if updated, err := viewers.update(viewer.Name, nil, &dolbyVision, &device, nil, nil); err != nil {
+		} else if updated, err := viewers.update(viewer.Name, nil, &dolbyVision, &device, nil, nil, nil); err != nil {
 			failed = "Det kunne ikke gemmes lige nu. Prøv igen om lidt."
 		} else {
 			viewer, saved = updated, "Gemt. Det gælder fra næste gang, du vælger noget at se."
@@ -130,6 +132,10 @@ func servePortal(w http.ResponseWriter, r *http.Request, viewers *viewerStore, t
 		QR:         qrSVG(manifest), Device: viewer.Device, DolbyVision: viewer.DolbyVision,
 		Saved: saved, Error: failed, Devices: portalDevices, MaxStreams: viewer.MaxConcurrentStreams,
 		HistoryDays: portalHistoryDays,
+	}
+	if viewer.ExpiresAt != nil {
+		at := viewer.ExpiresAt.In(copenhagen)
+		view.Ends = fmt.Sprintf("%d. %s kl. %02d:%02d", at.Day(), danishMonths[at.Month()-1], at.Hour(), at.Minute())
 	}
 	if profile.catalogs != nil {
 		view.CollectionsURL = base + "/collections.json"

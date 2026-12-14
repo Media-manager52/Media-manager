@@ -11,11 +11,15 @@ import (
 
 func TestPortalShowsOnlyThePersonsOwnPage(t *testing.T) {
 	viewers := newViewerStore(filepath.Join(t.TempDir(), "viewers.json"))
-	liv, err := viewers.add("Liv", "kids")
+	liv, err := viewers.add("Liv", "kids", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := viewers.add("Unge", "teen"); err != nil {
+	end := time.Now().Add(48 * time.Hour)
+	if _, err := viewers.update("Liv", nil, nil, nil, nil, nil, &end); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := viewers.add("Unge", "teen", nil); err != nil {
 		t.Fatal(err)
 	}
 	server := newTeenKidsServerWith(t, viewers)
@@ -25,7 +29,7 @@ func TestPortalShowsOnlyThePersonsOwnPage(t *testing.T) {
 	if response.StatusCode != http.StatusOK {
 		t.Fatalf("status %d", response.StatusCode)
 	}
-	for _, want := range []string{"Hej Liv", "Børn", "/" + liv.Token + "/manifest.json", "<svg", "/collections.json"} {
+	for _, want := range []string{"Hej Liv", "Børn", "Du har et gæstepas", "/" + liv.Token + "/manifest.json", "<svg", "/collections.json"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("page lacks %q", want)
 		}

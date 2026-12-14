@@ -14,16 +14,16 @@ import (
 
 func TestViewerDevicePersistsWithoutChangingAddressOrDolbyVision(t *testing.T) {
 	store := newViewerStore(filepath.Join(t.TempDir(), "viewers.json"))
-	viewer, err := store.add("Liv", "kids")
+	viewer, err := store.add("Liv", "kids", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, device := range []string{Device4K, DeviceHD, DeviceMobile, ""} {
-		saved, err := store.update("Liv", nil, ptr(DolbyVisionNo), &device, nil, nil)
+		saved, err := store.update("Liv", nil, ptr(DolbyVisionNo), &device, nil, nil, nil)
 		if err != nil || saved.Token != viewer.Token || viewerLink("https://test.invalid", saved).Device != device {
 			t.Fatalf("device %q: %v", device, err)
 		}
-		if _, err := store.update("Liv", ptr("New"), nil, ptr("unknown"), nil, nil); err != ErrViewerInvalid {
+		if _, err := store.update("Liv", ptr("New"), nil, ptr("unknown"), nil, nil, nil); err != ErrViewerInvalid {
 			t.Fatal("invalid device accepted")
 		}
 		reloaded, ok := newViewerStore(store.path).lookup(viewer.Token)

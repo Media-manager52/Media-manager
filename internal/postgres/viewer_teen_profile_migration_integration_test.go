@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/media-manager/media-manager/internal/postgres/migrations"
 	"uuid"
 )
 
@@ -87,18 +88,22 @@ func TestViewerTeenProfileMigrationKeepsEveryAddress(t *testing.T) {
 		t.Fatalf("profiles after 0078 = %v", profiles)
 	}
 
+	// The store below needs the whole current schema.
+	if err := migrateThrough(ctx, store.Pool, migrations.CurrentSchemaVersion); err != nil {
+		t.Fatal(err)
+	}
 	kids, teen, mainProfile := "kids", "teen", "main"
-	updated, err := store.UpdateStreamingViewer(ctx, "liv", nil, nil, nil, nil, &kids, now.Add(time.Minute))
+	updated, err := store.UpdateStreamingViewer(ctx, "liv", nil, nil, nil, nil, &kids, nil, now.Add(time.Minute))
 	if err != nil || updated.Profile != "kids" {
 		t.Fatalf("Liv -> kids = %+v, %v", updated, err)
 	}
-	if updated, err = store.UpdateStreamingViewer(ctx, "Liv", nil, nil, nil, nil, &teen, now.Add(2*time.Minute)); err != nil || updated.Profile != "teen" {
+	if updated, err = store.UpdateStreamingViewer(ctx, "Liv", nil, nil, nil, nil, &teen, nil, now.Add(2*time.Minute)); err != nil || updated.Profile != "teen" {
 		t.Fatalf("Liv -> teen = %+v, %v", updated, err)
 	}
-	if _, err := store.UpdateStreamingViewer(ctx, "Mor", nil, nil, nil, nil, &kids, now.Add(3*time.Minute)); !errors.Is(err, ErrStreamingViewerInvalid) {
+	if _, err := store.UpdateStreamingViewer(ctx, "Mor", nil, nil, nil, nil, &kids, nil, now.Add(3*time.Minute)); !errors.Is(err, ErrStreamingViewerInvalid) {
 		t.Fatalf("Mor -> kids err = %v", err)
 	}
-	if _, err := store.UpdateStreamingViewer(ctx, "Unge", nil, nil, nil, nil, &mainProfile, now.Add(4*time.Minute)); !errors.Is(err, ErrStreamingViewerInvalid) {
+	if _, err := store.UpdateStreamingViewer(ctx, "Unge", nil, nil, nil, nil, &mainProfile, nil, now.Add(4*time.Minute)); !errors.Is(err, ErrStreamingViewerInvalid) {
 		t.Fatalf("Unge -> main err = %v", err)
 	}
 	if _, err := store.Pool.Exec(ctx, `UPDATE streaming_viewers SET profile='adult' WHERE name='Mor'`); err == nil {

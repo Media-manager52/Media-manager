@@ -78,11 +78,11 @@ func TestViewerStoreRejectsPathNamesAndDoesNotMutateOnSaveError(t *testing.T) {
 	}
 	store := newViewerStore(filepath.Join(blocker, "viewers.json"))
 	for _, bad := range []string{".", "..", "a/b", `a\b`} {
-		if _, err := store.add(bad, "main"); err != ErrViewerInvalid {
+		if _, err := store.add(bad, "main", nil); err != ErrViewerInvalid {
 			t.Fatalf("add(%q) err = %v, want ErrViewerInvalid", bad, err)
 		}
 	}
-	if _, err := store.add("Alice", "main"); err == nil {
+	if _, err := store.add("Alice", "main", nil); err == nil {
 		t.Fatal("expected save error when parent path is a regular file")
 	}
 	if got := store.list(); len(got) != 0 {

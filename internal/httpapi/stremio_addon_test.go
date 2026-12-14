@@ -44,10 +44,10 @@ func (f *fakeStremioControl) Viewers() []stremio.ViewerLink      { return nil }
 func (f *fakeStremioControl) SharedLinksEnabled() bool           { return f.sharedEnabled }
 func (f *fakeStremioControl) SetSharedLinksEnabled(v bool) error { f.sharedEnabled = v; return nil }
 func (f *fakeStremioControl) RemoveViewer(string) error          { return nil }
-func (f *fakeStremioControl) AddViewer(string, string) (stremio.ViewerLink, error) {
+func (f *fakeStremioControl) AddViewer(string, string, *time.Time) (stremio.ViewerLink, error) {
 	return stremio.ViewerLink{}, nil
 }
-func (f *fakeStremioControl) UpdateViewer(name string, newName, dolbyVision, device *string, maxStreams *int, profile *string) (stremio.ViewerLink, error) {
+func (f *fakeStremioControl) UpdateViewer(name string, newName, dolbyVision, device *string, maxStreams *int, profile *string, expiresAt *time.Time) (stremio.ViewerLink, error) {
 	if newName != nil {
 		name = *newName
 	}
@@ -226,6 +226,21 @@ func TestPlaybackAndCatalogReadModes(t *testing.T) {
 		s.Handler().ServeHTTP(res, req)
 		if res.Code != tc.code || !strings.Contains(res.Body.String(), tc.fragment) {
 			t.Fatalf("%s status=%d body=%s", tc.path, res.Code, res.Body.String())
+		}
+	}
+}
+
+func TestGuestPassEndIsBounded(t *testing.T) {
+	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+	if end, ok := guestPassEnd(0, now); !ok || !end.IsZero() {
+		t.Fatalf("0 hours = %v, %v", end, ok)
+	}
+	if end, ok := guestPassEnd(48, now); !ok || !end.Equal(now.Add(48*time.Hour)) {
+		t.Fatalf("48 hours = %v, %v", end, ok)
+	}
+	for _, hours := range []int{-1, maxGuestPassHours + 1} {
+		if _, ok := guestPassEnd(hours, now); ok {
+			t.Fatalf("%d hours accepted", hours)
 		}
 	}
 }
