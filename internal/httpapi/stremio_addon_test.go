@@ -46,6 +46,22 @@ func (f *fakeStremioControl) SetSharedLinksEnabled(v bool) error      { f.shared
 func (f *fakeStremioControl) RemoveViewer(string) error               { return nil }
 func (f *fakeStremioControl) Readiness() []stremio.StreamingReadiness { return nil }
 
+func (f *fakeStremioControl) CatalogConfig(string) (stremio.CatalogConfig, error) {
+	return stremio.CatalogConfig{}, stremio.ErrCatalogMissing
+}
+
+func (f *fakeStremioControl) BuiltinCatalogConfig(string) ([]byte, error) {
+	return nil, stremio.ErrCatalogMissing
+}
+
+func (f *fakeStremioControl) CheckCatalogConfig(string, []byte) (stremio.CatalogLint, error) {
+	return stremio.CatalogLint{}, stremio.ErrCatalogMissing
+}
+
+func (f *fakeStremioControl) SaveCatalogConfig(string, []byte, func([]byte) error) (stremio.CatalogLint, error) {
+	return stremio.CatalogLint{}, stremio.ErrCatalogMissing
+}
+
 func (f *fakeStremioControl) AddViewer(string, string, *time.Time) (stremio.ViewerLink, error) {
 	return stremio.ViewerLink{}, nil
 }

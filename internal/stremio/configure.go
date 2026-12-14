@@ -48,5 +48,5 @@ func (a *addon) configure(w http.ResponseWriter, _ *http.Request) {
 	}{profile, name, addonVersion, description, manifestURL,
 		template.URL("stremio://" + strings.TrimPrefix(strings.TrimPrefix(manifestURL, "https://"), "http://")),
 		collection, a.baseURL() + "/collections.json", a.baseURL() + "/nuvio-collections.json", footer, a.baseURL() + "/sources",
-		a.catalogs != nil, noTeenURL})
+		a.cat() != nil, noTeenURL})
 }

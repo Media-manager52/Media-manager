@@ -55,9 +55,10 @@ func TestCatalogViewReadsHeldAttemptAndBoundsLog(t *testing.T) {
 
 func TestCatalogSummariesAndRowsUseTheSameProfileSnapshot(t *testing.T) {
 	profile := func(kids bool, title string) *addon {
-		a := &addon{cfg: config{KidsMode: kids}, catalogs: &catalogSet{defs: []catalogDefinition{
+		a := &addon{cfg: config{KidsMode: kids}}
+		a.catalogSet.Store(&catalogSet{defs: []catalogDefinition{
 			{ID: "films", ShortName: "Film"}, {ID: "empty"}, {ID: "search", Search: true}, {ID: "episodes", Episodes: "new"},
-		}}}
+		}})
 		a.snapshot.Store(&catalogSnapshot{GeneratedAt: "today", Catalogs: map[string][]catalogSnapshotItem{
 			"films": {{Name: title, Poster: "poster", ReleaseInfo: "2026"}}, "search": {{Name: "hidden"}},
 		}})

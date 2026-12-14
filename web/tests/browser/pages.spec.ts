@@ -40,6 +40,7 @@ const pages: Array<[string, string]> = [
   ["/system/log", "System"],
   ["/fejl", "Fejllog"],
   ["/fejlrapporter", "Fejlrapporter"],
+  ["/kataloger/studie", "Katalogstudie"],
   ["/klargoering", "Klargøring"],
 ]
 

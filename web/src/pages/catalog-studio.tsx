@@ -1,0 +1,226 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { ArrowDown, ArrowUp, History, RotateCcw } from "lucide-react"
+import { useState } from "react"
+import { Link } from "react-router"
+
+import {
+  checkCatalogStudio, loadCatalogStudio, restoreBuiltinCatalog, restoreCatalogVersion, saveCatalogStudio,
+  type CatalogConfigDoc, type CatalogLint,
+} from "@/api/client"
+import { useToast } from "@/components/toast"
+import { Badge, Button, Card, CardHeader, cx, Dialog, ErrorBox, ListSkeleton, PageHeader, Segmented } from "@/components/ui"
+import { formatDateTime, formatRelative } from "@/format"
+import { errorMessage } from "@/i18n"
+
+const move = <T,>(items: T[], from: number, to: number): T[] => {
+  if (to < 0 || to >= items.length) return items
+  const next = [...items]
+  const [item] = next.splice(from, 1)
+  next.splice(to, 0, item)
+  return next
+}
+
+function LintBox({ lint }: { lint: CatalogLint }) {
+  if (lint.errors.length === 0 && lint.warnings.length === 0) {
+    return <p className="rounded-lg bg-good-soft px-3 py-2 text-sm text-good" role="status">Ingen fejl fundet · {lint.rows} rækker.</p>
+  }
+  return (
+    <div className="space-y-1 rounded-lg border border-line px-3 py-2 text-sm" role="status">
+      {lint.errors.map((error) => <p key={error}><span className="font-medium text-bad">Fejl:</span> {error}</p>)}
+      {lint.warnings.map((warning) => <p key={warning}><span className="font-medium text-warn">Bemærk:</span> {warning}</p>)}
+    </div>
+  )
+}
+
+const iconButton = "rounded-lg p-1.5 text-text-3 hover:bg-surface-2 hover:text-text disabled:opacity-30"
+
+function Editor({ profile, initial, followsBuiltin, versions }: { profile: string; initial: CatalogConfigDoc; followsBuiltin: boolean; versions: Array<{ id: string; note: string; created_at: string }> }) {
+  const toast = useToast()
+  const client = useQueryClient()
+  const [doc, setDoc] = useState<CatalogConfigDoc>(initial)
+  const [json, setJson] = useState("")
+  const [advanced, setAdvanced] = useState(false)
+  const [note, setNote] = useState("")
+  const [lint, setLint] = useState<CatalogLint | null>(null)
+  const [confirm, setConfirm] = useState<"builtin" | { id: string; label: string } | null>(null)
+  const dirty = JSON.stringify(doc) !== JSON.stringify(initial)
+
+  const current = (): CatalogConfigDoc | null => {
+    if (!advanced) return doc
+    try {
+      return JSON.parse(json) as CatalogConfigDoc
+    } catch (error) {
+      setLint({ errors: [`Indstillingerne er ikke gyldig JSON: ${(error as Error).message}`], warnings: [], rows: 0 })
+      return null
+    }
+  }
+  const refresh = () => {
+    void client.invalidateQueries({ queryKey: ["catalog-studio", profile] })
+    void client.invalidateQueries({ queryKey: ["catalogs"] })
+  }
+  const check = useMutation({
+    mutationFn: (config: CatalogConfigDoc) => checkCatalogStudio(profile, config),
+    onSuccess: ({ lint }) => setLint(lint),
+    onError: (error) => toast("bad", errorMessage(error)),
+  })
+  const save = useMutation({
+    mutationFn: async (config: CatalogConfigDoc) => {
+      const { lint } = await checkCatalogStudio(profile, config)
+      setLint(lint)
+      if (lint.errors.length) throw new Error("Ret fejlene først. Intet er gemt.")
+      return await saveCatalogStudio(profile, config, note.trim())
+    },
+    onSuccess: () => {
+      toast("good", "Gemt. Nuvio viser de nye rækker nu, og kataloget bygges med titlerne.")
+      setNote("")
+      refresh()
+    },
+    onError: (error) => toast("bad", errorMessage(error)),
+  })
+  const restore = useMutation({
+    mutationFn: (target: "builtin" | { id: string }) => (target === "builtin" ? restoreBuiltinCatalog(profile) : restoreCatalogVersion(profile, target.id)),
+    onSuccess: (_, target) => {
+      setConfirm(null)
+      toast("good", target === "builtin" ? "De indbyggede indstillinger bruges igen." : "Den tidligere version er gendannet.")
+      refresh()
+    },
+    onError: (error) => toast("bad", errorMessage(error)),
+  })
+
+  const setLibrary = (index: number, change: (library: CatalogConfigDoc["libraries"][number]) => CatalogConfigDoc["libraries"][number]) =>
+    setDoc({ ...doc, libraries: doc.libraries.map((library, i) => (i === index ? change(library) : library)) })
+
+  return (
+    <div className="space-y-5">
+      <Card>
+        <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+          <div className="text-sm">
+            {followsBuiltin
+              ? <><Badge tone="good">Indbyggede indstillinger</Badge> <span className="text-text-2">Følger nye versioner af Media Manager. Gemmer du egne ændringer, gør de det ikke længere.</span></>
+              : <><Badge tone="info">Egne indstillinger</Badge> <span className="text-text-2">Nye versioner af Media Manager ændrer dem ikke.</span></>}
+          </div>
+          {!followsBuiltin ? <Button variant="ghost" onClick={() => setConfirm("builtin")}><RotateCcw aria-hidden className="size-4" />Brug de indbyggede igen</Button> : null}
+        </div>
+      </Card>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <Segmented label="Redigering" value={advanced ? "json" : "simple"} onChange={(value) => {
+          if (value === "json") { setJson(JSON.stringify(doc, null, 2)); setAdvanced(true) }
+          else { const parsed = current(); if (parsed) { setDoc(parsed); setAdvanced(false) } }
+        }} options={[{ value: "simple", label: "Rækker" }, { value: "json", label: "Avanceret (JSON)" }]} />
+      </div>
+
+      {advanced ? (
+        <Card>
+          <label className="block p-4 text-sm font-medium">
+            Hele indstillingsfilen (filtre, sortering, sæsoner og alt andet)
+            <textarea value={json} onChange={(event) => setJson(event.target.value)} spellCheck={false} rows={28} className="mt-2 w-full rounded-lg border border-line bg-surface-2 p-3 font-mono text-xs" />
+          </label>
+        </Card>
+      ) : (
+        <div className="space-y-4">
+          {doc.libraries.map((library, libraryIndex) => (
+            <Card key={`${library.id}-${libraryIndex}`}>
+              <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-3">
+                <div>
+                  <h2 className="font-semibold">{library.name}</h2>
+                  <p className="text-xs text-text-3">{library.type === "movie" ? "Film" : "Serier"}{library.teen ? " · Unge-sektion" : ""} · {library.rows.length} rækker</p>
+                </div>
+                <div className="flex gap-1">
+                  <button type="button" className={iconButton} aria-label={`Flyt ${library.name} op`} disabled={libraryIndex === 0} onClick={() => setDoc({ ...doc, libraries: move(doc.libraries, libraryIndex, libraryIndex - 1) })}><ArrowUp className="size-4" /></button>
+                  <button type="button" className={iconButton} aria-label={`Flyt ${library.name} ned`} disabled={libraryIndex === doc.libraries.length - 1} onClick={() => setDoc({ ...doc, libraries: move(doc.libraries, libraryIndex, libraryIndex + 1) })}><ArrowDown className="size-4" /></button>
+                </div>
+              </div>
+              <ul className="divide-y divide-line">
+                {library.rows.map((row, rowIndex) => {
+                  const enabled = row.enabled !== false
+                  return (
+                    <li key={`${row.id ?? row.name}-${rowIndex}`} className={cx("flex flex-wrap items-center gap-3 px-5 py-2", !enabled && "opacity-60")}>
+                      <input
+                        aria-label={`Navn på rækken ${row.name}`}
+                        value={row.name}
+                        onChange={(event) => setLibrary(libraryIndex, (lib) => ({ ...lib, rows: lib.rows.map((r, i) => (i === rowIndex ? { ...r, name: event.target.value } : r)) }))}
+                        className="h-8 min-w-48 flex-1 rounded-lg border border-line bg-surface px-2 text-sm"
+                      />
+                      <label className="flex items-center gap-1.5 text-xs text-text-2">
+                        <input type="checkbox" checked={enabled} onChange={(event) => setLibrary(libraryIndex, (lib) => ({ ...lib, rows: lib.rows.map((r, i) => (i === rowIndex ? { ...r, enabled: event.target.checked } : r)) }))} />
+                        Vises
+                      </label>
+                      <label className="flex items-center gap-1.5 text-xs text-text-2">
+                        <input type="checkbox" checked={row.home === true} onChange={(event) => setLibrary(libraryIndex, (lib) => ({ ...lib, rows: lib.rows.map((r, i) => (i === rowIndex ? { ...r, home: event.target.checked } : r)) }))} />
+                        På forsiden
+                      </label>
+                      <div className="flex gap-1">
+                        <button type="button" className={iconButton} aria-label={`Flyt rækken ${row.name} op`} disabled={rowIndex === 0} onClick={() => setLibrary(libraryIndex, (lib) => ({ ...lib, rows: move(lib.rows, rowIndex, rowIndex - 1) }))}><ArrowUp className="size-4" /></button>
+                        <button type="button" className={iconButton} aria-label={`Flyt rækken ${row.name} ned`} disabled={rowIndex === library.rows.length - 1} onClick={() => setLibrary(libraryIndex, (lib) => ({ ...lib, rows: move(lib.rows, rowIndex, rowIndex + 1) }))}><ArrowDown className="size-4" /></button>
+                      </div>
+                    </li>
+                  )
+                })}
+              </ul>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      <Card>
+        <div className="space-y-3 p-5">
+          {lint ? <LintBox lint={lint} /> : null}
+          <label className="block text-sm font-medium">
+            Hvad har du ændret? (valgfrit, vises i historikken)
+            <input value={note} onChange={(event) => setNote(event.target.value)} maxLength={200} className="mt-1 h-9 w-full rounded-lg border border-line bg-surface px-3 text-sm" />
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <Button busy={check.isPending} onClick={() => { const config = current(); if (config) check.mutate(config) }}>Tjek</Button>
+            <Button variant="primary" busy={save.isPending} disabled={!dirty && !advanced} onClick={() => { const config = current(); if (config) save.mutate(config) }}>Gem og byg kataloget</Button>
+            {dirty ? <Button variant="ghost" onClick={() => { setDoc(initial); setLint(null) }}>Fortryd ændringer</Button> : null}
+          </div>
+        </div>
+      </Card>
+
+      <Card>
+        <CardHeader title={<span className="flex items-center gap-2"><History aria-hidden className="size-4" />Tidligere versioner</span>} description="Gemmes hver gang du ændrer noget. Gendanner du en version, gemmes den nuværende først." />
+        {versions.length === 0 ? <p className="px-5 pb-5 text-sm text-text-2">Ingen tidligere versioner endnu.</p> : (
+          <ul className="divide-y divide-line">
+            {versions.slice(0, 20).map((version) => (
+              <li key={version.id} className="flex flex-wrap items-center justify-between gap-2 px-5 py-2 text-sm">
+                <span><span className="font-medium" title={formatDateTime(version.created_at)}>{formatRelative(version.created_at)}</span> <span className="text-text-2">{version.note}</span></span>
+                <Button variant="ghost" className="h-8 text-xs" onClick={() => setConfirm({ id: version.id, label: formatDateTime(version.created_at) })}>Gendan</Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+
+      <Dialog
+        open={confirm !== null}
+        onClose={() => { if (!restore.isPending) setConfirm(null) }}
+        title={confirm === "builtin" ? "Brug de indbyggede indstillinger?" : "Gendan versionen?"}
+        footer={<>
+          <Button variant="ghost" disabled={restore.isPending} onClick={() => setConfirm(null)}>Fortryd</Button>
+          <Button variant="primary" busy={restore.isPending} onClick={() => confirm && restore.mutate(confirm === "builtin" ? "builtin" : { id: confirm.id })}>{confirm === "builtin" ? "Brug de indbyggede" : "Gendan"}</Button>
+        </>}
+      >
+        <p className="text-sm text-text-2">{confirm === "builtin" ? "Dine egne ændringer gemmes som en tidligere version, så du kan få dem tilbage." : `Indstillingerne fra ${confirm && typeof confirm === "object" ? confirm.label : ""} bruges igen. De nuværende gemmes som en tidligere version.`}</p>
+      </Dialog>
+    </div>
+  )
+}
+
+export function CatalogStudioPage() {
+  const [profile, setProfile] = useState("main")
+  const studio = useQuery({ queryKey: ["catalog-studio", profile], queryFn: ({ signal }) => loadCatalogStudio(profile, signal) })
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Katalogstudie"
+        description="Ret rækkerne i Nuvio og Stremio: rækkefølge, navne, hvad der vises, og hvad der er på forsiden."
+        actions={<Link to="/kataloger" className="text-sm font-medium text-accent-strong hover:underline">Tilbage til Kataloger</Link>}
+      />
+      <Segmented label="Profil" value={profile} onChange={setProfile} options={[{ value: "main", label: "Voksen" }, { value: "kids", label: "Børn og Unge" }]} />
+      {studio.error ? <ErrorBox error={studio.error} retry={() => studio.refetch()} /> : null}
+      {studio.isPending ? <Card><ListSkeleton rows={6} /></Card> : null}
+      {studio.data ? <Editor key={`${profile}-${studio.dataUpdatedAt}`} profile={profile} initial={studio.data.config} followsBuiltin={studio.data.follows_builtin} versions={studio.data.versions} /> : null}
+    </div>
+  )
+}

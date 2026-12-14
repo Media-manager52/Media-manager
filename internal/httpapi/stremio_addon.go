@@ -47,6 +47,10 @@ type StremioControl interface {
 	CatalogRow(profile, id string) (stremio.CatalogRowView, bool)
 	CatalogProfiles(context.Context, bool) ([]stremio.CatalogProfile, error)
 	StartCatalog(string, func() error) error
+	CatalogConfig(profile string) (stremio.CatalogConfig, error)
+	BuiltinCatalogConfig(profile string) ([]byte, error)
+	CheckCatalogConfig(profile string, raw []byte) (stremio.CatalogLint, error)
+	SaveCatalogConfig(profile string, raw []byte, audit func(previous []byte) error) (stremio.CatalogLint, error)
 	Playback(liveOnly bool) (live, history []stremio.PlaybackSession)
 	PlaybackShield() stremio.PlaybackShieldStatus
 	TerminatePlayback(sessionID string) (found bool, cancelled int)

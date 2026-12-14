@@ -558,3 +558,17 @@ export type APIHost = {
   net_rx_bytes: number; net_tx_bytes: number; uptime_hours: number
 }
 export const loadHost = (signal?: AbortSignal) => requestJSON<APIHost>("/api/v1/system/host", { signal })
+
+export type CatalogLint = { errors: string[]; warnings: string[]; rows: number }
+export type CatalogStudio = { profile: string; config: CatalogConfigDoc; follows_builtin: boolean; versions: Array<{ id: string; note: string; created_at: string }> }
+export type CatalogConfigRow = { id?: string; name: string; enabled?: boolean; home?: boolean; [key: string]: unknown }
+export type CatalogConfigLibrary = { id: string; name: string; type: "movie" | "series"; teen?: boolean; rows: CatalogConfigRow[]; [key: string]: unknown }
+export type CatalogConfigDoc = { libraries: CatalogConfigLibrary[]; [key: string]: unknown }
+export const loadCatalogStudio = (profile: string, signal?: AbortSignal) => requestJSON<CatalogStudio>(`/api/v1/system/catalogs/${profile}/config`, { signal })
+export const checkCatalogStudio = (profile: string, config: CatalogConfigDoc) =>
+  requestJSON<{ lint: CatalogLint }>(`/api/v1/system/catalogs/${profile}/config/check`, { method: "POST", body: JSON.stringify({ config }) })
+export const saveCatalogStudio = (profile: string, config: CatalogConfigDoc, note: string) =>
+  requestJSON<{ lint: CatalogLint }>(`/api/v1/system/catalogs/${profile}/config`, { method: "PUT", body: JSON.stringify({ config, note }) })
+export const restoreBuiltinCatalog = (profile: string) => requestJSON<{ lint: CatalogLint }>(`/api/v1/system/catalogs/${profile}/config/builtin`, { method: "POST" })
+export const restoreCatalogVersion = (profile: string, id: string) =>
+  requestJSON<{ lint: CatalogLint }>(`/api/v1/system/catalogs/${profile}/versions/${encodeURIComponent(id)}/restore`, { method: "POST" })

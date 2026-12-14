@@ -9,6 +9,7 @@ const AddPage = lazy(() => import("@/pages/add").then((m) => ({ default: m.AddPa
 const AttentionPage = lazy(() => import("@/pages/attention").then((m) => ({ default: m.AttentionPage })))
 const CalendarPage = lazy(() => import("@/pages/calendar").then((m) => ({ default: m.CalendarPage })))
 const ReadinessPage = lazy(() => import("@/pages/readiness").then((m) => ({ default: m.ReadinessPage })))
+const CatalogStudioPage = lazy(() => import("@/pages/catalog-studio").then((m) => ({ default: m.CatalogStudioPage })))
 const SupportPage = lazy(() => import("@/pages/support").then((m) => ({ default: m.SupportPage })))
 const CatalogsPage = lazy(() => import("@/pages/catalogs").then((m) => ({ default: m.CatalogsPage })))
 const ErrorLogPage = lazy(() => import("@/pages/error-log").then((m) => ({ default: m.ErrorLogPage })))
@@ -78,6 +79,7 @@ export const router = createBrowserRouter([
       { path: "arbejde/:id", element: <WorkflowPage /> },
       { path: "kalender", element: <CalendarPage /> },
       { path: "kataloger", element: <CatalogsPage /> },
+      { path: "kataloger/studie", element: <CatalogStudioPage /> },
       { path: "kilder", element: <SourcesPage /> },
       { path: "lister", element: <ListsPage /> },
       { path: "kom-i-gang", element: <SetupPage /> },

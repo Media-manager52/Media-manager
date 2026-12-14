@@ -127,15 +127,13 @@ func TestMainPremeasureSettingsIsolatedFromKids(t *testing.T) {
 }
 
 func TestMainPremeasureFilmsHomeScopeBoundedToFirstScreen(t *testing.T) {
-	a := &addon{
-		cfg: config{KidsMode: false, PremeasureDepth: 2, PremeasureCatalog: false},
-		catalogs: &catalogSet{
-			defs: []catalogDefinition{
-				{ID: "home-row", Type: "movie", Home: true},
-				{ID: "other-row", Type: "movie", Home: false},
-			},
+	a := &addon{cfg: config{KidsMode: false, PremeasureDepth: 2, PremeasureCatalog: false}}
+	a.catalogSet.Store(&catalogSet{
+		defs: []catalogDefinition{
+			{ID: "home-row", Type: "movie", Home: true},
+			{ID: "other-row", Type: "movie", Home: false},
 		},
-	}
+	})
 	a.snapshot.Store(&catalogSnapshot{
 		Catalogs: map[string][]catalogSnapshotItem{
 			"home-row": {

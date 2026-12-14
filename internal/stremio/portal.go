@@ -154,7 +154,7 @@ func servePortal(w http.ResponseWriter, r *http.Request, viewers *viewerStore, t
 		at := viewer.ExpiresAt.In(copenhagen)
 		view.Ends = fmt.Sprintf("%d. %s kl. %02d:%02d", at.Day(), danishMonths[at.Month()-1], at.Hour(), at.Minute())
 	}
-	if profile.catalogs != nil {
+	if profile.cat() != nil {
 		view.CollectionsURL = base + "/collections.json"
 	}
 	if tracker != nil {

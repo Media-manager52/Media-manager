@@ -134,6 +134,10 @@ type catalogLibraryInfo struct {
 	Rows []string
 	Teen bool
 }
+
+// cat is the current curated catalog settings, or nil without them.
+func (a *addon) cat() *catalogSet { return a.catalogSet.Load() }
+
 type catalogSet struct {
 	defs            []catalogDefinition
 	byID            map[string]catalogDefinition

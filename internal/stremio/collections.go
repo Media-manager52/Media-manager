@@ -106,7 +106,7 @@ func (a *addon) buildCollection(ctx context.Context, art map[string]artEntry) nu
 	if a.cfg.KidsMode {
 		collection.ID, collection.Title = nuvioKidsCollectionID, "Børn"
 	}
-	for _, library := range a.catalogs.Libraries() {
+	for _, library := range a.cat().Libraries() {
 		folder := nuvioFolder{ID: "mm-" + library.ID, Title: library.Name, TileShape: "LANDSCAPE", Sources: []nuvioSource{}}
 		for _, row := range library.Rows {
 			if a.currentSnapshot() != nil && !a.currentSnapshot().Has(row) && !a.episodeRowServed(row) {
@@ -153,7 +153,7 @@ var streamingHubs = []streamingHubSpec{
 // into one dedicated hub row on the adult Nuvio home screen. Each tile opens
 // that platform's new releases, series and films as tabs.
 func (a *addon) streamingCollection() (nuvioCollection, bool) {
-	if a.cfg.KidsMode || a.catalogs == nil {
+	if a.cfg.KidsMode || a.cat() == nil {
 		return nuvioCollection{}, false
 	}
 	return a.hubCollection(nuvioStreamingCollectionID, "Streaming", streamingHubs)
@@ -175,7 +175,7 @@ var kidsHubs = []streamingHubSpec{
 // visual logo hub row on the kids Nuvio home screen. On the /uden-unge
 // variant, teenFilter automatically strips teen-only hubs such as DR Ultra.
 func (a *addon) kidsHubsCollection() (nuvioCollection, bool) {
-	if !a.cfg.KidsMode || a.catalogs == nil {
+	if !a.cfg.KidsMode || a.cat() == nil {
 		return nuvioCollection{}, false
 	}
 	return a.hubCollection(nuvioKidsHubsCollectionID, "Kanaler & Studier", kidsHubs)
@@ -188,7 +188,7 @@ func (a *addon) hubCollection(id, title string, specs []streamingHubSpec) (nuvio
 		folder := nuvioFolder{ID: hub.id, Title: hub.title, TileShape: "LANDSCAPE", Sources: []nuvioSource{}}
 		seenTabs := map[string]bool{}
 		for _, rowID := range hub.rows {
-			def, ok := a.catalogs.byID[rowID]
+			def, ok := a.cat().byID[rowID]
 			if !ok {
 				continue
 			}

@@ -235,7 +235,8 @@ func TestKidsProfileKeepsKidsSeriesInEpisodeRows(t *testing.T) {
 }
 
 func TestEpisodesExcludeKeepsAShowOutOfEpisodeRows(t *testing.T) {
-	a := &addon{catalogs: &catalogSet{episodesExclude: map[string]bool{"tt0414777": true}}}
+	a := &addon{}
+	a.catalogSet.Store(&catalogSet{episodesExclude: map[string]bool{"tt0414777": true}})
 	if !a.skipEpisodes(catalogSnapshotItem{ID: "tt0414777", Genres: []string{"Comedy"}}) || a.skipEpisodes(catalogSnapshotItem{ID: "tt1", Genres: []string{"Comedy"}}) {
 		t.Fatal("episodes_exclude")
 	}

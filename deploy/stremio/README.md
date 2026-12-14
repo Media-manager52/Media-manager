@@ -89,7 +89,9 @@ Compose install.
    built-in ones. It installs them when there are none, and updates them with each new version
    as long as they were not changed locally (equal to a version listed in
    `deploy/stremio/config/builtin-history.sha256`; append the new hash when you change the
-   built-in files); settings changed locally are kept. It builds each
+   built-in files); settings changed locally are kept. Change them on the website under
+   **Kataloger → Katalogstudie**: changes apply at once, every save keeps the previous version
+   for restore, and *Brug de indbyggede igen* returns to following the built-in settings. It builds each
    profile's snapshot about a minute after the first start (and again soon after its settings
    change), then every night (main 03:45, kids 04:15, Danish time). It needs a TMDB access
    token (`TMDB_ACCESS_TOKEN` or the TMDB connection on the website). Rows built from public

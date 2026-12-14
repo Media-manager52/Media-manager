@@ -103,12 +103,12 @@ func (a *addon) premeasureRows() []string {
 	if len(a.cfg.PremeasureRows) > 0 {
 		return a.cfg.PremeasureRows
 	}
-	if a.catalogs == nil {
+	if a.cat() == nil {
 		return nil
 	}
 	teen := a.teenLibraries()
 	var rows []string
-	for _, def := range a.catalogs.defs {
+	for _, def := range a.cat().defs {
 		if def.Home && (def.Type == "movie" || def.Type == "series") && !def.Search && def.Episodes == "" && !teen[def.Library] {
 			rows = append(rows, def.ID)
 		}
@@ -118,7 +118,7 @@ func (a *addon) premeasureRows() []string {
 
 func (a *addon) teenLibraries() map[string]bool {
 	teen := map[string]bool{}
-	for _, library := range a.catalogs.Libraries() {
+	for _, library := range a.cat().Libraries() {
 		if library.Teen {
 			teen[library.ID] = true
 		}
@@ -132,9 +132,9 @@ func (a *addon) teenLibraries() map[string]bool {
 func (a *addon) catalogRows(snapshot *catalogSnapshot) []string {
 	seen := map[string]bool{}
 	var rows, teenRows []string
-	if a.catalogs != nil {
+	if a.cat() != nil {
 		teen := a.teenLibraries()
-		for _, def := range a.catalogs.defs {
+		for _, def := range a.cat().defs {
 			if def.Search || def.Episodes != "" || seen[def.ID] {
 				continue
 			}

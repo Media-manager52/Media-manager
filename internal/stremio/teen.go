@@ -39,7 +39,7 @@ func newTeenFilter(a *addon, next http.Handler) *teenFilter {
 
 // hasTeen reports whether the profile has a teen section to leave out.
 func (a *addon) hasTeen() bool {
-	for _, library := range a.catalogs.Libraries() {
+	for _, library := range a.cat().Libraries() {
 		if library.Teen {
 			return true
 		}
@@ -58,14 +58,14 @@ func (f *teenFilter) sets() (rows, folders, only map[string]bool) {
 	}
 	rows, folders = map[string]bool{}, map[string]bool{}
 	teenLibrary := map[string]bool{}
-	for _, library := range f.a.catalogs.Libraries() {
+	for _, library := range f.a.cat().Libraries() {
 		if library.Teen {
 			teenLibrary[library.ID] = true
 			folders["mm-"+library.ID] = true
 		}
 	}
-	if f.a.catalogs != nil {
-		for _, def := range f.a.catalogs.defs {
+	if f.a.cat() != nil {
+		for _, def := range f.a.cat().defs {
 			if teenLibrary[def.Library] {
 				rows[def.ID] = true
 			}
