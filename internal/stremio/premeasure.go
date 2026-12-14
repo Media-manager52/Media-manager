@@ -70,11 +70,13 @@ var (
 	// appear on the AltMount mount.
 	premeasureVisibleWait = 10 * time.Second
 	// premeasureSearchGap spaces consecutive background pre-measure searches
-	// across profiles just past the 3 s Newznab pacing floor so parallel night
-	// workers and startup runs do not collide into the 2.5 s browse soft
-	// deadline and stall for premeasureIncompleteWait. Live viewer searches
-	// never use this gate.
+	// across profiles just past the 3 s Newznab pacing floor AFTER an uncached
+	// search finishes, so parallel night workers (including 4 s two-step series
+	// searches) do not collide into the 2.5 s browse soft deadline and stall
+	// for premeasureIncompleteWait. Live viewer searches never use this gate.
 	premeasureSearchGap    = 3200 * time.Millisecond
+	premeasureCacheSkip    = 50 * time.Millisecond
+	premeasureSearchSlot   = make(chan struct{}, 1)
 	premeasureSearchGateMu sync.Mutex
 	premeasureNextSearchAt time.Time
 )
@@ -93,31 +95,44 @@ func setPremeasureSearchGap(gap time.Duration) func() {
 	}
 }
 
-func waitPremeasureSearchSlot(ctx context.Context) error {
+func runPacedPremeasureSearch(ctx context.Context, fn func() ([]streamEntry, error)) ([]streamEntry, error) {
 	premeasureSearchGateMu.Lock()
 	gap := premeasureSearchGap
-	if gap <= 0 {
-		premeasureSearchGateMu.Unlock()
-		return ctx.Err()
-	}
-	now := time.Now()
-	wait := time.Until(premeasureNextSearchAt)
-	if wait < 0 {
-		wait = 0
-	}
-	premeasureNextSearchAt = now.Add(wait + gap)
 	premeasureSearchGateMu.Unlock()
-	if wait == 0 {
-		return ctx.Err()
+	if gap <= 0 {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		return fn()
 	}
-	timer := time.NewTimer(wait)
-	defer timer.Stop()
 	select {
+	case premeasureSearchSlot <- struct{}{}:
 	case <-ctx.Done():
-		return ctx.Err()
-	case <-timer.C:
-		return nil
+		return nil, ctx.Err()
 	}
+	defer func() { <-premeasureSearchSlot }()
+
+	premeasureSearchGateMu.Lock()
+	gap = premeasureSearchGap
+	wait := time.Until(premeasureNextSearchAt)
+	premeasureSearchGateMu.Unlock()
+	if gap > 0 && wait > 0 {
+		timer := time.NewTimer(wait)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return nil, ctx.Err()
+		case <-timer.C:
+		}
+	}
+	started := time.Now()
+	entries, err := fn()
+	if gap > 0 && time.Since(started) >= premeasureCacheSkip {
+		premeasureSearchGateMu.Lock()
+		premeasureNextSearchAt = time.Now().Add(gap)
+		premeasureSearchGateMu.Unlock()
+	}
+	return entries, err
 }
 
 // Outcomes of one film in a night's report.
@@ -358,14 +373,13 @@ func (a *addon) noteKidsList(ctx context.Context, t target, streams []map[string
 	go a.usenet.noteList(ctx, t, streams, danish)()
 }
 
-// premeasureSearch is the film's search, paced past the indexer interval and
-// asked again when a slow provider was still loading, so its uploads are not
-// missed.
+// premeasureSearch is the film's search, paced past the indexer interval after
+// each uncached search and asked again when a slow provider was still loading,
+// so its uploads are not missed.
 func (u *usenetService) premeasureSearch(ctx context.Context, t target) ([]streamEntry, error) {
-	if err := waitPremeasureSearchSlot(ctx); err != nil {
-		return nil, err
-	}
-	entries, err := u.searchEntries(ctx, t)
+	entries, err := runPacedPremeasureSearch(ctx, func() ([]streamEntry, error) {
+		return u.searchEntries(ctx, t)
+	})
 	key := t.Kind + ":" + t.stremioID()
 	for again := 0; err == nil && again < 2 && u.wasIncomplete(key); again++ {
 		select {
@@ -373,10 +387,9 @@ func (u *usenetService) premeasureSearch(ctx context.Context, t target) ([]strea
 			return nil, ctx.Err()
 		case <-time.After(premeasureIncompleteWait):
 		}
-		if err := waitPremeasureSearchSlot(ctx); err != nil {
-			return nil, err
-		}
-		entries, err = u.searchEntries(ctx, t)
+		entries, err = runPacedPremeasureSearch(ctx, func() ([]streamEntry, error) {
+			return u.searchEntries(ctx, t)
+		})
 	}
 	return entries, err
 }
