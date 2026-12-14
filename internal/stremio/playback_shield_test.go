@@ -128,7 +128,7 @@ func TestTerminatePlaybackCancelsActiveStreamAndBlocksImmediateReconnect(t *test
 		t.Fatal(err)
 	}
 	limit := 1
-	if _, err := store.update("Liv", nil, nil, nil, &limit); err != nil {
+	if _, err := store.update("Liv", nil, nil, nil, &limit, nil); err != nil {
 		t.Fatal(err)
 	}
 

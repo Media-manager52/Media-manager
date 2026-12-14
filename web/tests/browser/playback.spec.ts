@@ -85,7 +85,7 @@ test("people get their own address under Stremio og Nuvio", async ({ page }) => 
   })
   await page.goto("/indstillinger/stremio")
   await page.getByLabel("Navn").fill("Liv")
-  await page.getByLabel("Profil").selectOption("kids")
+  await page.locator("form").getByLabel("Profil").selectOption("kids")
   await page.getByRole("button", { name: "Tilføj person" }).click()
   await expect(page.getByRole("listitem").filter({ hasText: "Liv" })).toContainText("Børneprofil")
   expect(writes.at(-1)).toEqual({ method: "POST", path: "/api/v1/settings/stremio/viewers", body: { name: "Liv", profile: "kids" } })
@@ -124,6 +124,14 @@ test("device and Dolby Vision preferences survive a reload on the same personal 
   await expect(page.getByLabel("Livs personlige adresse")).toHaveValue("https://stremio.example.test/v/manifest.json")
   await device.selectOption("")
   await expect.poll(() => writes.at(-1)?.body).toEqual({ device: "" })
+  const profile = page.getByLabel("Profil for Liv")
+  await expect(profile).toHaveValue("kids")
+  await expect(page.getByRole("listitem").filter({ hasText: "Liv" })).toContainText("Børneprofil (uden Unge)")
+  await profile.selectOption("teen")
+  await expect.poll(() => writes.at(-1)?.body).toEqual({ profile: "teen" })
+  await page.reload()
+  await expect(profile).toHaveValue("teen")
+  await expect(page.getByRole("listitem").filter({ hasText: "Liv" })).toContainText("Ungeprofil")
 })
 
 test("a person can be renamed without a new address", async ({ page }) => {

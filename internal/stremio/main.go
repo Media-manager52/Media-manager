@@ -395,7 +395,7 @@ func (server *Server) FlushPlayback() {
 func (server *Server) Viewers() []ViewerLink {
 	var links []ViewerLink
 	for _, viewer := range server.viewers.list() {
-		if base, ok := server.bases[viewer.Profile]; ok {
+		if base, ok := server.bases[addonProfile(viewer.Profile)]; ok {
 			links = append(links, viewerLink(base, viewer))
 		}
 	}
@@ -404,8 +404,8 @@ func (server *Server) Viewers() []ViewerLink {
 
 // AddViewer gives a person an own install address for a profile.
 func (server *Server) AddViewer(name, profile string) (ViewerLink, error) {
-	base, ok := server.bases[profile]
-	if !ok {
+	base, ok := server.bases[addonProfile(profile)]
+	if !ok || !ValidViewerProfile(profile) {
 		return ViewerLink{}, ErrViewerInvalid
 	}
 	viewer, err := server.viewers.add(name, profile)

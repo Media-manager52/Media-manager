@@ -15,6 +15,11 @@ import (
 // section; Rasmus Klump is in both.
 func newTeenKidsServer(t *testing.T) *httptest.Server {
 	t.Helper()
+	return newTeenKidsServerWith(t, nil)
+}
+
+func newTeenKidsServerWith(t *testing.T, viewers *viewerStore) *httptest.Server {
+	t.Helper()
 	mm, root := fixture(t)
 	dir := t.TempDir()
 	configPath := filepath.Join(dir, "catalogs-kids.json")
@@ -35,7 +40,7 @@ func newTeenKidsServer(t *testing.T) *httptest.Server {
 	t.Cleanup(mmServer.Close)
 	cfg := config{KidsMode: true, AddonToken: testToken, PublicBaseURL: "https://kids.example.test", AltMountRoot: root, CatalogConfig: configPath, CatalogSnapshot: snapshotPath}
 	a := newAddon(cfg, newMediaManager(mmServer.URL, "owner-token", mmServer.Client()), cinemeta{})
-	handler, err := newProfileHandler(nil, nil, a)
+	handler, err := newProfileHandler(viewers, nil, a)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,5 +109,61 @@ func TestNoTeenURLLeavesOutTheTeenSection(t *testing.T) {
 	// The setup page offers the URL.
 	if _, body = get(t, full+"/configure"); !strings.Contains(body, "/"+noTeenSegment+"/manifest.json") {
 		t.Fatalf("configure page lacks the uden-unge URL")
+	}
+}
+
+// A Børn viewer's own address never shows the teen section, even without the
+// uden-unge path; an Unge viewer's own address always does.
+func TestViewerProfileDecidesTheTeenSection(t *testing.T) {
+	viewers := newViewerStore(filepath.Join(t.TempDir(), "viewers.json"))
+	child, err := viewers.add("Liv", "kids")
+	if err != nil {
+		t.Fatal(err)
+	}
+	teen, err := viewers.add("Unge", "teen")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := viewers.add("Mor", "kids-ish"); err != ErrViewerInvalid {
+		t.Fatalf("unknown profile accepted: %v", err)
+	}
+	server := newTeenKidsServerWith(t, viewers)
+	childURL := server.URL + "/" + child.Token
+	teenURL := server.URL + "/" + teen.Token
+
+	_, body := get(t, childURL+"/manifest.json")
+	if got := manifestCatalogIDs(t, body); got != "kids-movies-popular,kids-movies-popular,kids-movies-search" {
+		t.Fatalf("Børn manifest catalogs=%s", got)
+	}
+	if strings.Contains(body, testToken) {
+		t.Fatalf("Børn manifest leaks the profile token")
+	}
+	if _, body = get(t, childURL+"/stream/series/tt0388595:5:13.json"); !strings.Contains(body, `"streams":[]`) {
+		t.Fatalf("Børn got a teen-only stream: %s", body)
+	}
+	if _, body = get(t, childURL+"/collections.json"); strings.Contains(body, `"mm-unge-`) {
+		t.Fatalf("Børn collections: %s", body)
+	}
+
+	_, body = get(t, teenURL+"/manifest.json")
+	if got := manifestCatalogIDs(t, body); !strings.Contains(got, "unge-film-popular") {
+		t.Fatalf("Unge manifest catalogs=%s", got)
+	}
+	if _, body = get(t, teenURL+"/stream/series/tt0388595:5:13.json"); !strings.Contains(body, "/play/file-emhe/") || strings.Contains(body, testToken) {
+		t.Fatalf("Unge streams: %s", body)
+	}
+
+	// Moving Unge to Børn takes effect at once; the adult profile cannot switch.
+	if _, err := viewers.update("Unge", nil, nil, nil, nil, ptr("kids")); err != nil {
+		t.Fatal(err)
+	}
+	if _, body = get(t, teenURL+"/stream/series/tt0388595:5:13.json"); !strings.Contains(body, `"streams":[]`) {
+		t.Fatalf("switched viewer still gets teen streams: %s", body)
+	}
+	if _, err := viewers.add("Far", "main"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := viewers.update("Far", nil, nil, nil, nil, ptr("kids")); err != ErrViewerInvalid {
+		t.Fatalf("adult switched to kids: %v", err)
 	}
 }

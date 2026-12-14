@@ -134,17 +134,20 @@ func newProfileHandler(viewers *viewerStore, tracker *playbackTracker, profiles 
 			}
 		}
 		identity := requestViewer{}
+		withoutTeen := false
 		if selected < 0 && viewers != nil {
 			// A viewer's own token opens its profile under its own name.
 			if viewer, ok := viewers.lookup(token); ok {
 				for i, cfg := range configs {
-					if cfg.KidsMode == (viewer.Profile == "kids") {
+					if cfg.KidsMode == (addonProfile(viewer.Profile) == "kids") {
 						selected = i
 					}
 				}
 				if selected >= 0 {
 					identity.Name = viewer.Name
-					inner := r.Clone(withViewer(r.Context(), requestViewer{ID: viewer.ID, Name: viewer.Name, Profile: viewer.Profile, DolbyVision: viewer.DolbyVision, Device: viewer.Device, MaxConcurrentStreams: viewer.MaxConcurrentStreams}))
+					// Børn never sees the teen section, whichever address it installed.
+					withoutTeen = viewer.noTeen()
+					inner := r.Clone(withViewer(r.Context(), requestViewer{ID: viewer.ID, Name: viewer.Name, Profile: addonProfile(viewer.Profile), DolbyVision: viewer.DolbyVision, Device: viewer.Device, MaxConcurrentStreams: viewer.MaxConcurrentStreams}))
 					inner.URL.Path = "/" + tokens[selected] + strings.TrimPrefix(r.URL.Path, "/"+token)
 					inner.URL.RawPath = ""
 					rest := strings.TrimPrefix(inner.URL.Path, "/"+tokens[selected]+"/")
@@ -229,6 +232,10 @@ func newProfileHandler(viewers *viewerStore, tracker *playbackTracker, profiles 
 			inner := r.Clone(r.Context())
 			inner.URL.Path, inner.URL.RawPath = "/"+token+"/"+rest, ""
 			noTeen[selected].ServeHTTP(w, inner)
+			return
+		}
+		if withoutTeen && noTeen[selected] != nil {
+			noTeen[selected].ServeHTTP(w, r)
 			return
 		}
 		handlers[selected].ServeHTTP(w, r)

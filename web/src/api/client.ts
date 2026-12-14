@@ -239,7 +239,7 @@ export type APIStremioViewer = { max_concurrent_streams?: number; device?: Strea
 export const loadStremioViewers = (signal?: AbortSignal) => requestJSON<APIStremioViewer[]>("/api/v1/settings/stremio/viewers", { signal })
 export const createStremioViewer = (name: string, profile: string) => requestJSON<APIStremioViewer>("/api/v1/settings/stremio/viewers", { method: "POST", body: JSON.stringify({ name, profile }) })
 export const renameStremioViewer = (name: string, newName: string) => requestJSON<APIStremioViewer>(`/api/v1/settings/stremio/viewers/${encodeURIComponent(name)}`, { method: "PATCH", body: JSON.stringify({ name: newName }) })
-export const setStremioPlayback = (name: string, setting: { dolby_vision: "yes" | "no" | "" } | { device: StreamDevice } | { max_concurrent_streams: number }) => requestJSON<APIStremioViewer>(`/api/v1/settings/stremio/viewers/${encodeURIComponent(name)}`, { method: "PATCH", body: JSON.stringify(setting) })
+export const setStremioPlayback = (name: string, setting: { dolby_vision: "yes" | "no" | "" } | { device: StreamDevice } | { max_concurrent_streams: number } | { profile: "teen" | "kids" }) => requestJSON<APIStremioViewer>(`/api/v1/settings/stremio/viewers/${encodeURIComponent(name)}`, { method: "PATCH", body: JSON.stringify(setting) })
 export const deleteStremioViewer = (name: string) => requestJSON<void>(`/api/v1/settings/stremio/viewers/${encodeURIComponent(name)}`, { method: "DELETE" })
 export const loadMediaStatus = async (signal?: AbortSignal) => await requestJSON<APIMediaStatus[] | null>("/api/v1/media/status", { signal }) ?? []
 

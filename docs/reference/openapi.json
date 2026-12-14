@@ -3413,6 +3413,9 @@
           },
           "name": {
             "type": "string"
+          },
+          "profile": {
+            "type": "string"
           }
         },
         "type": "object"

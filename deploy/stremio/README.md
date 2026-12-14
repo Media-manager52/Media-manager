@@ -110,7 +110,10 @@ The overview shows a "ser lige nu" card while someone watches.
 
 To see *who* watches, give each person an own address under **Indstillinger → Stremio og Nuvio →
 Personer** and install that address in their Nuvio profile instead of the shared one. A person's
-address opens the same profile (adult or kids); every address the addon hands out to that person
+address opens one of three profiles: **Voksen** (`main`, the adult addon), **Unge** (`teen`, the
+kids addon with its teen section) or **Børn** (`kids`, the kids addon without the teen section, whichever
+URL is installed). Unge and Børn can be switched at any time (`PATCH
+/api/v1/settings/stremio/viewers/{name}` with `profile`); the adult profile cannot. Every address the addon hands out to that person
 carries their token, so their playback is shown under their name. Renaming a person keeps their address; removing a person stops it at once. Playback through a profile's shared address is shown as "Voksen (fælles link)" or
 "Børn (fælles link)". The people are kept in `viewers.json` and the history in
 `playback-history.json` (90 days, at most 2000 sessions) in the data folder. A stream counts after
@@ -345,7 +348,7 @@ it without ever seeing the owner's URL.
 - **Without the teen section:** libraries with `"teen": true` (Film for unge,
   Serier for unge) can be left out per profile. Install
   `<base>/<kids token>/uden-unge/manifest.json` instead of the normal manifest
-  URL: the teen rows, search and tiles disappear, titles only the teen section
+  URL, or give the person a **Børn** profile, whose own address always leaves the section out: the teen rows, search and tiles disappear, titles only the teen section
   has are dropped from every other row (also "Nye afsnit") and get no streams
   or metadata. History and settings are shared with the normal URL. The setup
   page (`/configure`) shows both URLs.

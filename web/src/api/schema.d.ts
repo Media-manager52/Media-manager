@@ -4142,6 +4142,7 @@ export interface components {
             dolby_vision?: string;
             max_concurrent_streams?: number;
             name?: string;
+            profile?: string;
         };
         Stremio_CatalogProfile: {
             last_attempt?: string;

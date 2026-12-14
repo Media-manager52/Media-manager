@@ -53,7 +53,7 @@ type StremioControl interface {
 	ClearSharedPlaybackHistory() int
 	Viewers() []stremio.ViewerLink
 	AddViewer(name, profile string) (stremio.ViewerLink, error)
-	UpdateViewer(name string, newName, dolbyVision, device *string, maxStreams *int) (stremio.ViewerLink, error)
+	UpdateViewer(name string, newName, dolbyVision, device *string, maxStreams *int, profile *string) (stremio.ViewerLink, error)
 	RemoveViewer(name string) error
 	SharedLinksEnabled() bool
 	SetSharedLinksEnabled(enabled bool) error
@@ -166,7 +166,7 @@ func (server *Server) createStremioViewer(writer http.ResponseWriter, request *h
 	case errors.Is(err, stremio.ErrViewerExists):
 		writeError(writer, http.StatusConflict, "viewer_exists", "a viewer with that name already exists")
 	case errors.Is(err, stremio.ErrViewerInvalid):
-		writeError(writer, http.StatusBadRequest, "invalid_viewer", "a viewer needs a name of 1-40 characters and a profile the addon has (main, or kids when the kids profile is on)")
+		writeError(writer, http.StatusBadRequest, "invalid_viewer", "a viewer needs a name of 1-40 characters and a profile the addon has (main, or teen/kids when the kids profile is on)")
 	case err != nil:
 		writeError(writer, http.StatusInternalServerError, "viewer_not_saved", "the viewer could not be saved")
 	default:
@@ -199,6 +199,9 @@ type stremioViewerRename struct {
 	Device *string `json:"device,omitempty"`
 	// MaxConcurrentStreams limits simultaneous active watches for this viewer (0 = unlimited, 1-20).
 	MaxConcurrentStreams *int `json:"max_concurrent_streams,omitempty"`
+	// Profile moves a kids-addon viewer between "teen" (Unge) and "kids"
+	// (Børn); the adult profile "main" cannot be changed.
+	Profile *string `json:"profile,omitempty"`
 }
 
 func (server *Server) renameStremioViewer(writer http.ResponseWriter, request *http.Request) {
@@ -206,8 +209,8 @@ func (server *Server) renameStremioViewer(writer http.ResponseWriter, request *h
 		return
 	}
 	var input stremioViewerRename
-	if err := decodeJSON(request, &input, 4<<10); err != nil || (input.Name == nil && input.DolbyVision == nil && input.Device == nil && input.MaxConcurrentStreams == nil) {
-		writeError(writer, http.StatusBadRequest, "invalid_json", "provide a name, device, Dolby Vision choice or max_concurrent_streams")
+	if err := decodeJSON(request, &input, 4<<10); err != nil || (input.Name == nil && input.DolbyVision == nil && input.Device == nil && input.MaxConcurrentStreams == nil && input.Profile == nil) {
+		writeError(writer, http.StatusBadRequest, "invalid_json", "provide a name, device, Dolby Vision choice, max_concurrent_streams or profile")
 		return
 	}
 	if input.DolbyVision != nil && !stremio.ValidDolbyVision(*input.DolbyVision) {
@@ -222,14 +225,18 @@ func (server *Server) renameStremioViewer(writer http.ResponseWriter, request *h
 		writeError(writer, http.StatusBadRequest, "invalid_max_concurrent_streams", "max_concurrent_streams must be 0 (unlimited) or between 1 and 20")
 		return
 	}
-	viewer, err := server.stremio.UpdateViewer(request.PathValue("name"), input.Name, input.DolbyVision, input.Device, input.MaxConcurrentStreams)
+	if input.Profile != nil && *input.Profile != "teen" && *input.Profile != "kids" {
+		writeError(writer, http.StatusBadRequest, "invalid_profile", "profile can only move a kids-addon viewer between teen and kids")
+		return
+	}
+	viewer, err := server.stremio.UpdateViewer(request.PathValue("name"), input.Name, input.DolbyVision, input.Device, input.MaxConcurrentStreams, input.Profile)
 	switch {
 	case errors.Is(err, stremio.ErrViewerNotFound):
 		writeError(writer, http.StatusNotFound, "not_found", "no viewer with that name")
 	case errors.Is(err, stremio.ErrViewerExists):
 		writeError(writer, http.StatusConflict, "viewer_exists", "a viewer with that name already exists")
 	case errors.Is(err, stremio.ErrViewerInvalid):
-		writeError(writer, http.StatusBadRequest, "invalid_viewer", "a viewer needs a name of 1-40 characters")
+		writeError(writer, http.StatusBadRequest, "invalid_viewer", "a viewer needs a name of 1-40 characters, and only Unge (teen) and Børn (kids) viewers can switch profile")
 	case err != nil:
 		writeError(writer, http.StatusInternalServerError, "viewer_not_saved", "the viewer could not be saved")
 	default:
