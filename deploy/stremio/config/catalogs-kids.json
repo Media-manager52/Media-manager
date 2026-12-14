@@ -81,7 +81,7 @@
         {
           "id": "kids-film-common-sense",
           "name": "Anbefalet af Common Sense",
-          "sort": "votes_desc",
+          "sort": "most_voted",
           "limit": 100,
           "match": {
             "commonsense": true
@@ -450,7 +450,7 @@
         {
           "id": "kids-serier-common-sense",
           "name": "Anbefalet af Common Sense",
-          "sort": "votes_desc",
+          "sort": "most_voted",
           "limit": 100,
           "match": {
             "commonsense": true

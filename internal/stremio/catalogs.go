@@ -544,7 +544,7 @@ func sortCatalog(items []mediaItem, order string) {
 				return ac > bc
 			}
 			return strings.ToLower(a.Title) < strings.ToLower(b.Title)
-		case "votes_desc":
+		case "votes_desc", "most_voted":
 			_, ac, aok := bestRating(a.Metadata)
 			_, bc, bok := bestRating(b.Metadata)
 			if aok != bok {

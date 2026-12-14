@@ -415,6 +415,8 @@ def add_filters(params: dict[str, str], node: dict, kind: str) -> None:
 def sort_param(order: str, kind: str) -> str:
     if order == "rating_desc":
         return "vote_average.desc"
+    if order == "most_voted":
+        return "vote_count.desc"
     if order in ("year_desc", "release_desc", "available_desc"):
         return "first_air_date.desc" if kind == "tv" else "primary_release_date.desc"
     if order == "year_asc":
@@ -689,6 +691,8 @@ def sort_key(item: dict, order: str):
         return (item.get("list_position", 1 << 30), norm(item["name"]))
     if order == "rating_desc":
         return (-(item["imdb_rating"] or item["rating"]), -(item["imdb_votes"] or item["votes"]), norm(item["name"]))
+    if order == "most_voted":
+        return (-(item["imdb_votes"] or item["votes"]), -item["popularity"], norm(item["name"]))
     if order == "votes_desc":
         return (-item["popularity"], -(item["imdb_votes"] or item["votes"]), norm(item["name"]))
     if order == "year_asc":

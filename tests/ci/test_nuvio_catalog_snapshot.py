@@ -262,3 +262,60 @@ class NuvioAvailabilityTests(unittest.TestCase):
         state.observe([item])
         self.assertEqual(state.key(item, ["DK"])[0], 1)
         self.assertEqual(state.key(item, ["DK", "US"])[0], 0)
+
+
+class NuvioCatalogDedupAndQualityTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.gen = load_generator()
+
+    def test_most_voted_uses_vote_count_before_popularity(self):
+        gen = self.gen
+        self.assertEqual(gen.sort_param("most_voted", "movie"), "vote_count.desc")
+        self.assertEqual(gen.sort_param("most_voted", "tv"), "vote_count.desc")
+        hyped = {"name": "New Hype", "popularity": 900.0, "imdb_votes": 500, "votes": 100}
+        classic = {"name": "Classic", "popularity": 40.0, "imdb_votes": 1_500_000, "votes": 20_000}
+        items = [hyped, classic]
+        items.sort(key=lambda item: gen.sort_key(item, "most_voted"))
+        self.assertEqual([item["name"] for item in items], ["Classic", "New Hype"])
+
+    def test_english_series_excludes_talk_news_and_soap_and_splits_new_from_popular(self):
+        gen = self.gen
+        cfg = json.loads(CONFIG.read_text())
+        series_lib = next(lib for lib in cfg["libraries"] if lib["id"] == "english-series")
+        movies_lib = next(lib for lib in cfg["libraries"] if lib["id"] == "english-movies")
+        kids_lib = next(lib for lib in cfg["libraries"] if lib["id"] == "kids-movies")
+
+        drama = {"name": "Severance", "language": "en", "countries": ["US"], "genres": ["Drama", "Sci-Fi & Fantasy"], "year": 2022}
+        talk = {"name": "The Tonight Show", "language": "en", "countries": ["US"], "genres": ["Comedy", "Talk"], "year": 2014}
+        news = {"name": "The Daily Show", "language": "en", "countries": ["US"], "genres": ["Comedy", "News"], "year": 1996}
+        soap = {"name": "Coronation Street", "language": "en", "countries": ["GB"], "genres": ["Drama", "Soap"], "year": 1960}
+
+        self.assertTrue(gen.matches_filter(series_lib["match"], drama))
+        self.assertFalse(gen.matches_filter(series_lib["match"], talk))
+        self.assertFalse(gen.matches_filter(series_lib["match"], news))
+        self.assertFalse(gen.matches_filter(series_lib["match"], soap))
+
+        params = gen.base_params(series_lib, series_lib["rows"][0])
+        gen.add_filters(params, series_lib["match"], "tv")
+        self.assertIn("10767", params.get("without_genres", ""))
+        self.assertIn("10763", params.get("without_genres", ""))
+        self.assertIn("10766", params.get("without_genres", ""))
+
+        for lib, new_id, pop_id in (
+            (movies_lib, "english-movies-new", "english-movies-mest-populre"),
+            (series_lib, "english-series-new", "english-series-mest-populre"),
+        ):
+            new_row = next(r for r in lib["rows"] if r["id"] == new_id)
+            pop_row = next(r for r in lib["rows"] if r["id"] == pop_id)
+            self.assertGreaterEqual(new_row.get("match", {}).get("year_min", 0), 2024)
+            self.assertEqual(pop_row.get("sort"), "most_voted")
+
+        kids_new = next(r for r in kids_lib["rows"] if r["id"] == "kids-movies-new")
+        self.assertGreaterEqual(kids_new.get("match", {}).get("year_min", 0), 2022)
+
+        kids_cfg = json.loads((ROOT / "deploy/stremio/config/catalogs-kids.json").read_text())
+        for lib_id, row_id in (("kids-film", "kids-film-common-sense"), ("kids-serier", "kids-serier-common-sense")):
+            lib = next(l for l in kids_cfg["libraries"] if l["id"] == lib_id)
+            row = next(r for r in lib["rows"] if r["id"] == row_id)
+            self.assertEqual(row.get("sort"), "most_voted")
