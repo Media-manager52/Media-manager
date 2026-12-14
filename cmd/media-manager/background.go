@@ -46,35 +46,70 @@ type background struct {
 	Backup             backupSettings
 }
 
-// startBackground starts the outbox workers (one main lane that keeps
-// indexer pacing, and own lanes for backups, followed lists and the repair
-// sweep), the feed watcher and the periodic maintenance, until ctx ends.
-// The returned wait function blocks until the background goroutines drain
-// (bounded by 15 seconds) so the database pool stays open for final acks.
-func startBackground(ctx context.Context, deps background) (func(), error) {
-	handlers, searchService, err := outboxHandlers(deps)
-	if err != nil {
-		return nil, err
+// backgroundMode controls which independent background lanes run in this process.
+// Core runs restore-verified backups, notification deliveries and expired-state
+// DB cleanup; Acquisition runs the Plex/download queue, feed watcher, import
+// lists, Seerr polls, repairs and recycle purges.
+type backgroundMode struct {
+	Acquisition bool
+	Core        bool
+}
+
+var (
+	backupLaneEvents       = []string{"backup.create_requested", "backup.offsite_requested"}
+	notificationLaneEvents = []string{"notification.deliver_requested"}
+	listLaneEvents         = []string{"import_list.sync_requested"}
+	repairSweepLaneEvents  = []string{"altmount.repair_sweep_requested"}
+)
+
+func acquisitionLaneExceptEvents() []string {
+	except := make([]string, 0, len(backupLaneEvents)+len(notificationLaneEvents)+len(listLaneEvents)+len(repairSweepLaneEvents))
+	except = append(except, backupLaneEvents...)
+	except = append(except, notificationLaneEvents...)
+	except = append(except, listLaneEvents...)
+	except = append(except, repairSweepLaneEvents...)
+	return except
+}
+
+// startBackground starts the enabled outbox worker lanes and periodic jobs
+// until ctx ends. The returned wait function blocks until the background
+// goroutines drain (bounded by 15 seconds) so the database pool stays open for
+// final acks.
+func startBackground(ctx context.Context, deps background, mode backgroundMode) (func(), error) {
+	if !mode.Acquisition && !mode.Core {
+		return func() {}, nil
 	}
-	// A backup dumps and restores the database into an isolated copy, which
-	// can take far longer than any other handler. It works on its own files
-	// and its own database, so it runs in a lane of its own, one at a time,
-	// and searches, publishing and repairs carry on meanwhile. Every other
-	// event stays on the single main worker, which keeps indexer pacing.
-	backupEvents := []string{"backup.create_requested", "backup.offsite_requested"}
-	listEvents := []string{"import_list.sync_requested"}
-	// The repair sweep reads AltMount's whole corrupted list and asks Plex
-	// about files outside Media Manager; a hanging Plex must not stop
-	// searches, downloads and publication, so it runs in its own lane.
-	repairSweepEvents := []string{"altmount.repair_sweep_requested"}
 	limits := map[string]time.Duration{"backup.create_requested": 3 * time.Hour, "backup.offsite_requested": 3 * time.Hour, "import_list.sync_requested": 3 * time.Hour}
 	store := deps.Store
-	lanes := []*platform.Worker{
-		{Store: store, Owner: workerOwner(), Handlers: handlers, Limits: limits, Lane: postgres.OutboxLane{Except: append(append(append([]string{}, backupEvents...), listEvents...), repairSweepEvents...)}},
-		{Store: store, Owner: workerOwner() + "-backup", Handlers: handlers, Limits: limits, PollInterval: 10 * time.Second, Lane: postgres.OutboxLane{Only: backupEvents}},
-		{Store: store, Owner: workerOwner() + "-lists", Handlers: handlers, Limits: limits, PollInterval: 15 * time.Second, Lane: postgres.OutboxLane{Only: listEvents}},
-		{Store: store, Owner: workerOwner() + "-repairs", Handlers: handlers, Limits: limits, PollInterval: 15 * time.Second, Lane: postgres.OutboxLane{Only: repairSweepEvents}},
+	var lanes []*platform.Worker
+	var searchService *acquisition.SearchService
+
+	if mode.Core {
+		coreHandlers := coreOutboxHandlers(deps)
+		// A backup dumps and restores the database into an isolated copy, which
+		// can take far longer than any other handler. It works on its own files
+		// and its own database, so it runs in a lane of its own, one at a time.
+		lanes = append(lanes,
+			&platform.Worker{Store: store, Owner: workerOwner() + "-backup", Handlers: coreHandlers, Limits: limits, PollInterval: 10 * time.Second, Lane: postgres.OutboxLane{Only: backupLaneEvents}},
+			&platform.Worker{Store: store, Owner: workerOwner() + "-notifications", Handlers: coreHandlers, Limits: limits, PollInterval: 10 * time.Second, Lane: postgres.OutboxLane{Only: notificationLaneEvents}},
+		)
 	}
+	if mode.Acquisition {
+		handlers, builtSearch, err := outboxHandlers(deps)
+		if err != nil {
+			return nil, err
+		}
+		searchService = builtSearch
+		// Every other event stays on the single main worker, which keeps indexer
+		// pacing. Followed lists and the AltMount repair sweep run on own lanes
+		// so a hanging MDBList or Plex never stalls searches or publication.
+		lanes = append(lanes,
+			&platform.Worker{Store: store, Owner: workerOwner(), Handlers: handlers, Limits: limits, Lane: postgres.OutboxLane{Except: acquisitionLaneExceptEvents()}},
+			&platform.Worker{Store: store, Owner: workerOwner() + "-lists", Handlers: handlers, Limits: limits, PollInterval: 15 * time.Second, Lane: postgres.OutboxLane{Only: listLaneEvents}},
+			&platform.Worker{Store: store, Owner: workerOwner() + "-repairs", Handlers: handlers, Limits: limits, PollInterval: 15 * time.Second, Lane: postgres.OutboxLane{Only: repairSweepLaneEvents}},
+		)
+	}
+
 	var wg sync.WaitGroup
 	for _, worker := range lanes {
 		wg.Add(1)
@@ -85,7 +120,7 @@ func startBackground(ctx context.Context, deps background) (func(), error) {
 			}
 		}(worker)
 	}
-	if !strings.EqualFold(strings.TrimSpace(os.Getenv("FEED_WATCH")), "off") {
+	if mode.Acquisition && !strings.EqualFold(strings.TrimSpace(os.Getenv("FEED_WATCH")), "off") {
 		// Reads each indexer's newest uploads and brings the search of
 		// matching waiting titles forward. FEED_WATCH=off leaves only the
 		// scheduled searches. With FEED_OPEN_ROUNDS on (the default) the
@@ -107,11 +142,20 @@ func startBackground(ctx context.Context, deps background) (func(), error) {
 			(&acquisition.FeedWatcher{Search: searchService, OpenRounds: openRounds, Streams: feedStreams}).Run(ctx)
 		}()
 	}
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		maintain(ctx, store, deps.Seerr, newBackupSchedule(store, deps.Backup))
-	}()
+	if mode.Core {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			maintainCore(ctx, store, newBackupSchedule(store, deps.Backup))
+		}()
+	}
+	if mode.Acquisition {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			maintainAcquisition(ctx, store, deps.Seerr)
+		}()
+	}
 	wait := func() {
 		done := make(chan struct{})
 		go func() {
@@ -125,6 +169,18 @@ func startBackground(ctx context.Context, deps background) (func(), error) {
 		}
 	}
 	return wait, nil
+}
+
+// coreOutboxHandlers maps only the core platform events that run independently
+// of acquisition and Plex workflows (backups and notification deliveries).
+func coreOutboxHandlers(deps background) map[string]platform.Handler {
+	notificationService := &notifications.Service{Store: deps.Store, ResolveSecret: deps.ResolveSecret}
+	backupService := &backups.Service{Store: deps.Store, Directory: deps.Backup.Directory, ResolveSecret: requiredSecret, Offsite: deps.Backup.Offsite, OffsitePrefix: deps.Backup.OffsitePrefix}
+	return map[string]platform.Handler{
+		"notification.deliver_requested": notificationService.Handle,
+		"backup.create_requested":        backupService.Handle,
+		"backup.offsite_requested":       backupService.HandleOffsite,
+	}
 }
 
 // outboxHandlers maps every outbox event to the service that handles it.
@@ -170,11 +226,6 @@ func outboxHandlers(deps background) (map[string]platform.Handler, *acquisition.
 	handlers["recycle.restore_requested"] = recycleService.HandleRestore
 	handlers["recycle.purge_requested"] = recycleService.HandlePurge
 	handlers["workflow.transitioned"] = func(context.Context, postgres.OutboxEvent) error { return nil }
-	notificationService := &notifications.Service{Store: store, ResolveSecret: resolveSecret}
-	handlers["notification.deliver_requested"] = notificationService.Handle
-	backupService := &backups.Service{Store: store, Directory: deps.Backup.Directory, ResolveSecret: requiredSecret, Offsite: deps.Backup.Offsite, OffsitePrefix: deps.Backup.OffsitePrefix}
-	handlers["backup.create_requested"] = backupService.Handle
-	handlers["backup.offsite_requested"] = backupService.HandleOffsite
 	// Followed MDBList lists are read on their own lane: a read only calls
 	// mdblist.com and TMDB and queues searches, so it never holds up the
 	// main worker that keeps indexer pacing.
@@ -204,12 +255,31 @@ func outboxHandlers(deps background) (map[string]platform.Handler, *acquisition.
 	return handlers, searchService, nil
 }
 
-// maintain runs the periodic jobs once at start and then on their schedule:
-// cleanup and the automatic backup check hourly, repair sweeps every 30 minutes, and the quick queueing
-// checks (lists, attention, Seerr polls) every five minutes.
-func maintain(ctx context.Context, store *postgres.Store, seerr seerrSettings, backups backupSchedule) {
-	hourlyCleanup(ctx, store)
+// maintainCore runs the core hourly maintenance that stays safe during
+// streaming-only operation: expired search/outbox DB cleanup and automatic
+// restore-verified backups.
+func maintainCore(ctx context.Context, store *postgres.Store, backups backupSchedule) {
+	cleanExpiredState(ctx, store)
 	backups.run(ctx, time.Now().UTC())
+	ticker := time.NewTicker(time.Hour)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ticker.C:
+			cleanExpiredState(ctx, store)
+			backups.run(ctx, time.Now().UTC())
+		case <-ctx.Done():
+			return
+		}
+	}
+}
+
+// maintainAcquisition runs the periodic acquisition and Plex jobs once at start
+// and then on their schedule: recycle purges hourly, AltMount repair sweeps
+// every 30 minutes, and quick queueing checks (lists, attention, Seerr) every
+// five minutes.
+func maintainAcquisition(ctx context.Context, store *postgres.Store, seerr seerrSettings) {
+	planRecyclePurges(ctx, store)
 	_, err := store.QueueAltMountRepairSweeps(ctx, time.Now().UTC())
 	logPeriodicError("queue_altmount_repair_sweeps", err)
 	frequentChecks(ctx, store, seerr)
@@ -222,8 +292,7 @@ func maintain(ctx context.Context, store *postgres.Store, seerr seerrSettings, b
 	for {
 		select {
 		case <-purgeTicker.C:
-			hourlyCleanup(ctx, store)
-			backups.run(ctx, time.Now().UTC())
+			planRecyclePurges(ctx, store)
 		case <-repairTicker.C:
 			// AltMount marks files whose Usenet articles disappeared as
 			// corrupted; Media Manager acquires their replacement itself.
@@ -237,14 +306,17 @@ func maintain(ctx context.Context, store *postgres.Store, seerr seerrSettings, b
 	}
 }
 
-// hourlyCleanup plans due recycle purges and deletes expired search state
-// and, in bounded batches, superseded queue events older than a week.
-func hourlyCleanup(ctx context.Context, store *postgres.Store) {
-	now := time.Now().UTC()
-	_, err := store.PlanDueRecyclePurges(ctx, now, 100)
+func planRecyclePurges(ctx context.Context, store *postgres.Store) {
+	_, err := store.PlanDueRecyclePurges(ctx, time.Now().UTC(), 100)
 	logPeriodicError("plan_due_recycle_purges", err)
+}
+
+// cleanExpiredState deletes expired search state and, in bounded batches,
+// superseded queue events older than a week without touching media files.
+func cleanExpiredState(ctx context.Context, store *postgres.Store) {
+	now := time.Now().UTC()
 	logPeriodicError("delete_expired_search_partial_retries", store.DeleteExpiredSearchPartialRetries(ctx, now))
-	_, err = store.DeleteExpiredSeasonResponses(ctx, now.Add(-24*time.Hour))
+	_, err := store.DeleteExpiredSeasonResponses(ctx, now.Add(-24*time.Hour))
 	logPeriodicError("delete_expired_season_responses", err)
 	_, err = store.DeleteExpiredRecentSearchAnswers(ctx, now.Add(-24*time.Hour))
 	logPeriodicError("delete_expired_recent_search_answers", err)

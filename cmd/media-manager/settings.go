@@ -138,9 +138,17 @@ func playerTokenFrom(value, ownerToken string) (string, error) {
 	return value, nil
 }
 
-// backgroundTasksEnabled permits API-only playback without starting queue
-// workers, import-list syncing, feed reads, automatic repairs or cleanup.
+// backgroundTasksEnabled permits playback-only operation without starting
+// acquisition, Plex, Seerr, import-list, feed-watcher or repair workers.
 func backgroundTasksEnabled(value string) bool {
+	return !strings.EqualFold(strings.TrimSpace(value), "off")
+}
+
+// coreBackgroundTasksEnabled controls the core backup, notification and
+// expired-state cleanup lanes. These stay on by default even when
+// BACKGROUND_TASKS=off so automatic verified backups continue during
+// streaming-only operation; CORE_BACKGROUND_TASKS=off turns them off too.
+func coreBackgroundTasksEnabled(value string) bool {
 	return !strings.EqualFold(strings.TrimSpace(value), "off")
 }
 

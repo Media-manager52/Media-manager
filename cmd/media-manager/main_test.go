@@ -44,6 +44,51 @@ func TestBackgroundTasksCanBeDisabledWithoutChangingTheDefault(t *testing.T) {
 	}
 }
 
+func TestCoreBackgroundTasksAndBackupScheduleAreIndependentOfAcquisition(t *testing.T) {
+	for _, value := range []string{"", "on", "ON"} {
+		if !coreBackgroundTasksEnabled(value) {
+			t.Fatalf("core background tasks unexpectedly disabled for %q", value)
+		}
+	}
+	for _, value := range []string{"off", "OFF", " off \n"} {
+		if coreBackgroundTasksEnabled(value) {
+			t.Fatalf("core background tasks remain enabled for %q", value)
+		}
+	}
+	t.Setenv("BACKUP_SCHEDULE", "")
+	cfg := backupSettings{Configured: true}
+	if view := backupScheduleView(cfg, true); !view.Enabled {
+		t.Fatalf("backupScheduleView(core=true)=%+v, want Enabled=true", view)
+	}
+	if view := backupScheduleView(cfg, false); view.Enabled {
+		t.Fatalf("backupScheduleView(core=false)=%+v, want Enabled=false", view)
+	}
+}
+
+func TestCoreOutboxHandlersStayStrictlyScopedToCoreLanes(t *testing.T) {
+	handlers := coreOutboxHandlers(background{})
+	want := map[string]bool{
+		"backup.create_requested":        true,
+		"backup.offsite_requested":       true,
+		"notification.deliver_requested": true,
+	}
+	if len(handlers) != len(want) {
+		t.Fatalf("coreOutboxHandlers keys=%d, want %d", len(handlers), len(want))
+	}
+	except := map[string]bool{}
+	for _, event := range acquisitionLaneExceptEvents() {
+		except[event] = true
+	}
+	for event := range want {
+		if _, ok := handlers[event]; !ok {
+			t.Fatalf("coreOutboxHandlers missing %q", event)
+		}
+		if !except[event] {
+			t.Fatalf("acquisitionLaneExceptEvents missing core event %q", event)
+		}
+	}
+}
+
 func TestNewMetadataServiceKeepsConfiguredProviders(t *testing.T) {
 	tmdb := &metadataproviders.TMDBSource{EnvironmentToken: "token"}
 	service := newMetadataService(tmdb, nil, nil)
