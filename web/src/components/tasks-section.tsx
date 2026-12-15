@@ -25,7 +25,7 @@ function BackgroundLanesCard() {
       {!lanes.data && !lanes.error ? <ListSkeleton rows={4} /> : null}
       {lanes.data ? (
         <div className="px-5 pb-5">
-          <ul className="divide-y divide-line" aria-label="Baggrundsbaner">
+          <ul className="status-list divide-y divide-line" aria-label="Baggrundsbaner">
             {lanes.data.map((lane) => (
               <li key={lane.id} className="flex items-start justify-between gap-4 py-3">
                 <div>
@@ -66,7 +66,7 @@ function TasksCard() {
       <CardHeader title="Opgaver" description="Baggrundsarbejdet pr. slags: hvad der venter, hvad der prøves igen, og hvornår det sidst skete. Opdateres hver halve minut." />
       {types.length === 0 ? <Empty title="Ingen opgaver endnu" /> : (
         <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Opgaver pr. slags">
-          <table className="w-full text-left text-sm">
+          <table className="table w-full text-left text-sm sm:min-w-[36rem]">
             <thead className="text-xs text-text-3">
               <tr className="border-b border-line"><th className="px-5 py-2 font-medium">Opgave</th><th className="px-3 font-medium">Venter</th><th className="px-3 font-medium">Prøves igen</th><th className="px-3 font-medium">Færdige</th><th className="px-5 font-medium">Senest</th></tr>
             </thead>

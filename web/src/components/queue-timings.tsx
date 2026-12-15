@@ -18,7 +18,7 @@ export function QueueTimings({ queue }: { queue: APIQueueSnapshot }) {
       <p className="mt-2 text-xs text-text-3">Opgaver, der stadig venter eller er i gang, står i køoversigten ovenfor. {formatNumber(queue.legacy_pending ?? 0)} af dem er oprettet før målingens start og indgår ikke i tiderne.</p>
       {queue.timings_last_24h?.length ? (
         <div className="mt-3 overflow-x-auto" tabIndex={0} role="region" aria-label="Tidsmålinger af afsluttede opgaver">
-          <table className="w-full min-w-[48rem] text-left text-xs">
+          <table className="table w-full min-w-[48rem] text-left text-xs">
             <thead><tr className="border-b border-line text-text-3">{["Opgave", "Antal", "Planlagt ventetid", "Køtid", "Behandling", "Pacing og genforsøg"].map((label) => <th key={label} className="px-2 py-2 font-medium">{label}</th>)}</tr></thead>
             <tbody className="divide-y divide-line">{queue.timings_last_24h.map((row) => (
               <tr key={row.event_type}>

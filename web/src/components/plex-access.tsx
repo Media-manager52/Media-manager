@@ -61,7 +61,7 @@ export function PlexAccessFix({ onDone }: { onDone?: () => void }) {
     )
   }
   return (
-    <div className="flex flex-col gap-3 rounded-xl border border-line bg-surface-2 px-4 py-4 text-sm">
+    <div className="flex flex-col gap-3 rounded-xl border border-line bg-surface-2/60 px-4 py-4 text-sm">
       <div className="flex items-center gap-2 font-medium"><Wrench className="size-4" aria-hidden /> Lad Media Manager rette Plex</div>
       <p className="text-text-2">
         Media Manager kan give Plex de mapper, den mangler, gennem Cosmos: AltMounts filer (så Plex beholder dem, når AltMount genstarter) og Media Managers biblioteksmapper. Plex genstarter én gang, og alt andet i Plex bliver som før.

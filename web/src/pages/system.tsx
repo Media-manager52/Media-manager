@@ -9,7 +9,7 @@ import { chipColor, IconChip, initials } from "@/components/icon-chip"
 import { PlexAccessFix } from "@/components/plex-access"
 import { QueueTimings } from "@/components/queue-timings"
 import { useToast } from "@/components/toast"
-import { Dialog, Badge, Button, Card, CardHeader, cx, Dot, Empty, ErrorBox, KeyValue, PageHeader, PillNav, ShowMore, ListSkeleton } from "@/components/ui"
+import { Dialog, Badge, Button, Card, CardHeader, cx, Dot, Empty, ErrorBox, PageHeader, PillNav, ShowMore, ListSkeleton } from "@/components/ui"
 import { HostSection, LogSection } from "@/components/ops-sections"
 import { TasksSection } from "@/components/tasks-section"
 import { formatBytes, formatDateTime, formatNumber, formatRelative, pluralize } from "@/format"
@@ -74,7 +74,7 @@ function Status() {
     <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
       <Card>
         <CardHeader title="Forbindelser" description={`Tjekket ${formatDateTime(h.checked_at)}`} />
-        <ul className="divide-y divide-line">
+        <ul className="status-list divide-y divide-line">
           {[...h.components].sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name, "da")).map((component) => {
             const tone = !component.enabled ? "neutral" : component.consecutive_failure > 0 ? "bad" : component.configuration_state === "awaiting_commission" ? "warn" : "good"
             const target = component.kind === "newznab" || component.kind === "oldboys" ? "/kilder" : "/indstillinger/forbindelser"
@@ -86,8 +86,8 @@ function Status() {
                     <span className="block truncate font-medium">{component.name.replace(/\s*\{DK\}\s*/i, "")}</span>
                     <span className="block text-xs text-text-3">{componentKindLabel(component.kind)}</span>
                   </span>
-                  <Dot tone={tone} />
-                  <span className="shrink-0 text-right text-text-2">
+                  <span className="flex shrink-0 items-center gap-2 text-right text-text-2">
+                    <Dot tone={tone} />
                     {!component.enabled ? "Slået fra" : component.consecutive_failure > 0 ? `${component.consecutive_failure} fejl i træk` : component.last_outcome ? componentOutcomeLabel(component.last_outcome) : "OK"}
                   </span>
                   <ChevronRight aria-hidden className="size-4 shrink-0 text-text-3" />
@@ -100,7 +100,7 @@ function Status() {
       <div className="flex flex-col gap-6">
         <Card>
           <CardHeader title="Drev og database" action={(h.mounts ?? []).length > 0 ? <Link to="/system/altmount" className="inline-flex min-h-10 items-center text-sm font-medium text-accent-strong hover:underline">Se AltMount</Link> : undefined} />
-          <ul className="divide-y divide-line text-sm">
+          <ul className="status-list divide-y divide-line text-sm">
             <li className="flex items-center gap-3 px-5 py-3">
               <Dot tone={h.database_state === "ready" && h.schema_version === h.expected_schema ? "good" : "bad"} />
               <span className="flex-1 font-medium">Database</span>
@@ -136,14 +136,19 @@ function Status() {
         {info.data ? (
           <Card>
             <CardHeader title="Version" />
-            <div className="px-5 py-4">
-              <KeyValue items={[
+            <dl className="kv-grid grid grid-cols-[minmax(7rem,auto)_1fr] gap-x-4 gap-y-2 px-5 py-4 text-sm">
+              {([
                 ["Version", info.data.version],
                 ["Startet", formatDateTime(info.data.started_at)],
                 ["Login", info.data.browser_auth === "gateway_basic_auth" ? "Via login foran Media Manager (fx Cosmos)" : info.data.browser_auth],
                 ["Papirkurv", `${info.data.recycle_retention_days} dage`],
-              ]} />
-            </div>
+              ] as Array<[string, ReactNode]>).map(([key, value]) => (
+                <div key={key} className="contents">
+                  <dt className="text-text-3">{key}</dt>
+                  <dd className="min-w-0 break-words">{value}</dd>
+                </div>
+              ))}
+            </dl>
           </Card>
         ) : null}
       </div>
@@ -187,7 +192,7 @@ function Queue() {
         </p>
       ) : null}
       <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Køen pr. opgavetype">
-        <table className="w-full text-sm sm:min-w-[36rem]">
+        <table className="table w-full text-sm sm:min-w-[36rem]">
           <thead className="text-left text-text-3">
             <tr className="border-b border-line">
               <th className="py-2 pl-5 pr-2 font-medium sm:px-5">Opgave</th>
@@ -220,7 +225,7 @@ function Queue() {
 
 function BackupFact({ tone, label, children }: { tone: Tone; label: string; children: ReactNode }) {
   return (
-    <div className="rounded-xl border border-line px-4 py-3">
+    <div className="rounded-xl border border-line bg-surface-2/50 px-4 py-3">
       <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-text-3"><Dot tone={tone} />{label}</div>
       <div className="mt-1 text-sm text-text">{children}</div>
     </div>
@@ -261,7 +266,7 @@ function Backups() {
         action={<Button variant="primary" busy={create.isPending} disabled={!b.configured} onClick={() => create.mutate()}>Tag backup nu</Button>}
       />
       {!b.configured ? <p className="px-5 pb-3 text-sm text-warn">Backups er slået fra, fordi serveren ikke har en backup-nøgle (BACKUP_ENCRYPTION_KEY).</p> : null}
-      <div className="grid gap-3 px-5 py-4 sm:grid-cols-3">
+      <div className="backup-facts grid gap-3 px-5 py-4 sm:grid-cols-3">
         <BackupFact tone={latestKept ? (latestKept.state === "verified" ? "good" : latestKept.state === "failed" ? "bad" : "info") : "warn"} label="Seneste backup">
           {latestKept ? `${formatDateTime(latestKept.completed_at ?? latestKept.created_at)} · ${formatBytes(latestKept.size_bytes)}` : "Ingen backup gemt på serveren"}
         </BackupFact>
@@ -280,36 +285,62 @@ function Backups() {
       {b.configured ? <p className="px-5 pb-3 text-sm text-text-2">{backupScheduleText(b.schedule)}</p> : null}
       {b.configured && b.key_file ? <p className="px-5 pb-3 text-sm text-text-2">Backup-nøglen blev lavet automatisk og ligger i <code className="break-all">{b.key_file}</code> i API-containeren. Gem en kopi et sikkert sted: uden den kan en backup ikke gendannes på en anden server.</p> : null}
       {b.records.length === 0 ? <Empty title="Ingen backups endnu" /> : null}
-      <ul className="divide-y divide-line border-t border-line">
-        {visibleRecords.map((record) => (
-          <li key={record.id} className="flex flex-wrap items-center gap-3 px-5 py-3 text-sm">
-            <Badge tone={record.local_file_deleted ? "neutral" : record.state === "verified" ? "good" : record.state === "failed" ? "bad" : "info"}>{backupStateLabel(record.state, record.local_file_deleted)}</Badge>
-            <span className="flex-1">{formatDateTime(record.completed_at ?? record.created_at)}{record.automatic ? <span className="ml-2 text-text-3">Automatisk</span> : null}</span>
-            <span className="tabular text-text-3">{formatBytes(record.size_bytes)}</span>
-            {backupDownloadable(record) ? (
-              <a
-                href={backupDownloadHref(record.id)}
-                download={record.filename ?? ""}
-                aria-label={`Hent fil: backup fra ${formatDateTime(record.completed_at ?? record.created_at)}`}
-                className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-xs font-medium text-text transition-colors hover:bg-surface-2 sm:h-8"
-              >
-                <Download aria-hidden className="size-3.5" />
-                Hent fil
-              </a>
-            ) : null}
-            {(!record.local_file_deleted || confirmedExternalCopy(record)) && externalCopyState(record, b.offsite.configured) !== "not_configured" ? (
-              <div className="flex w-full flex-wrap items-center justify-between gap-2 text-text-2">
-                <span>{externalCopyLabel(externalCopyState(record, b.offsite.configured))}</span>
-                {record.state === "verified" && !record.local_file_deleted && externalCopyState(record, b.offsite.configured) === "failed" ? (
-                  <Button busy={retryOffsite.isPending && retryOffsite.variables === record.id} onClick={() => retryOffsite.mutate(record.id)}>Prøv ekstern kopi igen</Button>
-                ) : null}
-              </div>
-            ) : null}
-            {record.offsite_error ? <span className="w-full break-words text-bad">{record.offsite_error}</span> : null}
-            {record.last_error ? <span className="w-full break-words text-bad">{record.last_error}</span> : null}
-          </li>
-        ))}
-      </ul>
+      {visibleRecords.length > 0 ? (
+        <>
+          <div className="overflow-x-auto border-t border-line" tabIndex={0} role="region" aria-label="Backups">
+            <table className="table w-full text-left text-sm sm:min-w-[52rem]">
+              <thead className="text-xs text-text-3">
+                <tr className="border-b border-line">
+                  <th scope="col" className="px-5 py-2 font-medium">Status</th>
+                  <th scope="col" className="px-3 py-2 font-medium">Dato</th>
+                  <th scope="col" className="px-3 py-2 font-medium">Størrelse</th>
+                  <th scope="col" className="px-3 py-2 font-medium">Ekstern kopi</th>
+                  <th scope="col" className="px-5 py-2 text-right font-medium">Fil</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {visibleRecords.map((record) => {
+                  const copyState = externalCopyState(record, b.offsite.configured)
+                  const showExternal = (!record.local_file_deleted || confirmedExternalCopy(record)) && copyState !== "not_configured"
+                  return (
+                    <tr key={record.id} className="align-top">
+                      <td className="px-5 py-3"><Badge tone={record.local_file_deleted ? "neutral" : record.state === "verified" ? "good" : record.state === "failed" ? "bad" : "info"}>{backupStateLabel(record.state, record.local_file_deleted)}</Badge></td>
+                      <td className="px-3 py-3">{formatDateTime(record.completed_at ?? record.created_at)}{record.automatic ? <span className="ml-2 text-text-3">Automatisk</span> : null}</td>
+                      <td className="tabular px-3 py-3 text-text-3">{formatBytes(record.size_bytes)}</td>
+                      <td className="px-3 py-3 text-text-2">
+                        {showExternal ? (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span>{externalCopyLabel(copyState)}</span>
+                            {record.state === "verified" && !record.local_file_deleted && copyState === "failed" ? (
+                              <Button busy={retryOffsite.isPending && retryOffsite.variables === record.id} onClick={() => retryOffsite.mutate(record.id)}>Prøv ekstern kopi igen</Button>
+                            ) : null}
+                          </div>
+                        ) : null}
+                        {record.offsite_error ? <span className="block break-words text-bad">{record.offsite_error}</span> : null}
+                        {record.last_error ? <span className="block break-words text-bad">{record.last_error}</span> : null}
+                      </td>
+                      <td className="px-5 py-3 text-right">
+                        {backupDownloadable(record) ? (
+                          <a
+                            href={backupDownloadHref(record.id)}
+                            download={record.filename ?? ""}
+                            aria-label={`Hent fil: backup fra ${formatDateTime(record.completed_at ?? record.created_at)}`}
+                            className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-xs font-medium text-text transition-colors hover:bg-surface-2 sm:h-8"
+                          >
+                            <Download aria-hidden className="size-3.5" />
+                            Hent fil
+                          </a>
+                        ) : null}
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+          <p className="px-5 pb-3 text-xs text-text-3 sm:hidden">Træk til siden for at se alle kolonner.</p>
+        </>
+      ) : null}
       {hiddenDeleted > 0 ? (
         <div className="border-t border-line px-5 py-3">
           <button type="button" className="text-sm font-medium text-accent-strong hover:underline" onClick={() => setShowDeleted(true)}>Vis {formatNumber(hiddenDeleted)} ældre backups, hvor filen er slettet</button>
@@ -339,7 +370,7 @@ function Repairs() {
     <Card>
       <CardHeader title="Reparationer" description="Filer, som AltMount har meldt ødelagte eller har fjernet, eller som mangler dansk tale. Media Manager finder selv en erstatning." />
       {query.data.length === 0 ? <Empty title="Ingen reparationer" /> : null}
-      <ul className="divide-y divide-line">
+      <ul className="status-list divide-y divide-line">
         {shown.map((repair) => (
           <li key={repair.id} className="px-5 py-3 text-sm">
             <div className="flex flex-wrap items-center gap-2">
@@ -392,7 +423,7 @@ function RecycleBin() {
     <Card>
       <CardHeader title="Papirkurv" description="Slettede titler. De kan gendannes i 30 dage; derefter fjernes linkene for altid. Selve filerne i AltMount bliver aldrig slettet." />
       {groups.length === 0 ? <Empty title="Papirkurven er tom" icon={<Trash2 className="size-8" />} /> : null}
-      <ul className="divide-y divide-line">
+      <ul className="status-list divide-y divide-line">
         {groups.map((entries) => {
           const first = entries[0]
           const restorable = entries.every((entry) => entry.entry_kind === "link" && entry.state === "retained")
@@ -472,7 +503,7 @@ function ActivityLog() {
     <Card>
       <CardHeader title="Aktivitet" description="De seneste ændringer og handlinger, nyeste først." />
       {query.data.length === 0 ? <Empty title="Ingen aktivitet endnu" /> : null}
-      <ul className="divide-y divide-line">
+      <ul className="timeline divide-y divide-line">
         {shown.map((entry) => (
           <li key={entry.id} className="flex items-start gap-3 px-5 py-2.5 text-sm transition-colors hover:bg-surface-2">
             <div className="min-w-0 flex-1">

@@ -8,7 +8,7 @@ import { formatBytes } from "@/format"
 function Meter({ label, used, total, detail }: { label: string; used: number; total: number; detail: string }) {
   const percent = total > 0 ? Math.round((used / total) * 100) : 0
   return (
-    <div className="rounded-xl border border-line bg-surface p-4">
+    <div className="rounded-xl border border-line bg-surface-2/50 p-4">
       <div className="text-sm text-text-2">{label}</div>
       <div className="mt-1 text-2xl font-semibold tabular-nums">{percent} %</div>
       <div className="mt-2 h-2 rounded-full bg-surface-2" role="progressbar" aria-label={label} aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
@@ -50,7 +50,7 @@ export function HostSection() {
         <div className="grid gap-3 px-5 pb-5 sm:grid-cols-2 xl:grid-cols-4">
           <Meter label="CPU" used={data.cpu_percent ?? 0} total={100} detail={`Belastning ${data.load1.toLocaleString("da-DK")} (5 min: ${data.load5.toLocaleString("da-DK")})`} />
           <Meter label="Hukommelse" used={memUsed} total={data.mem_total_bytes} detail={`${formatBytes(memUsed)} af ${formatBytes(data.mem_total_bytes)}`} />
-          <div className="rounded-xl border border-line bg-surface p-4">
+          <div className="rounded-xl border border-line bg-surface-2/50 p-4">
             <div className="text-sm text-text-2">Netværk (Media Manager)</div>
             <div className="mt-1 text-2xl font-semibold tabular-nums">{rate ? `${rate.tx} Mbit/s` : "…"}</div>
             <div className="mt-1.5 text-xs text-text-3">ud til seerne · ind: {rate ? `${rate.rx} Mbit/s` : "…"}</div>
@@ -82,7 +82,7 @@ export function LogSection() {
       {logs.error ? <div className="px-5 pb-5"><ErrorBox error={logs.error} retry={() => logs.refetch()} /></div> : null}
       <ol className="max-h-[60vh] overflow-y-auto border-t border-line font-mono text-xs" aria-label="Loglinjer">
         {(logs.data ?? []).map((entry, index) => (
-          <li key={`${entry.time}-${index}`} className="flex gap-3 border-b border-line/60 px-5 py-1.5">
+          <li key={`${entry.time}-${index}`} className="flex gap-3 border-b border-line/60 px-5 py-1.5 transition-colors hover:bg-surface-2/60">
             <time className="shrink-0 text-text-3" dateTime={entry.time}>{new Date(entry.time).toLocaleTimeString("da-DK")}</time>
             <span className={cx("w-12 shrink-0 font-semibold", levelTone[entry.level])}>{entry.level}</span>
             <span className="min-w-0 break-words">{entry.message}</span>

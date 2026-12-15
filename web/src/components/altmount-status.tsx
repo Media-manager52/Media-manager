@@ -41,7 +41,7 @@ export function AltMountStatusSection() {
         {status.servers.length === 0 ? (
           <Empty title="Ingen Usenet-servere">Tilføj dit login under Indstillinger → Usenet-servere.</Empty>
         ) : (
-          <ul className="divide-y divide-line">
+          <ul className="status-list divide-y divide-line">
             {status.servers.map((server) => <ServerRow key={server.id} server={server} />)}
           </ul>
         )}
@@ -51,7 +51,7 @@ export function AltMountStatusSection() {
         {status.streams.length === 0 ? (
           <Empty title="Intet afspilles lige nu" />
         ) : (
-          <ul className="divide-y divide-line">
+          <ul className="status-list divide-y divide-line">
             {status.streams.map((stream, index) => <StreamRow key={`${stream.file}-${index}`} stream={stream} />)}
           </ul>
         )}
