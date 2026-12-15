@@ -9,6 +9,7 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 - Agent changes
 - Indexer client: tests for limits, errors and slow answers
 - Benchmarks for catalog building and stream list sorting
+- Viewers: tests for new addresses, guest passes and expiry
 - Stream lists: tests for Danish sorting, bans and stream JSON shape
 - Premeasure what the family will watch tonight first (Min liste and next episodes); gentle notice when one personal link streams from two places
 - Stream relay: robustness tests for ranges, disconnects and resume safety
