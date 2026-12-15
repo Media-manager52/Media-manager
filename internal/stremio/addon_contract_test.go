@@ -3,6 +3,7 @@ package stremio
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -15,7 +16,7 @@ var contractSemver = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
 
 func TestManifestContractMainProfile(t *testing.T) {
 	mm, root := fixture(t)
-	server, _ := newTestAddon(t, mm, root)
+	server, a := newTestAddon(t, mm, root)
 
 	manifest, _ := fetchManifest(t, server.URL+"/"+testToken+"/manifest.json")
 	validateManifestContract(t, manifest)
@@ -23,6 +24,27 @@ func TestManifestContractMainProfile(t *testing.T) {
 	for _, want := range []string{"mm-movies", "mm-series"} {
 		if !ids[want] {
 			t.Errorf("main manifest catalogs missing %q: %v", want, ids)
+		}
+	}
+
+	// The same profile through a personal viewer link.
+	viewers := newViewerStore(filepath.Join(t.TempDir(), "viewers.json"))
+	viewer, err := viewers.add("Voksen", "main", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler, err := newProfileHandler(viewers, nil, a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	viewerServer := httptest.NewServer(handler)
+	t.Cleanup(viewerServer.Close)
+	personal, _ := fetchManifest(t, viewerServer.URL+"/"+viewer.Token+"/manifest.json")
+	validateManifestContract(t, personal)
+	ids = contractCatalogIDs(t, personal)
+	for _, want := range []string{"mm-movies", "mm-series"} {
+		if !ids[want] {
+			t.Errorf("personal main manifest catalogs missing %q: %v", want, ids)
 		}
 	}
 }
@@ -37,22 +59,22 @@ func TestManifestContractKidsTeenAndPersonalViewerProfiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	personalViewer, err := viewers.add("Voksen", "main", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
 	server := newTeenKidsServerWith(t, viewers)
 
+	// The owner's kids-profile link keeps the teen section, but never exposes
+	// the adult libraries.
+	kidsProfileManifest, _ := fetchManifest(t, server.URL+"/"+testToken+"/manifest.json")
+	validateManifestContract(t, kidsProfileManifest)
+	assertManifestOmitsCatalogs(t, kidsProfileManifest, "mm-movies", "mm-series", "share-movie", "share-series")
+
+	// A Børn viewer link leaves out the teen section as well.
 	kidsManifest, _ := fetchManifest(t, server.URL+"/"+kidsViewer.Token+"/manifest.json")
 	validateManifestContract(t, kidsManifest)
-	assertManifestOmitsCatalogs(t, kidsManifest, "mm-movies", "mm-series", "share-movie", "share-series")
+	assertManifestOmitsCatalogs(t, kidsManifest, "mm-movies", "mm-series", "share-movie", "share-series", "unge-film-popular", "unge-serier-popular")
 
 	teenManifest, _ := fetchManifest(t, server.URL+"/"+teenViewer.Token+"/manifest.json")
 	validateManifestContract(t, teenManifest)
 	assertManifestOmitsCatalogs(t, teenManifest, "mm-movies", "mm-series", "share-movie", "share-series")
-
-	personalManifest, _ := fetchManifest(t, server.URL+"/"+personalViewer.Token+"/manifest.json")
-	validateManifestContract(t, personalManifest)
 
 	kidsIDs := contractCatalogIDs(t, kidsManifest)
 	teenIDs := contractCatalogIDs(t, teenManifest)
@@ -184,14 +206,14 @@ func validateManifestContract(t *testing.T, manifest map[string]any) {
 		}
 		prefix := "catalogs[" + strconv.Itoa(index) + "]."
 		id := contractString(t, catalog, prefix, "id")
-		if seenCatalogs[id] {
-			t.Errorf("%sid: duplicate catalog id %q", prefix, id)
-		}
-		seenCatalogs[id] = true
+		// Nuvio catalog boards use the library display name as the catalog
+		// type (e.g. "Børnefilm"), next to the standard movie/series rows.
 		kind := contractString(t, catalog, prefix, "type")
-		if kind != "movie" && kind != "series" {
-			t.Errorf("%stype = %q, want movie or series", prefix, kind)
+		key := kind + "\x00" + id
+		if seenCatalogs[key] {
+			t.Errorf("%sid: duplicate catalog %q of type %q", prefix, id, kind)
 		}
+		seenCatalogs[key] = true
 		contractString(t, catalog, prefix, "name")
 		if rawExtra, ok := catalog["extra"]; ok {
 			for extraIndex, rawExtraItem := range contractAnyArray(t, rawExtra, prefix+"extra") {
