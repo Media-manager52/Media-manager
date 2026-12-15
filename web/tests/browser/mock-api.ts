@@ -108,8 +108,7 @@ const routes: Array<[RegExp, (url: URL) => unknown]> = [
   [/^\/api\/v1\/settings\/stremio\/viewers$/, () => []],
   [/^\/api\/v1\/system\/catalogs$/, () => [{ profile: "kids", mdblist: false, outcome: "held", running: false, last_attempt: now, snapshot_at: now, next_night: now, log: ["uændret"], shrunk: { films: "40 → 1" }, rows: [{ id: "films", name: "Ugens film", library: "Børnefilm", title_count: 1, titles: [] }] }]],
   [/^\/api\/v1\/system\/catalogs\/kids\/rows\/films$/, () => ({ id: "films", name: "Ugens film", library: "Børnefilm", title_count: 1, titles: [{ name: "Prøvefilmen", year: "2025", poster: "" }] })],
-  [/^\/api\/v1\/system\/playback$/, () => ({ live: [], history: [], shield: { enabled: true, active: false, live_streams: 0 } })],
-  [/^\/api\/v1\/system\/playback$/, () => ({ live: [], history: [], sharing_alerts: [] })],
+  [/^\/api\/v1\/system\/playback$/, () => ({ live: [], history: [], shield: { enabled: true, active: false, live_streams: 0 }, sharing_alerts: [] })],
   [/^\/api\/v1\/calendar$/, () => [{ media_id: ids.series, media_kind: "series", media_title: "Testserien", workflow_id: ids.season, variant: "season:2:episode:1", season: 2, episode: 1, episode_title: "Pilot", air_date: recentDay(-2), monitored: true, workflow_state: "waiting" }]],
   [/^\/api\/v1\/media$/, (url) => {
     const tmdbIDs = url.searchParams.get("tmdb_ids")?.split(",").map((id) => id.trim()).filter(Boolean)
@@ -346,4 +345,30 @@ export async function mockApi(page: Page, options: { shortTitles?: boolean } = {
     return route.fulfill({ json: { data: options.shortTitles ? withShortTitles(data) : data } })
   })
   return writes
+}
+
+export type MockPlaybackData = {
+  live?: unknown[]
+  history?: unknown[]
+  shield?: { enabled: boolean; active: boolean; live_streams: number }
+  sharing_alerts?: unknown[]
+}
+
+/** Serves a playback read fixture (or a 500) for the rest of the test, overriding mockApi's default. */
+export async function mockPlayback(page: Page, playback: MockPlaybackData | { status: 500 }): Promise<void> {
+  await page.route("**/api/v1/system/playback**", async (route) => {
+    if ("status" in playback) {
+      return route.fulfill({ status: playback.status, json: { error: { code: "internal_error", message: "Playback read failed" } } })
+    }
+    return route.fulfill({
+      json: {
+        data: {
+          live: playback.live ?? [],
+          history: playback.history ?? [],
+          shield: playback.shield ?? { enabled: true, active: false, live_streams: 0 },
+          sharing_alerts: playback.sharing_alerts ?? [],
+        },
+      },
+    })
+  })
 }

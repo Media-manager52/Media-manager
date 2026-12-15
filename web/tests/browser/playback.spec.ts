@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test"
 
-import { mockApi } from "./mock-api"
+import { mockApi, mockPlayback } from "./mock-api"
 
 const live = {
   id: "kids|Liv|usenet/1", viewer: "Liv", profile: "kids", kind: "series", title: "Phineas and Ferb", year: 2007, season: 1, episode: 2,
@@ -318,4 +318,71 @@ test("a sharing hint can make a new personal address in one click", async ({ pag
   const dialog = page.getByRole("dialog", { name: "Ny adresse til Thor" })
   await expect(dialog).toContainText("Den gamle adresse holder op med at virke med det samme")
   await expect(dialog.getByLabel("Ny personlig adresse")).toHaveValue("https://stremio.example.test/new/manifest.json")
+})
+
+test("Afspilning viser en venlig tom tilstand når ingen ser noget", async ({ page }) => {
+  await mockApi(page)
+  await mockPlayback(page, { live: [], history: [] })
+  await page.goto("/afspilning")
+  await expect(page.getByRole("heading", { level: 1, name: "Afspilning" })).toBeVisible()
+  await expect(page.getByText("Ingen ser noget lige nu")).toBeVisible()
+  await expect(page.getByText("Når nogen afspiller en film eller et afsnit i Stremio eller Nuvio, vises det her med det samme.")).toBeVisible()
+  await expect(page.getByText("Ingen afspilninger endnu")).toBeVisible()
+})
+
+test("Afspilning viser flere aktive streams når skjoldet er aktivt", async ({ page }) => {
+  await mockApi(page)
+  const second = { ...live, id: "main|Mor|usenet/2", viewer: "Mor", profile: "main", kind: "movie", title: "Marty Supreme", year: 2025, season: undefined, episode: undefined, bits_per_second: 4_000_000, release: "Marty.Supreme.2025.1080p.WEB-DL" }
+  const paused = { ...live, id: "kids|Far|usenet/3", viewer: "Far", title: "Frost", kind: "movie", season: undefined, episode: undefined, state: "paused", bits_per_second: 0, release: undefined }
+  await mockPlayback(page, { live: [live, second, paused], history: [], shield: { enabled: true, active: true, live_streams: 3 } })
+  await page.goto("/afspilning")
+  await expect(page.getByRole("article", { name: "Liv ser Phineas and Ferb" })).toBeVisible()
+  await expect(page.getByRole("article", { name: "Mor ser Marty Supreme" })).toBeVisible()
+  await expect(page.getByRole("article", { name: "Far ser Frost" })).toBeVisible()
+  await expect(page.getByText("2 spiller · 1 på pause")).toBeVisible()
+  await expect(page.getByText("12,0 Mbit/s")).toBeVisible()
+})
+
+test("en fejlet afspilning vises i Stream Doctor", async ({ page }) => {
+  await mockApi(page)
+  const failed = {
+    ...finished,
+    id: "main|Far|usenet/failed",
+    viewer: "Far",
+    title: "Marty Supreme",
+    failure_code: "source_unreachable",
+    ttfb_ms: 25_000,
+    started_at: new Date(Date.now() - 3_600_000).toISOString(),
+    last_activity: new Date(Date.now() - 1_800_000).toISOString(),
+    ended_at: new Date(Date.now() - 1_800_000).toISOString(),
+  }
+  await mockPlayback(page, { live: [], history: [failed] })
+  await page.goto("/afspilning")
+  await expect(page.getByRole("list", { name: "Seneste afspilninger" })).toContainText("Marty Supreme")
+  await expect(page.getByText(/^Problem:/).first()).toBeVisible()
+})
+
+test("Afspilning viser en klar dansk fejl når API'et svarer 500", async ({ page }) => {
+  const errors: string[] = []
+  page.on("pageerror", (error) => errors.push(error.message))
+  await mockApi(page)
+  await mockPlayback(page, { status: 500 })
+  await page.goto("/afspilning")
+  await expect(page.getByRole("heading", { level: 1, name: "Afspilning" })).toBeVisible()
+  await expect(page.getByText("Der skete en uventet fejl i Media Manager. Prøv igen.")).toBeVisible({ timeout: 15_000 })
+  expect(errors).toEqual([])
+})
+
+test("Afspilning passer på en telefon uden vandret rulning", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockApi(page)
+  const longLive = { ...live, title: "Phineas and Ferb og den meget lange titel", release: "Phineas.and.Ferbs.Meget.Lange.Udgivelsesnavn.2007.DANiSH.1080p.WEB-DL" }
+  const longHistory = { ...finished, title: "Marty Supreme med en meget lang titel", release: "Marty.Supreme.Meget.Lang.Udgivelse.2025.DANiSH.1080p.WEB-DL" }
+  await mockPlayback(page, { live: [longLive], history: [longHistory], shield: { enabled: true, active: true, live_streams: 1 } })
+  await page.goto("/afspilning")
+  await expect(page.getByRole("article", { name: `Liv ser ${longLive.title}` })).toBeVisible()
+  await expect(page.getByText("Seneste afspilninger")).toBeVisible()
+  await page.waitForLoadState("networkidle")
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+  expect(overflow, "no horizontal page scrolling").toBeLessThanOrEqual(1)
 })

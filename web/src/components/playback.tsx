@@ -65,7 +65,7 @@ function PersonWatchCard({ person, selected, onSelect }: { person: PersonWatchSu
   const titles = expanded ? person.titles : person.titles.slice(0, 4)
   const hidden = person.titles.length - titles.length
   return (
-    <div className={cx("flex flex-col rounded-xl border bg-surface transition-colors", selected ? "border-accent bg-accent-soft/40 shadow-sm" : "border-line")}>
+    <div className={cx("flex min-w-0 flex-col rounded-xl border bg-surface transition-colors", selected ? "border-accent bg-accent-soft/40 shadow-sm" : "border-line")}>
       <button
         type="button"
         aria-pressed={selected}
@@ -106,7 +106,7 @@ function PersonWatchCard({ person, selected, onSelect }: { person: PersonWatchSu
         </ul>
       ) : null}
       {person.titles.length > 4 ? (
-        <button type="button" onClick={() => setExpanded(!expanded)} className="border-t border-line/70 px-3 py-2 text-left text-xs font-medium text-accent-strong hover:bg-surface-2">
+        <button type="button" onClick={() => setExpanded(!expanded)} className="min-h-10 border-t border-line/70 px-3 py-2 text-left text-xs font-medium text-accent-strong hover:bg-surface-2">
           {expanded ? "Vis færre" : hidden === 1 ? "Vis 1 titel mere" : `Vis ${hidden} titler mere`}
         </button>
       ) : null}
@@ -150,7 +150,7 @@ function LiveSessionCard({ session, onStop }: { session: APIPlaybackSession; onS
   return (
     <article
       className={cx(
-        "group relative flex flex-col justify-between overflow-hidden rounded-2xl border bg-surface p-4 shadow-card transition-colors",
+        "group relative flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border bg-surface p-4 shadow-card transition-colors",
         message ? "border-warn/35" : playing ? "border-good/35" : "border-line",
       )}
       aria-label={`${viewer} ser ${session.title}`}
@@ -564,7 +564,7 @@ export function PlaybackSection() {
                     <ViewerAvatar name={viewer} shared={sharedRow} className="size-6 text-[10px]" />
                     <span className={cx("w-40 truncate text-sm", sharedRow ? "text-text-2" : "font-medium")}>{viewer}</span>
                   </div>
-                  <div className="w-32 shrink-0 text-right text-sm">
+                  <div className="w-24 shrink-0 text-right text-sm sm:w-32">
                     <div className="font-medium" title={formatDateTime(session.started_at)}>{formatRelative(session.started_at)}</div>
                     <div className="tabular text-xs text-text-3">{formatPlayTime(sessionLength(session))}</div>
                   </div>
@@ -627,7 +627,7 @@ export function NowPlayingCard() {
         {live.slice(0, 4).map((session) => {
           const viewer = viewerLabel(session)
           return (
-            <li key={session.id}>
+            <li key={session.id} className="min-w-0">
               <Link to="/afspilning" className="flex items-center gap-3 rounded-xl border border-line p-2.5 transition-colors hover:bg-surface-2">
                 <Poster session={session} className="h-16 w-11 shrink-0" />
                 <div className="min-w-0 flex-1">
