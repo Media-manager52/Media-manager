@@ -8,6 +8,7 @@ import { Link, NavLink, Outlet, useLocation } from "react-router"
 import { loadDashboard, loadLivePlayback, loadSupportTickets } from "@/api/client"
 import { usePlexModule } from "@/lib/modules"
 import { GlobalSearch } from "@/components/global-search"
+import { PageBoundary } from "@/components/page-boundary"
 import { cx, ListSkeleton } from "@/components/ui"
 import { formatNumber } from "@/format"
 import { playbackPollInterval } from "@/lib/playback"
@@ -334,7 +335,7 @@ export function AppShell({ children }: { children?: ReactNode }) {
         ) : null}
         <main id="main" className="mx-auto w-full max-w-7xl px-4 pb-28 pt-6 sm:px-6 lg:px-10 lg:pb-12 lg:pt-8">
           <Suspense fallback={<div className="rounded-2xl border border-line bg-surface"><ListSkeleton rows={6} /></div>}>
-            {children ?? <Outlet />}
+            <PageBoundary resetKey={location.key}>{children ?? <Outlet />}</PageBoundary>
           </Suspense>
         </main>
       </div>

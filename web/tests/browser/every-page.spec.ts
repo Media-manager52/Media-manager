@@ -60,3 +60,17 @@ for (const path of pages) {
     expect(consoleErrors).toEqual([])
   })
 }
+
+test("a crashing page shows the card and the menu still opens the next page", async ({ page }) => {
+  await mockApi(page)
+  await page.route("**/api/v1/errors**", (route) => route.fulfill({ json: { data: { entries: "broken", areas: {}, total: 0 } } }))
+  await page.goto("/fejl")
+  await expect(page.getByRole("heading", { name: "Noget gik galt på denne side" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Prøv igen" })).toBeVisible()
+  await expect(page.getByRole("link", { name: "Tilbage til forsiden" })).toBeVisible()
+  const menuButton = page.getByRole("button", { name: "Åbn menu" })
+  if (await menuButton.isVisible()) await menuButton.click()
+  await page.getByRole("navigation", { name: "Hovedmenu" }).getByRole("link", { name: "System", exact: true }).click()
+  await expect(page.getByRole("heading", { level: 1, name: "System" })).toBeVisible()
+  await expect(page.getByText("Noget gik galt på denne side")).toHaveCount(0)
+})
