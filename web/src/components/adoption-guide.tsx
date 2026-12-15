@@ -318,7 +318,7 @@ function Skipped({ items, onReopen }: { items: APIAdoptionItem[]; onReopen: (ite
   const [visible, setVisible] = useState(pageSize)
   return (
     <details className="border-t border-line px-5 py-3 text-sm">
-      <summary className="cursor-pointer">Sprunget over ({items.length})</summary>
+      <summary className="min-h-10 cursor-pointer py-2.5">Sprunget over ({items.length})</summary>
       <ul className="mt-2 space-y-2">
         {items.slice(0, visible).map((item) => (
           <li key={item.id} className="flex items-center gap-3">

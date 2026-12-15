@@ -264,7 +264,7 @@ function Roots() {
               </div>
               <div className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-text-3">
                 <span className="break-all">{root.plex_visible_root || root.destination_root}</span>
-                {status.data ? <Link to={`/bibliotek?mappe=${encodeURIComponent(root.id)}`} className="text-text-2 hover:text-text hover:underline">{pluralize(titleCounts.get(root.id) ?? 0, "titel", "titler")}</Link> : null}
+                {status.data ? <Link to={`/bibliotek?mappe=${encodeURIComponent(root.id)}`} className="inline-flex min-h-10 min-w-10 items-center justify-center text-text-2 hover:text-text hover:underline">{pluralize(titleCounts.get(root.id) ?? 0, "titel", "titler")}</Link> : null}
               </div>
             </div>
             <div className="flex flex-wrap gap-2">

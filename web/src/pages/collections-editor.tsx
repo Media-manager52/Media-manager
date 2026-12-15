@@ -75,7 +75,7 @@ export function CollectionsEditorPage() {
       <PageHeader
         title="Samlinger"
         description="Fliserne i Nuvio. Giv en flise sit eget billede (JPEG, 16:9, fx 1280 × 720) eller logo (PNG med gennemsigtig baggrund). Nuvio henter nye billeder inden for et døgn."
-        actions={<Link to="/kataloger" className="text-sm font-medium text-accent-strong hover:underline">Tilbage til Kataloger</Link>}
+        actions={<Link to="/kataloger" className="inline-flex min-h-10 items-center text-sm font-medium text-accent-strong hover:underline">Tilbage til Kataloger</Link>}
       />
       <NuvioProfilesCard />
       <Segmented label="Profil" value={profile} onChange={setProfile} options={[{ value: "main", label: "Voksen" }, { value: "kids", label: "Børn og Unge" }]} />

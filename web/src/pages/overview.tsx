@@ -36,8 +36,8 @@ function LibraryOverview() {
         description={counts ? summary(counts.needs_attention, counts.active_workflows, paused) : "Hvad der sker i dit bibliotek lige nu, og hvad der kræver dig."}
         actions={(
           <>
-            <Link to="/bibliotek/mangler" className="inline-flex h-9 items-center gap-2 rounded-lg border border-line bg-surface px-3.5 text-sm font-medium hover:bg-surface-2"><SearchCheck aria-hidden className="size-4" />Find manglende</Link>
-            <Link to="/tilfoej" className="inline-flex h-9 items-center gap-2 rounded-lg bg-text px-3.5 text-sm font-semibold text-bg hover:opacity-90"><Plus aria-hidden className="size-4" />Tilføj titel</Link>
+            <Link to="/bibliotek/mangler" className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-line bg-surface px-3.5 text-sm font-medium hover:bg-surface-2"><SearchCheck aria-hidden className="size-4" />Find manglende</Link>
+            <Link to="/tilfoej" className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-text px-3.5 text-sm font-semibold text-bg hover:opacity-90"><Plus aria-hidden className="size-4" />Tilføj titel</Link>
           </>
         )}
       />
@@ -90,7 +90,7 @@ function RecentlyAdded() {
   const items = query.data ?? []
   return (
     <Card className="mt-6">
-      <CardHeader title="Senest tilføjet" description="De nyeste film og afsnit, der er hentet, kontrolleret og lagt i biblioteket." action={<Link to="/bibliotek?sort=senest-tilfoejet" className="text-sm font-medium text-accent-strong hover:underline">Se alle</Link>} />
+      <CardHeader title="Senest tilføjet" description="De nyeste film og afsnit, der er hentet, kontrolleret og lagt i biblioteket." action={<Link to="/bibliotek?sort=senest-tilfoejet" className="inline-flex min-h-10 items-center text-sm font-medium text-accent-strong hover:underline">Se alle</Link>} />
       {query.error ? <div className="p-4"><ErrorBox error={query.error} retry={() => query.refetch()} /></div> : null}
       {query.isPending ? <div className="flex gap-3.5 overflow-hidden px-5 py-4">{Array.from({ length: 4 }, (_, index) => <Skeleton key={index} className="aspect-video w-60 shrink-0 rounded-xl" />)}</div> : null}
       {!query.isPending && !query.error && items.length === 0 ? <Empty title="Intet er hentet endnu">Når en film eller et afsnit er lagt i biblioteket, vises det her.</Empty> : null}
@@ -136,7 +136,7 @@ function AttentionPreview() {
       <CardHeader
         title="Kræver handling"
         description="Arbejde der er gået i stå og venter på en beslutning fra dig."
-        action={items.length > 0 ? <Link to="/handling" className="text-sm font-medium text-accent-strong hover:underline">Se alle</Link> : null}
+        action={items.length > 0 ? <Link to="/handling" className="inline-flex min-h-10 items-center text-sm font-medium text-accent-strong hover:underline">Se alle</Link> : null}
       />
       {query.error ? <div className="p-4"><ErrorBox error={query.error} retry={() => query.refetch()} /></div> : null}
       {query.isPending ? <ListSkeleton /> : null}
@@ -164,7 +164,7 @@ function AttentionPreview() {
 function RecentWork({ workflows, loading }: { workflows?: APIWorkflow[]; loading: boolean }) {
   return (
     <Card>
-      <CardHeader title="Senest ændret" description="De nyeste skridt i dit arbejde." action={<Link to="/arbejde" className="text-sm font-medium text-accent-strong hover:underline">Alt arbejde</Link>} />
+      <CardHeader title="Senest ændret" description="De nyeste skridt i dit arbejde." action={<Link to="/arbejde" className="inline-flex min-h-10 items-center text-sm font-medium text-accent-strong hover:underline">Alt arbejde</Link>} />
       {loading ? <ListSkeleton /> : null}
       {!loading && workflows && workflows.length === 0 ? <Empty title="Intet arbejde endnu">Tilføj en film eller serie, så begynder Media Manager.</Empty> : null}
       <ul className="divide-y divide-line">
@@ -196,7 +196,7 @@ function HealthCard() {
   const showRows = !allOk || expanded
   return (
     <Card>
-      <CardHeader title="Systemstatus" action={<Link to="/system" className="text-sm font-medium text-accent-strong hover:underline">Detaljer</Link>} />
+      <CardHeader title="Systemstatus" action={<Link to="/system" className="inline-flex min-h-10 items-center text-sm font-medium text-accent-strong hover:underline">Detaljer</Link>} />
       <div className="space-y-3 px-5 py-4 text-sm">
         {query.error ? <ErrorBox error={query.error} /> : null}
         {!health && !query.error ? <Skeleton className="h-20" /> : null}
@@ -210,7 +210,7 @@ function HealthCard() {
               type="button"
               onClick={() => setExpanded((value) => !value)}
               aria-expanded={expanded}
-              className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium text-text-2 hover:bg-surface-2 hover:text-text"
+              className="inline-flex min-h-10 items-center gap-1 rounded-md px-1.5 text-xs font-medium text-text-2 hover:bg-surface-2 hover:text-text"
             >
               {expanded ? "Skjul detaljer" : "Vis tekniske detaljer"}
               <ChevronDown aria-hidden className={`size-3.5 transition-transform ${expanded ? "rotate-180" : ""}`} />
@@ -258,7 +258,7 @@ function UpcomingCard() {
   })
   return (
     <Card>
-      <CardHeader title="Den næste uge" description="Nye afsnit, som Media Manager holder øje med." action={<Link to="/kalender" className="text-sm font-medium text-accent-strong hover:underline">Kalender</Link>} />
+      <CardHeader title="Den næste uge" description="Nye afsnit, som Media Manager holder øje med." action={<Link to="/kalender" className="inline-flex min-h-10 items-center text-sm font-medium text-accent-strong hover:underline">Kalender</Link>} />
       {query.isPending ? <ListSkeleton /> : null}
       {query.error ? <div className="p-4"><ErrorBox error={query.error} retry={() => query.refetch()} /></div> : null}
       {!query.isPending && !query.error && upcoming.length === 0 ? <Empty title="Ingen nye afsnit i den kommende uge" /> : null}

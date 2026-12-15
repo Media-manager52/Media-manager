@@ -50,7 +50,7 @@ export function NuvioProfilesCard() {
               <span className="text-text-2" title={formatDateTime(last.finished_at)}>{formatRelative(last.finished_at)} · {last.summary}</span>
             </p>
             <details className="mt-2">
-              <summary className="cursor-pointer text-text-2 hover:text-text">Vis detaljer pr. profil</summary>
+              <summary className="min-h-10 cursor-pointer py-2.5 text-text-2 hover:text-text">Vis detaljer pr. profil</summary>
               <pre className="mt-2 max-h-80 overflow-auto rounded-lg bg-surface-2 p-3 text-xs">{last.output.join("\n")}</pre>
             </details>
           </div>

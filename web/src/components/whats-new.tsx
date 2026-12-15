@@ -43,7 +43,7 @@ export function WhatsNewCard() {
     <Card className="mb-6">
       <div className="flex items-start justify-between gap-3 px-5 pt-4">
         <h2 className="flex items-center gap-2 font-semibold"><Sparkles aria-hidden className="size-4 text-accent-strong" />Nyt i Media Manager</h2>
-        <button type="button" onClick={close} aria-label="Luk nyheder" className="rounded-lg p-1.5 text-text-3 hover:bg-surface-2 hover:text-text"><X className="size-4" /></button>
+        <button type="button" onClick={close} aria-label="Luk nyheder" className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg text-text-3 hover:bg-surface-2 hover:text-text"><X className="size-4" /></button>
       </div>
       <ul className="grid gap-3 px-5 pb-5 pt-3 sm:grid-cols-2 xl:grid-cols-4">
         {news.map((item) => (

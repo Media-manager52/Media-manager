@@ -102,7 +102,7 @@ function RequestRow({ item }: { item: APIRequest }) {
     <MediaCard
       backdrop={item.backdrop_url}
       poster={item.poster_url}
-      title={item.media_id ? <Link to={titleHref(item.media_id)} className="hover:underline">{title}</Link> : title}
+      title={item.media_id ? <Link to={titleHref(item.media_id)} className="py-2.5 hover:underline">{title}</Link> : title}
       subtitle={kindLabel(item.media_kind || undefined)}
       corner={<span className={cornerClass}><Dot tone={tone} />{stateLabel(item.lifecycle)}</span>}
     >
@@ -122,7 +122,7 @@ function RequestRow({ item }: { item: APIRequest }) {
       {!item.attention_detail && item.waiting_reason ? <p className="line-clamp-3 text-sm text-text-3">{translateDetail(item.waiting_reason)}{item.next_search_at ? ` · næste søgning ${formatRelative(item.next_search_at)}` : ""}</p> : null}
       {item.lifecycle === "not_approved" ? <Decide item={item} /> : item.media_id ? (
         <div className="mt-auto pt-1">
-          <Link to={titleHref(item.media_id)} className="inline-flex items-center gap-1 text-xs font-medium text-accent-strong hover:underline">
+          <Link to={titleHref(item.media_id)} className="inline-flex min-h-10 items-center gap-1 text-xs font-medium text-accent-strong hover:underline">
             Åbn i biblioteket
             <ChevronRight aria-hidden className="size-3.5" />
           </Link>

@@ -37,7 +37,7 @@ export function MediaCard({ backdrop, poster, title, subtitle, corner, children,
 }
 
 /** A small frosted link or label for the card's top corner. */
-export const cornerClass = "inline-flex items-center gap-1 rounded-full bg-black/55 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur transition-colors hover:bg-black/70"
+export const cornerClass = "inline-flex min-h-10 items-center gap-1 rounded-full bg-black/55 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur transition-colors hover:bg-black/70"
 
 /** Placeholder cards while a card list loads. */
 export function CardGridSkeleton({ count = 6 }: { count?: number }) {

@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { loadModules, saveModules } from "@/api/client"
 import { useToast } from "@/components/toast"
-import { Card, CardHeader, ErrorBox, ListSkeleton } from "@/components/ui"
+import { Card, CardHeader, ErrorBox, ListSkeleton, Switch } from "@/components/ui"
 import { errorMessage } from "@/i18n"
 
 /** Indstillinger → Moduler: show or hide optional parts of the website. */
@@ -31,18 +31,7 @@ export function ModulesSection() {
             Bibliotek, Film, Serier, Find manglende, Tilføj, Kalender, Kræver handling, Anmodninger, Arbejde og Lister. Slå fra, hvis du kun bruger Nuvio og Stremio.
           </p>
         </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={on}
-          aria-labelledby="module-plex"
-          aria-describedby="module-plex-help"
-          disabled={save.isPending}
-          onClick={() => save.mutate({ plex_library: !on })}
-          className={`relative h-7 w-12 shrink-0 rounded-full border border-line transition-colors ${on ? "bg-accent" : "bg-surface-2"}`}
-        >
-          <span aria-hidden className={`absolute top-0.5 size-5.5 rounded-full bg-white shadow transition-all ${on ? "left-[1.4rem]" : "left-0.5"}`} />
-        </button>
+        <Switch checked={on} onChange={(next) => save.mutate({ plex_library: next })} disabled={save.isPending} labelledBy="module-plex" describedBy="module-plex-help" />
       </div>
     </Card>
   )

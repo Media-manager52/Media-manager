@@ -136,7 +136,7 @@ function ListCard({ list }: { list: APIImportList }) {
           <h2 className="font-semibold break-words">{list.name}</h2>
           <div className="mt-1 flex flex-wrap items-center gap-1.5">
             {status}
-            {list.source_url ? <a href={list.source_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-text-3 hover:text-text">MDBList <ExternalLink aria-hidden className="size-3.5" /></a> : null}
+            {list.source_url ? <a href={list.source_url} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center gap-1 text-xs text-text-3 hover:text-text">MDBList <ExternalLink aria-hidden className="size-3.5" /></a> : null}
           </div>
         </div>
         <div className="flex flex-wrap gap-2">

@@ -83,7 +83,7 @@ function ProfileReadiness({ status }: { status: APIReadiness }) {
           ) : null}
           {run.missing_titles.length > 0 ? (
             <details className="border-t border-line px-5 py-4 text-sm">
-              <summary className="cursor-pointer font-medium">Se manglende film ({Math.min(run.missing_titles.length, run.missing)} af {run.missing})</summary>
+              <summary className="min-h-10 cursor-pointer py-2.5 font-medium">Se manglende film ({Math.min(run.missing_titles.length, run.missing)} af {run.missing})</summary>
               <ul className="mt-2 divide-y divide-line">
                 {run.missing_titles.map((title) => (
                   <li key={title.imdb} className="flex flex-wrap justify-between gap-2 py-1.5"><span className="font-medium">{title.name}</span><span className="text-text-3">{title.reason}</span></li>

@@ -117,11 +117,11 @@ export function ErrorLogPage() {
                   </button>
                 </div>
                 <div className="mt-1 font-medium">{what}</div>
-                {entry.title ? <div className="text-sm">{href ? <Link to={href} className="font-medium text-accent-strong hover:underline">{entry.title}</Link> : entry.title}{scope ? <span className="text-text-3"> · {scope}</span> : null}</div> : null}
+                {entry.title ? <div className="text-sm">{href ? <Link to={href} className="inline-flex min-h-10 items-center font-medium text-accent-strong hover:underline">{entry.title}</Link> : entry.title}{scope ? <span className="text-text-3"> · {scope}</span> : null}</div> : null}
                 {entry.subject ? <div className="break-all font-mono text-xs text-text-2">{entry.subject}</div> : null}
-                <div className="mt-1 text-sm text-text-2">Det sker nu: {next}{!entry.title && href ? <> <Link to={href} className="font-medium text-accent-strong hover:underline">Åbn</Link></> : null}</div>
+                <div className="mt-1 text-sm text-text-2">Det sker nu: {next}{!entry.title && href ? <> <Link to={href} className="inline-flex min-h-10 min-w-10 items-center justify-center font-medium text-accent-strong hover:underline">Åbn</Link></> : null}</div>
                 <details className="mt-1.5 text-xs text-text-3">
-                  <summary className="cursor-pointer py-1 font-medium hover:text-text">Teknisk detalje</summary>
+                  <summary className="min-h-10 cursor-pointer py-2.5 font-medium hover:text-text">Teknisk detalje</summary>
                   <div className="mt-1.5 rounded-xl bg-surface-2 p-3 text-xs text-text-2">
                     <div className="break-words">Kode: <span className="font-mono">{entry.code}</span></div>
                     {entry.detail ? <div className="mt-1 whitespace-pre-wrap break-words">{errorDetail(entry)}</div> : null}

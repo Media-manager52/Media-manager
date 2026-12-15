@@ -161,7 +161,7 @@ function Editor({ profile, initial, followsBuiltin, versions, lint, setLint }: {
                 {library.rows.map((row, rowIndex) => {
                   const enabled = row.enabled !== false
                   return (
-                    <li key={`${row.id ?? row.name}-${rowIndex}`} className={cx("flex flex-wrap items-center gap-3 px-5 py-2", !enabled && "opacity-60")}>
+                    <li key={`${row.id ?? row.name}-${rowIndex}`} className={cx("flex flex-wrap items-center gap-3 px-5 py-2", !enabled && "bg-surface-2/50")}>
                       <input
                         aria-label={`Navn på rækken ${row.name}`}
                         value={row.name}
@@ -245,7 +245,7 @@ export function CatalogStudioPage() {
       <PageHeader
         title="Katalogstudie"
         description="Ret rækkerne i Nuvio og Stremio: rækkefølge, navne, hvad der vises, og hvad der er på forsiden."
-        actions={<Link to="/kataloger" className="text-sm font-medium text-accent-strong hover:underline">Tilbage til Kataloger</Link>}
+        actions={<Link to="/kataloger" className="inline-flex min-h-10 items-center text-sm font-medium text-accent-strong hover:underline">Tilbage til Kataloger</Link>}
       />
       <Segmented label="Profil" value={profile} onChange={(value) => { setProfile(value); setLint(null) }} options={[{ value: "main", label: "Voksen" }, { value: "kids", label: "Børn og Unge" }]} />
       {studio.error ? <ErrorBox error={studio.error} retry={() => studio.refetch()} /> : null}

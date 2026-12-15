@@ -116,7 +116,7 @@ function NavEntry({ item, counts, onNavigate }: { item: NavItem; counts: Counts;
           ? libraryEntryActive(item, location.pathname, location.search)
           : isActive
         return cx(
-          "group relative flex h-9 items-center gap-2.5 rounded-xl px-3 text-sm transition-all",
+          "group relative flex min-h-10 items-center gap-2.5 rounded-xl px-3 text-sm transition-all",
           active
             ? "bg-accent-soft/80 font-semibold text-text shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--accent)_22%,transparent)] before:absolute before:bottom-2 before:left-1 before:top-2 before:w-0.5 before:rounded-full before:bg-accent"
             : "font-medium text-text-2 hover:bg-surface-2/80 hover:text-text",
@@ -190,7 +190,7 @@ function ThemeSwitch() {
           aria-label={label}
           title={label}
           onClick={() => setTheme(value)}
-          className={cx("flex h-7 flex-1 items-center justify-center rounded-lg transition-colors", theme === value ? "bg-surface text-text shadow-sm" : "text-text-3 hover:text-text")}
+          className={cx("flex min-h-10 flex-1 items-center justify-center rounded-lg transition-colors", theme === value ? "bg-surface text-text shadow-sm" : "text-text-3 hover:text-text")}
         >
           <Icon aria-hidden className="size-3.5" />
         </button>
@@ -285,7 +285,7 @@ export function AppShell({ children }: { children?: ReactNode }) {
         <div className="fixed inset-0 z-40 lg:hidden">
           <div className="absolute inset-0 bg-black/50 backdrop-blur-[1px]" onClick={() => setDrawer(false)} aria-hidden />
           <div ref={drawerRef} role="dialog" aria-modal="true" aria-label="Menu" className="absolute inset-y-0 left-0 w-72 max-w-[85vw] overflow-y-auto border-r border-line bg-sidebar shadow-lift">
-            <button ref={closeDrawerRef} type="button" onClick={() => setDrawer(false)} aria-label="Luk menu" className="absolute right-3 top-4 rounded-lg p-1.5 text-text-3 hover:bg-surface-2 hover:text-text">
+            <button ref={closeDrawerRef} type="button" onClick={() => setDrawer(false)} aria-label="Luk menu" className="absolute right-3 top-3 inline-flex size-10 items-center justify-center rounded-lg text-text-3 hover:bg-surface-2 hover:text-text">
               <X className="size-5" />
             </button>
             <Sidebar counts={counts} onNavigate={() => setDrawer(false)} />
@@ -320,7 +320,7 @@ export function AppShell({ children }: { children?: ReactNode }) {
           </div>
           <div className="flex justify-end">
             {plex ? (
-              <Link to="/tilfoej" className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-xs font-semibold text-text hover:bg-surface-2">
+              <Link to="/tilfoej" className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-xs font-semibold text-text hover:bg-surface-2">
                 <Plus aria-hidden className="size-3.5" />
                 Tilføj titel
               </Link>
@@ -347,7 +347,7 @@ export function AppShell({ children }: { children?: ReactNode }) {
               <Icon aria-hidden className="size-5" />
               <span className="max-w-full truncate px-1">{({ "Kræver handling": "Handling", Anmodninger: "Ønsker" } as Record<string, string>)[item.label] ?? item.label}</span>
               {badgeCount ? (
-                <span className={cx("tabular absolute right-[calc(50%-1.4rem)] top-1.5 rounded-full px-1 text-[10px] font-semibold", item.badge === "live" ? "bg-good text-white" : "bg-warn text-[#1b1b1b]")}>
+                <span className={cx("tabular absolute right-[calc(50%-1.4rem)] top-1.5 rounded-full px-1 text-[10px] font-semibold", item.badge === "live" ? "bg-good text-bg" : "bg-warn text-bg")}>
                   {badgeCount}
                 </span>
               ) : null}

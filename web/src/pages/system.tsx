@@ -99,7 +99,7 @@ function Status() {
       </Card>
       <div className="flex flex-col gap-6">
         <Card>
-          <CardHeader title="Drev og database" action={(h.mounts ?? []).length > 0 ? <Link to="/system/altmount" className="text-sm font-medium text-accent-strong hover:underline">Se AltMount</Link> : undefined} />
+          <CardHeader title="Drev og database" action={(h.mounts ?? []).length > 0 ? <Link to="/system/altmount" className="inline-flex min-h-10 items-center text-sm font-medium text-accent-strong hover:underline">Se AltMount</Link> : undefined} />
           <ul className="divide-y divide-line text-sm">
             <li className="flex items-center gap-3 px-5 py-3">
               <Dot tone={h.database_state === "ready" && h.schema_version === h.expected_schema ? "good" : "bad"} />
@@ -352,7 +352,7 @@ function Repairs() {
               </span>
               <Badge tone={repairTone(repair.state)}>{repairState[repair.state] ?? humanize(repair.state)}</Badge>
               <Badge>{repairReasonLabel(repair.reason)}</Badge>
-              {repair.repair_workflow_id ? <Link to={workflowHref({ id: repair.repair_workflow_id })} className="ml-auto font-medium text-accent-strong hover:underline">Arbejde</Link> : null}
+              {repair.repair_workflow_id ? <Link to={workflowHref({ id: repair.repair_workflow_id })} className="ml-auto inline-flex min-h-10 items-center font-medium text-accent-strong hover:underline">Arbejde</Link> : null}
             </div>
             <div className="mt-0.5 text-xs text-text-3 [overflow-wrap:anywhere]">Oprettet {formatRelative(repair.created_at)}{repair.detail ? ` · ${translateDetail(repair.detail)}` : ""}</div>
           </li>
@@ -487,7 +487,7 @@ function ActivityLog() {
               </div>
               <div className="mt-0.5 text-xs text-text-3">{formatRelative(entry.occurred_at)} · {activityActorLabel(entry.actor)}</div>
             </div>
-            {entry.aggregate_type === "workflow" && entry.aggregate_id ? <Link to={workflowHref({ id: entry.aggregate_id })} className="shrink-0 text-accent-strong hover:underline">Arbejde</Link> : null}
+            {entry.aggregate_type === "workflow" && entry.aggregate_id ? <Link to={workflowHref({ id: entry.aggregate_id })} className="inline-flex min-h-10 shrink-0 items-center text-accent-strong hover:underline">Arbejde</Link> : null}
           </li>
         ))}
       </ul>

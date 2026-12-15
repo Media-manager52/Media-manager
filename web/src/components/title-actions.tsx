@@ -98,7 +98,7 @@ function MoveDialog({ detail, onClose }: { detail: APIMediaDetail; onClose: () =
           {options.map((root) => {
             const current = here.ids.has(root.id)
             return (
-              <label key={root.id} className={cx("flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2", choice === root.id ? "border-accent bg-accent-soft" : "border-line", current && "cursor-default opacity-60")}>
+              <label key={root.id} className={cx("flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2", choice === root.id ? "border-accent bg-accent-soft" : "border-line", current && "cursor-default bg-surface-2")}>
                 <input type="radio" name="move-root" value={root.id} checked={choice === root.id} disabled={current} onChange={() => setChoice(root.id)} className="size-4" />
                 <span className="min-w-0 flex-1">
                   <span className="font-medium text-text">{root.name}</span>
@@ -250,7 +250,7 @@ function GetDialog({ detail, onClose }: { detail: APIMediaDetail; onClose: () =>
                 const blocked = tmdb === 0 || busy || done
                 return (
                   <button key={number} type="button" disabled={blocked} aria-pressed={picked.includes(number)} onClick={() => toggle(number)} title={busy ? "Allerede i gang" : done ? "Ligger allerede i Plex" : undefined}
-                    className={cx("h-9 min-w-12 rounded-lg border px-3 text-sm font-medium", picked.includes(number) ? "border-accent bg-accent-soft text-text" : "border-line bg-surface text-text-2", blocked && "cursor-default opacity-50")}>
+                    className={cx("min-h-10 min-w-12 rounded-lg border px-3 text-sm font-medium", picked.includes(number) ? "border-accent bg-accent-soft text-text" : blocked ? "border-line bg-surface-2 text-text-3" : "border-line bg-surface text-text-2")}>
                     {number}{busy ? " · i gang" : done ? " · i Plex" : ""}
                   </button>
                 )

@@ -135,6 +135,18 @@ body {
 }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
 ::selection { background: var(--accent-soft); }
+
+/* Every control is at least 40px in each direction, so it is easy to hit on a
+   phone or tablet. Links styled as standalone controls opt in with min-h-10. */
+button,
+input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]),
+select,
+textarea {
+  min-height: 2.5rem;
+}
+button { min-width: 2.5rem; }
+label:has(input[type="checkbox"], input[type="radio"]) { min-height: 2.5rem; min-width: 2.5rem; }
+
 .tabular { font-variant-numeric: tabular-nums; }
 input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
 dialog::backdrop { backdrop-filter: blur(2px); }

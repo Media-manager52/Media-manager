@@ -128,7 +128,7 @@ function AttentionItem({ workflow }: { workflow: APIWorkflow }) {
     <MediaCard
       backdrop={workflow.backdrop_url}
       poster={workflow.poster_url}
-      title={<Link to={titleHref(workflow.media_id)} className="hover:underline">{workflow.title}{workflow.year ? <span className="font-normal text-white/75"> ({workflow.year})</span> : null}</Link>}
+      title={<Link to={titleHref(workflow.media_id)} className="py-2.5 hover:underline">{workflow.title}{workflow.year ? <span className="font-normal text-white/75"> ({workflow.year})</span> : null}</Link>}
       subtitle={`${describeVariant(workflow)} · ${stateLabel(workflow.state)} · ændret ${formatRelative(workflow.updated_at)}`}
       corner={<Link to={workflowHref(workflow)} className={cornerClass}>Detaljer</Link>}
     >

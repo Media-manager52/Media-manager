@@ -34,8 +34,8 @@ function AddonLinks({ title, description, manifest, configure }: { title: string
         <input id={`${title}-url`} readOnly value={manifest} onFocus={(event) => event.currentTarget.select()} className="w-full rounded-lg border border-line bg-surface-2 px-3 py-2 font-mono text-xs" />
         <div className="flex flex-wrap gap-2">
           <Button variant="primary" onClick={() => void copy()}>Kopiér adressen</Button>
-          <a href={stremioAppLink(manifest)} className="inline-flex items-center rounded-lg border border-line px-3 py-2 text-sm font-medium hover:bg-surface-2">Åbn i Stremio</a>
-          {configure ? <a href={configure} target="_blank" rel="noreferrer noopener" className="inline-flex items-center rounded-lg border border-line px-3 py-2 text-sm font-medium hover:bg-surface-2">Flere links (samlinger)</a> : null}
+          <a href={stremioAppLink(manifest)} className="inline-flex min-h-10 items-center rounded-lg border border-line px-3 py-2 text-sm font-medium hover:bg-surface-2">Åbn i Stremio</a>
+          {configure ? <a href={configure} target="_blank" rel="noreferrer noopener" className="inline-flex min-h-10 items-center rounded-lg border border-line px-3 py-2 text-sm font-medium hover:bg-surface-2">Flere links (samlinger)</a> : null}
         </div>
         <p className="text-sm text-text-2">I Nuvio: Indstillinger → Tilføjelser → indsæt adressen. I Stremio: indsæt den i søgefeltet under Tilføjelser, eller tryk Åbn i Stremio. Adressen virker som en adgangskode: del den kun med dem, der må se med.</p>
       </div>
@@ -355,7 +355,7 @@ function ViewersCard({ kids }: { kids: boolean }) {
                       href={stremioAppLink(viewer.manifest_url)}
                       aria-label={`Åbn ${viewer.name}s adresse i Stremio`}
                       title="Åbn i Stremio"
-                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-line bg-surface px-2.5 text-xs font-medium text-text hover:bg-surface-2"
+                      className="inline-flex min-h-10 min-w-10 items-center justify-center gap-1 rounded-lg border border-line bg-surface px-2.5 text-xs font-medium text-text hover:bg-surface-2"
                     >
                       <ExternalLink aria-hidden className="size-3.5" />
                       <span className="hidden xl:inline">Stremio</span>
@@ -367,7 +367,7 @@ function ViewersCard({ kids }: { kids: boolean }) {
                         rel="noreferrer"
                         aria-label={`Åbn ${viewer.name}s egen side`}
                         title="Personens egen side: hjælp til at installere, tv-valg og hvad de har set. Send linket til personen."
-                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-line bg-surface px-2.5 text-xs font-medium text-text hover:bg-surface-2"
+                        className="inline-flex min-h-10 items-center gap-1 rounded-lg border border-line bg-surface px-2.5 text-xs font-medium text-text hover:bg-surface-2"
                       >
                         <ExternalLink aria-hidden className="size-3.5" />
                         Min side

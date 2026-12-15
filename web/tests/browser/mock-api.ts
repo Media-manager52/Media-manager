@@ -65,6 +65,8 @@ const routes: Array<[RegExp, (url: URL) => unknown]> = [
   [/^\/api\/v1\/system\/queue$/, () => ({ checked_at: now, due: 0, scheduled: 1, leased: 0, retrying: 0, completed_last_10m: 4, completed_last_hour: 20, by_type: [{ event_type: "workflow.search_requested", due: 0, scheduled: 1, leased: 0, retrying: 0 }] })],
   [/^\/api\/v1\/support\/tickets$/, () => []],
   [/^\/api\/v1\/settings\/streaming$/, () => ({ playback_shield: true, saved: false, profiles: { main: { measure_on_open: true, premeasure_at: "03:45" } } })],
+  [/^\/api\/v1\/settings\/stremio$/, () => ({ enabled: true, shared_links_enabled: true, version: "test", manifest_url: "https://stremio.example.test/t/manifest.json", kids_manifest_url: "https://stremio.example.test/k/manifest.json" })],
+  [/^\/api\/v1\/settings\/stremio\/viewers$/, () => []],
   [/^\/api\/v1\/streaming\/release-bans$/, () => []],
   [/^\/api\/v1\/system\/tasks$/, () => ({ event_types: [{ event_type: "plex.scan_requested", pending: 2, due: 1, retrying: 0, completed: 40, highest_attempts: 1, latest_at: now }] })],
   [/^\/api\/v1\/files$/, () => []],
