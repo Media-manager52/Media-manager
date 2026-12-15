@@ -20,7 +20,7 @@ test("verified backups offer a download link while deleted local backups without
     ],
   } } }))
   await page.goto("/system/backup")
-  const downloadLinks = page.getByRole("link", { name: /^Hent backup fra/ })
+  const downloadLinks = page.getByRole("link", { name: /^Hent fil: backup fra/ })
   await expect(downloadLinks).toHaveCount(2)
   await expect(downloadLinks.nth(0)).toHaveAttribute("href", "/api/v1/backups/bk-local/download")
   await expect(downloadLinks.nth(1)).toHaveAttribute("href", "/api/v1/backups/bk-offsite/download")
