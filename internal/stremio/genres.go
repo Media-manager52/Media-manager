@@ -1,6 +1,7 @@
 package stremio
 
 import (
+	"slices"
 	"sort"
 	"strings"
 )
@@ -69,24 +70,48 @@ const genreMinTitles = 2
 // A genre without a Danish label keeps its own name.
 func itemGenreLabels(genres []string) []string {
 	out := []string{}
-	seen := map[string]bool{}
 	for _, genre := range genres {
-		key := strings.ToLower(strings.TrimSpace(genre))
-		if key == "" {
+		trimmed := strings.TrimSpace(genre)
+		if trimmed == "" {
 			continue
 		}
-		labels, ok := genreLabels[key]
+		labels, ok := lookupGenreLabels(trimmed)
 		if !ok {
-			labels = []string{strings.TrimSpace(genre)}
+			if !slices.Contains(out, trimmed) {
+				out = append(out, trimmed)
+			}
+			continue
 		}
 		for _, label := range labels {
-			if !seen[label] {
-				seen[label] = true
+			if !slices.Contains(out, label) {
 				out = append(out, label)
 			}
 		}
 	}
 	return out
+}
+
+// lookupGenreLabels finds the labels of a stored genre. ASCII names use a
+// stack buffer so filtering a row does not allocate for every title.
+func lookupGenreLabels(genre string) ([]string, bool) {
+	if len(genre) <= 64 {
+		var buf [64]byte
+		for i := 0; i < len(genre); i++ {
+			c := genre[i]
+			if c >= 0x80 {
+				labels, ok := genreLabels[strings.ToLower(genre)]
+				return labels, ok
+			}
+			if c >= 'A' && c <= 'Z' {
+				c += 'a' - 'A'
+			}
+			buf[i] = c
+		}
+		labels, ok := genreLabels[string(buf[:len(genre)])]
+		return labels, ok
+	}
+	labels, ok := genreLabels[strings.ToLower(genre)]
+	return labels, ok
 }
 
 // hasGenre reports whether a title's genres include the picked label. The
@@ -99,16 +124,41 @@ func hasGenre(genres []string, picked string) bool {
 	}
 	// The picked name is read like a stored one, so "Comedy", "Komedie"
 	// and "komedie" all mean Komedie.
-	wanted := itemGenreLabels([]string{picked})
-	for _, label := range itemGenreLabels(genres) {
-		for _, want := range wanted {
-			if strings.EqualFold(label, want) {
-				return true
+	wanted, wantedKnown := lookupGenreLabels(picked)
+	matchLabel := func(label string) bool {
+		return genreLabelMatch(label, picked, wanted, wantedKnown)
+	}
+	for _, genre := range genres {
+		trimmed := strings.TrimSpace(genre)
+		if trimmed == "" {
+			continue
+		}
+		if labels, ok := lookupGenreLabels(trimmed); ok {
+			for _, label := range labels {
+				if matchLabel(label) {
+					return true
+				}
 			}
+			continue
+		}
+		if matchLabel(trimmed) {
+			return true
 		}
 	}
 	for _, genre := range genres {
 		if strings.EqualFold(strings.TrimSpace(genre), picked) {
+			return true
+		}
+	}
+	return false
+}
+
+func genreLabelMatch(label, picked string, wanted []string, wantedKnown bool) bool {
+	if !wantedKnown {
+		return strings.EqualFold(label, picked)
+	}
+	for _, want := range wanted {
+		if strings.EqualFold(label, want) {
 			return true
 		}
 	}
