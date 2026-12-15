@@ -11,6 +11,7 @@ test("Klargøring shows coverage, why films are missing and the latest searches 
       searches: [{ title: "Frost", at: now, providers: [{ name: "NZBgeek", status: "Søgning gennemført", found: 12, listed: 3 }, { name: "OldBoys", status: "Udbyderens kvote er opbrugt", found: 0, listed: 0 }] }] },
   ] } }))
   await page.goto("/klargoering")
+  await page.getByText("Detaljer om indexere").click()
   await expect(page.getByRole("heading", { name: "Indexer-indsigt" })).toBeVisible()
   await page.getByText("Vis målinger pr. indexer").click()
   const indexers = page.getByRole("table", { name: "Indexere" })
@@ -69,6 +70,7 @@ test("Klargøring keeps indexer tables in their own scroll regions without page 
   await page.goto("/klargoering")
   await expect(page.getByRole("heading", { level: 1, name: "Klargøring" })).toBeVisible()
   await expect(page.getByRole("status")).toContainText("Afspilningsskjold: klar – ingen ser noget lige nu")
+  await page.getByText("Detaljer om indexere").click()
   await expect(page.getByRole("heading", { name: "Indexer-indsigt" })).toBeVisible()
   await expect(page.getByRole("heading", { name: "Indexer-ROI" })).toBeVisible()
   await page.getByText("Vis målinger pr. indexer").click()
@@ -96,6 +98,7 @@ test("Klargøring shows a Danish message when its API calls fail", async ({ page
   await page.route(/\/api\/v1\/system\/streaming(\/insights|\/indexer-roi)?$/, (route) =>
     route.fulfill({ status: 503, json: { error: { code: "database_error", message: "database unavailable" } } }))
   await page.goto("/klargoering")
+  await page.getByText("Detaljer om indexere").click()
   const alerts = page.getByRole("alert")
   await expect(alerts).toHaveCount(3)
   for (const alert of await alerts.all()) {
@@ -121,6 +124,7 @@ test("Klargøring shows Indexer-ROI with one plain verdict per indexer", async (
     ],
   } } }))
   await page.goto("/klargoering")
+  await page.getByText("Detaljer om indexere").click()
   await expect(page.getByRole("heading", { name: "Indexer-ROI" })).toBeVisible()
   await page.getByText("Vis udbytte pr. indexer").click()
   const table = page.getByRole("table", { name: "Indexer-ROI" })

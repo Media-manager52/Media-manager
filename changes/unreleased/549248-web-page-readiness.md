@@ -1,0 +1,1 @@
+- Web new design: Klargøring page
