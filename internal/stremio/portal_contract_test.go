@@ -106,8 +106,10 @@ func (b *portalViewerBackend) Rotate(_ context.Context, viewer Viewer) (Viewer, 
 func (b *portalViewerBackend) SetSharedLinksDisabled(context.Context, bool) error { return nil }
 
 type portalWatchlistFake struct {
-	mu    sync.Mutex
-	items map[string][]WatchItem
+	mu      sync.Mutex
+	items   map[string][]WatchItem
+	adds    int
+	removes int
 }
 
 func newPortalWatchlist() *portalWatchlistFake {
@@ -117,18 +119,21 @@ func newPortalWatchlist() *portalWatchlistFake {
 func (w *portalWatchlistFake) Add(_ context.Context, viewerID string, item WatchItem) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	w.adds++
+	kept := make([]WatchItem, 0, len(w.items[viewerID]))
 	for _, existing := range w.items[viewerID] {
-		if existing.IMDb == item.IMDb {
-			return nil
+		if existing.IMDb != item.IMDb {
+			kept = append(kept, existing)
 		}
 	}
-	w.items[viewerID] = append(w.items[viewerID], item)
+	w.items[viewerID] = append([]WatchItem{item}, kept...)
 	return nil
 }
 
 func (w *portalWatchlistFake) Remove(_ context.Context, viewerID, imdb string) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	w.removes++
 	var kept []WatchItem
 	for _, item := range w.items[viewerID] {
 		if item.IMDb != imdb {
@@ -166,15 +171,33 @@ func (w *portalWatchlistFake) count(viewerID string) int {
 	return len(w.items[viewerID])
 }
 
+func (w *portalWatchlistFake) mutationCalls() int {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.adds + w.removes
+}
+
+func (w *portalWatchlistFake) order(viewerID string) []string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	ids := make([]string, 0, len(w.items[viewerID]))
+	for _, item := range w.items[viewerID] {
+		ids = append(ids, item.IMDb)
+	}
+	return ids
+}
+
 type portalSupport struct {
-	mu      sync.Mutex
-	reports []SupportReport
-	limit   bool
+	mu          sync.Mutex
+	reports     []SupportReport
+	limit       bool
+	reportCalls int
 }
 
 func (s *portalSupport) Report(_ context.Context, report SupportReport) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.reportCalls++
 	if s.limit {
 		return "", ErrSupportLimit
 	}
@@ -205,6 +228,12 @@ func (s *portalSupport) reportsCopy() []SupportReport {
 	return append([]SupportReport(nil), s.reports...)
 }
 
+func (s *portalSupport) calls() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.reportCalls
+}
+
 func (s *portalSupport) setLimit(limit bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -217,6 +246,7 @@ type portalFixture struct {
 	support   *portalSupport
 	watchlist *portalWatchlistFake
 	tracker   *playbackTracker
+	profile   *addon
 	server    *httptest.Server
 }
 
@@ -266,16 +296,20 @@ func newPortalFixture(t *testing.T) *portalFixture {
 	}}
 	snapshot := &catalogSnapshot{
 		Catalogs: map[string][]catalogSnapshotItem{
-			"films": {{ID: "tt2294629", Type: "movie", Name: "Frost", ReleaseInfo: "2013"}},
+			"films": {
+				{ID: "tt2294629", Type: "movie", Name: "Frost", ReleaseInfo: "2013"},
+				{ID: "tt0000002", Type: "movie", Name: "Bluey", ReleaseInfo: "2018"},
+			},
 		},
 		byID: map[string]catalogSnapshotItem{
 			"tt2294629": {ID: "tt2294629", Type: "movie", Name: "Frost", ReleaseInfo: "2013"},
+			"tt0000002": {ID: "tt0000002", Type: "movie", Name: "Bluey", ReleaseInfo: "2018"},
 		},
 	}
 	profile := &addon{cfg: config{}, watchlist: watchlist}
 	profile.snapshot.Store(snapshot)
 	server := newPortalTestServer(t, viewers, tracker, profile)
-	return &portalFixture{viewers: viewers, liv: liv, support: support, watchlist: watchlist, tracker: tracker, server: server}
+	return &portalFixture{viewers: viewers, liv: liv, support: support, watchlist: watchlist, tracker: tracker, profile: profile, server: server}
 }
 
 func (f *portalFixture) post(t *testing.T, origin string, form url.Values) (*http.Response, string) {

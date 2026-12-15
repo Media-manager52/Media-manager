@@ -201,17 +201,18 @@ func TestPortalReportUsesTheServersOwnRecord(t *testing.T) {
 		{RecordID: "rec-liv", ViewerID: liv.ID, Viewer: "Liv", Profile: "kids", Title: "Frost", Release: "Frost.2013.DANiSH.1080p", Source: "Usenet", Address: "203.0.113.9", LastActivity: now},
 		{RecordID: "rec-far", ViewerID: "someone-else", Viewer: "Far", Profile: "main", Title: "Hemmelig", LastActivity: now},
 	}
-	post := func(form url.Values) string {
+	post := func(form url.Values) *httptest.ResponseRecorder {
 		request := httptest.NewRequest(http.MethodPost, "https://kids.example.test/"+liv.Token+"/min-side", strings.NewReader(form.Encode()))
 		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		request.Header.Set("Origin", "https://kids.example.test")
 		recorder := httptest.NewRecorder()
 		servePortal(recorder, request, viewers, tracker, liv, &addon{cfg: config{PublicBaseURL: "https://kids.example.test"}}, liv.Token)
-		return recorder.Body.String()
+		return recorder
 	}
-	body := post(url.Values{"action": {"report"}, "session": {"rec-liv"}, "category": {"danish_audio"}, "message": {"Kun engelsk"}})
-	if !strings.Contains(body, "Tak! Vi har fået din besked om Frost") || len(support.reports) != 1 {
-		t.Fatalf("report not filed: %d reports", len(support.reports))
+	recorder := post(url.Values{"action": {"report"}, "session": {"rec-liv"}, "category": {"danish_audio"}, "message": {"Kun engelsk"}})
+	body := recorder.Body.String()
+	if recorder.Code != http.StatusOK || !strings.Contains(body, "Tak! Vi har fået din besked om Frost") || len(support.reports) != 1 {
+		t.Fatalf("report not filed: %d %d reports", recorder.Code, len(support.reports))
 	}
 	got := support.reports[0]
 	if got.Telemetry["release"] != "Frost.2013.DANiSH.1080p" || got.Telemetry["address"] != nil || got.Message != "Kun engelsk" || got.Profile != "kids" {
@@ -220,20 +221,21 @@ func TestPortalReportUsesTheServersOwnRecord(t *testing.T) {
 	if !strings.Contains(body, "Dine sager") || !strings.Contains(body, "Rettet nu") {
 		t.Fatal("own cases not shown")
 	}
-	// Another person's playback and unknown categories are refused.
-	for _, form := range []url.Values{
-		{"action": {"report"}, "session": {"rec-far"}, "category": {"other"}},
-		{"action": {"report"}, "session": {"rec-liv"}, "category": {"hack"}},
-	} {
-		if body := post(form); !strings.Contains(body, `class="bad"`) {
-			t.Fatalf("refused report accepted: %v", form)
-		}
+	// Another person's playback is not found (404); unknown categories keep
+	// the page error, and neither files a report.
+	foreign := post(url.Values{"action": {"report"}, "session": {"rec-far"}, "category": {"other"}})
+	if foreign.Code != http.StatusNotFound || !strings.Contains(foreign.Body.String(), "Den afspilning kunne ikke findes.") {
+		t.Fatalf("foreign report status=%d body=%s", foreign.Code, foreign.Body)
+	}
+	bad := post(url.Values{"action": {"report"}, "session": {"rec-liv"}, "category": {"hack"}})
+	if bad.Code != http.StatusOK || !strings.Contains(bad.Body.String(), `class="bad"`) {
+		t.Fatalf("refused report accepted: %d %s", bad.Code, bad.Body)
 	}
 	if len(support.reports) != 1 {
 		t.Fatalf("reports = %d", len(support.reports))
 	}
 	support.limit = true
-	if body := post(url.Values{"action": {"report"}, "session": {"rec-liv"}, "category": {"stutters"}}); !strings.Contains(body, "mange beskeder i dag") {
+	if body := post(url.Values{"action": {"report"}, "session": {"rec-liv"}, "category": {"stutters"}}).Body.String(); !strings.Contains(body, "mange beskeder i dag") {
 		t.Fatal("limit not explained")
 	}
 }

@@ -231,7 +231,12 @@ func servePortal(w http.ResponseWriter, r *http.Request, viewers *viewerStore, t
 	}
 	saved, failed := "", ""
 	if r.Method == http.MethodPost && r.PostFormValue("action") == "report" {
-		saved, failed = portalReport(r, viewers, tracker, viewer, profile)
+		var status int
+		saved, failed, status = portalReport(r, viewers, tracker, viewer, profile)
+		if status != 0 {
+			http.Error(w, failed, status)
+			return
+		}
 	} else if r.Method == http.MethodPost && r.PostFormValue("action") == "stream_stop" {
 		id := strings.TrimSpace(r.PostFormValue("session"))
 		found := false
@@ -244,7 +249,12 @@ func servePortal(w http.ResponseWriter, r *http.Request, viewers *viewerStore, t
 		}
 		saved = "Streamen er stoppet."
 	} else if r.Method == http.MethodPost && strings.HasPrefix(r.PostFormValue("action"), "watch_") {
-		saved, failed = portalWatchlistChange(r, profile, viewer)
+		var status int
+		saved, failed, status = portalWatchlistChange(r, profile, viewer)
+		if status != 0 {
+			http.Error(w, failed, status)
+			return
+		}
 	} else if r.Method == http.MethodPost {
 		device, dolbyVision := r.PostFormValue("device"), r.PostFormValue("dolby_vision")
 		if !ValidDevice(device) || !ValidDolbyVision(dolbyVision) {
@@ -649,13 +659,13 @@ func portalSessionID(s PlaybackSession) string {
 
 // portalReport files a report about one of the person's own playbacks. The
 // details come from the server's record; the form only says which one.
-func portalReport(r *http.Request, viewers *viewerStore, tracker *playbackTracker, viewer Viewer, profile *addon) (saved, failed string) {
+func portalReport(r *http.Request, viewers *viewerStore, tracker *playbackTracker, viewer Viewer, profile *addon) (saved, failed string, status int) {
 	if viewers.support == nil || tracker == nil {
-		return "", "Det kan ikke lade sig gøre lige nu."
+		return "", "Det kan ikke lade sig gøre lige nu.", 0
 	}
 	category, message, id := r.PostFormValue("category"), strings.TrimSpace(r.PostFormValue("message")), r.PostFormValue("session")
 	if supportCategoryLabel(category) == "" || len([]rune(message)) > 500 || id == "" {
-		return "", "Vælg hvad der var galt, og prøv igen."
+		return "", "Vælg hvad der var galt, og prøv igen.", 0
 	}
 	live, history := tracker.snapshot()
 	for _, s := range append(live, history...) {
@@ -672,9 +682,9 @@ func portalReport(r *http.Request, viewers *viewerStore, tracker *playbackTracke
 		ticketID, err := viewers.support.Report(ctx, report)
 		switch {
 		case errors.Is(err, ErrSupportLimit):
-			return "", "Du har sendt mange beskeder i dag. Prøv igen i morgen."
+			return "", "Du har sendt mange beskeder i dag. Prøv igen i morgen.", 0
 		case err != nil:
-			return "", "Beskeden kunne ikke sendes lige nu. Prøv igen om lidt."
+			return "", "Beskeden kunne ikke sendes lige nu. Prøv igen om lidt.", 0
 		}
 		if viewers.healSupport != nil {
 			// Measuring a release can take a minute; the person gets their
@@ -682,9 +692,9 @@ func portalReport(r *http.Request, viewers *viewerStore, tracker *playbackTracke
 			working := report
 			go viewers.healSupport(context.Background(), working, ticketID, profile)
 		}
-		return "Tak! Vi har fået din besked om " + s.Title + ".", ""
+		return "Tak! Vi har fået din besked om " + s.Title + ".", "", 0
 	}
-	return "", "Den afspilning kunne ikke findes. Prøv igen."
+	return "", "Den afspilning kunne ikke findes.", http.StatusNotFound
 }
 
 func portalCases(ctx context.Context, support SupportBackend, viewer Viewer) []portalCase {
@@ -745,30 +755,46 @@ func portalWatchlist(ctx context.Context, profile *addon, viewer Viewer, query s
 }
 
 // portalWatchlistChange adds or removes a title. Only titles in the person's
-// own profile's catalogs can be added.
-func portalWatchlistChange(r *http.Request, profile *addon, viewer Viewer) (saved, failed string) {
+// own profile's catalogs can be added, and a title that is not on the
+// person's own list is not found (404), so another person's list is never
+// touched and its absence is reported plainly.
+func portalWatchlistChange(r *http.Request, profile *addon, viewer Viewer) (saved, failed string, status int) {
 	if profile.watchlist == nil || viewer.ID == "" {
-		return "", "Det kan ikke lade sig gøre lige nu."
+		return "", "Det kan ikke lade sig gøre lige nu.", 0
 	}
 	imdb := r.PostFormValue("imdb")
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
 	if r.PostFormValue("action") == "watch_remove" {
-		if err := profile.watchlist.Remove(ctx, viewer.ID, imdb); err != nil {
-			return "", "Det kunne ikke gemmes lige nu. Prøv igen om lidt."
+		items, err := profile.watchlist.List(ctx, viewer.ID)
+		if err != nil {
+			return "", "Det kunne ikke gemmes lige nu. Prøv igen om lidt.", 0
 		}
-		return "Fjernet fra Min liste.", ""
+		onList := false
+		for _, item := range items {
+			if item.IMDb == imdb {
+				onList = true
+				break
+			}
+		}
+		if !onList {
+			return "", "Titlen står ikke på din liste.", http.StatusNotFound
+		}
+		if err := profile.watchlist.Remove(ctx, viewer.ID, imdb); err != nil {
+			return "", "Det kunne ikke gemmes lige nu. Prøv igen om lidt.", 0
+		}
+		return "Fjernet fra Min liste.", "", 0
 	}
 	item, ok := profile.snapshotTitle(imdb)
 	if !ok || profile.teenOnlyTitles(viewer)[imdb] || !profile.kidsAllowed(target{Kind: item.Type, IMDb: item.ID}) {
-		return "", "Den titel kan ikke gemmes her."
+		return "", "Den titel kan ikke gemmes her.", 0
 	}
 	year, _ := strconv.Atoi(strings.TrimSpace(item.ReleaseInfo))
 	switch err := profile.watchlist.Add(ctx, viewer.ID, WatchItem{IMDb: item.ID, Kind: item.Type, Title: item.Name, Poster: item.Poster, Year: year}); {
 	case errors.Is(err, ErrWatchlistFull):
-		return "", "Listen er fuld. Fjern noget først."
+		return "", "Listen er fuld. Fjern noget først.", 0
 	case err != nil:
-		return "", "Det kunne ikke gemmes lige nu. Prøv igen om lidt."
+		return "", "Det kunne ikke gemmes lige nu. Prøv igen om lidt.", 0
 	}
-	return item.Name + " er gemt på Min liste.", ""
+	return item.Name + " er gemt på Min liste.", "", 0
 }

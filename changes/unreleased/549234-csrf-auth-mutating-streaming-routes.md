@@ -1,0 +1,1 @@
+- Tests: CSRF and access control on the new mutating streaming routes
