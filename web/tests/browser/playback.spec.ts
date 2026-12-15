@@ -340,7 +340,7 @@ test("Afspilning viser flere aktive streams når skjoldet er aktivt", async ({ p
   await expect(page.getByRole("article", { name: "Mor ser Marty Supreme" })).toBeVisible()
   await expect(page.getByRole("article", { name: "Far ser Frost" })).toBeVisible()
   await expect(page.getByText("2 spiller · 1 på pause")).toBeVisible()
-  await expect(page.getByText("12,0 Mbit/s")).toBeVisible()
+  await expect(page.getByText("12 Mbit/s", { exact: true })).toBeVisible()
 })
 
 test("en fejlet afspilning vises i Stream Doctor", async ({ page }) => {
@@ -381,7 +381,7 @@ test("Afspilning passer på en telefon uden vandret rulning", async ({ page }) =
   await mockPlayback(page, { live: [longLive], history: [longHistory], shield: { enabled: true, active: true, live_streams: 1 } })
   await page.goto("/afspilning")
   await expect(page.getByRole("article", { name: `Liv ser ${longLive.title}` })).toBeVisible()
-  await expect(page.getByText("Seneste afspilninger")).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Seneste afspilninger" })).toBeVisible()
   await page.waitForLoadState("networkidle")
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
   expect(overflow, "no horizontal page scrolling").toBeLessThanOrEqual(1)
