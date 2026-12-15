@@ -1,0 +1,1 @@
+- Accessibility: Min side passes axe at phone and desktop size

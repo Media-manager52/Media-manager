@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="da"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">
+<title>Liv · Min side</title><style>
+:root{color-scheme:dark}*{box-sizing:border-box}
+body{margin:0;background:#0b1410 radial-gradient(ellipse at top,#123524 0,#0b1410 60%) no-repeat;color:#e7f2ec;font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh}
+main{max-width:720px;margin:0 auto;padding:28px 18px 60px}
+h1{font-size:1.9rem;line-height:1.2;margin:.2em 0}h2{font-size:1.15rem;margin:0 0 .6em}
+.tag{display:inline-block;padding:2px 10px;border-radius:99px;background:#1d4a33;color:#9fe3bd;font-size:.85rem;font-weight:600}
+section{background:#111f18;border:1px solid #1f3a2b;border-radius:16px;padding:20px;margin:18px 0;box-shadow:0 0 40px #3fbf7f12}
+p{color:#b8cfc2;margin:.4em 0}ol{padding-left:1.2em;color:#b8cfc2}li{margin:.3em 0}
+input[readonly]{width:100%;padding:11px;border:1px solid #2c5a42;border-radius:10px;background:#08100c;color:#e7f2ec;font:13px ui-monospace,monospace;min-height:40px}
+.qr{display:flex;gap:18px;align-items:center;flex-wrap:wrap}.qr svg{width:170px;height:170px;background:#fff;border-radius:12px;padding:8px;flex:none}
+a{color:#8fe0b4}.btn{display:inline-block;margin-top:10px;padding:10px 16px;border-radius:10px;background:#3fbf7f;color:#04140b;font-weight:700;text-decoration:none;border:0;font-size:1rem;cursor:pointer;min-height:40px}
+label{display:block;margin:10px 0 4px;font-weight:600}textarea{width:100%;padding:10px;border-radius:10px;border:1px solid #2c5a42;background:#08100c;color:#e7f2ec;font:inherit}select{width:100%;padding:10px;border-radius:10px;border:1px solid #2c5a42;background:#08100c;color:#e7f2ec;font-size:1rem}
+.ok{background:#16402b;border:1px solid #2f8a5c;color:#c9f5dd;padding:10px 14px;border-radius:10px}.bad{background:#4a1d1d;border:1px solid #8a2f2f;color:#f5c9c9;padding:10px 14px;border-radius:10px}
+ul.w{list-style:none;padding:0;margin:0}ul.w li{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid #1f3a2b}ul.w li:first-child{border-top:0}
+.hist li{justify-content:flex-start;align-items:flex-start;gap:12px}
+.hist .poster{width:44px;height:66px;object-fit:cover;border-radius:6px;flex:none;background:#08100c}
+.hist .body{flex:1;min-width:0;overflow-wrap:anywhere}
+.hist details{margin-top:4px}
+.hist .more{margin-top:6px}
+.muted{color:#86a394;font-size:.9rem}summary{min-height:40px;padding:9px 0}
+</style><main>
+<span class="tag">Voksen</span>
+<h1>Hej Liv</h1>
+<p>Det her er din egen side. Adressen er personlig, så del den ikke med andre.</p>
+
+
+
+<section aria-labelledby="week"><h2 id="week">Din uge</h2>
+<p>Du har set <strong>2 t 30 min</strong> denne uge.</p>
+<p class="muted">Det har du set mest:</p><ul class="w"><li><strong>Frost</strong><span class="muted">2 gange</span></li><li><strong>Bluey</strong><span class="muted">1 gang</span></li></ul>
+</section>
+
+<section aria-labelledby="install"><h2 id="install">Sådan kommer du i gang</h2>
+<ol><li>Åbn <strong>Nuvio</strong> (eller Stremio) på din profil.</li>
+<li>Gå til <strong>Tilføjelser</strong> og vælg at tilføje med en adresse.</li>
+<li>Indsæt adressen herunder, eller scan QR-koden med telefonen.</li></ol>
+<div class="qr"><svg role="img" aria-label="QR-kode med din adresse" viewBox="-2 -2 14 14" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges"><path fill="#000" d="M0 0h1v1h-1z"/></svg><div style="flex:1;min-width:220px"><input aria-label="Din personlige adresse" readonly value="https://stremio.example.test/liv-token/manifest.json">
+<a class="btn" href="stremio://stremio.example.test/liv-token/manifest.json">Åbn i Stremio</a></div></div>
+<p class="muted" style="margin-top:14px">Samlinger til Nuvio (Indstillinger → Samlinger): <input aria-label="Adresse til samlinger" readonly value="https://stremio.example.test/liv-token/collections.json"></p>
+</section>
+
+<section aria-labelledby="settings"><h2 id="settings">Dit tv</h2>
+<p>Så vælger vi de filer, der spiller bedst hos dig. Det gælder alle enheder, der bruger din adresse.</p>
+<form method="post">
+<label for="device">Hvad ser du mest på?</label>
+<select id="device" name="device"><option value="">Automatisk</option><option value="4k">4K-tv</option><option value="hd" selected>HD-tv</option><option value="mobile">Mobil eller tablet</option></select>
+<label for="dv">Kan dit tv vise Dolby Vision?</label>
+<select id="dv" name="dolby_vision"><option value="">Ved ikke</option><option value="yes">Ja</option><option value="no" selected>Nej (vælg det, hvis farverne ser forkerte ud)</option></select>
+<button class="btn" type="submit">Gem</button>
+</form>
+<p class="muted" style="margin-top:12px">Du kan se 2 ting ad gangen.</p>
+</section>
+
+<section aria-labelledby="mylist"><h2 id="mylist">Min liste</h2>
+<p>Gem film og serier, du vil se. De står øverst i Nuvio under "Min liste".</p>
+<form method="get" style="display:flex;gap:8px;margin:10px 0"><label for="q" class="muted" style="position:absolute;left:-9999px">Søg</label><input id="q" name="q" value="" placeholder="Søg efter en titel" style="flex:1;padding:10px;border-radius:10px;border:1px solid #2c5a42;background:#08100c;color:#e7f2ec;font-size:1rem"><button class="btn" style="margin-top:0" type="submit">Søg</button></form>
+
+<ul class="w" aria-label="Min liste"><li><span><strong>Frost</strong> <span class="muted">film · 2013</span></span><form method="post"><input type="hidden" name="action" value="watch_remove"><input type="hidden" name="imdb" value="tt2294629"><button class="btn" style="margin-top:0;padding:6px 12px;background:#2c5a42;color:#e7f2ec" type="submit" aria-label="Fjern Frost fra Min liste">Fjern</button></form></li></ul>
+</section>
+
+<section aria-labelledby="historik"><h2 id="historik">Historik</h2>
+<ul class="w hist" aria-label="Dine seneste afspilninger"><li><div class="body"><strong>Frost</strong> <span class="muted">(2013)</span>
+<div class="muted">Så langt kom du: 1 t 10 min af 1 t 58 min · i dag</div>
+<details><summary class="muted" style="cursor:pointer">Rapportér problem</summary><form method="post" style="margin-top:6px"><input type="hidden" name="action" value="report"><input type="hidden" name="session" value="rec-1">
+<label for="hc-rec-1">Hvad var galt?</label><select id="hc-rec-1" name="category"><option value="danish_audio">Mangler dansk tale</option><option value="wrong_language">Forkert sprog</option><option value="danish_subtitles">Mangler danske undertekster</option><option value="wont_start">Starter ikke</option><option value="stutters">Hakker eller stopper</option><option value="wrong_title">Forkert film eller afsnit</option><option value="poor_quality">Dårlig billedkvalitet</option><option value="other">Andet</option></select>
+<label for="hm-rec-1">Vil du fortælle mere? (valgfrit)</label><textarea id="hm-rec-1" name="message" maxlength="500" rows="2"></textarea>
+<button class="btn" type="submit">Send</button></form></details></div></li><li><div class="body"><strong>Bluey</strong> <span class="muted">(2013)</span>
+<div class="muted">Så langt kom du: 1 t 10 min af 1 t 58 min · i dag</div>
+<details><summary class="muted" style="cursor:pointer">Rapportér problem</summary><form method="post" style="margin-top:6px"><input type="hidden" name="action" value="report"><input type="hidden" name="session" value="rec-2">
+<label for="hc-rec-2">Hvad var galt?</label><select id="hc-rec-2" name="category"><option value="danish_audio">Mangler dansk tale</option><option value="wrong_language">Forkert sprog</option><option value="danish_subtitles">Mangler danske undertekster</option><option value="wont_start">Starter ikke</option><option value="stutters">Hakker eller stopper</option><option value="wrong_title">Forkert film eller afsnit</option><option value="poor_quality">Dårlig billedkvalitet</option><option value="other">Andet</option></select>
+<label for="hm-rec-2">Vil du fortælle mere? (valgfrit)</label><textarea id="hm-rec-2" name="message" maxlength="500" rows="2"></textarea>
+<button class="btn" type="submit">Send</button></form></details></div></li><li><div class="body"><strong>Barnaby</strong> <span class="muted">(2013)</span>
+<div class="muted">Så langt kom du: 1 t 10 min af 1 t 58 min · i dag</div>
+<details><summary class="muted" style="cursor:pointer">Rapportér problem</summary><form method="post" style="margin-top:6px"><input type="hidden" name="action" value="report"><input type="hidden" name="session" value="rec-3">
+<label for="hc-rec-3">Hvad var galt?</label><select id="hc-rec-3" name="category"><option value="danish_audio">Mangler dansk tale</option><option value="wrong_language">Forkert sprog</option><option value="danish_subtitles">Mangler danske undertekster</option><option value="wont_start">Starter ikke</option><option value="stutters">Hakker eller stopper</option><option value="wrong_title">Forkert film eller afsnit</option><option value="poor_quality">Dårlig billedkvalitet</option><option value="other">Andet</option></select>
+<label for="hm-rec-3">Vil du fortælle mere? (valgfrit)</label><textarea id="hm-rec-3" name="message" maxlength="500" rows="2"></textarea>
+<button class="btn" type="submit">Send</button></form></details></div></li><li><div class="body"><strong>Rasmus Klump</strong> <span class="muted">(2013)</span>
+<div class="muted">Så langt kom du: 1 t 10 min af 1 t 58 min · i dag</div>
+<details><summary class="muted" style="cursor:pointer">Rapportér problem</summary><form method="post" style="margin-top:6px"><input type="hidden" name="action" value="report"><input type="hidden" name="session" value="rec-4">
+<label for="hc-rec-4">Hvad var galt?</label><select id="hc-rec-4" name="category"><option value="danish_audio">Mangler dansk tale</option><option value="wrong_language">Forkert sprog</option><option value="danish_subtitles">Mangler danske undertekster</option><option value="wont_start">Starter ikke</option><option value="stutters">Hakker eller stopper</option><option value="wrong_title">Forkert film eller afsnit</option><option value="poor_quality">Dårlig billedkvalitet</option><option value="other">Andet</option></select>
+<label for="hm-rec-4">Vil du fortælle mere? (valgfrit)</label><textarea id="hm-rec-4" name="message" maxlength="500" rows="2"></textarea>
+<button class="btn" type="submit">Send</button></form></details></div></li><li><div class="body"><strong>Bamse</strong> <span class="muted">(2013)</span>
+<div class="muted">Så langt kom du: 1 t 10 min af 1 t 58 min · i dag</div>
+<details><summary class="muted" style="cursor:pointer">Rapportér problem</summary><form method="post" style="margin-top:6px"><input type="hidden" name="action" value="report"><input type="hidden" name="session" value="rec-5">
+<label for="hc-rec-5">Hvad var galt?</label><select id="hc-rec-5" name="category"><option value="danish_audio">Mangler dansk tale</option><option value="wrong_language">Forkert sprog</option><option value="danish_subtitles">Mangler danske undertekster</option><option value="wont_start">Starter ikke</option><option value="stutters">Hakker eller stopper</option><option value="wrong_title">Forkert film eller afsnit</option><option value="poor_quality">Dårlig billedkvalitet</option><option value="other">Andet</option></select>
+<label for="hm-rec-5">Vil du fortælle mere? (valgfrit)</label><textarea id="hm-rec-5" name="message" maxlength="500" rows="2"></textarea>
+<button class="btn" type="submit">Send</button></form></details></div></li></ul>
+<details class="more"><summary class="muted" style="cursor:pointer">Vis flere</summary><ul class="w hist"><li><div class="body"><strong>Pettson</strong> <span class="muted">(2013)</span>
+<div class="muted">Så langt kom du: 1 t 10 min af 1 t 58 min · i dag</div>
+<details><summary class="muted" style="cursor:pointer">Rapportér problem</summary><form method="post" style="margin-top:6px"><input type="hidden" name="action" value="report"><input type="hidden" name="session" value="rec-6">
+<label for="hc-rec-6">Hvad var galt?</label><select id="hc-rec-6" name="category"><option value="danish_audio">Mangler dansk tale</option><option value="wrong_language">Forkert sprog</option><option value="danish_subtitles">Mangler danske undertekster</option><option value="wont_start">Starter ikke</option><option value="stutters">Hakker eller stopper</option><option value="wrong_title">Forkert film eller afsnit</option><option value="poor_quality">Dårlig billedkvalitet</option><option value="other">Andet</option></select>
+<label for="hm-rec-6">Vil du fortælle mere? (valgfrit)</label><textarea id="hm-rec-6" name="message" maxlength="500" rows="2"></textarea>
+<button class="btn" type="submit">Send</button></form></details></div></li><li><div class="body"><strong>Findus</strong> <span class="muted">(2013)</span>
+<div class="muted">Så langt kom du: 1 t 10 min af 1 t 58 min · i dag</div>
+<details><summary class="muted" style="cursor:pointer">Rapportér problem</summary><form method="post" style="margin-top:6px"><input type="hidden" name="action" value="report"><input type="hidden" name="session" value="rec-7">
+<label for="hc-rec-7">Hvad var galt?</label><select id="hc-rec-7" name="category"><option value="danish_audio">Mangler dansk tale</option><option value="wrong_language">Forkert sprog</option><option value="danish_subtitles">Mangler danske undertekster</option><option value="wont_start">Starter ikke</option><option value="stutters">Hakker eller stopper</option><option value="wrong_title">Forkert film eller afsnit</option><option value="poor_quality">Dårlig billedkvalitet</option><option value="other">Andet</option></select>
+<label for="hm-rec-7">Vil du fortælle mere? (valgfrit)</label><textarea id="hm-rec-7" name="message" maxlength="500" rows="2"></textarea>
+<button class="btn" type="submit">Send</button></form></details></div></li></ul></details>
+
+</section>
+
+<section aria-labelledby="watched"><h2 id="watched">Det har du set</h2>
+<ul class="w"><li><div style="flex:1"><div style="display:flex;justify-content:space-between;gap:12px"><span><strong>Frost</strong> <span class="muted">(2013)</span></span><span class="muted">Set · i dag</span></div>
+<details><summary class="muted" style="cursor:pointer">Rapportér et problem</summary><form method="post" style="margin-top:6px"><input type="hidden" name="action" value="report"><input type="hidden" name="session" value="rec-1">
+<label for="c-rec-1">Hvad var galt?</label><select id="c-rec-1" name="category"><option value="danish_audio">Mangler dansk tale</option><option value="wrong_language">Forkert sprog</option><option value="danish_subtitles">Mangler danske undertekster</option><option value="wont_start">Starter ikke</option><option value="stutters">Hakker eller stopper</option><option value="wrong_title">Forkert film eller afsnit</option><option value="poor_quality">Dårlig billedkvalitet</option><option value="other">Andet</option></select>
+<label for="m-rec-1">Vil du fortælle mere? (valgfrit)</label><textarea id="m-rec-1" name="message" maxlength="500" rows="2"></textarea>
+<button class="btn" type="submit">Send</button></form></details></div></li><li><div style="flex:1"><div style="display:flex;justify-content:space-between;gap:12px"><span><strong>Bluey</strong> <span class="muted">sæson 2, afsnit 3</span></span><span class="muted">Påbegyndt · i går</span></div>
+<details><summary class="muted" style="cursor:pointer">Rapportér et problem</summary><form method="post" style="margin-top:6px"><input type="hidden" name="action" value="report"><input type="hidden" name="session" value="rec-2">
+<label for="c-rec-2">Hvad var galt?</label><select id="c-rec-2" name="category"><option value="danish_audio">Mangler dansk tale</option><option value="wrong_language">Forkert sprog</option><option value="danish_subtitles">Mangler danske undertekster</option><option value="wont_start">Starter ikke</option><option value="stutters">Hakker eller stopper</option><option value="wrong_title">Forkert film eller afsnit</option><option value="poor_quality">Dårlig billedkvalitet</option><option value="other">Andet</option></select>
+<label for="m-rec-2">Vil du fortælle mere? (valgfrit)</label><textarea id="m-rec-2" name="message" maxlength="500" rows="2"></textarea>
+<button class="btn" type="submit">Send</button></form></details></div></li></ul>
+
+</section>
+
+<section aria-labelledby="continue"><h2 id="continue">Fortsæt hvor du slap</h2>
+<ul class="w"><li><div style="flex:1"><strong>Bluey</strong> <span class="muted">sæson 2, afsnit 3</span><div class="muted">8 min af 20 min</div></div></li></ul>
+</section>
+<section aria-labelledby="cases"><h2 id="cases">Dine sager</h2><ul class="w"><li><div style="flex:1"><div style="display:flex;justify-content:space-between;gap:12px"><span><strong>Frost</strong> <span class="muted">Mangler dansk tale</span></span><span class="muted">Løst · i går</span></div><p>Rettet nu</p></div></li></ul></section>
+</main></html>
