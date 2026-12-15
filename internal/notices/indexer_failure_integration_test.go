@@ -21,16 +21,21 @@ func TestIndexerFailingNoticeSentOncePerDay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	recentIndexer, err := store.CreateIntegration(ctx, postgres.Integration{Kind: "newznab", Name: "Recently failing indexer", Enabled: true, Config: json.RawMessage(`{"base_url":"https://indexer.invalid/api"}`), SecretRef: "NEWZNAB_TEST_API_KEY"})
+	recentIndexer, err := store.CreateIntegration(ctx, postgres.Integration{Kind: "newznab", Name: "Recently failing indexer", Enabled: true, Config: json.RawMessage(`{"base_url":"https://recent-indexer.invalid/api"}`), SecretRef: "NEWZNAB_TEST_API_KEY"})
 	if err != nil {
 		t.Fatal(err)
 	}
+	for _, id := range []string{failingIndexer.ID.String(), recentIndexer.ID.String()} {
+		if _, err := store.Pool.Exec(ctx, `UPDATE integration_instances SET enabled=true,config=jsonb_set(config,'{mode_verified}','true') WHERE id=$1`, id); err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	now := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
-	if _, err := store.Pool.Exec(ctx, `INSERT INTO indexer_budget_state(indexer_instance_id,minimum_interval_ms,consecutive_failure,failing_since,last_outcome_at,revision,updated_at) VALUES($1,0,3,$2,$2,1,$2)`, failingIndexer.ID.String(), now.Add(-2*time.Hour)); err != nil {
+	if _, err := store.Pool.Exec(ctx, `INSERT INTO indexer_budget_state(indexer_instance_id,minimum_interval_ms,consecutive_failure,last_outcome,last_outcome_at,failing_since,revision,updated_at) VALUES($1,0,3,'failure',$2,$2,1,$2)`, failingIndexer.ID.String(), now.Add(-2*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.Pool.Exec(ctx, `INSERT INTO indexer_budget_state(indexer_instance_id,minimum_interval_ms,consecutive_failure,failing_since,last_outcome_at,revision,updated_at) VALUES($1,0,1,$2,$2,1,$2)`, recentIndexer.ID.String(), now.Add(-30*time.Minute)); err != nil {
+	if _, err := store.Pool.Exec(ctx, `INSERT INTO indexer_budget_state(indexer_instance_id,minimum_interval_ms,consecutive_failure,last_outcome,last_outcome_at,failing_since,revision,updated_at) VALUES($1,0,1,'failure',$2,$2,1,$2)`, recentIndexer.ID.String(), now.Add(-30*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -64,6 +69,9 @@ func TestIndexerFailingNoticeSentOncePerDay(t *testing.T) {
 	}
 
 	now = now.Add(24 * time.Hour)
+	if _, err := store.Pool.Exec(ctx, `UPDATE indexer_budget_state SET failing_since=$2,last_outcome_at=$2,updated_at=$2 WHERE indexer_instance_id=$1`, recentIndexer.ID.String(), now.Add(-30*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
 	if err := service.Send(ctx); err != nil {
 		t.Fatal(err)
 	}

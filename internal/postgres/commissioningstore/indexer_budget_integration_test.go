@@ -13,7 +13,7 @@ func TestSaveIndexerBudgetFailingStreak(t *testing.T) {
 	store, ctx := isolatedCommissioningStore(t)
 	indexerID := uuid.New().String()
 	created := time.Date(2026, 12, 15, 9, 55, 0, 0, time.UTC)
-	if _, err := store.Pool.Exec(ctx, `INSERT INTO integration_instances(id,kind,name,enabled,is_default,config,secret_ref,created_at,updated_at) VALUES($1,'newznab','Budget test indexer',true,false,'{}'::jsonb,'',$2,$2)`, indexerID, created); err != nil {
+	if _, err := store.Pool.Exec(ctx, `INSERT INTO integration_instances(id,kind,name,enabled,is_default,config,secret_ref,created_at,updated_at) VALUES($1,'newznab','Budget test indexer',false,false,'{}'::jsonb,'',$2,$2)`, indexerID, created); err != nil {
 		t.Fatal(err)
 	}
 
