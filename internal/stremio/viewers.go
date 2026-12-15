@@ -438,9 +438,12 @@ type viewerKey struct{}
 // requestViewer is the person (or the shared profile link) a request came
 // through.
 type requestViewer struct {
-	ID                   string
-	Name                 string // "" for the profile's shared link
-	Profile              string
+	ID      string
+	Name    string // "" for the profile's shared link
+	Profile string
+	// ViewerProfile is the person's own profile ("main", "teen" or "kids");
+	// empty on a shared profile link.
+	ViewerProfile        string
 	DolbyVision          string
 	Device               string
 	MaxConcurrentStreams int

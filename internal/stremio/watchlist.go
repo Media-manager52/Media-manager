@@ -3,6 +3,7 @@ package stremio
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"sort"
 	"strconv"
@@ -38,10 +39,73 @@ var ErrWatchlistFull = errors.New("the list is full")
 
 const watchlistCatalogID = "mm-min-liste"
 
-// watchlistManifestRows are the personal rows for a person with a list.
+// watchlistVisibleItems keeps the saved order and drops the titles this
+// viewer's profile may not see (age filter and the Børn teen section).
+func (a *addon) watchlistVisibleItems(viewer requestViewer, items []WatchItem) []WatchItem {
+	hidden := a.teenOnlyForRequest(viewer)
+	visible := make([]WatchItem, 0, len(items))
+	for _, item := range items {
+		if (item.Kind != "movie" && item.Kind != "series") || hidden[item.IMDb] || !a.kidsAllowed(target{IMDb: item.IMDb, Kind: item.Kind}) {
+			continue
+		}
+		visible = append(visible, item)
+	}
+	return visible
+}
+
+// watchlistMeta renders a saved title with the same artwork and fallbacks as
+// the other catalog rows, preferring current snapshot metadata.
+func (a *addon) watchlistMeta(item WatchItem) map[string]any {
+	meta := map[string]any{"id": item.IMDb, "type": item.Kind, "name": item.Title}
+	poster := item.Poster
+	if snap, ok := a.currentSnapshot().Lookup(item.IMDb); ok && (snap.Type == "" || snap.Type == item.Kind) {
+		if snap.Name != "" {
+			meta["name"] = snap.Name
+		}
+		if snap.Poster != "" {
+			poster = snap.Poster
+		}
+		if snap.Background != "" {
+			meta["background"] = snap.Background
+		}
+		if snap.ReleaseInfo != "" {
+			meta["releaseInfo"] = snap.ReleaseInfo
+		}
+		if snap.IMDbRating != nil {
+			meta["imdbRating"] = fmt.Sprintf("%.1f", *snap.IMDbRating)
+		}
+		if len(snap.Genres) > 0 {
+			if translated := translateDanishGenres(snap.Genres); len(translated) > 0 {
+				meta["genres"] = translated
+			} else {
+				meta["genres"] = snap.Genres
+			}
+		}
+		if snap.Description != "" {
+			meta["description"] = snap.Description
+		}
+	}
+	if _, ok := meta["releaseInfo"]; !ok && item.Year > 0 {
+		meta["releaseInfo"] = strconv.Itoa(item.Year)
+	}
+	if poster == "" {
+		poster = "https://images.metahub.space/poster/medium/" + item.IMDb + "/img"
+	}
+	meta["poster"] = poster
+	return meta
+}
+
+// watchlistManifestRows are the personal rows for a person with at least one
+// visible saved title. An empty list shows no row at all.
 func (a *addon) watchlistManifestRows(ctx context.Context) []map[string]any {
 	viewer := viewerFrom(ctx)
 	if a.watchlist == nil || viewer.ID == "" {
+		return nil
+	}
+	queryCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	items, err := a.watchlist.List(queryCtx, viewer.ID)
+	cancel()
+	if err != nil || len(a.watchlistVisibleItems(viewer, items)) == 0 {
 		return nil
 	}
 	return []map[string]any{
@@ -50,7 +114,8 @@ func (a *addon) watchlistManifestRows(ctx context.Context) []map[string]any {
 	}
 }
 
-// watchlistCatalog serves the person's own list as a catalog row.
+// watchlistCatalog serves the person's own list as a catalog row, in the same
+// order as Min side and with the same poster fallbacks as other rows.
 func (a *addon) watchlistCatalog(w http.ResponseWriter, r *http.Request, kind, catalogID string) bool {
 	if catalogID != watchlistCatalogID {
 		return false
@@ -62,18 +127,15 @@ func (a *addon) watchlistCatalog(w http.ResponseWriter, r *http.Request, kind, c
 		items, err := a.watchlist.List(ctx, viewer.ID)
 		cancel()
 		if err == nil {
-			for _, item := range items {
-				if item.Kind != kind || !a.kidsAllowed(target{IMDb: item.IMDb, Kind: item.Kind}) {
+			for _, item := range a.watchlistVisibleItems(viewer, items) {
+				if item.Kind != kind {
 					continue
 				}
-				meta := map[string]any{"id": item.IMDb, "type": item.Kind, "name": item.Title, "poster": item.Poster}
-				if item.Year > 0 {
-					meta["releaseInfo"] = strconv.Itoa(item.Year)
-				}
-				metas = append(metas, meta)
+				metas = append(metas, a.watchlistMeta(item))
 			}
 		}
 	}
+	a.queueTitlePages(r.Context(), kind, metas)
 	writeJSON(w, http.StatusOK, 0, map[string]any{"metas": metas})
 	return true
 }
@@ -130,13 +192,29 @@ func (a *addon) searchProfileTitles(query string, exclude map[string]bool, limit
 	return out
 }
 
-// teenOnly is the set of titles a Børn person must not find or keep.
+// teenOnlyTitles is the set of titles a Børn person must not find or keep.
 func (a *addon) teenOnlyTitles(viewer Viewer) map[string]bool {
-	if !viewer.noTeen() || !a.hasTeen() {
+	return a.teenOnlyForProfile(viewer.Profile)
+}
+
+func (a *addon) teenOnlyForProfile(profile string) map[string]bool {
+	if profile != "kids" || !a.hasTeen() {
 		return nil
 	}
 	_, _, only := newTeenFilter(a, nil).sets()
 	return only
+}
+
+// teenOnlyForRequest applies the Børn teen-section filter while leaving the
+// Unge profile's teen titles visible.
+func (a *addon) teenOnlyForRequest(viewer requestViewer) map[string]bool {
+	if viewer.ViewerProfile != "" && viewer.ViewerProfile != "kids" {
+		return nil
+	}
+	if viewer.Profile != "kids" {
+		return nil
+	}
+	return a.teenOnlyForProfile("kids")
 }
 
 // snapshotTitle finds a title in the profile's catalogs by IMDb id.

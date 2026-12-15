@@ -1,6 +1,7 @@
 package stremio
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -83,6 +84,47 @@ func TestManifestContractKidsTeenAndPersonalViewerProfiles(t *testing.T) {
 			t.Errorf("kids catalog %q is not listed for the teen profile; kids=%v teen=%v", id, kidsIDs, teenIDs)
 		}
 	}
+}
+
+func TestManifestContractMinListeOnlyWhenProfileHasTitles(t *testing.T) {
+	viewers, err := newViewerStoreWithBackend(context.Background(), filepath.Join(t.TempDir(), "viewers.json"), &memoryViewerBackend{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	adult, err := viewers.add("Voksen", "main", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	child, err := viewers.add("Barn", "kids", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := &memoryWatchlist{items: map[string][]WatchItem{}}
+	kids := newTeenKidsAddon(t)
+	kids.watchlist = list
+	server := newViewerLinksServer(t, viewers, nil, kids)
+
+	read := func(wantListe bool, token, who string) {
+		t.Helper()
+		manifest, _ := fetchManifest(t, server.URL+"/"+token+"/manifest.json")
+		validateManifestContract(t, manifest)
+		if got := contractCatalogIDs(t, manifest)[watchlistCatalogID]; got != wantListe {
+			t.Errorf("%s: Min liste listed = %v, want %v (catalogs %v)", who, got, wantListe, contractCatalogIDs(t, manifest))
+		}
+	}
+	read(false, adult.Token, "adult empty")
+	read(false, child.Token, "Børn empty")
+
+	if err := list.Add(context.Background(), adult.ID, WatchItem{IMDb: "tt0133093", Kind: "movie", Title: "The Matrix", Year: 1999}); err != nil {
+		t.Fatal(err)
+	}
+	read(true, adult.Token, "adult with a title")
+	read(false, child.Token, "Børn still empty")
+
+	if err := list.Add(context.Background(), child.ID, WatchItem{IMDb: "tt0000001", Kind: "movie", Title: "Rasmus Klump", Year: 2026}); err != nil {
+		t.Fatal(err)
+	}
+	read(true, child.Token, "Børn with a title")
 }
 
 func TestManifestContractRefusesExpiredGuestPassAndUnknownTokens(t *testing.T) {

@@ -1,0 +1,1 @@
+- Nuvio/Stremio catalog row for each profile's Min liste

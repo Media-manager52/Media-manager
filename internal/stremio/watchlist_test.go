@@ -313,3 +313,85 @@ func TestRenamedViewerKeepsMinListeInManifestAndCatalog(t *testing.T) {
 		t.Fatalf("catalog after rename = %s", body)
 	}
 }
+
+func TestMinListeHandlerKeepsOrderFiltersAgeAndInvalidatesETag(t *testing.T) {
+	viewers, err := newViewerStoreWithBackend(context.Background(), filepath.Join(t.TempDir(), "viewers.json"), &memoryViewerBackend{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	adult, err := viewers.add("Voksen", "main", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	child, err := viewers.add("Barn", "kids", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := &memoryWatchlist{items: map[string][]WatchItem{
+		adult.ID: {
+			{IMDb: "tt0000003", Kind: "movie", Title: "Third", Year: 2003},
+			{IMDb: "tt0000001", Kind: "movie", Title: "First", Year: 2001},
+			{IMDb: "tt0000002", Kind: "movie", Title: "Second", Year: 2002},
+		},
+		child.ID: {
+			{IMDb: "tt0388595", Kind: "series", Title: "Extreme Makeover: Home Edition", Year: 2003},
+			{IMDb: "tt0133093", Kind: "movie", Title: "The Matrix", Year: 1999},
+			{IMDb: "tt0000001", Kind: "movie", Title: "Rasmus Klump", Year: 2026},
+		},
+	}}
+	kids := newTeenKidsAddon(t)
+	kids.watchlist = list
+	server := newViewerLinksServer(t, viewers, nil, kids)
+
+	// The person's Min side order is preserved, and an empty poster gets the
+	// same metahub fallback as the other catalog rows.
+	catalogURL := server.URL + "/" + adult.Token + "/catalog/movie/" + watchlistCatalogID + ".json"
+	response, body := get(t, catalogURL)
+	etag := response.Header.Get("ETag")
+	if response.StatusCode != http.StatusOK || etag == "" {
+		t.Fatalf("catalog: status %d etag %q body %s", response.StatusCode, etag, body)
+	}
+	var payload struct {
+		Metas []map[string]any `json:"metas"`
+	}
+	if err := json.Unmarshal([]byte(body), &payload); err != nil {
+		t.Fatal(err)
+	}
+	ids := []string{}
+	for _, meta := range payload.Metas {
+		ids = append(ids, meta["id"].(string))
+	}
+	if got := strings.Join(ids, ","); got != "tt0000003,tt0000001,tt0000002" {
+		t.Fatalf("order = %s", got)
+	}
+	if got := payload.Metas[0]["poster"]; got != "https://images.metahub.space/poster/medium/tt0000003/img" {
+		t.Fatalf("fallback poster = %v", got)
+	}
+
+	// A watchlist write changes the row and its ETag; the old ETag is no
+	// longer answered with 304.
+	if err := list.Add(context.Background(), adult.ID, WatchItem{IMDb: "tt0000004", Kind: "movie", Title: "Newest", Year: 2024}); err != nil {
+		t.Fatal(err)
+	}
+	response, body = get(t, catalogURL, "If-None-Match", etag)
+	if response.StatusCode != http.StatusOK || response.Header.Get("ETag") == "" || response.Header.Get("ETag") == etag {
+		t.Fatalf("after write: status %d etag %q old %q", response.StatusCode, response.Header.Get("ETag"), etag)
+	}
+	if !strings.HasPrefix(body, `{"metas":[{"id":"tt0000004"`) {
+		t.Fatalf("new item not first: %s", body)
+	}
+
+	// Børn never sees teen-only or adult titles; its remaining movie shows.
+	_, body = get(t, server.URL+"/"+child.Token+"/catalog/movie/"+watchlistCatalogID+".json")
+	if !strings.Contains(body, `"id":"tt0000001"`) || strings.Contains(body, "tt0388595") || strings.Contains(body, "tt0133093") {
+		t.Fatalf("Børn movie row = %s", body)
+	}
+	_, body = get(t, server.URL+"/"+child.Token+"/catalog/series/"+watchlistCatalogID+".json")
+	if strings.Contains(body, "tt0388595") || strings.Contains(body, "tt0133093") || strings.Contains(body, "tt0000001") {
+		t.Fatalf("Børn series row = %s", body)
+	}
+	_, body = get(t, server.URL+"/"+adult.Token+"/catalog/series/"+watchlistCatalogID+".json")
+	if strings.Contains(body, "tt0388595") || strings.Contains(body, "tt0133093") {
+		t.Fatalf("adult series row = %s", body)
+	}
+}

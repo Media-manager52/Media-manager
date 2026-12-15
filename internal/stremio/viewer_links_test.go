@@ -16,6 +16,7 @@ func newViewerLinksServer(t *testing.T, viewers *viewerStore, tracker *playbackT
 	t.Helper()
 	kids.cfg.AddonToken = kidsTestToken
 	owner := newAddon(config{AddonToken: testToken, PublicBaseURL: "https://owner.example.test", AltMountRoot: kids.cfg.AltMountRoot}, kids.mm, cinemeta{})
+	owner.watchlist = kids.watchlist
 	handler, err := newProfileHandler(viewers, tracker, owner, kids)
 	if err != nil {
 		t.Fatal(err)
