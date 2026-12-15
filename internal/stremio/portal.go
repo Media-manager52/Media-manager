@@ -36,6 +36,10 @@ type portalWatch struct {
 	Done                    bool
 }
 
+type portalContinue struct {
+	Title, Detail, Progress string
+}
+
 type portalTitle struct {
 	IMDb, Title, Detail, Poster string
 	Saved                       bool
@@ -55,6 +59,7 @@ type portalView struct {
 	MaxStreams                                 int
 	Ends                                       string
 	Watches                                    []portalWatch
+	Continue                                   []portalContinue
 	HistoryDays                                int
 	CanReport                                  bool
 	Categories                                 []struct{ Code, Label string }
@@ -126,6 +131,10 @@ ul.w{list-style:none;padding:0;margin:0}ul.w li{display:flex;justify-content:spa
 <button class="btn" type="submit">Send</button></form></details>{{end}}</div></li>{{end}}</ul>
 {{else}}<p>Du har ikke set noget de sidste {{.HistoryDays}} dage.</p>{{end}}
 </section>
+
+{{if .Continue}}<section aria-labelledby="continue"><h2 id="continue">Fortsæt hvor du slap</h2>
+<ul class="w">{{range .Continue}}<li><div style="flex:1"><strong>{{.Title}}</strong>{{if .Detail}} <span class="muted">{{.Detail}}</span>{{end}}<div class="muted">{{.Progress}}</div></div></li>{{end}}</ul>
+</section>{{end}}
 {{if .Cases}}<section aria-labelledby="cases"><h2 id="cases">Dine sager</h2><ul class="w">{{range .Cases}}<li><div style="flex:1"><div style="display:flex;justify-content:space-between;gap:12px"><span><strong>{{.Title}}</strong> <span class="muted">{{.Category}}</span></span><span class="muted">{{if .Resolved}}Løst{{else}}Vi kigger på det{{end}} · {{.When}}</span></div>{{if .Reply}}<p>{{.Reply}}</p>{{end}}</div></li>{{end}}</ul></section>{{end}}
 </main></html>`))
 
@@ -177,7 +186,9 @@ func servePortal(w http.ResponseWriter, r *http.Request, viewers *viewerStore, t
 		view.CollectionsURL = base + "/collections.json"
 	}
 	if tracker != nil {
-		view.Watches = portalWatches(tracker, viewer, time.Now())
+		now := time.Now()
+		view.Watches = portalWatches(tracker, viewer, now)
+		view.Continue = portalContinueItems(tracker, viewer, now)
 	}
 	if profile.watchlist != nil {
 		view.CanList = true
@@ -230,18 +241,99 @@ func portalWatches(tracker *playbackTracker, viewer Viewer, now time.Time) []por
 		}
 		seen[key] = true
 		watch := portalWatch{ID: portalSessionID(s), Title: s.Title, When: danishDay(s.LastActivity, now)}
-		if s.Season > 0 || s.Episode > 0 {
-			watch.Detail = fmt.Sprintf("sæson %d, afsnit %d", s.Season, s.Episode)
-		} else if s.Year > 0 {
-			watch.Detail = fmt.Sprintf("(%d)", s.Year)
-		}
-		watch.Done = s.SizeBytes > 0 && s.PositionBytes*10 >= s.SizeBytes*9
+		watch.Detail = playbackDetail(s)
+		watch.Done = playbackFinished(s)
 		watches = append(watches, watch)
 		if len(watches) == 40 {
 			break
 		}
 	}
 	return watches
+}
+
+func playbackFinished(s PlaybackSession) bool {
+	return s.SizeBytes > 0 && s.PositionBytes*10 >= s.SizeBytes*9
+}
+
+func playbackDetail(s PlaybackSession) string {
+	if s.Season > 0 || s.Episode > 0 {
+		return fmt.Sprintf("sæson %d, afsnit %d", s.Season, s.Episode)
+	}
+	if s.Year > 0 {
+		return fmt.Sprintf("(%d)", s.Year)
+	}
+	return ""
+}
+
+// portalContinueItems lists titles the person started in the last days but
+// did not finish, newest first, with how far they got.
+func portalContinueItems(tracker *playbackTracker, viewer Viewer, now time.Time) []portalContinue {
+	live, history := tracker.snapshot()
+	sessions := append(append([]PlaybackSession(nil), live...), history...)
+	sort.SliceStable(sessions, func(i, j int) bool { return sessions[i].LastActivity.After(sessions[j].LastActivity) })
+	since := now.Add(-portalHistoryDays * 24 * time.Hour)
+	seen := map[string]bool{}
+	var items []portalContinue
+	for _, s := range sessions {
+		if s.Title == "" || s.LastActivity.Before(since) || !s.belongsTo(viewer.ID, viewer.Name) {
+			continue
+		}
+		key := fmt.Sprintf("%s|%s|%d|%d", s.IMDb, s.Title, s.Season, s.Episode)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		if playbackFinished(s) || s.PositionBytes <= 0 {
+			continue
+		}
+		progress := playbackProgressText(s)
+		if progress == "" {
+			continue
+		}
+		items = append(items, portalContinue{Title: s.Title, Detail: playbackDetail(s), Progress: progress})
+		if len(items) == 10 {
+			break
+		}
+	}
+	return items
+}
+
+func playbackProgressText(s PlaybackSession) string {
+	if s.SizeBytes <= 0 || s.PositionBytes <= 0 {
+		return ""
+	}
+	if s.DurationSeconds > 0 {
+		total := int64(s.DurationSeconds)
+		if total < 60 {
+			return "under 1 min"
+		}
+		watched := total * s.PositionBytes / s.SizeBytes
+		if watched < 60 {
+			return "lige startet af " + danishDuration(total)
+		}
+		return danishDuration(watched) + " af " + danishDuration(total)
+	}
+	percent := s.PositionBytes * 100 / s.SizeBytes
+	if percent > 100 {
+		percent = 100
+	}
+	return fmt.Sprintf("%d %% set", percent)
+}
+
+func danishDuration(seconds int64) string {
+	if seconds < 60 {
+		return "under 1 min"
+	}
+	minutes := seconds / 60
+	hours := minutes / 60
+	rem := minutes % 60
+	if hours == 0 {
+		return fmt.Sprintf("%d min", minutes)
+	}
+	if rem == 0 {
+		return fmt.Sprintf("%d t", hours)
+	}
+	return fmt.Sprintf("%d t %d min", hours, rem)
 }
 
 var danishMonths = []string{"jan.", "feb.", "mar.", "apr.", "maj", "jun.", "jul.", "aug.", "sep.", "okt.", "nov.", "dec."}

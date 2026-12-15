@@ -111,6 +111,53 @@ func TestPortalWatchesListsOwnRecentTitlesOnce(t *testing.T) {
 	}
 }
 
+func TestPortalContinueListsUnfinishedRecentTitles(t *testing.T) {
+	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+	tracker := newPlaybackTracker("")
+	tracker.history = []PlaybackSession{
+		{ViewerID: "liv", Viewer: "Liv", Title: "Frost", Year: 2013, IMDb: "tt1", SizeBytes: 100, PositionBytes: 36, DurationSeconds: 7080, LastActivity: now.Add(-time.Hour)},
+		{ViewerID: "liv", Viewer: "Liv", Title: "Frost", Year: 2013, IMDb: "tt1", SizeBytes: 100, PositionBytes: 10, DurationSeconds: 7080, LastActivity: now.Add(-5 * time.Hour)},
+		{ViewerID: "liv", Viewer: "Liv", Title: "Bluey", Season: 2, Episode: 3, IMDb: "tt2", SizeBytes: 100, PositionBytes: 50, DurationSeconds: 600, LastActivity: now.Add(-26 * time.Hour)},
+		{ViewerID: "liv", Viewer: "Liv", Title: "Færdig", IMDb: "tt3", SizeBytes: 100, PositionBytes: 95, DurationSeconds: 6000, LastActivity: now.Add(-2 * time.Hour)},
+		{ViewerID: "other", Viewer: "Far", Title: "Hemmelig", IMDb: "tt4", SizeBytes: 100, PositionBytes: 10, DurationSeconds: 6000, LastActivity: now.Add(-time.Hour)},
+		{ViewerID: "liv", Viewer: "Liv", Title: "Gammel", IMDb: "tt5", SizeBytes: 100, PositionBytes: 10, DurationSeconds: 6000, LastActivity: now.AddDate(0, 0, -40)},
+		{ViewerID: "liv", Viewer: "Liv", Title: "Uden fremskridt", IMDb: "tt6", SizeBytes: 100, PositionBytes: 0, DurationSeconds: 6000, LastActivity: now.Add(-time.Hour)},
+	}
+	items := portalContinueItems(tracker, Viewer{ID: "liv", Name: "Liv"}, now)
+	if len(items) != 2 {
+		t.Fatalf("continue = %+v", items)
+	}
+	if items[0].Title != "Frost" || items[0].Detail != "(2013)" || items[0].Progress != "42 min af 1 t 58 min" {
+		t.Fatalf("first = %+v", items[0])
+	}
+	if items[1].Title != "Bluey" || items[1].Detail != "sæson 2, afsnit 3" || items[1].Progress != "5 min af 10 min" {
+		t.Fatalf("second = %+v", items[1])
+	}
+}
+
+func TestPortalContinueSectionShowsProgress(t *testing.T) {
+	viewers := newViewerStore(filepath.Join(t.TempDir(), "viewers.json"))
+	liv, err := viewers.add("Liv", "main", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tracker := newPlaybackTracker("")
+	now := time.Now()
+	tracker.history = []PlaybackSession{{
+		RecordID: "rec-frost", ViewerID: liv.ID, Viewer: "Liv", Profile: "main", Kind: "movie", Title: "Frost", Year: 2013, IMDb: "tt2294629",
+		SizeBytes: 100, PositionBytes: 36, DurationSeconds: 7080, LastActivity: now.Add(-time.Hour),
+	}}
+	request := httptest.NewRequest(http.MethodGet, "https://kids.example.test/"+liv.Token+"/min-side", nil)
+	recorder := httptest.NewRecorder()
+	servePortal(recorder, request, viewers, tracker, liv, &addon{cfg: config{PublicBaseURL: "https://kids.example.test"}}, liv.Token)
+	body := recorder.Body.String()
+	for _, want := range []string{"Fortsæt hvor du slap", "Frost", "42 min af 1 t 58 min"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("page lacks %q", want)
+		}
+	}
+}
+
 type fakeSupport struct {
 	reports []SupportReport
 	actions []SupportAction
