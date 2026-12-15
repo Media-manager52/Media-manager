@@ -90,7 +90,8 @@ func FuzzUsenetReleaseNamePresentation(f *testing.F) {
 		if subtitle != r.subtitleLabel() {
 			t.Fatalf("subtitleLabel is not deterministic for %q", title)
 		}
-		if hasDanishSubtitleTag(title) != hasDanishSubtitleTag(title) {
+		danishTag := hasDanishSubtitleTag(title)
+		if danishTag != hasDanishSubtitleTag(title) {
 			t.Fatalf("hasDanishSubtitleTag is not deterministic for %q", title)
 		}
 
