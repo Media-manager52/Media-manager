@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 	"uuid"
@@ -63,6 +64,9 @@ func TestRelocateWorkflowLinksMovesSymlinkAndRecordsRoot(t *testing.T) {
 	}
 	if err := os.Symlink("/mnt/altmount/old/Old.da.srt", filepath.Join(rootA.DestinationRoot, subtitleRelative)); err != nil {
 		t.Fatal(err)
+	}
+	if summary, err := fixture.store.WorkflowSummary(ctx, uuid.MustParse(workflowID)); err != nil || !summary.RelocateLinksAllowed {
+		t.Fatalf("safe relocation not offered: allowed=%v reason=%q err=%v", summary.RelocateLinksAllowed, summary.RelocateLinksReason, err)
 	}
 
 	moved, err := fixture.store.RelocateWorkflowLinks(ctx, uuid.MustParse(workflowID), rootB.ID, time.Now().UTC())
@@ -127,6 +131,9 @@ func TestRelocateWorkflowLinksKeepsScheduledSearch(t *testing.T) {
 	if before == 0 {
 		t.Fatal("fixture has no pending event at the current revision")
 	}
+	if summary, err := fixture.store.WorkflowSummary(ctx, created[0].ID); err != nil || !summary.RelocateLinksAllowed {
+		t.Fatalf("open workflow relocation not offered: allowed=%v reason=%q err=%v", summary.RelocateLinksAllowed, summary.RelocateLinksReason, err)
+	}
 	if _, err := fixture.store.RelocateWorkflowLinks(ctx, created[0].ID, rootB.ID, time.Now().UTC()); err != nil {
 		t.Fatal(err)
 	}
@@ -135,6 +142,59 @@ func TestRelocateWorkflowLinksKeepsScheduledSearch(t *testing.T) {
 	}
 	if root := fixture.count(t, `SELECT count(*) FROM workflows WHERE id=$1 AND root_id=$2`, workflowID, rootB.ID.String()); root != 1 {
 		t.Fatal("workflow root was not updated")
+	}
+}
+
+// TestWorkflowSummaryRelocateFollowsTheSafetyGates proves the read model
+// offers relocate-links only when the write path can actually move something:
+// another matching enabled root, no unconfirmed link, and - once finished -
+// a current published link to move.
+func TestWorkflowSummaryRelocateFollowsTheSafetyGates(t *testing.T) {
+	fixture := newFailureRecoveryFixture(t)
+	ctx := fixture.ctx
+	now := time.Now().UTC()
+	rootB, err := fixture.store.CreateLibraryRoot(ctx, LibraryRoot{MediaKind: catalog.KindMovie, Name: "Summary B", DestinationRoot: t.TempDir(), PlexVisibleRoot: "/media/Summary B", SourceVisibleRoot: "/mnt/altmount", PlexInstanceID: &fixture.plex.ID, PlexLibraryID: "76", Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	open := fixture.newMovieWorkflow(t, "Relocate Summary Open", "900907")
+	if summary, err := fixture.store.WorkflowSummary(ctx, open.ID); err != nil || !summary.RelocateLinksAllowed {
+		t.Fatalf("open workflow with another matching root not offered: allowed=%v reason=%q err=%v", summary.RelocateLinksAllowed, summary.RelocateLinksReason, err)
+	}
+	no := false
+	if _, err := fixture.store.UpdateLibraryRoot(ctx, rootB.ID, LibraryRootPatch{Enabled: &no}, now); err != nil {
+		t.Fatal(err)
+	}
+	if summary, err := fixture.store.WorkflowSummary(ctx, open.ID); err != nil || summary.RelocateLinksAllowed || !strings.Contains(summary.RelocateLinksReason, "No other enabled library folder") {
+		t.Fatalf("relocation without another root: allowed=%v reason=%q err=%v", summary.RelocateLinksAllowed, summary.RelocateLinksReason, err)
+	}
+	yes := true
+	if _, err := fixture.store.UpdateLibraryRoot(ctx, rootB.ID, LibraryRootPatch{Enabled: &yes}, now); err != nil {
+		t.Fatal(err)
+	}
+	item := fixture.movieItem(t, "Relocate Summary Published", "900908")
+	if _, err := fixture.store.CreateManualMedia(ctx, item, fixture.root.ID, fixture.profile.ID, fixture.altMount.ID, nil, false, "test"); err != nil {
+		t.Fatal(err)
+	}
+	versionID := seedCurrentSubtitleVersion(t, ctx, fixture.store, item.ID, fixture.root.ID, fixture.profile.ID, fixture.altMount.ID, fixture.indexer.ID)
+	var publishedID string
+	if err := fixture.store.Pool.QueryRow(ctx, `SELECT workflow_id::text FROM library_link_versions WHERE id=$1`, versionID.String()).Scan(&publishedID); err != nil {
+		t.Fatal(err)
+	}
+	if summary, err := fixture.store.WorkflowSummary(ctx, uuid.MustParse(publishedID)); err != nil || !summary.RelocateLinksAllowed {
+		t.Fatalf("published workflow with current link not offered: allowed=%v reason=%q err=%v", summary.RelocateLinksAllowed, summary.RelocateLinksReason, err)
+	}
+	if _, err := fixture.store.Pool.Exec(ctx, `UPDATE library_link_versions SET state='publishing' WHERE id=$1`, versionID.String()); err != nil {
+		t.Fatal(err)
+	}
+	if summary, err := fixture.store.WorkflowSummary(ctx, uuid.MustParse(publishedID)); err != nil || summary.RelocateLinksAllowed || !strings.Contains(summary.RelocateLinksReason, "awaiting Plex confirmation") {
+		t.Fatalf("relocation while Plex is unconfirmed: allowed=%v reason=%q err=%v", summary.RelocateLinksAllowed, summary.RelocateLinksReason, err)
+	}
+	if _, err := fixture.store.Pool.Exec(ctx, `UPDATE library_link_versions SET state='displaced' WHERE id=$1`, versionID.String()); err != nil {
+		t.Fatal(err)
+	}
+	if summary, err := fixture.store.WorkflowSummary(ctx, uuid.MustParse(publishedID)); err != nil || summary.RelocateLinksAllowed || !strings.Contains(summary.RelocateLinksReason, "finished workflows with published links") {
+		t.Fatalf("relocation of a finished workflow without current links: allowed=%v reason=%q err=%v", summary.RelocateLinksAllowed, summary.RelocateLinksReason, err)
 	}
 }
 

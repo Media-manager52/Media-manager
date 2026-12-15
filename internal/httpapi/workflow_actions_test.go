@@ -33,9 +33,10 @@ func TestWorkflowActionsFollowTheReadModel(t *testing.T) {
 		available []string
 	}{
 		{"held searchable", postgres.WorkflowSummary{State: workflows.StateHeld, SearchAllowed: true, RoundState: "open"}, []string{"search", "cancel"}},
-		{"exhausted, discovery waiting", postgres.WorkflowSummary{State: workflows.StateWaiting, RoundState: "exhausted", RetryDiscoveryState: "waiting", RetainedOutputLimit: 8, RetainedOutputCount: 2, SearchBlockedReason: "The round is exhausted"}, []string{"discover", "open_round_from_known", "cancel", "revive_rejected_archives"}},
-		{"exhausted, new release ready", postgres.WorkflowSummary{State: workflows.StateWaiting, RoundState: "exhausted", RetryDiscoveryState: "ready", NewReleaseReady: true, OpenNextRoundAllowed: true, RetainedOutputLimit: 8}, []string{"open_next_round", "open_round_from_known", "cancel", "revive_rejected_archives"}},
-		{"retained limit reached", postgres.WorkflowSummary{State: workflows.StateWaiting, RoundState: "exhausted", RetryDiscoveryState: "waiting", RetainedOutputLimit: 8, RetainedOutputCount: 8}, []string{"discover", "cancel", "revive_rejected_archives"}},
+		{"exhausted, discovery waiting", postgres.WorkflowSummary{State: workflows.StateWaiting, RoundState: "exhausted", RetryDiscoveryState: "waiting", RetainedOutputLimit: 8, RetainedOutputCount: 2, RevivableArchiveRejections: 1, SearchBlockedReason: "The round is exhausted"}, []string{"discover", "open_round_from_known", "cancel", "revive_rejected_archives"}},
+		{"exhausted, no archive rejection", postgres.WorkflowSummary{State: workflows.StateWaiting, RoundState: "exhausted", RetryDiscoveryState: "waiting", RetainedOutputLimit: 8, RetainedOutputCount: 2, SearchBlockedReason: "The round is exhausted"}, []string{"discover", "open_round_from_known", "cancel"}},
+		{"exhausted, new release ready", postgres.WorkflowSummary{State: workflows.StateWaiting, RoundState: "exhausted", RetryDiscoveryState: "ready", NewReleaseReady: true, OpenNextRoundAllowed: true, RetainedOutputLimit: 8, RevivableArchiveRejections: 2}, []string{"open_next_round", "open_round_from_known", "cancel", "revive_rejected_archives"}},
+		{"retained limit reached", postgres.WorkflowSummary{State: workflows.StateWaiting, RoundState: "exhausted", RetryDiscoveryState: "waiting", RetainedOutputLimit: 8, RetainedOutputCount: 8, RevivableArchiveRejections: 1}, []string{"discover", "cancel", "revive_rejected_archives"}},
 		{"retained cap reached", postgres.WorkflowSummary{State: workflows.StateNeedsAttention, AttentionCode: "retained_failed_output_limit", SearchAllowed: true, RoundState: "open", RetainedOutputLimit: 8, RetainedOutputCount: 8}, []string{"cancel"}},
 		{"AltMount attention", postgres.WorkflowSummary{State: workflows.StateNeedsAttention, AttentionCode: "altmount_job_attention", SearchBlockedReason: "Recover the current AltMount job"}, []string{"reconcile_altmount", "cancel"}},
 		{"AltMount attention with active job", postgres.WorkflowSummary{State: workflows.StateNeedsAttention, AttentionCode: "altmount_job_attention", ActiveAltMountJob: true}, []string{"reconcile_altmount"}},
@@ -67,6 +68,23 @@ func TestWorkflowActionsFollowTheReadModel(t *testing.T) {
 	retry, _ := actionByName(workflowActions(postgres.WorkflowSummary{ID: id, State: workflows.StateNeedsAttention, Revision: 14, AccessRejectedCandidateID: &candidate}), "retry_access_rejected_release")
 	if retry.Body["candidate_id"] != candidate.String() || retry.Body["revision"] != uint64(14) {
 		t.Fatal("access retry body not ready to send", retry.Body)
+	}
+	jobs := uuid.MustParse("01a0efe4-23da-7b2a-8f7c-68e38db97dd8")
+	reverify, _ := actionByName(workflowActions(postgres.WorkflowSummary{ID: id, State: workflows.StateWaiting, RoundState: "exhausted", RetryDiscoveryState: "waiting", RetainedOutputLimit: 8, ReverifyRetainedJobID: &jobs}), "reverify_retained_output")
+	if !reverify.Available || reverify.Body["job_id"] != jobs.String() {
+		t.Fatal("retained subtitle reverification body not ready to send", reverify)
+	}
+	reinspect, _ := actionByName(workflowActions(postgres.WorkflowSummary{ID: id, State: workflows.StateWaiting, RoundState: "exhausted", RetryDiscoveryState: "waiting", RetainedOutputLimit: 8, ReinspectRetainedMovieJobID: &jobs}), "reinspect_retained_movie")
+	if !reinspect.Available || reinspect.Body["job_id"] != jobs.String() {
+		t.Fatal("retained movie reinspection body not ready to send", reinspect)
+	}
+	relocate, _ := actionByName(workflowActions(postgres.WorkflowSummary{ID: id, State: workflows.StatePlexConfirmed, RelocateLinksAllowed: true}), "relocate_links")
+	if !relocate.Available || relocate.Body != nil {
+		t.Fatal("relocation should be offered and let the owner pick the destination root", relocate)
+	}
+	blockedRelocate, _ := actionByName(workflowActions(postgres.WorkflowSummary{ID: id, State: workflows.StateQueued, RelocateLinksReason: "Workflow has an in-flight acquisition or publication; relocate after it settles."}), "relocate_links")
+	if blockedRelocate.Available || blockedRelocate.Reason == "" {
+		t.Fatal("relocation in flight should be unavailable with a reason", blockedRelocate)
 	}
 	adopted, _ := actionByName(workflowActions(postgres.WorkflowSummary{ID: id, State: workflows.StateMonitored, SearchAllowed: true, AdoptedReplacementConfirmationRequired: true}), "search")
 	if adopted.Confirmation != postgres.AdoptedReplacementConfirmation || adopted.Body != nil {

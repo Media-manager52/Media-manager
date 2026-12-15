@@ -11,6 +11,26 @@ import (
 	"github.com/media-manager/media-manager/internal/packs"
 )
 
+// retainedMovieInspectionSQL is the read-side eligibility predicate for one
+// ambiguous movie job whose round exhausted. The aliases are workflow, media,
+// profile, job and round. RequestRetainedMovieInspection re-checks the same
+// facts under lock; the workflow summary shares this string so the offered
+// owner action can never drift from the write path.
+func retainedMovieInspectionSQL() string {
+	return `workflow.state='waiting' AND workflow.terminal_at IS NULL AND media.kind='movie' AND profile.enabled
+		AND workflow.grab_attempt_id IS NULL AND round.state='exhausted' AND ` + roundPolicyCurrentSQL("round", "profile") + `
+		AND job.workflow_id=workflow.id AND job.state='needs_attention' AND job.error_code='movie_primary_ambiguous' AND job.acquisition_closed_at IS NOT NULL
+		AND job.round_slot=round.attempt_limit_snapshot
+		AND NOT EXISTS(SELECT 1 FROM acquisition_rounds newer WHERE newer.workflow_id=workflow.id AND newer.round_ordinal>round.round_ordinal)
+		AND NOT EXISTS(SELECT 1 FROM altmount_jobs newer WHERE newer.workflow_id=workflow.id AND newer.attempt_generation>job.attempt_generation)
+		AND EXISTS(SELECT 1 FROM altmount_output_inventories inventory JOIN altmount_output_assets asset ON asset.inventory_id=inventory.id WHERE inventory.job_id=job.id)
+		AND NOT EXISTS(SELECT 1 FROM subtitle_verifications verification WHERE verification.altmount_job_id=job.id)
+		AND NOT EXISTS(SELECT 1 FROM audit_events audit WHERE audit.action='output.movie_reinspection_requested' AND audit.aggregate_type='altmount_job' AND audit.aggregate_id=job.id)
+		AND NOT EXISTS(SELECT 1 FROM altmount_jobs active WHERE active.workflow_id=workflow.id AND active.state IN ('intent','submitting','transport_unknown','queued','processing','streaming_ready','cancel_requested'))
+		AND NOT EXISTS(SELECT 1 FROM library_link_versions version JOIN workflows published ON published.id=version.workflow_id WHERE published.media_id=workflow.media_id AND published.variant=workflow.variant AND published.edition=workflow.edition AND version.state='current')
+		AND NOT EXISTS(SELECT 1 FROM library_link_versions version WHERE version.workflow_id=workflow.id)`
+}
+
 // RequestRetainedMovieInspection authorizes one inspection of the last failed
 // movie inventory after its round exhausted. It creates no job or acquisition
 // round and preserves exclusions and the original frozen inventory.
@@ -23,22 +43,11 @@ func (store *Store) RequestRetainedMovieInspection(ctx context.Context, workflow
 	var revision int64
 	var candidateText string
 	err = tx.QueryRow(ctx, `SELECT workflow.revision,job.candidate_id::text
-		FROM workflows workflow JOIN media_items media ON media.id=workflow.media_id AND media.kind='movie'
-		JOIN quality_profiles profile ON profile.id=workflow.quality_profile_id AND profile.enabled
+		FROM workflows workflow JOIN media_items media ON media.id=workflow.media_id
+		JOIN quality_profiles profile ON profile.id=workflow.quality_profile_id
 		JOIN altmount_jobs job ON job.workflow_id=workflow.id AND job.id=$2
 		JOIN acquisition_rounds round ON round.id=job.round_id AND round.workflow_id=workflow.id
-		WHERE workflow.id=$1 AND workflow.state='waiting' AND workflow.terminal_at IS NULL
-		 AND workflow.grab_attempt_id IS NULL AND round.state='exhausted' AND `+roundPolicyCurrentSQL("round", "profile")+`
-		 AND job.state='needs_attention' AND job.error_code='movie_primary_ambiguous' AND job.acquisition_closed_at IS NOT NULL
-		 AND job.round_slot=round.attempt_limit_snapshot
-		 AND NOT EXISTS(SELECT 1 FROM acquisition_rounds newer WHERE newer.workflow_id=workflow.id AND newer.round_ordinal>round.round_ordinal)
-		 AND NOT EXISTS(SELECT 1 FROM altmount_jobs newer WHERE newer.workflow_id=workflow.id AND newer.attempt_generation>job.attempt_generation)
-		 AND EXISTS(SELECT 1 FROM altmount_output_inventories inventory JOIN altmount_output_assets asset ON asset.inventory_id=inventory.id WHERE inventory.job_id=job.id)
-		 AND NOT EXISTS(SELECT 1 FROM subtitle_verifications verification WHERE verification.altmount_job_id=job.id)
-		 AND NOT EXISTS(SELECT 1 FROM audit_events audit WHERE audit.action='output.movie_reinspection_requested' AND audit.aggregate_type='altmount_job' AND audit.aggregate_id=job.id)
-		 AND NOT EXISTS(SELECT 1 FROM altmount_jobs active WHERE active.workflow_id=workflow.id AND active.state IN ('intent','submitting','transport_unknown','queued','processing','streaming_ready','cancel_requested'))
-		 AND NOT EXISTS(SELECT 1 FROM library_link_versions version JOIN workflows published ON published.id=version.workflow_id WHERE published.media_id=workflow.media_id AND published.variant=workflow.variant AND published.edition=workflow.edition AND version.state='current')
-		 AND NOT EXISTS(SELECT 1 FROM library_link_versions version WHERE version.workflow_id=workflow.id)
+		WHERE workflow.id=$1 AND job.id=$2 AND `+retainedMovieInspectionSQL()+`
 		FOR UPDATE OF workflow,job,round`, workflowID.String(), jobID.String()).Scan(&revision, &candidateText)
 	if errors.Is(err, pgx.ErrNoRows) {
 		var exists bool

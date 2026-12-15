@@ -257,9 +257,9 @@ function FileRow({ file, startOpen }: { file: APIManagedFile; startOpen: boolean
   )
 }
 
-/** True when the server offers at least one action the owner can take now. */
+/** True when the server offers at least one action the owner can take now, including relocating a published workflow. */
 function hasActions(workflow: APIWorkflow): boolean {
-  return !workflow.terminal_at && (workflow.available_actions ?? []).some((action) => action.available)
+  return (workflow.available_actions ?? []).some((action) => action.available)
 }
 
 function TitleSkeleton() {

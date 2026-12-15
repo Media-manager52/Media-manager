@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"testing"
+	"time"
 
 	"github.com/media-manager/media-manager/internal/workflows"
 )
@@ -29,6 +30,37 @@ func TestWorkflowOwnerActionRequiredUsesOnlyStopStates(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			if got := workflowOwnerActionRequired(test.item); got != test.want {
 				t.Fatalf("workflowOwnerActionRequired(%+v)=%v, want %v", test.item, got, test.want)
+			}
+		})
+	}
+}
+
+func TestWorkflowRelocateReadinessMatchesRelocationGuards(t *testing.T) {
+	t.Parallel()
+	finished := time.Now()
+	tests := []struct {
+		name           string
+		item           WorkflowSummary
+		otherRoot      bool
+		awaitingPlex   bool
+		hasCurrentLink bool
+		allowed        bool
+	}{
+		{name: "open workflow with another matching root", item: WorkflowSummary{State: workflows.StateWaiting}, otherRoot: true, allowed: true},
+		{name: "in flight", item: WorkflowSummary{State: workflows.StateQueued}, otherRoot: true},
+		{name: "link awaiting Plex", item: WorkflowSummary{State: workflows.StateWaiting}, otherRoot: true, awaitingPlex: true},
+		{name: "no other enabled root", item: WorkflowSummary{State: workflows.StateWaiting}},
+		{name: "finished with a current link", item: WorkflowSummary{State: workflows.StatePlexConfirmed, TerminalAt: &finished}, otherRoot: true, hasCurrentLink: true, allowed: true},
+		{name: "finished without current links", item: WorkflowSummary{State: workflows.StateCancelled, TerminalAt: &finished}, otherRoot: true},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			allowed, reason := workflowRelocateReadiness(test.item, test.otherRoot, test.awaitingPlex, test.hasCurrentLink)
+			if allowed != test.allowed {
+				t.Fatalf("allowed=%v, want %v", allowed, test.allowed)
+			}
+			if allowed && reason != "" || !allowed && reason == "" {
+				t.Fatalf("allowed=%v reason=%q", allowed, reason)
 			}
 		})
 	}

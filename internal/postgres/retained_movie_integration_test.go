@@ -35,8 +35,15 @@ func seedAmbiguousRetainedMovie(t *testing.T, f *failureRecoveryFixture) (uuid.U
 func TestRetainedMovieInspectionPreservesSlotInventoryAndVerifiedSelection(t *testing.T) {
 	f := newFailureRecoveryFixture(t)
 	wid, job, inventory, assets := seedAmbiguousRetainedMovie(t, f)
+	summary, err := f.store.WorkflowSummary(f.ctx, wid)
+	if err != nil || summary.ReinspectRetainedMovieJobID == nil || *summary.ReinspectRetainedMovieJobID != job.JobID {
+		t.Fatalf("eligible retained movie not offered: %+v err=%v", summary.ReinspectRetainedMovieJobID, err)
+	}
 	if err := f.store.RequestRetainedMovieInspection(f.ctx, wid, job.JobID, time.Now().UTC()); err != nil {
 		t.Fatal(err)
+	}
+	if afterRequest, err := f.store.WorkflowSummary(f.ctx, wid); err != nil || afterRequest.ReinspectRetainedMovieJobID != nil {
+		t.Fatalf("workflow still offered retained inspection after it started: %+v err=%v", afterRequest.ReinspectRetainedMovieJobID, err)
 	}
 	if err := f.store.RequestRetainedMovieInspection(f.ctx, wid, job.JobID, time.Now().UTC()); !errors.Is(err, ErrConcurrentModification) {
 		t.Fatalf("duplicate owner request=%v", err)
@@ -127,6 +134,12 @@ func TestRetainedMovieInspectionRefusesUnsafeRecovery(t *testing.T) {
 				_, err := f.store.Pool.Exec(f.ctx, `DELETE FROM altmount_output_assets WHERE inventory_id=$1`, inventory.String())
 				if err != nil {
 					t.Fatal(err)
+				}
+			}
+			if name != "unknown job" && name != "foreign job" {
+				summary, err := f.store.WorkflowSummary(f.ctx, wid)
+				if err != nil || summary.ReinspectRetainedMovieJobID != nil {
+					t.Fatalf("unsafe retained inspection still offered for %s: %+v err=%v", name, summary.ReinspectRetainedMovieJobID, err)
 				}
 			}
 			if err := f.store.RequestRetainedMovieInspection(f.ctx, wid, job.JobID, time.Now().UTC()); err == nil {

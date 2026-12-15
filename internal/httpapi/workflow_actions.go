@@ -136,11 +136,38 @@ func workflowActions(item postgres.WorkflowSummary) []workflowAction {
 	// resolved by the owner; a rejected-archive revival only helps once the
 	// round ran out of releases. The server re-checks both.
 	stuckSubmission := state == workflows.StateSubmitting && time.Since(item.UpdatedAt) > stuckSubmissionAfter
+	reviveReason := ""
+	switch {
+	case !waitingExhausted:
+		reviveReason = "Only for waiting workflows whose round is exhausted."
+	case item.RevivableArchiveRejections == 0:
+		reviveReason = "No release was rejected as an archive before it reached AltMount."
+	}
+	reverify := workflowAction{Action: "reverify_retained_output", OperationID: "reverifyRetainedOutput", Method: http.MethodPost, Path: path("/reverify-retained-output"), Effect: effectWrite, Available: item.ReverifyRetainedJobID != nil,
+		Reason: unless(item.ReverifyRetainedJobID != nil, "Only when an unverified retained output can be checked once more."),
+		Note:   "Inspects the retained output again without contacting AltMount or fetching a new NZB."}
+	if item.ReverifyRetainedJobID != nil {
+		reverify.Body = map[string]any{"job_id": item.ReverifyRetainedJobID.String()}
+	}
+	reinspect := workflowAction{Action: "reinspect_retained_movie", OperationID: "reinspectRetainedMovie", Method: http.MethodPost, Path: path("/reinspect-retained-movie"), Effect: effectWrite, Available: item.ReinspectRetainedMovieJobID != nil,
+		Reason: unless(item.ReinspectRetainedMovieJobID != nil, "Only for the latest ambiguous movie output whose round is exhausted."),
+		Note:   "Inspects the retained movie output again without fetching a new NZB."}
+	if item.ReinspectRetainedMovieJobID != nil {
+		reinspect.Body = map[string]any{"job_id": item.ReinspectRetainedMovieJobID.String()}
+	}
+	relocateReason := item.RelocateLinksReason
+	if relocateReason == "" && !item.RelocateLinksAllowed {
+		relocateReason = "Only when the workflow can be moved safely to another library folder."
+	}
 	actions = append(actions,
 		workflowAction{Action: "recover_altmount_submission", OperationID: "recoverAltMountSubmission", Method: http.MethodPost, Path: path("/recover-altmount-submission"), Effect: effectWrite, Available: stuckSubmission,
 			Reason: unless(stuckSubmission, "Only for a submission to AltMount that has not settled for 15 minutes.")},
-		workflowAction{Action: "revive_rejected_archives", OperationID: "reviveRejectedArchives", Method: http.MethodPost, Path: path("/revive-rejected-archives"), Effect: effectWrite, Available: waitingExhausted,
-			Reason: unless(waitingExhausted, "Only for waiting workflows whose round is exhausted."), Note: "Refused when no release was rejected as an archive before submission."},
+		reverify,
+		reinspect,
+		workflowAction{Action: "revive_rejected_archives", OperationID: "reviveRejectedArchives", Method: http.MethodPost, Path: path("/revive-rejected-archives"), Effect: effectWrite, Available: reviveReason == "", Reason: reviveReason,
+			Note: "Removes the pre-AltMount archive rejection so the release can be tried again."},
+		workflowAction{Action: "relocate_links", OperationID: "relocateWorkflowLinks", Method: http.MethodPost, Path: path("/relocate-links"), Effect: effectWrite, Available: item.RelocateLinksAllowed,
+			Reason: unless(item.RelocateLinksAllowed, relocateReason), Note: "Only library links move; AltMount content is untouched and Plex is not refreshed."},
 	)
 	if item.AccessRejectedCandidateID != nil {
 		actions = append(actions, workflowAction{Action: "retry_access_rejected_release", OperationID: "retryAccessRejectedRelease", Method: http.MethodPost, Path: path("/retry-access-rejected-release"), Effect: effectProvider, Available: true,

@@ -87,6 +87,15 @@ type WorkflowSummary struct {
 	// library and profile instead of the defaults.
 	RootID           string `json:"root_id"`
 	QualityProfileID string `json:"quality_profile_id"`
+
+	// Owner recovery eligibility is computed with the summary from the same
+	// durable facts the recovery write paths check. Only the workflow action
+	// list exposes the outcome; these fields stay out of the API payload.
+	ReverifyRetainedJobID       *uuid.UUID `json:"-"`
+	ReinspectRetainedMovieJobID *uuid.UUID `json:"-"`
+	RevivableArchiveRejections  int        `json:"-"`
+	RelocateLinksAllowed        bool       `json:"-"`
+	RelocateLinksReason         string     `json:"-"`
 }
 
 func (store *Store) GetMedia(ctx context.Context, id uuid.UUID) (catalog.MediaItem, error) {
@@ -212,7 +221,26 @@ func (store *Store) workflowSummariesFiltered(ctx context.Context, limit, offset
 		EXISTS(SELECT 1 FROM altmount_jobs job WHERE job.workflow_id=workflow.id AND job.state IN ('intent','submitting','transport_unknown','queued','processing','streaming_ready','cancel_requested')),
 		(workflow.state='waiting' AND `+seasonCoveredByEpisodesSQL+`),
 		COALESCE(metadata.data->>'poster_url',''),COALESCE(metadata.data->>'backdrop_url',''),
-		workflow.root_id::text,workflow.quality_profile_id::text
+		workflow.root_id::text,workflow.quality_profile_id::text,
+		CASE WHEN workflow.state='waiting' AND workflow.attention_code='round_exhausted_waiting_new_identity' THEN (
+			SELECT verification.altmount_job_id::text FROM subtitle_verifications verification
+			JOIN altmount_jobs job ON job.id=verification.altmount_job_id AND job.workflow_id=verification.workflow_id
+			JOIN media_items media ON media.id=workflow.media_id
+			WHERE verification.workflow_id=workflow.id AND `+retainedSubtitleReverifySQL+`
+			ORDER BY verification.created_at DESC LIMIT 1
+		) END,
+		CASE WHEN workflow.state='waiting' AND workflow.grab_attempt_id IS NULL THEN (
+			SELECT job.id::text FROM altmount_jobs job
+			JOIN acquisition_rounds round ON round.id=job.round_id AND round.workflow_id=workflow.id
+			JOIN media_items media ON media.id=workflow.media_id
+			JOIN quality_profiles profile ON profile.id=workflow.quality_profile_id
+			WHERE `+retainedMovieInspectionSQL()+`
+			ORDER BY round.round_ordinal DESC,job.attempt_generation DESC LIMIT 1
+		) END,
+		(SELECT count(*) FROM altmount_jobs archive_job WHERE archive_job.workflow_id=workflow.id AND archive_job.acquisition_outcome='archive_unsupported' AND archive_job.external_queue_id IS NULL),
+		EXISTS(SELECT 1 FROM library_roots target_root JOIN library_roots current_root ON current_root.id=workflow.root_id WHERE target_root.id<>current_root.id AND target_root.enabled AND target_root.media_kind=current_root.media_kind AND target_root.edition=current_root.edition),
+		EXISTS(SELECT 1 FROM library_link_versions version WHERE version.workflow_id=workflow.id AND version.state IN ('verified','publishing')),
+		EXISTS(SELECT 1 FROM library_link_versions version WHERE version.workflow_id=workflow.id AND version.state='current')
 		FROM page workflow
 		LEFT JOIN media_metadata metadata ON metadata.media_id=workflow.media_id
 		LEFT JOIN altmount_jobs progress ON progress.id=workflow.grab_attempt_id AND workflow.state IN ('submitting','queued','downloading','streaming_ready')
@@ -227,12 +255,13 @@ func (store *Store) workflowSummariesFiltered(ctx context.Context, limit, offset
 	for rows.Next() {
 		var item WorkflowSummary
 		var idText, mediaText string
-		var readyCandidateText, accessCandidateText *string
+		var readyCandidateText, accessCandidateText, reverifyJobText, reinspectMovieJobText *string
 		var year *int16
 		var revision int64
 		var publicationStarted, currentJobNeedsAttention bool
+		var hasRelocateRoot, linksAwaitingPlex, hasCurrentLinks bool
 		var downloadPercent *int16
-		if err := rows.Scan(&idText, &mediaText, &item.MediaKind, &item.Title, &year, &item.Variant, &item.Edition, &item.State, &revision, &item.AttentionCode, &item.AttentionDetail, &item.AcquisitionAttempts, &item.RoundOrdinal, &item.RoundState, &item.RoundSlotsUsed, &item.RoundAttemptLimit, &item.RetryDiscoveryState, &item.NextRescanAt, &item.LastDiscoveryAt, &item.LastDiscoveryComplete, &item.CompleteNoNewScans, &item.NewReleaseReady, &readyCandidateText, &item.ReadyReleaseTitle, &item.ReadyIndexerName, &item.ReadyFirstObservedAt, &item.RetainedOutputCount, &item.RetainedOutputBytes, &item.ExcludedReleaseCount, &publicationStarted, &currentJobNeedsAttention, &item.AdoptedReplacementConfirmationRequired, &item.TerminalAt, &item.CreatedAt, &item.UpdatedAt, &downloadPercent, &item.DownloadStage, &item.DownloadObservedAt, &item.QualityProfile, &accessCandidateText, &item.AccessRejectedReleaseTitle, &item.AccessRejectedIndexerName, &item.ActiveAltMountJob, &item.CoveredByEpisodes, &item.PosterURL, &item.BackdropURL, &item.RootID, &item.QualityProfileID); err != nil {
+		if err := rows.Scan(&idText, &mediaText, &item.MediaKind, &item.Title, &year, &item.Variant, &item.Edition, &item.State, &revision, &item.AttentionCode, &item.AttentionDetail, &item.AcquisitionAttempts, &item.RoundOrdinal, &item.RoundState, &item.RoundSlotsUsed, &item.RoundAttemptLimit, &item.RetryDiscoveryState, &item.NextRescanAt, &item.LastDiscoveryAt, &item.LastDiscoveryComplete, &item.CompleteNoNewScans, &item.NewReleaseReady, &readyCandidateText, &item.ReadyReleaseTitle, &item.ReadyIndexerName, &item.ReadyFirstObservedAt, &item.RetainedOutputCount, &item.RetainedOutputBytes, &item.ExcludedReleaseCount, &publicationStarted, &currentJobNeedsAttention, &item.AdoptedReplacementConfirmationRequired, &item.TerminalAt, &item.CreatedAt, &item.UpdatedAt, &downloadPercent, &item.DownloadStage, &item.DownloadObservedAt, &item.QualityProfile, &accessCandidateText, &item.AccessRejectedReleaseTitle, &item.AccessRejectedIndexerName, &item.ActiveAltMountJob, &item.CoveredByEpisodes, &item.PosterURL, &item.BackdropURL, &item.RootID, &item.QualityProfileID, &reverifyJobText, &reinspectMovieJobText, &item.RevivableArchiveRejections, &hasRelocateRoot, &linksAwaitingPlex, &hasCurrentLinks); err != nil {
 			return nil, err
 		}
 		item.ID, _ = uuid.Parse(idText)
@@ -251,6 +280,20 @@ func (store *Store) workflowSummariesFiltered(ctx context.Context, limit, offset
 			}
 			item.AccessRejectedCandidateID = &id
 		}
+		if reverifyJobText != nil {
+			parsed, err := uuid.Parse(*reverifyJobText)
+			if err != nil {
+				return nil, err
+			}
+			item.ReverifyRetainedJobID = &parsed
+		}
+		if reinspectMovieJobText != nil {
+			parsed, err := uuid.Parse(*reinspectMovieJobText)
+			if err != nil {
+				return nil, err
+			}
+			item.ReinspectRetainedMovieJobID = &parsed
+		}
 		item.Revision = uint64(revision)
 		if downloadPercent != nil {
 			converted := int(*downloadPercent)
@@ -261,12 +304,32 @@ func (store *Store) workflowSummariesFiltered(ctx context.Context, limit, offset
 			item.Year = &converted
 		}
 		item.SearchAllowed, item.SearchBlockedReason = workflowSearchReadiness(item, publicationStarted, currentJobNeedsAttention)
+		item.RelocateLinksAllowed, item.RelocateLinksReason = workflowRelocateReadiness(item, hasRelocateRoot, linksAwaitingPlex, hasCurrentLinks)
 		item.OwnerActionRequired = workflowOwnerActionRequired(item)
 		item.RetainedOutputLimit = store.AcquisitionLimits().RetainedFailedOutputs
 		item.OpenNextRoundAllowed = item.State == workflows.StateWaiting && item.RetryDiscoveryState == "ready" && item.NewReleaseReady && item.RetainedOutputCount < item.RetainedOutputLimit
 		result = append(result, item)
 	}
 	return result, rows.Err()
+}
+
+// workflowRelocateReadiness mirrors the safety gates RelocateWorkflowLinks
+// enforces before touching a symlink: no acquiring or publishing work, no
+// link Plex has not confirmed yet, another enabled root of the same kind and
+// edition, and something current to move when the workflow is finished.
+func workflowRelocateReadiness(item WorkflowSummary, hasRelocateRoot, linksAwaitingPlex, hasCurrentLinks bool) (bool, string) {
+	switch {
+	case inFlightStates[string(item.State)]:
+		return false, "Workflow has an in-flight acquisition or publication; relocate after it settles."
+	case linksAwaitingPlex:
+		return false, "A link of this workflow is awaiting Plex confirmation; relocate after Plex confirms it."
+	case !hasRelocateRoot:
+		return false, "No other enabled library folder of the same media kind and edition exists."
+	case item.TerminalAt != nil && !hasCurrentLinks:
+		return false, "Only open workflows, or finished workflows with published links, can be relocated."
+	default:
+		return true, ""
+	}
 }
 
 // workflowOwnerActionRequired is the read-model definition of "needs

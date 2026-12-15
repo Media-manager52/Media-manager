@@ -1,9 +1,9 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
 
-import { runWorkflowAction, type APIWorkflow, type APIWorkflowAction } from "@/api/client"
+import { loadLibraryRoots, runWorkflowAction, type APIWorkflow, type APIWorkflowAction } from "@/api/client"
 import { useToast } from "@/components/toast"
-import { Button, Dialog } from "@/components/ui"
+import { Badge, Button, cx, Dialog } from "@/components/ui"
 import { actionLabel, errorMessage } from "@/i18n"
 import { actionReasonText } from "@/lib/action-reasons"
 import { actionOrder as order } from "@/lib/bulk-actions"
@@ -56,11 +56,22 @@ function ConfirmAction({ action, workflow, onClose }: { action: APIWorkflowActio
   const queryClient = useQueryClient()
   const toast = useToast()
   const [phrase, setPhrase] = useState("")
+  const [rootChoice, setRootChoice] = useState("")
   const { label, help } = actionLabel(action.action)
+  const relocating = action.action === "relocate_links"
+  const roots = useQuery({ queryKey: ["settings", "roots"], queryFn: ({ signal }) => loadLibraryRoots(signal), enabled: relocating })
+  const edition = workflow.edition ?? "standard"
+  const matchingRoots = (roots.data ?? [])
+    .filter((root) => root.enabled && root.media_kind === workflow.media_kind && (root.edition ?? "standard") === edition)
+    .sort((a, b) => a.name.localeCompare(b.name, "da"))
+  const targets = matchingRoots.filter((root) => root.id !== workflow.root_id)
+  const target = targets.find((root) => root.id === rootChoice)
   const mutation = useMutation({
-    mutationFn: () => runWorkflowAction(action, action.confirmation ? { [confirmationField(action)]: phrase } : undefined),
+    mutationFn: () => runWorkflowAction(action, relocating ? { root_id: rootChoice } : action.confirmation ? { [confirmationField(action)]: phrase } : undefined),
     onSuccess: async () => {
-      toast("good", action.action === "cancel" ? `Arbejdet for ${workflow.title} er annulleret.` : `${label}: sat i gang for ${workflow.title}.`)
+      toast("good", relocating
+        ? `${workflow.title} er flyttet til ${target?.name ?? "den nye mappe"}.`
+        : action.action === "cancel" ? `Arbejdet for ${workflow.title} er annulleret.` : `${label}: sat i gang for ${workflow.title}.`)
       onClose()
       await invalidateWorkflowMutation(queryClient)
     },
@@ -68,6 +79,7 @@ function ConfirmAction({ action, workflow, onClose }: { action: APIWorkflowActio
   })
   const needsPhrase = Boolean(action.confirmation)
   const note = actionReasonText(action.note)
+  const blocked = relocating && !rootChoice
   return (
     <Dialog
       open
@@ -79,7 +91,7 @@ function ConfirmAction({ action, workflow, onClose }: { action: APIWorkflowActio
           <Button
             variant={action.action === "cancel" || action.effect === "destructive" ? "danger" : "primary"}
             busy={mutation.isPending}
-            disabled={needsPhrase && phrase !== action.confirmation}
+            disabled={blocked || (needsPhrase && phrase !== action.confirmation)}
             onClick={() => mutation.mutate()}
           >
             {label}
@@ -90,6 +102,30 @@ function ConfirmAction({ action, workflow, onClose }: { action: APIWorkflowActio
       <p>{help}</p>
       {action.effect === "provider" ? <p className="mt-2 text-text-3">Dette kontakter en ekstern tjeneste og tæller med i dagens grænser.</p> : null}
       {note ? <p className="mt-2 text-text-3">{note}</p> : null}
+      {relocating ? (
+        <div className="mt-4 space-y-2">
+          <p>Vælg den biblioteksmappe, filen skal ligge i.</p>
+          {roots.isPending ? <p className="text-text-3">Henter biblioteksmapper…</p> : null}
+          {roots.error ? <p role="alert" className="text-bad">Kunne ikke hente biblioteksmapperne. Prøv igen.</p> : null}
+          {!roots.isPending && !roots.error && targets.length === 0 ? <p role="alert" className="text-warn">Der er ingen anden aktiv biblioteksmappe af samme slags og udgave at flytte til.</p> : null}
+          <div role="radiogroup" aria-label="Biblioteksmappe" className="max-h-64 space-y-1 overflow-y-auto">
+            {matchingRoots.map((root) => {
+              const current = root.id === workflow.root_id
+              return (
+                <label key={root.id} className={cx("flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2", rootChoice === root.id ? "border-accent bg-accent-soft" : "border-line", current && "cursor-default opacity-60")}>
+                  <input type="radio" name="relocate-root" value={root.id} checked={rootChoice === root.id} disabled={current} onChange={() => setRootChoice(root.id)} className="size-4" />
+                  <span className="min-w-0 flex-1">
+                    <span className="font-medium text-text">{root.name}</span>
+                    <span className="block break-all text-xs text-text-3">{root.plex_visible_root || root.destination_root}</span>
+                  </span>
+                  {root.edition === "4k" ? <Badge tone="info">4K</Badge> : null}
+                  {current ? <Badge>Her nu</Badge> : null}
+                </label>
+              )
+            })}
+          </div>
+        </div>
+      ) : null}
       {needsPhrase ? (
         <label className="mt-4 block">
           <span className="text-text">Skriv <code className="rounded bg-surface-3 px-1 py-0.5 text-xs">{action.confirmation}</code> for at bekræfte</span>

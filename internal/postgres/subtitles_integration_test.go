@@ -631,6 +631,9 @@ func TestSubtitleVerificationRetriesExactReleaseAndPreservesCurrentMedia(t *test
 	if failedSummary == nil || failedSummary.AcquisitionAttempts != 2 || failedSummary.RoundOrdinal != 1 || failedSummary.RoundState != "exhausted" || failedSummary.RoundSlotsUsed != 2 || failedSummary.RoundAttemptLimit != 2 || failedSummary.RetryDiscoveryState != "waiting" || failedSummary.NewReleaseReady || failedSummary.RetainedOutputCount != 2 || failedSummary.ExcludedReleaseCount != 3 || failedSummary.SearchAllowed || failedSummary.SearchBlockedReason == "" {
 		t.Fatalf("failed workflow recovery summary=%+v", failedSummary)
 	}
+	if failedSummary.ReverifyRetainedJobID == nil || (*failedSummary.ReverifyRetainedJobID != firstJob.JobID && *failedSummary.ReverifyRetainedJobID != secondJob.JobID) {
+		t.Fatalf("failed workflow did not offer retained subtitle reverification: %+v", failedSummary.ReverifyRetainedJobID)
+	}
 	review, err := store.ListSubtitleVerifications(ctx, 10, nil)
 	if err != nil || len(review) != 2 || review[0].Status != "unverified" || !review[0].CanReverify || !review[1].CanReverify {
 		t.Fatalf("owner review=%+v err=%v", review, err)
@@ -645,6 +648,9 @@ func TestSubtitleVerificationRetriesExactReleaseAndPreservesCurrentMedia(t *test
 	}
 	if err := store.RequestRetainedSubtitleReverification(ctx, workflowID, firstJob.JobID, time.Now().UTC()); err != nil {
 		t.Fatal(err)
+	}
+	if afterRequest, err := store.WorkflowSummary(ctx, workflowID); err != nil || afterRequest.ReverifyRetainedJobID != nil {
+		t.Fatalf("workflow still offered reverification after it started: %+v err=%v", afterRequest.ReverifyRetainedJobID, err)
 	}
 	if err := store.RequestRetainedSubtitleReverification(ctx, workflowID, firstJob.JobID, time.Now().UTC()); !errors.Is(err, ErrConcurrentModification) {
 		t.Fatalf("duplicate retained-output request error=%v", err)

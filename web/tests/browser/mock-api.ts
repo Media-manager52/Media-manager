@@ -17,16 +17,22 @@ export const ids = {
   root: "77777777-7777-4777-8777-777777777777",
   profile: "88888888-8888-4888-8888-888888888888",
   plex: "99999999-9999-4999-8999-999999999999",
+  recoveryJob: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
 }
 
 const now = "2026-11-03T12:00:00Z"
 
 const attentionWorkflow = {
   id: ids.attention, media_id: ids.movie, media_kind: "movie", title: "Testfilmen", year: 2024, variant: "default", state: "needs_attention", revision: 7,
-  attention_code: "altmount_job_attention", attention_detail: "AltMount reported the job failed.", owner_action_required: true,
+  edition: "standard", root_id: ids.root, attention_code: "altmount_job_attention", attention_detail: "AltMount reported the job failed.", owner_action_required: true,
   adopted_replacement_confirmation_required: false, created_at: now, updated_at: now, quality_profile: "Movie Danish Subs",
   available_actions: [
     { action: "reconcile_altmount", operation_id: "reconcileAltMount", method: "POST", path: `/api/v1/workflows/${ids.attention}/reconcile-altmount`, effect: "write", available: true },
+    { action: "recover_altmount_submission", operation_id: "recoverAltMountSubmission", method: "POST", path: `/api/v1/workflows/${ids.attention}/recover-altmount-submission`, effect: "write", available: true },
+    { action: "reverify_retained_output", operation_id: "reverifyRetainedOutput", method: "POST", path: `/api/v1/workflows/${ids.attention}/reverify-retained-output`, effect: "write", available: true, body: { job_id: ids.recoveryJob }, note: "Inspects the retained output again without contacting AltMount or fetching a new NZB." },
+    { action: "reinspect_retained_movie", operation_id: "reinspectRetainedMovie", method: "POST", path: `/api/v1/workflows/${ids.attention}/reinspect-retained-movie`, effect: "write", available: true, body: { job_id: ids.recoveryJob }, note: "Inspects the retained movie output again without fetching a new NZB." },
+    { action: "revive_rejected_archives", operation_id: "reviveRejectedArchives", method: "POST", path: `/api/v1/workflows/${ids.attention}/revive-rejected-archives`, effect: "write", available: true },
+    { action: "relocate_links", operation_id: "relocateWorkflowLinks", method: "POST", path: `/api/v1/workflows/${ids.attention}/relocate-links`, effect: "write", available: true, note: "Only library links move; AltMount content is untouched and Plex is not refreshed." },
     { action: "search", operation_id: "searchWorkflow", method: "POST", path: `/api/v1/workflows/${ids.attention}/search`, effect: "provider", available: false, reason: "An AltMount job is active; wait for it to settle." },
     { action: "cancel", operation_id: "cancelWorkflow", method: "POST", path: `/api/v1/workflows/${ids.attention}/cancel`, effect: "write", available: true },
   ],
@@ -129,6 +135,7 @@ const routes: Array<[RegExp, (url: URL) => unknown]> = [
   [/^\/api\/v1\/settings\/quality-profiles$/, () => [{ id: ids.profile, media_kind: "movie", name: "Movie Danish Subs", policy_version: 1, policy: { rules: [], required_subtitle_languages: ["da"] }, upgrades_enabled: true, is_default: true, enabled: true }]],
   [/^\/api\/v1\/settings\/library-roots$/, () => [
     { id: ids.root, media_kind: "movie", name: "Film", destination_root: "/media/Movies", plex_visible_root: "/media/Movies", source_visible_root: "/mnt/altmount", is_default: true, enabled: true },
+    { id: "root-kids", media_kind: "movie", name: "Børnefilm", destination_root: "/media/Kids", plex_visible_root: "/media/Kids", source_visible_root: "/mnt/altmount", is_default: false, enabled: true },
     { id: "root-4k", media_kind: "movie", name: "Film 4K", destination_root: "/media/Film 4K", plex_visible_root: "/media/Film 4K", source_visible_root: "/mnt/altmount", edition: "4k", is_default: false, enabled: true },
   ]],
   [/^\/api\/v1\/settings\/integrations$/, () => [

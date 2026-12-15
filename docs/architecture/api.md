@@ -333,7 +333,10 @@ the handler; retrieval follows the existing durable pacing and grab budgets.
 `{ "job_id": "<uuid>" }`. It returns `202` with
 `status: movie_reinspection_queued`, `400` for malformed input, `404` for an
 unknown or unrelated job, and `409` when recovery is unsafe or already used.
-This operational API action is not yet exposed as a UI control.
+Workflows list this action as `reinspect_retained_movie` with the ready-to-send
+`job_id` whenever these conditions hold, so the workflow and title pages offer
+it as **Undersøg film igen** with the same bounded confirmation as the other
+owner recovery actions.
 
 Only the latest failed movie job in the latest exhausted round is eligible:
 its failure must be `movie_primary_ambiguous`, its slot must be the round's

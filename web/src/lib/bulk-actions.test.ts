@@ -21,6 +21,7 @@ describe("which actions may run for many cases at once", () => {
     expect(bulkChoices(pair(action("search", { available: false, reason: "busy" })))).toEqual([])
     expect(bulkChoices(pair(action("search", { effect: "read" })))).toEqual([])
     expect(bulkChoices(pair(action("reconcile_altmount", { effect: "write" })))).toHaveLength(1)
+    expect(bulkChoices(pair(action("relocate_links", { effect: "write" })))).toEqual([])
   })
 
   it("counts only the cases where the action is available", () => {
