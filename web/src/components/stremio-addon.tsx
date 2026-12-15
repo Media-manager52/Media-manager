@@ -317,7 +317,7 @@ function ViewersCard({ kids }: { kids: boolean }) {
                       className="ml-2 h-8 rounded-lg border border-line bg-surface px-2 text-sm text-text"
                     >
                       <option value="0">Ubegrænset</option>
-                      {Array.from({ length: 20 }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
+                      {Array.from({ length: 5 }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
                     </select>
                   </label>
                   <label className="text-xs text-text-3">

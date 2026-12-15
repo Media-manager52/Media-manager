@@ -232,6 +232,7 @@ func (a *addon) routeMux() http.Handler {
 	mux.HandleFunc("GET /{token}/nuvio-collections.json", a.authorized(a.collectionsFile))
 	mux.HandleFunc("GET /{token}/stream/{type}/{id}", a.authorized(a.stream))
 	mux.HandleFunc("GET /{token}/meta/{type}/{id}", a.authorized(a.meta))
+	mux.HandleFunc("GET /{token}/besked", a.authorized(a.messageVideo))
 	mux.HandleFunc("GET /{token}/play/{file}/{name}", a.authorized(a.play))
 	mux.HandleFunc("HEAD /{token}/play/{file}/{name}", a.authorized(a.play))
 	mux.HandleFunc("GET /{token}/share/{part}/{stamp}/{name}", a.authorized(a.sharePlay))
@@ -459,6 +460,10 @@ func (a *addon) stream(w http.ResponseWriter, r *http.Request) {
 	t, ok := parseStreamTarget(r.PathValue("type"), id)
 	if !ok || !a.kidsAllowed(t) {
 		writeJSON(w, http.StatusOK, 0, map[string]any{"streams": []any{}})
+		return
+	}
+	if card, blocked := a.streamLimitCard(r, t); blocked {
+		writeJSON(w, http.StatusOK, 0, map[string]any{"streams": []any{card}})
 		return
 	}
 	streams, err := a.streamsFor(r.Context(), t)

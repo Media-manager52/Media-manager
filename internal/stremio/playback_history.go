@@ -269,7 +269,7 @@ func (tracker *playbackTracker) expireLocked(now time.Time) historyWrite {
 			continue
 		}
 		delete(tracker.sessions, key)
-		if session.BytesSent < playbackMinimumBytes {
+		if session.isMessage() || session.BytesSent < playbackMinimumBytes {
 			continue
 		}
 		ended := session.LastActivity
@@ -371,7 +371,7 @@ func (tracker *playbackTracker) flush() {
 	var finishedList []PlaybackSession
 	for key, session := range tracker.sessions {
 		delete(tracker.sessions, key)
-		if session.BytesSent < playbackMinimumBytes {
+		if session.isMessage() || session.BytesSent < playbackMinimumBytes {
 			continue
 		}
 		ended := session.LastActivity

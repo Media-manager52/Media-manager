@@ -107,6 +107,7 @@ test("device and Dolby Vision preferences survive a reload on the same personal 
   await page.goto("/indstillinger/stremio")
   const limit = page.getByLabel("Samtidige streams for Liv")
   await expect(limit).toHaveValue("0")
+  await expect(limit.locator("option")).toHaveText(["Ubegrænset", "1", "2", "3", "4", "5"])
   await limit.selectOption("2")
   await expect.poll(() => writes.at(-1)?.body).toEqual({ max_concurrent_streams: 2 })
   await page.reload()
@@ -168,6 +169,21 @@ test("shared Stremio addresses can be turned off once everyone has a personal ad
   await page.getByRole("button", { name: "Slå fælles adresser fra" }).click()
   await expect.poll(() => writes.at(-1)).toEqual({ method: "PATCH", path: "/api/v1/settings/stremio", body: { shared_links_enabled: false } })
   await expect(page.getByText("Slået fra", { exact: true })).toBeVisible()
+})
+
+test("a blocked stream shows the Danish screen-limit message on Afspilning", async ({ page }) => {
+  await mockApi(page)
+  const blocked = {
+    ...live, id: "message|main|Liv|play/2", viewer: "Liv", profile: "main", kind: "message",
+    title: "Der ses allerede på 2 skærme", season: undefined, episode: undefined, source: "Media Manager",
+    quality: "", size_bytes: 0, position_bytes: 0, bytes_sent: 0, bits_per_second: 0, state: "playing",
+  }
+  await page.route("**/api/v1/system/playback**", (route) => route.fulfill({ json: { data: { live: [blocked], history: [] } } }))
+  await page.goto("/afspilning")
+  const card = page.getByRole("article", { name: "Liv ser Der ses allerede på 2 skærme" })
+  await expect(card).toBeVisible()
+  await expect(card.getByText("Der ses allerede på 2 skærme")).toBeVisible()
+  await expect(card.getByText("Besked", { exact: true })).toBeVisible()
 })
 
 test("an owner confirms stopping only the selected playback session", async ({ page }) => {

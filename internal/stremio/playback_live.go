@@ -131,20 +131,27 @@ func (tracker *playbackTracker) snapshotFor(liveOnly bool) (live, history []Play
 	tracker.observeSharingLocked(now)
 	var candidates []liveCandidate
 	for _, session := range tracker.sessions {
-		if session.BytesSent == 0 || (session.BytesSent < playbackMinimumBytes && session.open == 0) {
+		message := session.isMessage()
+		if !message && (session.BytesSent == 0 || (session.BytesSent < playbackMinimumBytes && session.open == 0)) {
 			continue
 		}
 		view := session.PlaybackSession
 		idle := now.Sub(session.LastActivity)
 		nearEOF := session.SizeBytes >= 16<<20 && session.PositionBytes >= session.SizeBytes*96/100
 		view.State = "paused"
-		if session.open > 0 && idle < playbackPlayingGrace {
-			view.State = "playing"
-		} else if session.open == 0 && idle < playbackPlayingGrace && !(nearEOF && idle >= 20*time.Second) {
-			view.State = "playing"
-		}
-		if view.State == "playing" {
-			view.BitsPerSecond = sessionBitrate(session, now)
+		if message {
+			if session.open > 0 && idle < playbackPlayingGrace {
+				view.State = "playing"
+			}
+		} else {
+			if session.open > 0 && idle < playbackPlayingGrace {
+				view.State = "playing"
+			} else if session.open == 0 && idle < playbackPlayingGrace && !(nearEOF && idle >= 20*time.Second) {
+				view.State = "playing"
+			}
+			if view.State == "playing" {
+				view.BitsPerSecond = sessionBitrate(session, now)
+			}
 		}
 		candidates = append(candidates, liveCandidate{PlaybackSession: view, open: session.open > 0})
 	}

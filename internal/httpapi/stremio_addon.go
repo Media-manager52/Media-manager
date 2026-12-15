@@ -249,7 +249,7 @@ type stremioViewerRename struct {
 	DolbyVision *string `json:"dolby_vision,omitempty"`
 	// Device sets playback preference. An empty string restores automatic ordering.
 	Device *string `json:"device,omitempty"`
-	// MaxConcurrentStreams limits simultaneous active watches for this viewer (0 = unlimited, 1-20).
+	// MaxConcurrentStreams limits simultaneous active watches for this viewer (0 = unlimited, 1-5).
 	MaxConcurrentStreams *int `json:"max_concurrent_streams,omitempty"`
 	// Profile moves a kids-addon viewer between "teen" (Unge) and "kids"
 	// (Børn); the adult profile "main" cannot be changed.
@@ -277,7 +277,7 @@ func (server *Server) renameStremioViewer(writer http.ResponseWriter, request *h
 		return
 	}
 	if input.MaxConcurrentStreams != nil && !stremio.ValidMaxConcurrentStreams(*input.MaxConcurrentStreams) {
-		writeError(writer, http.StatusBadRequest, "invalid_max_concurrent_streams", "max_concurrent_streams must be 0 (unlimited) or between 1 and 20")
+		writeError(writer, http.StatusBadRequest, "invalid_max_concurrent_streams", "max_concurrent_streams must be 0 (unlimited) or between 1 and 5")
 		return
 	}
 	if input.Profile != nil && *input.Profile != "teen" && *input.Profile != "kids" {

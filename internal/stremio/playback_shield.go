@@ -20,7 +20,7 @@ type PlaybackShieldStatus struct {
 const (
 	// MaxViewerConcurrentStreams is the upper bound for a viewer's stream limit
 	// (0 means unlimited).
-	MaxViewerConcurrentStreams = 20
+	MaxViewerConcurrentStreams = 5
 
 	terminatedCooldown = 2 * time.Minute
 
@@ -33,7 +33,7 @@ const (
 	playbackShieldPoll = 5 * time.Second
 )
 
-// ValidMaxConcurrentStreams reports whether limit is valid (0 = unlimited, or 1..20).
+// ValidMaxConcurrentStreams reports whether limit is valid (0 = unlimited, or 1..5).
 func ValidMaxConcurrentStreams(limit int) bool {
 	return limit >= 0 && limit <= MaxViewerConcurrentStreams
 }
@@ -46,6 +46,9 @@ func (tracker *playbackTracker) liveCountLocked(now time.Time) int {
 	}
 	seen := make(map[playbackGroupKey]struct{}, len(tracker.sessions))
 	for _, session := range tracker.sessions {
+		if session.isMessage() {
+			continue
+		}
 		if session.open > 0 {
 			seen[playbackWatchKey(session.PlaybackSession)] = struct{}{}
 			continue
@@ -298,7 +301,7 @@ func (tracker *playbackTracker) terminate(sessionID string) (bool, int) {
 		}
 		if s := tracker.sessions[k]; s != nil {
 			delete(tracker.sessions, k)
-			if s.BytesSent >= playbackMinimumBytes {
+			if !s.isMessage() && s.BytesSent >= playbackMinimumBytes {
 				ended := now
 				finished := s.PlaybackSession
 				finished.EndedAt, finished.State, finished.BitsPerSecond, finished.FailureCode = &ended, "stopped", 0, "terminated_by_admin"
@@ -332,7 +335,7 @@ func (tracker *playbackTracker) allowsLocked(now time.Time, viewer requestViewer
 	if tracker == nil || viewer.Name == "" || viewer.MaxConcurrentStreams <= 0 {
 		return true
 	}
-	if existing := tracker.sessions[key]; existing != nil {
+	if existing := tracker.sessions[key]; existing != nil && !existing.isMessage() {
 		info = fillPlaybackInfoFromSession(info, existing.PlaybackSession)
 	}
 	incoming := PlaybackSession{
@@ -346,11 +349,20 @@ func (tracker *playbackTracker) allowsLocked(now time.Time, viewer requestViewer
 		Episode: info.Episode,
 		Address: clientAddress(r),
 	}
-	incomingWatch := playbackWatchKey(incoming)
+	_, blocked := tracker.incomingBlockedLocked(now, viewer, incoming)
+	return !blocked
+}
 
+// incomingBlockedLocked returns the number of distinct active watches the
+// viewer has for other screens and whether incoming exceeds the limit.
+func (tracker *playbackTracker) incomingBlockedLocked(now time.Time, viewer requestViewer, incoming PlaybackSession) (int, bool) {
+	if tracker == nil || viewer.Name == "" || viewer.MaxConcurrentStreams <= 0 {
+		return 0, false
+	}
+	incomingWatch := playbackWatchKey(incoming)
 	activeWatches := map[playbackGroupKey]struct{}{}
 	for _, s := range tracker.sessions {
-		if !s.belongsTo(viewer.ID, viewer.Name) {
+		if s.isMessage() || !s.belongsTo(viewer.ID, viewer.Name) {
 			continue
 		}
 		if s.open == 0 {
@@ -370,9 +382,37 @@ func (tracker *playbackTracker) allowsLocked(now time.Time, viewer requestViewer
 		}
 		watchKey := playbackWatchKey(s.PlaybackSession)
 		if watchKey == incomingWatch {
-			return true
+			return 0, false
 		}
 		activeWatches[watchKey] = struct{}{}
 	}
-	return len(activeWatches) < viewer.MaxConcurrentStreams
+	count := len(activeWatches)
+	return count, count >= viewer.MaxConcurrentStreams
+}
+
+func (tracker *playbackTracker) activeWatchCountLocked(now time.Time, viewer requestViewer, incoming *PlaybackSession) int {
+	if tracker == nil || viewer.Name == "" {
+		return 0
+	}
+	activeWatches := map[playbackGroupKey]struct{}{}
+	for _, s := range tracker.sessions {
+		if s.isMessage() || !s.belongsTo(viewer.ID, viewer.Name) {
+			continue
+		}
+		if s.open == 0 {
+			if s.BytesSent < playbackMinimumBytes {
+				continue
+			}
+			idle := now.Sub(s.LastActivity)
+			nearEOF := s.SizeBytes >= 16<<20 && s.PositionBytes >= s.SizeBytes*96/100
+			if idle >= playbackPlayingGrace || (nearEOF && idle >= 20*time.Second) {
+				continue
+			}
+			if incoming != nil && s.Address == incoming.Address && sameShow(s.PlaybackSession, *incoming) {
+				continue
+			}
+		}
+		activeWatches[playbackWatchKey(s.PlaybackSession)] = struct{}{}
+	}
+	return len(activeWatches)
 }
