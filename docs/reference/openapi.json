@@ -4873,6 +4873,60 @@
         },
         "type": "object"
       },
+      "WeeklySummaryTitleView": {
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "plays": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "WeeklySummaryView": {
+        "properties": {
+          "failures": {
+            "type": "integer"
+          },
+          "plays": {
+            "type": "integer"
+          },
+          "problem_reports": {
+            "type": "integer"
+          },
+          "self_healed": {
+            "type": "integer"
+          },
+          "since": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "top_failure_count": {
+            "type": "integer"
+          },
+          "top_failure_reason": {
+            "type": "string"
+          },
+          "top_titles": {
+            "items": {
+              "$ref": "#/components/schemas/WeeklySummaryTitleView"
+            },
+            "type": "array"
+          },
+          "until": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "watched_seconds": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "WorkflowAction": {
         "properties": {
           "action": {
@@ -8065,6 +8119,52 @@
         "summary": "OpenAPI 3.1 description of every route, generated from the live route table",
         "tags": [
           "system"
+        ],
+        "x-mm-auth": "owner",
+        "x-mm-effect": "read"
+      }
+    },
+    "/api/v1/overview/weekly-summary": {
+      "get": {
+        "description": "The window is the seven days ending now. plays counts recorded playback sessions that did not fail; watched_seconds estimates watch time from how far each session reached through its file. top_titles lists at most five titles by play count. failures counts sessions with a failed state or a failure code and top_failure_reason is the most common reason. problem_reports counts problem reports people sent from Min side in the window and self_healed those where an automatic step is still applied. Reads only.\n\nNo state change and no provider contact. Always safe.",
+        "operationId": "weeklySummary",
+        "responses": {
+          "2XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/WeeklySummaryView"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success. 202 means the work was queued; 204 means an idempotent no-op."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error with a stable code."
+          }
+        },
+        "summary": "Last seven days: plays, hours watched, top titles, playback failures and problem reports",
+        "tags": [
+          "overview"
         ],
         "x-mm-auth": "owner",
         "x-mm-effect": "read"

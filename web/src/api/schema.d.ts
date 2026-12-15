@@ -1078,6 +1078,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/overview/weekly-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Last seven days: plays, hours watched, top titles, playback failures and problem reports
+         * @description The window is the seven days ending now. plays counts recorded playback sessions that did not fail; watched_seconds estimates watch time from how far each session reached through its file. top_titles lists at most five titles by play count. failures counts sessions with a failed state or a failure code and top_failure_reason is the most common reason. problem_reports counts problem reports people sent from Min side in the window and self_healed those where an automatic step is still applied. Reads only.
+         *
+         *     No state change and no provider contact. Always safe.
+         */
+        get: operations["weeklySummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/plex/reconfirm-timed-out": {
         parameters: {
             query?: never;
@@ -5206,6 +5228,25 @@ export interface components {
             altmount?: components["schemas"]["UsenetServersConnection"];
             servers?: components["schemas"]["Altmount_Provider"][];
         };
+        WeeklySummaryTitleView: {
+            kind?: string;
+            plays?: number;
+            title?: string;
+        };
+        WeeklySummaryView: {
+            failures?: number;
+            plays?: number;
+            problem_reports?: number;
+            self_healed?: number;
+            /** Format: date-time */
+            since?: string;
+            top_failure_count?: number;
+            top_failure_reason?: string;
+            top_titles?: components["schemas"]["WeeklySummaryTitleView"][];
+            /** Format: date-time */
+            until?: string;
+            watched_seconds?: number;
+        };
         WorkflowAction: {
             action?: string;
             available?: boolean;
@@ -7167,6 +7208,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope"];
+                };
+            };
+            /** @description Error with a stable code. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    weeklySummary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. 202 means the work was queued; 204 means an idempotent no-op. */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"] & {
+                        data?: components["schemas"]["WeeklySummaryView"];
+                    };
                 };
             };
             /** @description Error with a stable code. */

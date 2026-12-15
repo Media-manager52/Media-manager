@@ -63,6 +63,14 @@ export type APIDashboard = {
   recent_activity: APIActivity[]
   generated_at: string
 }
+export type APIWeeklySummaryTitle = { title: string; kind?: string; plays: number }
+export type APIWeeklySummary = {
+  since: string; until: string
+  plays: number; watched_seconds: number
+  top_titles: APIWeeklySummaryTitle[]
+  failures: number; top_failure_reason?: string; top_failure_count?: number
+  problem_reports: number; self_healed: number
+}
 export type APIManagedFile = { id: string; media_id: string; media_kind: "movie" | "series"; title: string; year?: number; root_name: string; root_id?: string; edition?: "standard" | "4k"; destination_relative: string; source_relative: string; plex_visible_target: string; state: string; generation: number; plex_confirmed: boolean; verified_at?: string; displaced_at?: string; removed_at?: string; variant: string; origin: "altmount" | "adoption"; quality_profile: string; quality_evidence_state: "media_info" | "release_evidence" | "unassessed"; quality_evidence: Record<string, unknown>; source_size_bytes?: number; source_modified_at?: string; original_source_root?: string; adoption_batch_id?: string; plex_provider_guid?: string }
 export type APIDecisionReason = { rule: string; fact?: string; decision: string; values?: string[]; score?: number; reason: string; rule_kind?: "required" | "preferred"; category?: string; evidence_state?: string }
 export type APIReleaseEvidence = { fact: string; category: string; state: string; values: string[]; observed_at?: string; evidence_at?: number[] }
@@ -339,6 +347,7 @@ export const loadQualityProfilePresets = async (signal?: AbortSignal) => await r
 export const loadWorkflowVerifications = async (workflowID: string, signal?: AbortSignal) => await requestJSON<APISubtitleVerification[] | null>(`/api/v1/acquisition-verifications?limit=1&workflow_id=${encodeURIComponent(workflowID)}`, { signal }) ?? []
 export const loadRecycle = async (signal?: AbortSignal) => await requestJSON<APIRecycleEntry[] | null>("/api/v1/recycle", { signal }) ?? []
 export const loadDashboard = (signal?: AbortSignal) => requestJSON<APIDashboard>("/api/v1/dashboard", { signal })
+export const loadWeeklySummary = (signal?: AbortSignal) => requestJSON<APIWeeklySummary>("/api/v1/overview/weekly-summary", { signal })
 export const loadActivity = async (signal?: AbortSignal) => await requestJSON<APIActivity[] | null>("/api/v1/activity?limit=300", { signal }) ?? []
 export const loadReleaseCandidates = async (signal?: AbortSignal) => await requestJSON<APIReleaseCandidate[] | null>("/api/v1/intelligence/releases?limit=300", { signal }) ?? []
 export const loadWorkflowDryRun = (workflowId: string, signal?: AbortSignal) => requestJSON<APIDryRunResult>(`/api/v1/workflows/${encodeURIComponent(workflowId)}/candidates/dry-run`, { signal })

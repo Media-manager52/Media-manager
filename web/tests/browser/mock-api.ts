@@ -50,6 +50,13 @@ const media = [
 
 const routes: Array<[RegExp, (url: URL) => unknown]> = [
   [/^\/api\/v1\/dashboard$/, () => ({ counts: { movies: 1, series: 1, active_workflows: 1, needs_attention: 1, current_files: 3, recycle_entries: 0, pending_events: 2 }, recent_workflows: [attentionWorkflow, seasonWorkflow], recent_activity: [], generated_at: now })],
+  [/^\/api\/v1\/overview\/weekly-summary$/, () => ({
+    since: "2026-10-27T12:00:00Z", until: now,
+    plays: 12, watched_seconds: 25200,
+    top_titles: [{ title: "Testfilmen", kind: "movie", plays: 5 }, { title: "Testserien", kind: "series", plays: 2 }],
+    failures: 3, top_failure_reason: "unknown", top_failure_count: 2,
+    problem_reports: 4, self_healed: 2,
+  })],
   [/^\/api\/v1\/workflows$/, (url) => (url.searchParams.get("attention") === "true" || url.searchParams.get("state") === "needs_attention" ? [attentionWorkflow] : url.searchParams.get("state") === "plex_confirmed" ? [seasonWorkflow] : [])],
   [/^\/api\/v1\/acquisition-verifications$/, () => []],
   [/^\/api\/v1\/workflows\/[0-9a-f-]+\/searches$/, () => [{ id: "run-1", mode: "targeted", state: "complete", started_at: now, completed_at: now, new_candidates: 2, indexers: [{ indexer_id: ids.indexer, indexer_name: "TestIndexer {DK}", indexer_kind: "newznab", state: "succeeded" }] }]],

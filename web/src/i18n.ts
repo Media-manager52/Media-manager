@@ -355,6 +355,16 @@ export function languageName(code: string | undefined): string {
   return languageNames[code.toLowerCase()] ?? code.toUpperCase()
 }
 
+const playbackFailureLabels: Record<string, string> = {
+  unknown: "Ukendt årsag",
+}
+
+/** Plain Danish for the failure code a finished playback session recorded. */
+export function playbackFailureLabel(code: string | undefined): string {
+  if (!code) return "Ukendt årsag"
+  return playbackFailureLabels[code] ?? humanize(code)
+}
+
 const nameHintLabels: Record<string, string> = {
   NORDiC: "NORDiC",
   DANiSH: "DANiSH",
@@ -503,6 +513,7 @@ const errorCodes: Record<string, string> = {
   database_unavailable: "Databasen svarer ikke lige nu. Prøv igen om lidt.",
   database_error: "Media Manager kunne ikke læse eller gemme i databasen. Prøv igen om lidt.",
   internal_error: "Der skete en uventet fejl i Media Manager. Prøv igen.",
+  overview_unavailable: "Opsummeringen kunne ikke læses lige nu. Prøv igen om lidt.",
   not_found: "Det findes ikke (længere). Genindlæs siden.",
   not_published: "Filen er ikke længere en aktuel AltMount-fil i biblioteket. Genindlæs titlen, før du prøver igen.",
   publication_in_flight: "Filen er stadig ved at blive udgivet. Vent, til arbejdet er færdigt, og prøv igen.",

@@ -16,6 +16,7 @@ import { OwnerNotices } from "@/components/owner-notices"
 import { NowPlayingCard } from "@/components/playback"
 import { StreamingOverview } from "@/components/streaming-overview"
 import { StreamingSummaryCard } from "@/components/streaming-summary"
+import { WeeklySummaryCard } from "@/components/weekly-summary"
 import { WhatsNewCard } from "@/components/whats-new"
 import { usePlexModule } from "@/lib/modules"
 import { displaySetupSteps } from "@/lib/setup"
@@ -49,6 +50,7 @@ function LibraryOverview() {
       <OverviewHero counts={counts} paused={paused} />
       <NowPlayingCard />
       <StreamingSummaryCard />
+      <WeeklySummaryCard />
       <RecentlyAdded />
       <div className="mt-6 grid gap-6 xl:grid-cols-[1.4fr_1fr]">
         <div className="flex min-w-0 flex-col gap-6">
