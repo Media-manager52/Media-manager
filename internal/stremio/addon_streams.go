@@ -9,6 +9,7 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"time"
 )
 
 func (a *addon) fileStream(file managedFile) map[string]any {
@@ -212,4 +213,152 @@ func writeJSON(w http.ResponseWriter, status, maxAge int, value any) {
 	}
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(value)
+}
+
+func (a *addon) loadStreams(ctx context.Context, t target, load *streamLoad, preview func([]managedFile, []map[string]any)) ([]map[string]any, error) {
+	// Search alongside local lookups even when a file is already ready. Ready
+	// files lead the combined list without hiding alternative releases.
+	started := time.Now()
+	usenet := make(chan []map[string]any, 1)
+	go func() {
+		if a.usenet == nil {
+			usenet <- nil
+			return
+		}
+		choices, e := a.usenet.search(ctx, t)
+		if e != nil {
+			load.searchFailed = true
+			logf("Usenet search unavailable for %s", t.stremioID())
+		}
+		usenet <- choices
+	}()
+	if _, tmdbOnly := t.tmdbID(); tmdbOnly || ufcIDPattern.MatchString(t.IMDb) || boxingIDPattern.MatchString(t.IMDb) || wrestlingIDPattern.MatchString(t.IMDb) {
+		// Media Manager's library, the Plex share and request pages are all
+		// keyed by IMDb id; only the Usenet search can find this title.
+		choices := <-usenet
+		if choices == nil {
+			choices = []map[string]any{}
+		}
+		return choices, nil
+	}
+	shared := make(chan []map[string]any, 1)
+	go func() {
+		if a.currentSnapshot() != nil {
+			// Curated catalogs intentionally do not depend on Plex. Playback
+			// uses Media Manager's prepared files and the Usenet indexers.
+			shared <- nil
+			return
+		}
+		shared <- a.shareStreamsFor(ctx, t)
+	}()
+	streams := []map[string]any{}
+	status, err := a.status(ctx, t)
+	// Saved packs after the search, which may just have measured one.
+	var found, savedPacks []map[string]any
+	if preview != nil && (t.Kind == "series" || err == nil && len(status.Files) > 0) {
+		select {
+		case found = <-usenet:
+		default:
+			var files []managedFile
+			if err == nil {
+				files = status.Files
+			}
+			ready := a.readyPreview(ctx, t, files)
+			if len(ready) > 0 {
+				select {
+				case found = <-usenet:
+				case <-time.After(time.Until(started.Add(previewDelay(ready)))):
+					preview(files, ready)
+					found = <-usenet
+				}
+			} else {
+				found = <-usenet
+			}
+		}
+	} else {
+		found = <-usenet
+	}
+	if err != nil {
+		load.searchFailed = true
+	}
+	if a.usenet != nil {
+		if saved, ok := a.usenet.savedPackStreams(t); ok {
+			savedPacks = saved
+			streams = append(streams, saved...)
+		}
+	}
+	extra := append(<-shared, dedupeSavedStreams(savedPacks, found)...)
+	if err != nil {
+		streams = append(streams, extra...)
+		if len(streams) > 0 {
+			logf("stream %s: Media Manager: %v", t.stremioID(), err)
+			return streams, nil
+		}
+		return nil, err
+	}
+	for _, file := range status.Files {
+		streams = append(streams, a.fileStream(file))
+	}
+	a.recordLibraryDanish(t, filesHaveDanishSpeech(status.Files))
+	if len(streams) > 0 {
+		return append(streams, extra...), nil
+	}
+	streams = append(streams, extra...)
+	if a.usenet != nil && (len(streams) > 0 || a.cfg.ReadyFirst) || a.cfg.KidsMode {
+		return streams, nil
+	}
+	pageURL := a.baseURL() + "/request/" + t.Kind + "/" + url.PathEscape(t.stremioID())
+	title := "➕ Request " + status.Subject + " in Media Manager"
+	if status.Summary != "" {
+		title = "⏳ " + status.Summary
+	}
+	return append(streams, map[string]any{"name": "Media Manager", "title": title + "\n" + requestPageNote, "externalUrl": pageURL}), nil
+}
+
+func streamReleaseKey(stream map[string]any) string {
+	hints, _ := stream["behaviorHints"].(map[string]any)
+	filename, _ := hints["filename"].(string)
+	if filename == "" {
+		return ""
+	}
+	return normalizeReleaseTitle(strings.TrimSuffix(filename, path.Ext(filename)))
+}
+
+func dedupeSavedStreams(saved, incoming []map[string]any) []map[string]any {
+	if len(saved) == 0 || len(incoming) == 0 {
+		return incoming
+	}
+	seen := make(map[string]bool, len(saved))
+	for _, stream := range saved {
+		if key := streamReleaseKey(stream); key != "" {
+			seen[key] = true
+		}
+	}
+	if len(seen) == 0 {
+		return incoming
+	}
+	out := make([]map[string]any, 0, len(incoming))
+	for _, stream := range incoming {
+		if key := streamReleaseKey(stream); key != "" && seen[key] {
+			continue
+		}
+		out = append(out, stream)
+	}
+	return out
+}
+
+// shareStreamsFor looks the target up on the shared Plex server. Failures are
+// logged and never hide Media Manager's own streams.
+func (a *addon) shareStreamsFor(ctx context.Context, t target) []map[string]any {
+	if a.share == nil || a.share.coolingDown() {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	copies, err := a.share.Find(ctx, t.Kind, t.IMDb, func() (cinemetaMeta, error) { return a.cinemeta.Meta(ctx, t.Kind, t.IMDb) })
+	if err != nil {
+		logf("share %s: %v", t.stremioID(), err)
+		return nil
+	}
+	return a.shareStreams(a.share.Playable(ctx, t, copies))
 }

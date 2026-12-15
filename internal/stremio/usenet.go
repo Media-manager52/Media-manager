@@ -93,10 +93,18 @@ type usenetService struct {
 	healthPath     string
 	healthBackend  ReleaseHealthBackend
 	healthWriter   *healthPersistQueue
-	blocked        map[string]time.Time
-	dead           map[string]time.Time
-	probed         map[string]time.Time
-	inflight       map[string]bool
+	// The state-file writers below serialize snapshots captured under mu and
+	// perform JSON encoding and disk I/O after mu is released.
+	healthFileWriter   orderedFileWriter
+	healthFileVersion  uint64
+	historyFileWriter  orderedFileWriter
+	historyFileVersion uint64
+	recordFileWriter   orderedKeyedFileWriter
+	recordFileVersion  uint64
+	blocked            map[string]time.Time
+	dead               map[string]time.Time
+	probed             map[string]time.Time
+	inflight           map[string]bool
 	// incomplete holds targets (kind:id) whose last Media Manager search had
 	// a provider still loading, e.g. OldBoys; their lists are cached briefly.
 	incomplete map[string]bool
@@ -269,208 +277,6 @@ func (u *usenetService) rememberChoiceWithHealth(ctx context.Context, release us
 		}
 	}
 	return streamEntry{release: release, ready: ready, size: size, completeSeries: multiSeasonTag.MatchString(release.Title)}
-}
-func healthKey(indexer, title, size, group string) string {
-	return normalizeReleaseTitle(strings.TrimSuffix(indexer, "{DK}")) + "|" + normalizeReleaseTitle(title) + "|" + size + "|" + normalizeReleaseTitle(group)
-}
-
-func releaseHealthKey(release usenetRelease) string {
-	return healthKey(release.Indexer, release.Title, release.value("size"), release.value("group"))
-}
-func (u *usenetService) loadHealth() {
-	u.healthPath = filepath.Join(u.a.cfg.UsenetStateDir, "release-health.json")
-	if u.loadHealthFromBackend() {
-		return
-	}
-	raw, err := os.ReadFile(u.healthPath)
-	if err == nil {
-		var data struct {
-			Version int                  `json:"version"`
-			Blocked map[string]time.Time `json:"blocked"`
-			Dead    map[string]time.Time `json:"dead"`
-			Probed  map[string]time.Time `json:"probed"`
-		}
-		if json.Unmarshal(raw, &data) == nil && data.Version >= healthVersion {
-			for key, at := range data.Dead {
-				if strings.Count(key, "|") >= 3 && time.Since(at) < deadReleaseTTL {
-					u.dead[key] = at
-				}
-			}
-			for key, at := range data.Blocked {
-				// Old health files used indexer|title. The current key includes
-				// size and group so one bad duplicate does not hide a good copy.
-				if (strings.Count(key, "|") >= 3 || strings.HasPrefix(key, fileHealthPrefix)) && time.Since(at) < blockedReleaseTTL {
-					u.blocked[key] = at
-				}
-			}
-			for key, at := range data.Probed {
-				if strings.Count(key, "|") >= 3 && time.Since(at) < probedReleaseTTL {
-					u.probed[key] = at
-				}
-			}
-			// A failure is authoritative; never keep a contradictory success.
-			for key := range u.blocked {
-				delete(u.probed, key)
-			}
-			for key := range u.dead {
-				delete(u.probed, key)
-			}
-		}
-	}
-}
-func (u *usenetService) saveHealthLocked() {
-	if u.healthBackend != nil {
-		return
-	}
-	for key, at := range u.blocked {
-		if time.Since(at) >= blockedReleaseTTL {
-			delete(u.blocked, key)
-		}
-	}
-	for key, at := range u.dead {
-		if time.Since(at) >= deadReleaseTTL {
-			delete(u.dead, key)
-		}
-	}
-	for key, at := range u.probed {
-		if time.Since(at) >= probedReleaseTTL {
-			delete(u.probed, key)
-		}
-	}
-	payload, err := json.Marshal(struct {
-		Version int                  `json:"version"`
-		Blocked map[string]time.Time `json:"blocked"`
-		Dead    map[string]time.Time `json:"dead"`
-		Probed  map[string]time.Time `json:"probed"`
-	}{healthVersion, u.blocked, u.dead, u.probed})
-	if err != nil {
-		return
-	}
-	if os.MkdirAll(u.a.cfg.UsenetStateDir, 0700) != nil {
-		return
-	}
-	temp := u.healthPath + ".tmp"
-	if os.WriteFile(temp, payload, 0600) == nil {
-		_ = os.Rename(temp, u.healthPath)
-	}
-}
-func (u *usenetService) isBlocked(key string) bool {
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	return u.blockedLocked(key)
-}
-func (u *usenetService) blockedLocked(key string) bool {
-	if at, ok := u.dead[key]; ok && time.Since(at) < deadReleaseTTL {
-		return true
-	}
-	at, ok := u.blocked[key]
-	return ok && time.Since(at) < blockedReleaseTTL
-}
-
-// markReleaseDead hides a release whose Usenet articles are gone. Unlike
-// blockRelease it survives a successful NZB probe, because an indexer can
-// still serve the NZB long after the articles it lists have been removed.
-func (u *usenetService) markReleaseDead(key, indexer, title string) {
-	if title == "" || key == "" {
-		return
-	}
-	now := time.Now()
-	u.mu.Lock()
-	u.dead[key] = now
-	delete(u.probed, key)
-	u.saveHealthLocked()
-	u.persistHealthUpsert(key, "dead", indexer, title, now, deadReleaseTTL)
-	u.mu.Unlock()
-	if u.a != nil {
-		u.a.invalidateRelease(title)
-	}
-	logf("Hiding dead release %s from %s for %s", title, indexer, deadReleaseTTL)
-}
-func (u *usenetService) clearDead(key string) {
-	if key == "" {
-		return
-	}
-	u.mu.Lock()
-	if _, ok := u.dead[key]; ok {
-		delete(u.dead, key)
-		u.saveHealthLocked()
-		u.persistHealthDelete(key)
-	}
-	u.mu.Unlock()
-}
-
-// recordPrepareOutcome classifies a finished preparation even when the
-// player already gave up waiting, so a release that failed while nobody was
-// listening is still hidden from the next stream list.
-func (u *usenetService) recordPrepareOutcome(id string, err error) {
-	info := u.choice(id)
-	if info.healthKey == "" {
-		return
-	}
-	switch {
-	case err == nil:
-		u.clearDead(info.healthKey)
-	case errors.Is(err, errDeadRelease):
-		u.markReleaseDead(info.healthKey, info.indexer, info.title)
-	case blockablePrepareError(err):
-		u.blockRelease(info.healthKey, info.indexer, info.title)
-	}
-}
-func (u *usenetService) recentlyProbed(key string) bool {
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	at, ok := u.probed[key]
-	return ok && time.Since(at) < probedReleaseTTL
-}
-func (u *usenetService) blockRelease(key, indexer, title string) {
-	if title == "" || key == "" {
-		return
-	}
-	now := time.Now()
-	u.mu.Lock()
-	u.blocked[key] = now
-	delete(u.probed, key)
-	u.saveHealthLocked()
-	u.persistHealthUpsert(key, "blocked", indexer, title, now, blockedReleaseTTL)
-	u.mu.Unlock()
-	if u.a != nil {
-		u.a.invalidateRelease(title)
-	}
-	logf("Hiding unavailable release %s from %s", title, indexer)
-}
-func (u *usenetService) markReleaseHealthy(key string) {
-	if key == "" {
-		return
-	}
-	now := time.Now()
-	u.mu.Lock()
-	delete(u.blocked, key)
-	u.probed[key] = now
-	u.saveHealthLocked()
-	u.persistHealthUpsert(key, "probed", "", "", now, probedReleaseTTL)
-	u.mu.Unlock()
-}
-
-// errDeadRelease marks a release whose articles are gone from Usenet
-// (Media Manager answers 422); retrying the same NZB cannot succeed.
-var errDeadRelease = errors.New("dele af filen mangler på Usenet")
-
-func blockablePrepareError(err error) bool {
-	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-		return false
-	}
-	var failure *prepareFailure
-	if errors.As(err, &failure) && failure.skipBlock {
-		return false
-	}
-	message := err.Error()
-	// Records saved before the Danish texts still hold the English words.
-	for _, transient := range []string{"expired", "interrupted", "udløbet", "afbrudt"} {
-		if strings.Contains(message, transient) {
-			return false
-		}
-	}
-	return true
 }
 func (u *usenetService) rememberPrepared(raw, title string) {
 	urlTitle := releaseTitleFromURL(raw)

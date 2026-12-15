@@ -488,8 +488,9 @@ func TestUsenetDeadReleaseHiddenAfterPlayerGivesUp(t *testing.T) {
 	a.usenet.mu.Lock()
 	a.usenet.blocked = map[string]time.Time{}
 	a.usenet.dead[key] = time.Now().Add(-3 * time.Hour)
-	a.usenet.saveHealthLocked()
+	version, health := a.usenet.queueHealthLocked()
 	a.usenet.mu.Unlock()
+	a.usenet.writeHealth(version, health)
 	restarted := newAddon(cfg, nil, cinemeta{})
 	if !restarted.usenet.isBlocked(key) {
 		t.Fatal("dead release reappeared after a few hours or a restart")

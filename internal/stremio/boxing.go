@@ -60,15 +60,17 @@ type boxingDay struct {
 }
 
 type boxingCache struct {
-	mu     sync.Mutex
-	days   map[string]boxingDay // by UTC date, as TheSportsDB files them
-	start  sync.Once
-	path   string
-	gate   *sportsDBGate
-	get    jsonGetter
-	url    string // TheSportsDB eventsday
-	now    func() time.Time
-	nudged chan struct{}
+	mu          sync.Mutex
+	days        map[string]boxingDay // by UTC date, as TheSportsDB files them
+	daysVersion uint64
+	dayWriter   orderedFileWriter
+	start       sync.Once
+	path        string
+	gate        *sportsDBGate
+	get         jsonGetter
+	url         string // TheSportsDB eventsday
+	now         func() time.Time
+	nudged      chan struct{}
 	// check asks Media Manager how many uploads a fight has; nil leaves
 	// every fight listed.
 	check         func(ctx context.Context, fight boxingFight) (int, error)
@@ -140,8 +142,9 @@ func (a *addon) checkBoxingAvailability() {
 			}
 			c.days[date] = day
 		}
-		c.saveLocked()
+		version, snapshot := c.queueSnapshotLocked()
 		c.mu.Unlock()
+		c.writeDays(version, snapshot)
 		time.Sleep(interval)
 	}
 }
@@ -168,18 +171,39 @@ func (c *boxingCache) loadLocked() {
 	}
 }
 
-func (c *boxingCache) saveLocked() {
-	if c.path == "" {
+// snapshotLocked deep-copies the cached days so the caller can encode and
+// write them after c.mu is released. Fights are copied because the
+// availability checker updates them in place.
+func (c *boxingCache) snapshotLocked() map[string]boxingDay {
+	days := make(map[string]boxingDay, len(c.days))
+	for date, day := range c.days {
+		copied := day
+		if day.Fights != nil {
+			copied.Fights = append([]boxingFight(nil), day.Fights...)
+		}
+		days[date] = copied
+	}
+	return days
+}
+
+func (c *boxingCache) queueSnapshotLocked() (uint64, map[string]boxingDay) {
+	c.daysVersion++
+	return c.daysVersion, c.snapshotLocked()
+}
+
+// writeDays writes a captured snapshot outside c.mu in version order, so an
+// older snapshot can never overwrite a newer one.
+func (c *boxingCache) writeDays(version uint64, days map[string]boxingDay) {
+	if version == 0 || c.path == "" {
 		return
 	}
-	raw, err := json.Marshal(c.days)
-	if err != nil || os.MkdirAll(filepath.Dir(c.path), 0700) != nil {
-		return
-	}
-	temporary := c.path + ".tmp"
-	if os.WriteFile(temporary, raw, 0600) == nil {
-		_ = os.Rename(temporary, c.path)
-	}
+	path := c.path
+	_ = c.dayWriter.write(version, func() error {
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			return err
+		}
+		return writeJSONState(path, days, 0o600)
+	})
 }
 
 // pendingLocked is the newest day still to fetch, or "".
@@ -255,8 +279,9 @@ func (c *boxingCache) fetch() {
 			}
 		}
 		c.days[date] = boxingDay{Fights: fights, Fetched: c.clock()}
-		c.saveLocked()
+		version, snapshot := c.queueSnapshotLocked()
 		c.mu.Unlock()
+		c.writeDays(version, snapshot)
 	}
 }
 

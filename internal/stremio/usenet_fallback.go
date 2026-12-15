@@ -265,25 +265,34 @@ func (u *usenetService) tryFallback(ctx context.Context, id string, primaryErr e
 // is returned so the caller can await the same preparation.
 func (u *usenetService) reserveFallback(id, other string) (bool, string) {
 	u.mu.Lock()
-	defer u.mu.Unlock()
 	original := u.streams[id]
 	if original == nil {
+		u.mu.Unlock()
 		return false, ""
 	}
 	if original.FallbackAttempt != "" {
+		u.mu.Unlock()
 		return false, original.FallbackAttempt
 	}
 	select {
 	case <-original.done:
 	default:
+		u.mu.Unlock()
 		return false, ""
 	}
 	next := *original
 	next.FallbackAttempt = other
-	if u.save(id, &next) != nil {
+	u.streams[id] = &next
+	pending := u.queueRecordLocked(id, &next)
+	u.mu.Unlock()
+	if u.writeRecord(pending) != nil {
+		u.mu.Lock()
+		if u.streams[id] == &next {
+			u.streams[id] = original
+		}
+		u.mu.Unlock()
 		return false, ""
 	}
-	u.streams[id] = &next
 	return true, other
 }
 

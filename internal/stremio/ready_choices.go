@@ -44,21 +44,42 @@ func (u *usenetService) persistReadyChoice(id, raw string, t target, info ...cho
 	if len(info) > 0 {
 		p.Choice = storeChoice(info[0])
 	}
-	if err := u.save(id, p); err != nil {
-		u.mu.Unlock()
-		return err
-	}
-	close(p.done)
 	// Listing ready copies must not fill the in-flight preparation cache.
 	// Replace completed records instead of mutating values other requests read.
-	if old != nil {
+	// Register the record while its write runs so a concurrent prepare waits
+	// for the saved answer; a listing-only copy is dropped again below.
+	registered := u.streams != nil
+	if registered {
 		u.streams[id] = p
 	}
+	pending := u.queueRecordLocked(id, p)
 	shouldPrune := u.lastPrune.IsZero() || time.Since(u.lastPrune) >= stateRecordPruneInterval
 	if shouldPrune {
 		u.lastPrune = time.Now()
 	}
 	u.mu.Unlock()
+	if err := u.writeRecord(pending); err != nil {
+		u.mu.Lock()
+		if registered && u.streams[id] == p {
+			if old != nil {
+				u.streams[id] = old
+			} else {
+				delete(u.streams, id)
+			}
+		}
+		p.Error = err.Error()
+		close(p.done)
+		u.mu.Unlock()
+		return err
+	}
+	close(p.done)
+	if registered && old == nil {
+		u.mu.Lock()
+		if u.streams[id] == p {
+			delete(u.streams, id)
+		}
+		u.mu.Unlock()
+	}
 	if shouldPrune {
 		u.pruneExpiredStateRecords()
 	}

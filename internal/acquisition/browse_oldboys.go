@@ -3,6 +3,7 @@ package acquisition
 import (
 	"context"
 	"log/slog"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -186,4 +187,49 @@ func (s *BrowseService) storeOldBoysBrowse(key string, observations []releases.O
 		}
 	}
 	s.oldBoysCache[key] = oldBoysBrowseCache{observations: cloneObservations(observations), until: now.Add(lifetime), partial: partial}
+}
+
+func oldBoysBrowseRequest(in BrowseInput) oldboys.SearchRequest {
+	title := releases.SearchQueryTitle(in.Title)
+	category := oldboys.MovieCategory
+	if in.Kind == catalog.KindSeries {
+		category = oldboys.SeriesCategory
+	}
+	// Start with a title shared across episodes. A full series page can
+	// trigger a narrower query in oldBoysSeries.
+	// A film adds its year. OldBoys matches every word, so the year narrows a
+	// common title (all films named like it, over several pages) to that
+	// film's uploads, usually on one page. Nothing is lost: an OldBoys upload
+	// rarely carries a provider identity (none of 75 sampled rows did), and
+	// without one browseMatches already holds a film whose name lacks the
+	// requested year.
+	if in.Kind == catalog.KindMovie && in.Year > 0 {
+		title += " " + strconv.Itoa(int(in.Year))
+	}
+	return oldboys.SearchRequest{Name: title, Category: category, Page: 1}
+}
+
+// wrestlingEventTitle catches wrestling events often listed without the
+// promotion's name.
+var wrestlingEventTitle = regexp.MustCompile(`(?i)\b(WrestleMania|SummerSlam|Royal Rumble|Survivor Series|Elimination Chamber)\b`)
+
+// oldBoysSportsEvent reports a sports event (wrestling, UFC, boxing) under
+// the requested or any saved title. OldBoys is used for films and TV series
+// only, so stream lists of sports events never ask it.
+func oldBoysSportsEvent(in BrowseInput, media catalog.MediaItem) bool {
+	if in.Event != "" {
+		return true
+	}
+	if _, ok := parseBoxingCard(in); ok {
+		return true
+	}
+	for _, title := range append([]string{in.Title}, media.SavedTitles()...) {
+		if sportsEventTitle.MatchString(strings.TrimSpace(title)) || wrestlingEventTitle.MatchString(title) {
+			return true
+		}
+		if _, ok := parseFightCard(title); ok {
+			return true
+		}
+	}
+	return false
 }

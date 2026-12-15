@@ -132,27 +132,39 @@ func (u *usenetService) loadWatchHistory() {
 	}
 	u.mu.Lock()
 	u.history = watchHistory{Version: watchHistoryVersion, UpdatedAt: history.UpdatedAt, Entries: entries, Packs: packs}
+	var version uint64
+	var snapshot watchHistory
 	if scrubbed {
-		u.saveWatchHistoryLocked()
+		version, snapshot = u.queueWatchHistoryLocked()
 	}
 	u.mu.Unlock()
+	u.writeWatchHistory(version, snapshot)
 }
 
-func (u *usenetService) saveWatchHistoryLocked() {
+// queueWatchHistoryLocked updates the history stamp and returns a snapshot
+// for the caller to write after releasing u.mu.
+func (u *usenetService) queueWatchHistoryLocked() (uint64, watchHistory) {
 	u.history.Version = watchHistoryVersion
 	u.history.UpdatedAt = time.Now().UTC()
-	raw, err := json.Marshal(u.history)
-	if err != nil {
+	u.historyFileVersion++
+	snapshot := u.history
+	snapshot.Entries = append([]watchEntry(nil), u.history.Entries...)
+	snapshot.Packs = append([]savedPack(nil), u.history.Packs...)
+	return u.historyFileVersion, snapshot
+}
+
+// writeWatchHistory writes a history snapshot outside u.mu. Ordered versions
+// ensure an older snapshot can never overwrite a newer one.
+func (u *usenetService) writeWatchHistory(version uint64, snapshot watchHistory) {
+	if version == 0 {
 		return
 	}
-	if os.MkdirAll(u.a.cfg.UsenetStateDir, 0700) != nil {
-		return
-	}
-	target := u.historyPath()
-	temp := target + ".tmp"
-	if os.WriteFile(temp, raw, 0600) == nil {
-		_ = os.Rename(temp, target)
-	}
+	_ = u.historyFileWriter.write(version, func() error {
+		if err := os.MkdirAll(u.a.cfg.UsenetStateDir, 0700); err != nil {
+			return err
+		}
+		return writeJSONState(u.historyPath(), snapshot, 0o600)
+	})
 }
 
 func (u *usenetService) recordPlayback(info choiceInfo) {
@@ -174,26 +186,33 @@ func (u *usenetService) recordPlayback(info choiceInfo) {
 		PlayedAt:   time.Now().UTC(),
 	}
 	u.mu.Lock()
-	defer u.mu.Unlock()
+	var version uint64
+	var snapshot watchHistory
+	updated := false
 	for i, existing := range u.history.Entries {
 		if existing.Kind == entry.Kind && existing.IMDb == entry.IMDb && existing.Season == entry.Season && existing.Episode == entry.Episode {
 			// A player sends many range requests for the same episode. Do not
 			// rewrite the history file for each one.
 			if time.Since(existing.PlayedAt) < 2*time.Minute {
+				u.mu.Unlock()
 				return
 			}
 			entry.PlayedAt = time.Now().UTC()
 			copy(u.history.Entries[1:i+1], u.history.Entries[:i])
 			u.history.Entries[0] = entry
-			u.saveWatchHistoryLocked()
-			return
+			updated = true
+			break
 		}
 	}
-	u.history.Entries = append([]watchEntry{entry}, u.history.Entries...)
-	if len(u.history.Entries) > maxWatchEntries {
-		u.history.Entries = u.history.Entries[:maxWatchEntries]
+	if !updated {
+		u.history.Entries = append([]watchEntry{entry}, u.history.Entries...)
+		if len(u.history.Entries) > maxWatchEntries {
+			u.history.Entries = u.history.Entries[:maxWatchEntries]
+		}
 	}
-	u.saveWatchHistoryLocked()
+	version, snapshot = u.queueWatchHistoryLocked()
+	u.mu.Unlock()
+	u.writeWatchHistory(version, snapshot)
 }
 
 func (u *usenetService) rememberPack(info choiceInfo, raw string) {
@@ -236,7 +255,9 @@ func (u *usenetService) rememberPack(info choiceInfo, raw string) {
 		pack.MeasuredResolution = info.resolution
 	}
 	u.mu.Lock()
-	defer u.mu.Unlock()
+	var version uint64
+	var snapshot watchHistory
+	replaced := false
 	for i, existing := range u.history.Packs {
 		if existing.Kind == pack.Kind && existing.IMDb == pack.IMDb && existing.CompleteSeries == pack.CompleteSeries && (existing.CompleteSeries || existing.Season == pack.Season) && normalizeReleaseTitle(existing.Release) == normalizeReleaseTitle(pack.Release) {
 			// Only the same prepared upload keeps what was known about the
@@ -255,15 +276,19 @@ func (u *usenetService) rememberPack(info choiceInfo, raw string) {
 			}
 			pack.PreparedAt = time.Now().UTC()
 			u.history.Packs[i] = pack
-			u.saveWatchHistoryLocked()
-			return
+			replaced = true
+			break
 		}
 	}
-	u.history.Packs = append([]savedPack{pack}, u.history.Packs...)
-	if len(u.history.Packs) > maxSavedPacks {
-		u.history.Packs = u.history.Packs[:maxSavedPacks]
+	if !replaced {
+		u.history.Packs = append([]savedPack{pack}, u.history.Packs...)
+		if len(u.history.Packs) > maxSavedPacks {
+			u.history.Packs = u.history.Packs[:maxSavedPacks]
+		}
 	}
-	u.saveWatchHistoryLocked()
+	version, snapshot = u.queueWatchHistoryLocked()
+	u.mu.Unlock()
+	u.writeWatchHistory(version, snapshot)
 }
 
 // rememberPackMeasurement gives a saved pack the languages Media Manager
@@ -274,6 +299,8 @@ func (u *usenetService) rememberPackMeasurement(info choiceInfo) {
 	}
 	u.mu.Lock()
 	changed := false
+	var version uint64
+	var snapshot watchHistory
 	for i, pack := range u.history.Packs {
 		if pack.Kind != info.target.Kind || pack.IMDb != info.target.IMDb || (!pack.CompleteSeries && pack.Season != info.target.Season) ||
 			normalizeReleaseTitle(pack.Release) != normalizeReleaseTitle(info.title) || !measuredUpload(info.measuredPath, pack.Path, true) {
@@ -290,9 +317,10 @@ func (u *usenetService) rememberPackMeasurement(info choiceInfo) {
 		changed = true
 	}
 	if changed {
-		u.saveWatchHistoryLocked()
+		version, snapshot = u.queueWatchHistoryLocked()
 	}
 	u.mu.Unlock()
+	u.writeWatchHistory(version, snapshot)
 	u.rememberCoveredPackMeasurement(info)
 }
 
