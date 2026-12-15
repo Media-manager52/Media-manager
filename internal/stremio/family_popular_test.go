@@ -1,0 +1,168 @@
+package stremio
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+func familyPopularConfig(t *testing.T, kids bool) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "catalogs.json")
+	name := "catalogs.json"
+	if kids {
+		name = "catalogs-kids.json"
+	}
+	body, err := os.ReadFile(filepath.Join("..", "..", "deploy", "stremio", "config", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, body, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func familyPopularAddon(t *testing.T, kids bool) *addon {
+	t.Helper()
+	a := newAddon(config{AddonToken: testToken, KidsMode: kids, CatalogConfig: familyPopularConfig(t, kids)}, nil, cinemeta{})
+	a.playback = newPlaybackTracker("")
+	a.snapshot.Store(&catalogSnapshot{Catalogs: map[string][]catalogSnapshotItem{}, byID: map[string]catalogSnapshotItem{}})
+	return a
+}
+
+type familyPopularResponse struct {
+	Metas []map[string]any `json:"metas"`
+}
+
+func getFamilyPopular(t *testing.T, a *addon, kind, id string) []map[string]any {
+	t.Helper()
+	w := httptest.NewRecorder()
+	a.routes().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/"+testToken+"/catalog/"+kind+"/"+id+".json", nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("catalog %s/%s status=%d body=%s", kind, id, w.Code, w.Body.String())
+	}
+	var res familyPopularResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &res); err != nil {
+		t.Fatal(err)
+	}
+	return res.Metas
+}
+
+func manifestHasFamilyPopular(t *testing.T, a *addon) bool {
+	t.Helper()
+	w := httptest.NewRecorder()
+	a.routes().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/"+testToken+"/manifest.json", nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("manifest status=%d body=%s", w.Code, w.Body.String())
+	}
+	var res struct {
+		Catalogs []map[string]any `json:"catalogs"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &res); err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range res.Catalogs {
+		if entry["id"] == familyPopularRowID && entry["name"] == "Populært i familien" {
+			return true
+		}
+	}
+	return false
+}
+
+func TestBuiltinFamilyPopularRowIsAvailableInKatalogstudie(t *testing.T) {
+	for _, name := range []string{"catalogs.json", "catalogs-kids.json"} {
+		set, err := loadCatalogSet(filepath.Join("..", "..", "deploy", "stremio", "config", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		def, ok := set.Lookup(familyPopularRowID)
+		if !ok || def.Name != "Populært i familien" || def.Playback != playbackFamilyPopular || def.Limit != 40 {
+			t.Fatalf("%s row = %+v, %v", name, def, ok)
+		}
+		if len(def.Name) == 0 || def.ShortName != "Populært i familien" {
+			t.Fatalf("%s short name = %q", name, def.ShortName)
+		}
+	}
+	// A dynamic row has no snapshot warnings and its preview uses playback data.
+	a := familyPopularAddon(t, false)
+	a.playback.history = []PlaybackSession{
+		{Profile: "main", Kind: "movie", IMDb: "tt0000001", Title: "En film", Year: 2020, Viewer: "Far", StartedAt: time.Now()},
+	}
+	raw := []byte(`{"libraries":[{"id":"family","name":"Familien","type":"movie","prefix":false,"rows":[{"id":"family-popular","name":"Populært i familien","playback":"family_popular","limit":40}]}]}`)
+	if report := lintCatalogReport(raw, a.currentSnapshot(), false); len(report.Errors) != 0 || len(report.Warnings) != 0 {
+		t.Fatalf("lint = %+v", report)
+	}
+	preview, found, err := (&Server{profiles: []*addon{a}}).PreviewCatalogRow("main", raw, familyPopularRowID)
+	if err != nil || !found || preview.TitleCount != 1 || len(preview.Titles) != 1 || preview.Titles[0].Name != "En film" {
+		t.Fatalf("preview = %+v, %v, %v", preview, found, err)
+	}
+}
+
+func TestPlaybackFamilyRowRanksDistinctViewersAndNewestTies(t *testing.T) {
+	a := familyPopularAddon(t, false)
+	now := time.Now()
+	a.playback.history = []PlaybackSession{
+		{Profile: "main", Kind: "movie", IMDb: "tt0000001", Title: "Gentaget", Viewer: "Far", StartedAt: now.Add(-4 * time.Hour)},
+		{Profile: "main", Kind: "movie", IMDb: "tt0000001", Title: "Gentaget", Viewer: "Far", StartedAt: now.Add(-3 * time.Hour)},
+		{Profile: "main", Kind: "movie", IMDb: "tt0000002", Title: "Ældre", Viewer: "Far", StartedAt: now.Add(-2 * time.Hour)},
+		{Profile: "main", Kind: "movie", IMDb: "tt0000002", Title: "Ældre", Viewer: "Mor", StartedAt: now.Add(-2 * time.Hour)},
+		{Profile: "main", Kind: "movie", IMDb: "tt0000003", Title: "Nyere", Viewer: "Far", StartedAt: now.Add(-time.Hour)},
+		{Profile: "main", Kind: "movie", IMDb: "tt0000003", Title: "Nyere", Viewer: "Mor", StartedAt: now.Add(-time.Hour)},
+		{Profile: "main", Kind: "movie", IMDb: "tt0000004", Title: "Gammel", Viewer: "Far", StartedAt: now.Add(-31 * 24 * time.Hour)},
+		{Profile: "main", Kind: "movie", IMDb: "tt0000004", Title: "Gammel", Viewer: "Mor", StartedAt: now.Add(-31 * 24 * time.Hour)},
+		{Profile: "kids", Kind: "movie", IMDb: "tt0000005", Title: "Børn", Viewer: "Barn", StartedAt: now},
+	}
+	metas := getFamilyPopular(t, a, "movie", familyPopularRowID)
+	if len(metas) != 3 || metas[0]["id"] != "tt0000003" || metas[1]["id"] != "tt0000002" || metas[2]["id"] != "tt0000001" {
+		t.Fatalf("main family row = %#v", metas)
+	}
+
+	// The kids profile shows its own viewers and keeps adult viewers out.
+	kids := familyPopularAddon(t, true)
+	kids.playback.history = []PlaybackSession{
+		{Profile: "kids", Kind: "movie", IMDb: "tt0000005", Title: "Børn", Viewer: "Barn", StartedAt: now},
+		{Profile: "kids", Kind: "movie", IMDb: "tt0000005", Title: "Børn", Viewer: "Barn 2", StartedAt: now.Add(-time.Hour)},
+		{Profile: "main", Kind: "movie", IMDb: "tt0000006", Title: "Voksen", Viewer: "Far", StartedAt: now},
+		{Profile: "main", Kind: "movie", IMDb: "tt0000006", Title: "Voksen", Viewer: "Mor", StartedAt: now},
+	}
+	kidsMetas := getFamilyPopular(t, kids, "movie", familyPopularRowID)
+	if len(kidsMetas) != 1 || kidsMetas[0]["id"] != "tt0000005" {
+		t.Fatalf("kids family row = %#v", kidsMetas)
+	}
+}
+
+func TestPlaybackFamilyRowHiddenBelowFiveAndCappedAt40(t *testing.T) {
+	a := familyPopularAddon(t, false)
+	now := time.Now()
+	for i := 1; i <= 4; i++ {
+		a.playback.history = append(a.playback.history, PlaybackSession{
+			Profile: "main", Kind: "movie", IMDb: "tt" + string(rune('0'+i)) + "00000", Title: "Film", Viewer: "Far", StartedAt: now.Add(-time.Duration(i) * time.Hour),
+		})
+	}
+	if manifestHasFamilyPopular(t, a) {
+		t.Fatal("row with four titles was not hidden from the manifest")
+	}
+	a.playback.history = append(a.playback.history, PlaybackSession{
+		Profile: "main", Kind: "movie", IMDb: "tt500000", Title: "Film", Viewer: "Far", StartedAt: now,
+	})
+	if !manifestHasFamilyPopular(t, a) {
+		t.Fatal("row with five titles was hidden from the manifest")
+	}
+
+	b := familyPopularAddon(t, false)
+	for i := 1; i <= 45; i++ {
+		imdb := fmt.Sprintf("tt8%04d", i)
+		b.playback.history = append(b.playback.history, PlaybackSession{
+			Profile: "main", Kind: "series", IMDb: imdb, Title: "Serie", Viewer: "Far", StartedAt: now.Add(-time.Duration(i) * time.Minute),
+		})
+	}
+	if metas := getFamilyPopular(t, b, "series", familyPopularRowID); len(metas) != 40 {
+		t.Fatalf("capped row length = %d, want 40", len(metas))
+	}
+}

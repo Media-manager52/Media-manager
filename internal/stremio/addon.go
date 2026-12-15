@@ -338,6 +338,7 @@ func (a *addon) manifest(w http.ResponseWriter, r *http.Request) {
 			map[string]any{"type": "series", "id": "mm-series", "name": "Alle serier", "extra": extra},
 		)
 	}
+	catalogs = append(a.familyPopularManifestRows(), catalogs...)
 	catalogs = append(a.watchlistManifestRows(r.Context()), catalogs...)
 	catalogs = append(catalogs, a.episodeManifestRows()...)
 	catalogs = append(catalogs, a.liveManifestRows(r.Context())...)
@@ -422,6 +423,9 @@ func (a *addon) catalog(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if a.episodesCatalog(w, r, kind, catalogID, extraRaw) {
+		return
+	}
+	if a.familyPopularCatalog(w, r, kind, catalogID, extraRaw) {
 		return
 	}
 	if a.liveCatalog(w, r, kind, catalogID, extraRaw) {

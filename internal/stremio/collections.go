@@ -126,7 +126,7 @@ func (a *addon) buildCollection(ctx context.Context, art map[string]artEntry) nu
 	for _, library := range a.cat().Libraries() {
 		folder := nuvioFolder{ID: "mm-" + library.ID, Title: library.Name, TileShape: "LANDSCAPE", Sources: []nuvioSource{}}
 		for _, row := range library.Rows {
-			if a.currentSnapshot() != nil && !a.currentSnapshot().Has(row) && !a.episodeRowServed(row) {
+			if a.currentSnapshot() != nil && !a.currentSnapshot().Has(row) && !a.episodeRowServed(row) && !a.familyPopularRowServed(row) {
 				continue
 			}
 			// The row's shelf type, as the manifest lists it (catalogs.go).

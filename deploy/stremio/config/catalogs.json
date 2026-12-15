@@ -3140,6 +3140,23 @@
           "union": true
         }
       ]
+    },
+    {
+      "id": "family",
+      "name": "Familien",
+      "type": "movie",
+      "prefix": false,
+      "rows": [
+        {
+          "id": "family-popular",
+          "name": "Populært i familien",
+          "prefix": false,
+          "home": true,
+          "playback": "family_popular",
+          "limit": 40,
+          "note": "Titler, som profilen har set mest de sidste 30 dage. Bygges fra afspilningshistorikken."
+        }
+      ]
     }
   ]
 }

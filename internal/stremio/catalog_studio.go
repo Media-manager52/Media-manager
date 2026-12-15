@@ -110,7 +110,38 @@ func (s *Server) PreviewCatalogRow(profile string, raw []byte, rowID string) (Ca
 		return CatalogRowPreview{}, false, ErrCatalogInvalid
 	}
 	preview, found := previewCatalogRow(file, a.currentSnapshot(), rowID)
+	if found {
+		if row, ok := findCatalogRow(file, rowID); ok && strings.TrimSpace(row.Playback) == playbackFamilyPopular {
+			limit := row.Limit
+			if limit <= 0 || limit > familyPopularLimit {
+				limit = familyPopularLimit
+			}
+			items := a.familyPopularSnapshotItems(limit)
+			preview = CatalogRowPreview{ID: rowID, Name: strings.TrimSpace(row.Name), TitleCount: len(items), Titles: []CatalogTitle{}}
+			for _, item := range items {
+				if len(preview.Titles) >= catalogPreviewLimit {
+					break
+				}
+				preview.Titles = append(preview.Titles, CatalogTitle{Name: item.Name, Poster: item.Poster, Year: item.ReleaseInfo})
+			}
+		}
+	}
 	return preview, found, nil
+}
+
+func findCatalogRow(file catalogConfigFile, rowID string) (catalogRow, bool) {
+	for _, library := range file.Libraries {
+		for _, row := range library.Rows {
+			id := strings.TrimSpace(row.ID)
+			if id == "" {
+				id = strings.TrimSpace(library.ID) + "-" + slug(row.Name)
+			}
+			if id == rowID {
+				return row, true
+			}
+		}
+	}
+	return catalogRow{}, false
 }
 
 func previewCatalogRow(file catalogConfigFile, snapshot *catalogSnapshot, rowID string) (CatalogRowPreview, bool) {

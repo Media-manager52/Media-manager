@@ -102,6 +102,10 @@ func (s *Server) CatalogProfiles(ctx context.Context, summary bool) ([]CatalogPr
 				if d.Search || d.Episodes != "" {
 					continue
 				}
+				if d.Playback != "" {
+					p.Rows = append(p.Rows, a.familyPopularRowView(d, summary))
+					continue
+				}
 				p.Rows = append(p.Rows, catalogRowView(d, snap, summary))
 			}
 		}
@@ -119,6 +123,9 @@ func (s *Server) CatalogRow(profile, id string) (CatalogRowView, bool) {
 		}
 		for _, d := range a.cat().defs {
 			if d.ID == id && !d.Search && d.Episodes == "" {
+				if d.Playback != "" {
+					return a.familyPopularRowView(d, false), true
+				}
 				return catalogRowView(d, a.currentSnapshot(), false), true
 			}
 		}

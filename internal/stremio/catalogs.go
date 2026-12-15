@@ -56,6 +56,9 @@ type catalogRow struct {
 	// in the coming Days (see episodes.go).
 	Episodes string `json:"episodes"`
 	Days     int    `json:"days"`
+	// Playback marks a row the addon fills from playback history instead of
+	// the snapshot (see family_popular.go).
+	Playback string `json:"playback"`
 }
 type catalogFilter struct {
 	All                 []catalogFilter `json:"all,omitempty"`
@@ -109,6 +112,8 @@ type catalogDefinition struct {
 	// Episodes ("new" or "upcoming") and Days describe an episode row.
 	Episodes string
 	Days     int
+	// Playback is the dynamic source of a row filled from playback history.
+	Playback string
 	// Shelf is the type the row is listed under in the manifest: its
 	// library's name. Nuvio's Discover screen offers one Type per catalog
 	// type, so each library becomes a Type with only its own rows, instead
@@ -177,6 +182,7 @@ func loadCatalogSet(path string) (*catalogSet, error) {
 		}
 		prefix := library.Prefix == nil || *library.Prefix
 		info := catalogLibraryInfo{ID: strings.TrimSpace(library.ID), Name: strings.TrimSpace(library.Name), Type: library.Type, Teen: library.Teen}
+		hasSnapshotRows := false
 		for _, row := range library.Rows {
 			enabled := row.Enabled == nil || *row.Enabled
 			if !enabled {
@@ -212,21 +218,31 @@ func loadCatalogSet(path string) (*catalogSet, error) {
 				logf("catalog config: skipping %q: episodes must be %q or %q on a series library", id, episodesNew, episodesUpcoming)
 				continue
 			}
-			set.defs = append(set.defs, catalogDefinition{ID: id, Type: library.Type, Name: name, Filter: filter, Sort: row.Sort, Limit: limit, ShortName: short, Home: row.Home, HomeMonths: row.HomeMonths, Library: info.ID, Episodes: episodes, Days: row.Days, Shelf: info.Name})
+			playback := strings.TrimSpace(row.Playback)
+			if playback != "" && playback != playbackFamilyPopular {
+				logf("catalog config: skipping %q: unknown playback source %q", id, playback)
+				continue
+			}
+			if episodes == "" && playback == "" {
+				hasSnapshotRows = true
+			}
+			set.defs = append(set.defs, catalogDefinition{ID: id, Type: library.Type, Name: name, Filter: filter, Sort: row.Sort, Limit: limit, ShortName: short, Home: row.Home, HomeMonths: row.HomeMonths, Library: info.ID, Episodes: episodes, Days: row.Days, Playback: playback, Shelf: info.Name})
 			set.byID[id] = set.defs[len(set.defs)-1]
 			info.Rows = append(info.Rows, id)
 		}
-		searchID := info.ID + searchCatalogSuffix
 		if info.ID == "" || info.Name == "" || len(info.Rows) == 0 {
 			continue
 		}
-		if _, exists := set.byID[searchID]; exists {
-			logf("catalog config: duplicate catalog id %q", searchID)
-			continue
+		if hasSnapshotRows {
+			searchID := info.ID + searchCatalogSuffix
+			if _, exists := set.byID[searchID]; exists {
+				logf("catalog config: duplicate catalog id %q", searchID)
+				continue
+			}
+			search := catalogDefinition{ID: searchID, Type: library.Type, Name: info.Name, ShortName: info.Name, Filter: library.Match, Limit: catalogPageSize, Library: info.ID, Search: true}
+			set.defs = append(set.defs, search)
+			set.byID[searchID] = search
 		}
-		search := catalogDefinition{ID: searchID, Type: library.Type, Name: info.Name, ShortName: info.Name, Filter: library.Match, Limit: catalogPageSize, Library: info.ID, Search: true}
-		set.defs = append(set.defs, search)
-		set.byID[searchID] = search
 		set.libraries = append(set.libraries, info)
 	}
 	return set, nil
@@ -259,6 +275,11 @@ func (s *catalogSet) Manifest(genres map[string][]string) []map[string]any {
 	home := []map[string]any{}
 	search := []map[string]any{}
 	for _, def := range s.defs {
+		if def.Playback != "" {
+			// Filled from playback history; the addon lists it only when it
+			// has enough titles (family_popular.go).
+			continue
+		}
 		if def.Search {
 			// Search-only: never a home row, and one search row per library.
 			search = append(search, map[string]any{

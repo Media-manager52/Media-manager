@@ -132,6 +132,11 @@ func lintCatalogReport(raw []byte, snapshot *catalogSnapshot, kids bool) Catalog
 				report.Errors = append(report.Errors, fmt.Sprintf("Rækken %q: episodes skal være new eller upcoming.", rowName))
 				valid = false
 			}
+			playback := strings.TrimSpace(row.Playback)
+			if playback != "" && playback != playbackFamilyPopular {
+				report.Errors = append(report.Errors, fmt.Sprintf("Rækken %q: playback skal være %s.", rowName, playbackFamilyPopular))
+				valid = false
+			}
 			for _, month := range row.HomeMonths {
 				if month < 1 || month > 12 {
 					report.Errors = append(report.Errors, fmt.Sprintf("Rækken %q: home_months skal være 1-12.", rowName))
@@ -142,7 +147,7 @@ func lintCatalogReport(raw []byte, snapshot *catalogSnapshot, kids bool) Catalog
 				ref:     CatalogLintRow{ID: id, Name: rowName, Library: libraryName},
 				library: library,
 				row:     row,
-				episode: episodes != "",
+				episode: episodes != "" || playback != "",
 			}
 			if valid && !lr.episode && snapshot != nil {
 				lr.items = limitCatalogRowItems(snapshotRowItems(snapshot, id, library.Type), row.Limit)

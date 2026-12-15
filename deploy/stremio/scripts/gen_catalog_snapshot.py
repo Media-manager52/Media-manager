@@ -1102,6 +1102,8 @@ def main() -> int:
                 continue
             if row.get("episodes"):
                 continue  # episode rows are filled by the addon from TMDB
+            if row.get("playback"):
+                continue  # playback-driven rows are filled by the addon from playback history
             rows.append((library, row, {}))
 
     print(f"Building {len(rows)} rows from TMDB", flush=True)
