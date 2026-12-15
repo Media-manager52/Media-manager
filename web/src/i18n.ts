@@ -365,6 +365,9 @@ export function indexerROIVerdictTone(verdict: string): Tone {
   }
 }
 
+/** Shown when playback or failure evidence could not be attributed to a shared display name. */
+export const indexerROIAmbiguousNameHint = "Navnet deles med en anden indexer, så seer- og fejltal ikke kan fordeles."
+
 /**
  * Danish versions of the server's most common explanations. Anything not
  * listed is shown as the server wrote it, so no detail is ever lost.

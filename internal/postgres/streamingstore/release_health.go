@@ -61,7 +61,15 @@ func (store *Streaming) LoadStreamReleaseHealth(ctx context.Context, profile str
 	return list, rows.Err()
 }
 
+// releaseFailureEventRetention bounds the durable failure history. The owner's
+// Indexer-ROI reads the last 30 days; keeping a quarter gives the query room
+// after restarts and avoids an unbounded table.
+const releaseFailureEventRetention = 90 * 24 * time.Hour
+
 // UpsertStreamReleaseHealth persists one release health decision in O(1).
+// A dead or blocked decision is also appended to stream_release_failure_events
+// so the 30-day Indexer-ROI keeps counting it after the cache row is later
+// overwritten to probed, deleted, or pruned on expiry.
 func (store *Streaming) UpsertStreamReleaseHealth(ctx context.Context, rec ReleaseHealthRecord) error {
 	rec.Profile = normalizeHealthProfile(rec.Profile)
 	rec.HealthKey = strings.TrimSpace(rec.HealthKey)
@@ -71,7 +79,9 @@ func (store *Streaming) UpsertStreamReleaseHealth(ctx context.Context, rec Relea
 	if rec.RecordedAt.IsZero() {
 		rec.RecordedAt = time.Now().UTC()
 	}
-	_, err := store.Pool.Exec(ctx, `
+	rec.RecordedAt = rec.RecordedAt.UTC()
+	rec.ExpiresAt = rec.ExpiresAt.UTC()
+	const upsertSQL = `
 		INSERT INTO stream_release_health(profile, health_key, status, indexer_name, release_title, recorded_at, expires_at)
 		VALUES($1,$2,$3,$4,$5,$6,$7)
 		ON CONFLICT (profile, health_key) DO UPDATE SET
@@ -79,10 +89,30 @@ func (store *Streaming) UpsertStreamReleaseHealth(ctx context.Context, rec Relea
 			indexer_name = CASE WHEN EXCLUDED.indexer_name <> '' THEN EXCLUDED.indexer_name ELSE stream_release_health.indexer_name END,
 			release_title = CASE WHEN EXCLUDED.release_title <> '' THEN EXCLUDED.release_title ELSE stream_release_health.release_title END,
 			recorded_at = EXCLUDED.recorded_at,
-			expires_at = EXCLUDED.expires_at`,
-		rec.Profile, rec.HealthKey, rec.Status, rec.Indexer, rec.ReleaseTitle, rec.RecordedAt.UTC(), rec.ExpiresAt.UTC(),
-	)
-	return err
+			expires_at = EXCLUDED.expires_at`
+	if rec.Status == "probed" {
+		_, err := store.Pool.Exec(ctx, upsertSQL, rec.Profile, rec.HealthKey, rec.Status, rec.Indexer, rec.ReleaseTitle, rec.RecordedAt, rec.ExpiresAt)
+		return err
+	}
+	transaction, err := store.Pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer transaction.Rollback(ctx)
+	if _, err := transaction.Exec(ctx, upsertSQL, rec.Profile, rec.HealthKey, rec.Status, rec.Indexer, rec.ReleaseTitle, rec.RecordedAt, rec.ExpiresAt); err != nil {
+		return err
+	}
+	if _, err := transaction.Exec(ctx, `
+		INSERT INTO stream_release_failure_events(profile, health_key, status, indexer_name, release_title, recorded_at)
+		VALUES($1,$2,$3,$4,$5,$6)
+		ON CONFLICT (profile, health_key, status, recorded_at) DO NOTHING`,
+		rec.Profile, rec.HealthKey, rec.Status, rec.Indexer, rec.ReleaseTitle, rec.RecordedAt); err != nil {
+		return err
+	}
+	if _, err := transaction.Exec(ctx, `DELETE FROM stream_release_failure_events WHERE recorded_at < $1`, time.Now().UTC().Add(-releaseFailureEventRetention)); err != nil {
+		return err
+	}
+	return transaction.Commit(ctx)
 }
 
 // DeleteStreamReleaseHealth removes one release health decision in O(1).
@@ -120,6 +150,9 @@ func (store *Streaming) ImportLegacyReleaseHealth(ctx context.Context, profile s
 	if already {
 		return 0, false, nil
 	}
+	if _, err := tx.Exec(ctx, `DELETE FROM stream_release_failure_events WHERE recorded_at < $1`, now.Add(-releaseFailureEventRetention)); err != nil {
+		return 0, false, err
+	}
 	inserted := 0
 	for _, rec := range records {
 		rec.HealthKey = strings.TrimSpace(rec.HealthKey)
@@ -139,6 +172,15 @@ func (store *Streaming) ImportLegacyReleaseHealth(ctx context.Context, profile s
 			return 0, false, err
 		}
 		inserted += int(tag.RowsAffected())
+		if rec.Status == "dead" || rec.Status == "blocked" {
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO stream_release_failure_events(profile, health_key, status, indexer_name, release_title, recorded_at)
+				VALUES($1,$2,$3,$4,$5,$6)
+				ON CONFLICT (profile, health_key, status, recorded_at) DO NOTHING`,
+				profile, rec.HealthKey, rec.Status, rec.Indexer, rec.ReleaseTitle, rec.RecordedAt.UTC()); err != nil {
+				return 0, false, err
+			}
+		}
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO streaming_legacy_imports(import_key, imported_count, imported_at) VALUES($1,$2,$3)`, importKey, inserted, now); err != nil {
 		return 0, false, err

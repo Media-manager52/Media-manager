@@ -5,7 +5,7 @@ import { useState } from "react"
 import { loadIndexerROI, loadMeasurementInsights, loadReadiness, type APIIndexerROIRow, type APIReadiness } from "@/api/client"
 import { Badge, Card, CardHeader, Empty, ErrorBox, ListSkeleton, PageHeader, Segmented } from "@/components/ui"
 import { formatDateTime, formatNumber, formatRelative } from "@/format"
-import { indexerROIVerdictLabel, indexerROIVerdictTone, nameHintLabel } from "@/i18n"
+import { indexerROIAmbiguousNameHint, indexerROIVerdictLabel, indexerROIVerdictTone, nameHintLabel } from "@/i18n"
 
 const profileNames: Record<string, string> = { main: "Voksen", kids: "Børn og Unge" }
 
@@ -249,6 +249,7 @@ function IndexerROI() {
                     <td className="py-1.5 pr-3">
                       <span className="font-medium">{row.name}</span>
                       {row.enabled ? null : <span className="ml-2 text-xs text-text-3">Slået fra</span>}
+                      {row.ambiguous_name ? <span className="mt-0.5 block text-xs text-warn">{indexerROIAmbiguousNameHint}</span> : null}
                     </td>
                     <td className="px-2 py-1.5"><Badge tone={indexerROIVerdictTone(row.verdict)}>{indexerROIVerdictLabel(row.verdict)}</Badge></td>
                     <td className="tabular px-2 py-1.5 text-right">{formatNumber(row.searches_30d)}</td>
@@ -264,7 +265,7 @@ function IndexerROI() {
             </table>
           </div>
           <p className="mt-2 text-xs text-text-3">
-            Vurderingen ser på udbyttet de sidste 30 dage: <strong>Giver meget</strong> ved mindst 3 udgivelser set til slut, <strong>Giver lidt</strong> ved færre eller målt dansk tale, og <strong>Bruger kun forespørgsler</strong>, når indexeren har været brugt uden udbytte. Uden data står der <strong>Ingen data endnu</strong>. API-brug er brugen lige nu.
+            Vurderingen ser på udbyttet de sidste 30 dage: <strong>Giver meget</strong> ved mindst 3 udgivelser set til slut, <strong>Giver lidt</strong> ved færre eller målt dansk tale, og <strong>Bruger kun forespørgsler</strong>, når indexeren har været brugt uden udbytte. Uden data står der <strong>Ingen data endnu</strong>. API-brug er brugen lige nu. Hvis to indexere har samme navn, kan seernes afsluttede udgivelser og fejl ikke fordeles mellem dem; søgninger og målinger tælles stadig hver for sig.
           </p>
         </div>
       ) : null}

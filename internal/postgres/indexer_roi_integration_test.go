@@ -154,6 +154,25 @@ func TestIndexerROICountsReturnAndFailuresPerIndexer(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// A later successful prepare overwrites big-dead-1 with probed (and clears
+	// the kids copy), a successful probe deletes big-dead-2, and loading after
+	// a restart prunes the expired cache rows. The failures recorded in the
+	// window must still count from the durable failure history.
+	if err := store.UpsertStreamReleaseHealth(ctx, ReleaseHealthRecord{
+		Profile: "main", HealthKey: "big-dead-1", Status: "probed",
+		RecordedAt: now, ExpiresAt: now.Add(6 * 24 * time.Hour),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.DeleteStreamReleaseHealth(ctx, "kids", "big-dead-1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.DeleteStreamReleaseHealth(ctx, "main", "big-dead-2"); err != nil {
+		t.Fatal(err)
+	}
+	if remaining, err := store.LoadStreamReleaseHealth(ctx, "main", now.Add(8*24*time.Hour)); err != nil || len(remaining) != 0 {
+		t.Fatalf("pruned main health = %+v, %v, want no current rows", remaining, err)
+	}
 
 	roi, err := store.IndexerROI(ctx, now.Add(time.Second))
 	if err != nil {
@@ -169,7 +188,8 @@ func TestIndexerROICountsReturnAndFailuresPerIndexer(t *testing.T) {
 	gotBig := byName["Big Indexer"]
 	if gotBig.Verdict != IndexerROIVerdictGivesMuch || gotBig.Searches30d != 2 || gotBig.FinishedUploads30d != 3 ||
 		gotBig.Measured30d != 3 || gotBig.DanishAudio30d != 1 || gotBig.MissingArticles30d != 2 || gotBig.StartFailures30d != 1 ||
-		gotBig.APILimit.Used != 2 || gotBig.APILimit.Limit != 100 || gotBig.APILimit.WindowSeconds != 86400 || gotBig.APILimit.FromIndexer {
+		gotBig.APILimit.Used != 2 || gotBig.APILimit.Limit != 100 || gotBig.APILimit.WindowSeconds != 86400 || gotBig.APILimit.FromIndexer ||
+		gotBig.AmbiguousName {
 		t.Fatalf("Big Indexer = %+v", gotBig)
 	}
 	gotLittle := byName["Little Indexer"]
@@ -208,6 +228,10 @@ func TestIndexerROIDoesNotDoubleCountSharedNames(t *testing.T) {
 		VALUES($1,'oldboys','Shared Name',true,false,'{}'::jsonb,'', $2,$2)`, secondID.String(), now); err != nil {
 		t.Fatal(err)
 	}
+	unique, err := store.CreateIntegration(ctx, Integration{Kind: "newznab", Name: "Unique Name", Enabled: true, SecretRef: "UNIQUE_KEY", Config: json.RawMessage(`{"base_url":"https://unique.invalid/api","query_limit":10,"grab_limit":10,"budget_window_seconds":86400}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
 	insertROIPlayback(t, ctx, store, "Shared Name", "Film.Shared.2020", now.Add(-time.Hour), 1000, 990, "")
 	if err := store.UpsertStreamReleaseHealth(ctx, ReleaseHealthRecord{Profile: "main", HealthKey: "shared-dead", Status: "dead", Indexer: "Shared Name", ReleaseTitle: "Shared", RecordedAt: now.Add(-time.Hour), ExpiresAt: now.Add(7 * 24 * time.Hour)}); err != nil {
 		t.Fatal(err)
@@ -217,15 +241,27 @@ func TestIndexerROIDoesNotDoubleCountSharedNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	sharedRows := 0
 	for _, row := range roi.Indexers {
-		if row.IntegrationID != first.ID.String() && row.IntegrationID != secondID.String() {
-			continue
+		switch row.IntegrationID {
+		case first.ID.String(), secondID.String():
+			sharedRows++
+			if !row.AmbiguousName {
+				t.Fatalf("shared-name indexer %s did not flag ambiguous attribution: %+v", row.Name, row)
+			}
+			if row.FinishedUploads30d != 0 || row.MissingArticles30d != 0 {
+				t.Fatalf("shared-name indexer %s counted name-only evidence: %+v", row.Name, row)
+			}
+			if row.Verdict != IndexerROIVerdictNoData {
+				t.Fatalf("shared-name indexer %s verdict = %q, want %q", row.Name, row.Verdict, IndexerROIVerdictNoData)
+			}
+		case unique.ID.String():
+			if row.AmbiguousName {
+				t.Fatalf("unique-name indexer was flagged ambiguous: %+v", row)
+			}
 		}
-		if row.FinishedUploads30d != 0 || row.MissingArticles30d != 0 {
-			t.Fatalf("shared-name indexer %s counted name-only evidence: %+v", row.Name, row)
-		}
-		if row.Verdict != IndexerROIVerdictNoData {
-			t.Fatalf("shared-name indexer %s verdict = %q, want %q", row.Name, row.Verdict, IndexerROIVerdictNoData)
-		}
+	}
+	if sharedRows != 2 {
+		t.Fatalf("shared-name rows = %d, want 2", sharedRows)
 	}
 }

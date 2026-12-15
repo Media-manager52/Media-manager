@@ -634,6 +634,7 @@ export const loadMeasurementInsights = (signal?: AbortSignal) => requestJSON<Mea
 export type APIIndexerROIVerdict = "giver_meget" | "giver_lidt" | "bruger_kun_forespoergsler" | "ingen_data"
 export type APIIndexerROIRow = {
   integration_id: string; name: string; kind: string; enabled: boolean
+  ambiguous_name: boolean
   verdict: APIIndexerROIVerdict
   searches_30d: number
   api_limit: { used: number; limit: number; window_seconds: number; from_indexer: boolean }

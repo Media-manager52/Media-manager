@@ -15,26 +15,39 @@ type IndexerROIUsage struct {
 	DanishAudio     int
 	MissingArticles int
 	StartFailures   int
+	// AmbiguousName is true when name-only evidence in the window (viewer
+	// playback or release failures) was omitted because several integrations
+	// share the display name.
+	AmbiguousName bool
 }
 
 // IndexerROIUsageStats aggregates the streaming evidence recorded since the
 // cutoff: distinct uploads whose playback reached at least 90 % of the file
 // (the same share Min side uses for "Set"), measured uploads per integration,
 // how many had Danish programme audio, and releases recorded as dead (missing
-// Usenet articles) or blocked (could not start). Reads only.
+// Usenet articles) or blocked (could not start) in the durable failure-event
+// history. Reads only.
 func (store *Streaming) IndexerROIUsageStats(ctx context.Context, since time.Time) (map[string]IndexerROIUsage, error) {
 	result := map[string]IndexerROIUsage{}
 	idsByName, err := store.indexerIDsByName(ctx)
 	if err != nil {
 		return nil, err
 	}
-	// Playback history and release health remember the indexer's display name,
+	// Playback history and failure events remember the indexer's display name,
 	// not its integration id. Attribute those rows only when the name belongs to
 	// exactly one indexer, so two integrations sharing a name never count the
-	// same playback twice.
+	// same playback or failure twice; mark both rows so the omission is visible.
 	attributeName := func(name string, apply func(*IndexerROIUsage)) {
 		ids := idsByName[name]
-		if len(ids) != 1 {
+		if len(ids) == 0 {
+			return
+		}
+		if len(ids) > 1 {
+			for _, id := range ids {
+				usage := result[id]
+				usage.AmbiguousName = true
+				result[id] = usage
+			}
 			return
 		}
 		usage := result[ids[0]]
@@ -95,8 +108,8 @@ func (store *Streaming) IndexerROIUsageStats(ctx context.Context, since time.Tim
 		SELECT indexer_name,
 			count(DISTINCT health_key) FILTER (WHERE status = 'dead'),
 			count(DISTINCT health_key) FILTER (WHERE status = 'blocked')
-		FROM stream_release_health
-		WHERE recorded_at >= $1 AND indexer_name <> '' AND status IN ('dead', 'blocked')
+		FROM stream_release_failure_events
+		WHERE recorded_at >= $1 AND indexer_name <> ''
 		GROUP BY 1`, since)
 	if err != nil {
 		return nil, err

@@ -27,13 +27,17 @@ type IndexerROIAPILimit struct {
 // IndexerROIRow is one indexer's 30-day return. finished_uploads_30d counts
 // distinct uploads whose playback reached at least 90 % of the file, measured
 // and danish_audio count measured uploads in the window, and the failure
-// counts cover releases recorded as dead (missing articles) or blocked
-// (could not start). api_limit is a current snapshot, not a 30-day sum.
+// counts cover distinct releases recorded dead (missing articles) or blocked
+// (could not start) in the durable failure history. api_limit is a current
+// snapshot, not a 30-day sum. ambiguous_name is true when playback or failure
+// evidence in the window was omitted because several integrations share the
+// display name; per-integration searches and measurements still count.
 type IndexerROIRow struct {
 	IntegrationID      string             `json:"integration_id"`
 	Name               string             `json:"name"`
 	Kind               string             `json:"kind"`
 	Enabled            bool               `json:"enabled"`
+	AmbiguousName      bool               `json:"ambiguous_name"`
 	Verdict            string             `json:"verdict"`
 	Searches30d        int                `json:"searches_30d"`
 	APILimit           IndexerROIAPILimit `json:"api_limit"`
@@ -89,6 +93,7 @@ func (store *Store) IndexerROI(ctx context.Context, now time.Time) (IndexerROI, 
 			Name:               budget.Name,
 			Kind:               budget.Kind,
 			Enabled:            budget.Enabled,
+			AmbiguousName:      u.AmbiguousName,
 			Searches30d:        searches[budget.ID.String()],
 			APILimit:           IndexerROIAPILimit{Used: budget.Usage.QueriesUsed, Limit: budget.Budget.QueryLimit, WindowSeconds: budget.Budget.WindowSeconds},
 			FinishedUploads30d: u.FinishedUploads,

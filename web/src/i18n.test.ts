@@ -1,7 +1,7 @@
 import { ApiError } from "@/api/client"
 import { describe, expect, it } from "vitest"
 
-import { actionLabel, activityActorLabel, activityLabel, attentionLabel, catalogLintRowLabel, catalogLintSummary, catalogLintWarningText, componentOutcomeLabel, errorMessage, humanize, indexerROIVerdictLabel, indexerROIVerdictTone, notificationDeliveryLabel, notificationDeliveryTone, queueEventLabel, releaseBlockScopeLabel, repairReasonLabel, stateLabel, stateTone, translateDetail, workflowDisplayState } from "@/i18n"
+import { actionLabel, activityActorLabel, activityLabel, attentionLabel, catalogLintRowLabel, catalogLintSummary, catalogLintWarningText, componentOutcomeLabel, errorMessage, humanize, indexerROIAmbiguousNameHint, indexerROIVerdictLabel, indexerROIVerdictTone, notificationDeliveryLabel, notificationDeliveryTone, queueEventLabel, releaseBlockScopeLabel, repairReasonLabel, stateLabel, stateTone, translateDetail, workflowDisplayState } from "@/i18n"
 
 describe("labels", () => {
   it("translates known workflow states and keeps unknown codes readable", () => {
@@ -32,6 +32,7 @@ describe("labels", () => {
     expect(indexerROIVerdictLabel("ingen_data")).toBe("Ingen data endnu")
     expect(indexerROIVerdictTone("giver_meget")).toBe("good")
     expect(indexerROIVerdictTone("bruger_kun_forespoergsler")).toBe("warn")
+    expect(indexerROIAmbiguousNameHint).toBe("Navnet deles med en anden indexer, så seer- og fejltal ikke kan fordeles.")
   })
 })
 
