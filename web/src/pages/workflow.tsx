@@ -9,7 +9,7 @@ import { BlockReleaseDialog } from "@/components/release-block"
 import { Badge, Button, Card, CardHeader, cx, Dot, Empty, ErrorBox, KeyValue, Progress, Segmented, Skeleton, ListSkeleton } from "@/components/ui"
 import { WorkflowActions } from "@/components/workflow-actions"
 import { formatBytes, formatDateTime, formatNumber, formatRelative, pluralize } from "@/format"
-import { attentionLabel, humanize, stateLabel, stateTone, translateDetail, workflowDisplayState } from "@/i18n"
+import { attentionLabel, downloadStageLabel, humanize, stateLabel, stateTone, translateDetail, workflowDisplayState } from "@/i18n"
 import { candidateReasonText } from "@/lib/candidate-reasons"
 import { describeVariant, titleHref } from "@/lib/links"
 import type { Tone } from "@/lib/tone"
@@ -166,7 +166,7 @@ function Facts({ workflow: w }: { workflow: APIWorkflow }) {
       <div className="space-y-4 px-5 py-4">
         {w.download_percent !== undefined ? (
           <div>
-            <div className="mb-1.5 flex justify-between text-sm"><span>Hentning{w.download_stage ? ` · ${humanize(w.download_stage)}` : ""}</span><span className="tabular">{Math.round(w.download_percent)} %</span></div>
+            <div className="mb-1.5 flex justify-between text-sm"><span>Hentning{w.download_stage ? ` · ${downloadStageLabel(w.download_stage)}` : ""}</span><span className="tabular">{Math.round(w.download_percent)} %</span></div>
             <Progress value={w.download_percent} max={100} label="Hentning" />
           </div>
         ) : null}
@@ -202,7 +202,7 @@ function SearchHistory({ id }: { id: string }) {
                 const suffix = indexerStatusNote(indexer.state)
                 return (
                   <Badge key={indexer.indexer_id} tone={indexerTone(indexer.state)} className="font-normal">
-                    <span title={indexer.detail}>{indexer.indexer_name.replace(/\s*\{DK\}\s*/i, "")}{suffix ? ` · ${suffix}` : ""}</span>
+                    <span title={indexer.detail ? translateDetail(indexer.detail) : undefined}>{indexer.indexer_name.replace(/\s*\{DK\}\s*/i, "")}{suffix ? ` · ${suffix}` : ""}</span>
                   </Badge>
                 )
               })}

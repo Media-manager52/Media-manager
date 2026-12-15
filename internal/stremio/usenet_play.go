@@ -72,7 +72,7 @@ func (u *usenetService) save(id string, p *preparedStream) error {
 func (u *usenetService) prepare(ctx context.Context, id string) (string, error) {
 	// UUIDs are the only accepted identifiers; never use request paths as filenames.
 	if !releaseIDPattern.MatchString(id) {
-		return "", errors.New("invalid release choice")
+		return "", errors.New("Ugyldigt valg af udgivelse")
 	}
 	u.dropStalePrepared(id)
 	p, err := u.startPreparation(id)
@@ -85,7 +85,7 @@ func (u *usenetService) prepare(ctx context.Context, id string) (string, error) 
 	case <-p.done:
 	}
 	if p.Error != "" {
-		return "", &prepareFailure{message: p.Error, safe: p.FallbackSafe, skipBlock: p.SkipBlock}
+		return "", &prepareFailure{message: preparedErrorMessage(p.Error), safe: p.FallbackSafe, skipBlock: p.SkipBlock}
 	}
 	if time.Since(p.At) > 24*time.Hour {
 		return "", errors.New("Kilden er udløbet. Åbn listen med kilder igen.")
@@ -121,18 +121,19 @@ func (u *usenetService) startPreparation(id string) (*preparedStream, error) {
 	if raw, e := os.ReadFile(u.recordPath(id)); e == nil {
 		if json.Unmarshal(raw, p) != nil {
 			u.mu.Unlock()
-			return nil, errors.New("could not read preparation state")
+			return nil, errors.New("Kunne ikke læse klargøringen. Prøv igen.")
 		}
 		if p.URL == "" && p.Error == "" {
-			p.Error = "Preparation was interrupted. Refresh releases before retrying."
+			p.Error = "Klargøringen blev afbrudt. Opdatér listen og prøv igen."
 		}
+		p.Error = preparedErrorMessage(p.Error)
 		close(p.done)
 		u.streams[id] = p
 		u.mu.Unlock()
 		return p, nil
 	} else if !os.IsNotExist(e) {
 		u.mu.Unlock()
-		return nil, errors.New("could not read preparation state")
+		return nil, errors.New("Kunne ikke læse klargøringen. Prøv igen.")
 	}
 	if u.trimFinishedLocked(1024); len(u.streams) >= 1024 {
 		u.mu.Unlock()
@@ -149,10 +150,10 @@ func (u *usenetService) startPreparation(id string) (*preparedStream, error) {
 		if u.streams[id] == p {
 			delete(u.streams, id)
 		}
-		p.Error = "could not persist preparation intent"
+		p.Error = "Kunne ikke gemme klargøringen. Prøv igen."
 		close(p.done)
 		u.mu.Unlock()
-		return nil, errors.New("could not persist preparation intent")
+		return nil, errors.New("Kunne ikke gemme klargøringen. Prøv igen.")
 	}
 	go u.finishPreparation(id, p)
 	return p, nil
@@ -175,7 +176,7 @@ func (u *usenetService) finishPreparation(id string, p *preparedStream) {
 	if e = u.writeRecord(outcome); e != nil {
 		u.mu.Lock()
 		p.URL = ""
-		p.Error = "Could not persist stream state"
+		p.Error = "Kunne ikke gemme afspilningen. Prøv igen."
 		u.mu.Unlock()
 	}
 	close(p.done)
@@ -339,4 +340,21 @@ func (a *addon) usenetPlay(w http.ResponseWriter, r *http.Request) {
 // answer 204 without recording a playback or sending the file.
 const prepareOnlyHeader = "X-MM-Prepare"
 
-const preparedUnreadable = "Stream is not readable on the AltMount mount yet. Try again shortly."
+const preparedUnreadable = "Filen kan endnu ikke læses fra AltMount. Prøv igen om lidt."
+
+// preparedErrorMessage turns older stored English preparation errors into Danish.
+func preparedErrorMessage(message string) string {
+	switch message {
+	case "The indexer could not deliver this release. Try another source.", "The indexer could not deliver this release":
+		return "Indexeren kunne ikke levere udgivelsen. Vælg en anden kilde."
+	case "Preparation was interrupted. Refresh releases before retrying.":
+		return "Klargøringen blev afbrudt. Opdatér listen og prøv igen."
+	case "Stream is not readable on the AltMount mount yet. Try again shortly.":
+		return preparedUnreadable
+	case "Could not persist stream state":
+		return "Kunne ikke gemme afspilningen. Prøv igen."
+	case "could not persist preparation intent":
+		return "Kunne ikke gemme klargøringen. Prøv igen."
+	}
+	return message
+}

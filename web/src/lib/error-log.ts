@@ -1,5 +1,5 @@
 import type { APIErrorLogEntry } from "@/api/client"
-import { attentionLabel, humanize, translateDetail } from "@/i18n"
+import { attentionLabel, humanize, knownAttentionLabel, stateLabel, translateDetail } from "@/i18n"
 import { formatDateTime } from "@/format"
 
 export type ErrorLogArea = "" | "download" | "language" | "search" | "repair" | "title" | "connection" | "backup"
@@ -42,6 +42,8 @@ const explanations: Record<string, { what: string; next: string }> = {
   owner_requested: { what: "Du bad om at få filen erstattet.", next: openCase },
   connection_failed: { what: "Forbindelsen virkede ikke ved seneste test.", next: "Tjek adresse og nøgle, og test forbindelsen igen under Kilder eller Indstillinger." },
   backup_failed: { what: "Backuppen fejlede.", next: "Se detaljen nedenfor, og start en ny backup under System." },
+  newznab_invalid_nzb: { what: "Indexerens NZB-fil kunne ikke læses.", next: tryNext },
+  newznab_response_too_large: { what: "Indexerens svar var for stort til at blive læst.", next: tryNext },
 }
 
 export function errorExplanation(entry: Pick<APIErrorLogEntry, "code" | "area">): { what: string; next: string } {
@@ -51,7 +53,9 @@ export function errorExplanation(entry: Pick<APIErrorLogEntry, "code" | "area">)
   if (http) return { what: `Indexeren havde en fejl på sin side (kode ${http[1]}).`, next: searchLater }
   const provider = entry.code.match(/^newznab_provider_(\d+)$/)
   if (provider) return { what: `Indexeren svarede med fejlkode ${provider[1]}.`, next: searchLater }
-  if (entry.area === "title") return { what: attentionLabel(entry.code), next: openCase }
+  const attention = knownAttentionLabel(entry.code)
+  if (attention) return { what: attention, next: entry.area === "search" ? searchLater : entry.area === "connection" || entry.area === "backup" ? openCase : tryNext }
+  if (entry.area === "title") return { what: attentionLabel(entry.code) === humanize(entry.code) ? stateLabel(entry.code) : attentionLabel(entry.code), next: openCase }
   if (entry.area === "search") return { what: humanize(entry.code), next: searchLater }
   return { what: humanize(entry.code), next: entry.area === "download" || entry.area === "language" ? tryNext : openCase }
 }

@@ -23,21 +23,21 @@ test("non-acquisition and unknown states never look further along", () => {
 });
 
 test("attention headlines name the kind of problem", () => {
-  assert.equal(attentionHeadline("subtitle_requirements_unverified").label, "Verification failed");
-  assert.equal(attentionHeadline("round_exhausted_waiting_new_identity").label, "No acceptable release");
-  assert.equal(attentionHeadline("altmount_job_attention").label, "Download client needs you");
-  assert.deepEqual(attentionHeadline(undefined, "quarantined"), { label: "Owner action required", tone: "bad" });
-  assert.equal(attentionHeadline("something_new").label, "Needs your decision");
+  assert.equal(attentionHeadline("subtitle_requirements_unverified").label, "Kontrollen fejlede");
+  assert.equal(attentionHeadline("round_exhausted_waiting_new_identity").label, "Ingen egnet udgivelse");
+  assert.equal(attentionHeadline("altmount_job_attention").label, "Download kræver dig");
+  assert.deepEqual(attentionHeadline(undefined, "quarantined"), { label: "Du skal handle", tone: "bad" });
+  assert.equal(attentionHeadline("something_new").label, "Kræver din beslutning");
 });
 
 test("retry plan uses only persisted schedule facts", () => {
   const now = Date.parse("2026-09-30T06:00:00Z");
-  assert.equal(retryPlan({ next_rescan_at: "2026-09-30T10:12:00Z" }, now), "Auto-retry in 4h 12m");
-  assert.equal(retryPlan({ next_rescan_at: "2026-09-30T06:20:00Z" }, now), "Auto-retry in 20m");
-  assert.equal(retryPlan({ next_rescan_at: "2026-09-30T05:00:00Z" }, now), "Automatic retry due now");
-  assert.equal(retryPlan({ retry_discovery_state: "ready" }, now), "New release found · waiting for your approval");
-  assert.equal(retryPlan({ retry_discovery_state: "waiting" }, now), "Waiting for a new eligible release");
-  assert.equal(retryPlan({}, now), "Will not retry automatically");
-  assert.equal(retryPlan(undefined, now), "Will not retry automatically");
+  assert.equal(retryPlan({ next_rescan_at: "2026-09-30T10:12:00Z" }, now), "Prøver igen om 4 t 12 min");
+  assert.equal(retryPlan({ next_rescan_at: "2026-09-30T06:20:00Z" }, now), "Prøver igen om 20 min");
+  assert.equal(retryPlan({ next_rescan_at: "2026-09-30T05:00:00Z" }, now), "Prøver automatisk igen nu");
+  assert.equal(retryPlan({ retry_discovery_state: "ready" }, now), "Ny udgivelse fundet · venter på din godkendelse");
+  assert.equal(retryPlan({ retry_discovery_state: "waiting" }, now), "Venter på en ny egnet udgivelse");
+  assert.equal(retryPlan({}, now), "Prøver ikke automatisk igen");
+  assert.equal(retryPlan(undefined, now), "Prøver ikke automatisk igen");
 });
 

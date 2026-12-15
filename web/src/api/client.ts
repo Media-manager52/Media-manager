@@ -1,4 +1,6 @@
 
+import { ownerAttentionLimitMessage, supportBundleErrorMessage } from "@/i18n"
+
 export type APIIdentity = { namespace: string; value: string; state?: "verified" | "candidate" | "rejected"; source?: string }
 export type APIMetadataAlias = { name: string; language?: string; source: string }
 export type APIMetadataNetwork = { name: string; country?: string; kind?: string; source: string }
@@ -323,7 +325,7 @@ export async function loadAttentionWorkflows(signal?: AbortSignal): Promise<APIW
     workflows.push(...batch)
     if (batch.length < pageSize) return workflows
   }
-  throw new Error(`Owner attention exceeded the safe ${pageSize * maxPages}-workflow load limit`)
+  throw new Error(ownerAttentionLimitMessage(pageSize * maxPages))
 }
 export const loadWorkflow = (id: string, signal?: AbortSignal) => requestJSON<APIWorkflow>(`/api/v1/workflows/${encodeURIComponent(id)}`, { signal })
 export const loadWorkflowSearches = async (id: string, signal?: AbortSignal) => await requestJSON<APISearchRun[] | null>(`/api/v1/workflows/${encodeURIComponent(id)}/searches?limit=10`, { signal }) ?? []
@@ -369,7 +371,7 @@ export const loadErrorLog = (filter: { area: string; q: string }, signal?: Abort
 }
 export const loadSupportBundle = async () => {
   const response = await fetch("/api/v1/problems/support", { credentials: "same-origin" })
-  if (!response.ok) throw new Error(`Support bundle returned HTTP ${response.status}`)
+  if (!response.ok) throw new Error(supportBundleErrorMessage(response.status))
   return await response.text()
 }
 

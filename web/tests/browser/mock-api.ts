@@ -104,7 +104,7 @@ const routes: Array<[RegExp, (url: URL) => unknown]> = [
   [/^\/api\/v1\/settings\/modules$/, () => ({ plex_library: true })],
   [/^\/api\/v1\/settings\/stremio$/, () => ({ enabled: true, shared_links_enabled: true, version: "test", manifest_url: "https://stremio.example.test/t/manifest.json", kids_manifest_url: "https://stremio.example.test/k/manifest.json" })],
   [/^\/api\/v1\/settings\/stremio\/viewers$/, () => []],
-  [/^\/api\/v1\/system\/catalogs$/, () => [{ profile: "kids", mdblist: false, outcome: "held", running: false, last_attempt: now, snapshot_at: now, next_night: now, log: ["unchanged"], shrunk: { films: "40 → 1" }, rows: [{ id: "films", name: "Ugens film", library: "Børnefilm", title_count: 1, titles: [] }] }]],
+  [/^\/api\/v1\/system\/catalogs$/, () => [{ profile: "kids", mdblist: false, outcome: "held", running: false, last_attempt: now, snapshot_at: now, next_night: now, log: ["uændret"], shrunk: { films: "40 → 1" }, rows: [{ id: "films", name: "Ugens film", library: "Børnefilm", title_count: 1, titles: [] }] }]],
   [/^\/api\/v1\/system\/catalogs\/kids\/rows\/films$/, () => ({ id: "films", name: "Ugens film", library: "Børnefilm", title_count: 1, titles: [{ name: "Prøvefilmen", year: "2025", poster: "" }] })],
   [/^\/api\/v1\/system\/playback$/, () => ({ live: [], history: [], shield: { enabled: true, active: false, live_streams: 0 } })],
   [/^\/api\/v1\/system\/playback$/, () => ({ live: [], history: [], sharing_alerts: [] })],

@@ -107,7 +107,7 @@ export function collectOwnerAttention(items: APIWantedItem[] = [], workflows: AP
       mediaKind: item.media_kind,
       variant: item.variant,
       state: item.current_state || "needs_attention",
-      reason: item.attention_detail?.trim() || "Media Manager paused this workstream for an owner decision.",
+      reason: item.attention_detail?.trim() || "Media Manager stoppede arbejdet og venter på din beslutning.",
       href: item.media_kind === "movie" ? `/media/movies/${item.media_id}` : `/media/series/${item.media_id}`,
     })
   }
@@ -123,7 +123,7 @@ export function collectOwnerAttention(items: APIWantedItem[] = [], workflows: AP
       mediaKind: workflow.media_kind,
       variant: workflow.variant,
       state: workflow.state,
-      reason: workflow.attention_detail?.trim() || workflow.attention_code?.replaceAll("_", " ") || "Media Manager paused this workstream for an owner decision.",
+      reason: workflow.attention_detail?.trim() || workflow.attention_code?.replaceAll("_", " ") || "Media Manager stoppede arbejdet og venter på din beslutning.",
       href: workflow.media_kind === "movie" ? `/media/movies/${workflow.media_id}` : `/media/series/${workflow.media_id}`,
     })
   }

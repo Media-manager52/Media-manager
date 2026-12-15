@@ -284,19 +284,19 @@ func (a *addon) buildCatalog(ctx context.Context, script string, secrets Secrets
 		tmdb = a.cfg.TMDBToken
 	}
 	if tmdb == "" {
-		note("no TMDB access token yet (set TMDB_ACCESS_TOKEN or connect TMDB on the website); trying again in an hour")
+		note("der er endnu ingen TMDB-adgangsnøgle (sæt TMDB_ACCESS_TOKEN, eller forbind TMDB på hjemmesiden); prøver igen om en time")
 		return
 	}
 	tmp, err := os.CreateTemp(dir, ".snapshot.*")
 	if err != nil {
-		note("catalog build failed: %v", err)
+		note("katalogbyggeriet fejlede: %v", err)
 		return
 	}
 	tmp.Close()
 	defer os.Remove(tmp.Name())
 	stateTmp, err := os.CreateTemp(data, ".availability.*")
 	if err != nil {
-		note("catalog build failed: %v", err)
+		note("katalogbyggeriet fejlede: %v", err)
 		return
 	}
 	stateTmp.Close()
@@ -327,13 +327,13 @@ func (a *addon) buildCatalog(ctx context.Context, script string, secrets Secrets
 	}
 	if err := generate(true); err != nil {
 		if mdblistKey == "" || ctx.Err() != nil {
-			note("the catalog generator failed: %v; keeping the current snapshot", err)
+			note("kataloggeneratoren fejlede: %v; beholder den nuværende udgave", err)
 			return
 		}
 		// A refused or unreachable MDBList must not cost the TMDB rows.
-		note("the catalog generator failed with MDBList (%v); building without it", err)
+		note("kataloggeneratoren fejlede med MDBList (%v); bygger uden den", err)
 		if err := generate(false); err != nil {
-			note("the catalog generator failed: %v; keeping the current snapshot", err)
+			note("kataloggeneratoren fejlede: %v; beholder den nuværende udgave", err)
 			return
 		}
 	}
@@ -343,18 +343,18 @@ func (a *addon) buildCatalog(ctx context.Context, script string, secrets Secrets
 		if info, err := os.Stat(stateTmp.Name()); err == nil && info.Size() > 0 {
 			os.Chmod(stateTmp.Name(), 0o644)
 			if err := os.Rename(stateTmp.Name(), state); err != nil {
-				note("availability state: %v", err)
+				note("tilgængelighedstilstand: %v", err)
 			}
 		}
 	}
 	newRaw, err := os.ReadFile(tmp.Name())
 	if err != nil {
-		note("catalog build failed: %v", err)
+		note("katalogbyggeriet fejlede: %v", err)
 		return
 	}
 	// Never install what the addon itself would refuse to load.
 	if _, err := parseCatalogSnapshot(newRaw, tmp.Name()); err != nil {
-		note("the new snapshot is not usable (%v); keeping the current one", err)
+		note("den nye udgave kan ikke bruges (%v); beholder den nuværende", err)
 		return
 	}
 	oldRaw, err := os.ReadFile(live)
@@ -366,47 +366,47 @@ func (a *addon) buildCatalog(ctx context.Context, script string, secrets Secrets
 	}
 	if errors.Is(err, fs.ErrNotExist) {
 		if err := installSnapshot(tmp.Name(), live); err != nil {
-			note("catalog build failed: %v", err)
+			note("katalogbyggeriet fejlede: %v", err)
 			return
 		}
 		installState()
-		note("installed the first snapshot")
+		note("installerede den første udgave")
 		return
 	}
 	if err != nil {
-		note("catalog build failed: %v", err)
+		note("katalogbyggeriet fejlede: %v", err)
 		return
 	}
 	verdict, err := compareSnapshots(oldRaw, newRaw, func(line string) { fmt.Fprintln(logFile, line) })
 	if err != nil {
-		note("the new snapshot is unreadable (%v); keeping the current one", err)
+		note("den nye udgave kan ikke læses (%v); beholder den nuværende", err)
 		return
 	}
 	switch verdict {
 	case snapshotUnchanged:
 		installState()
-		note("unchanged")
+		note("uændret")
 	case snapshotSuspicious:
 		if !a.settingsNewerThan(live) {
-			note("new snapshot lost too much; keeping the current one")
+			note("den nye udgave mistede for meget; beholder den nuværende")
 			return
 		}
 		// The catalog settings changed since the live snapshot was built
 		// (for example rows a new version removed): the smaller result is
 		// what they ask for.
 		if err := installSnapshot(tmp.Name(), live); err != nil {
-			note("catalog build failed: %v", err)
+			note("katalogbyggeriet fejlede: %v", err)
 			return
 		}
 		installState()
-		note("installed the snapshot of the changed catalog settings")
+		note("installerede udgaven for de ændrede katalogindstillinger")
 	default:
 		if err := installSnapshot(tmp.Name(), live); err != nil {
-			note("catalog build failed: %v", err)
+			note("katalogbyggeriet fejlede: %v", err)
 			return
 		}
 		installState()
-		note("installed new snapshot; the addon reloads it within 30 seconds")
+		note("installerede en ny udgave; tilføjelsen indlæser den inden for 30 sekunder")
 	}
 }
 
@@ -507,10 +507,10 @@ func compareSnapshots(oldRaw, newRaw []byte, report func(string)) (snapshotVerdi
 		return len(seen)
 	}
 	oldTitles, newTitles := titles(oldSnap), titles(newSnap)
-	report(fmt.Sprintf("catalogs %d -> %d, titles %d -> %d", len(oldSnap.Catalogs), len(newSnap.Catalogs), oldTitles, newTitles))
+	report(fmt.Sprintf("kataloger %d -> %d, titler %d -> %d", len(oldSnap.Catalogs), len(newSnap.Catalogs), oldTitles, newTitles))
 	for row, items := range oldSnap.Catalogs {
 		if now := len(newSnap.Catalogs[row]); len(items) >= 20 && float64(now) < float64(len(items))/4 {
-			report(fmt.Sprintf("WARNING: row %s shrank %d -> %d", row, len(items), now))
+			report(fmt.Sprintf("ADVARSEL: rækken %s skrumpede %d -> %d", row, len(items), now))
 		}
 	}
 	if float64(len(newSnap.Catalogs)) < 0.9*float64(len(oldSnap.Catalogs)) || float64(newTitles) < 0.8*float64(oldTitles) {

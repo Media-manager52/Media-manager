@@ -24,8 +24,8 @@ var (
 	imdbPattern      = regexp.MustCompile(`^tt[0-9]{1,10}$`)
 	episodeToken     = regexp.MustCompile(` \([0-9]{4}\) - S([0-9]{2,3})E([0-9]{2,4})(?:-E([0-9]{2,4}))?(?: - |\.| \[)`)
 	finishedStates   = map[string]bool{"plex_confirmed": true, "cancelled": true}
-	stateLabels      = map[string]string{"monitored": "Monitored", "waiting": "Waiting for a release", "searching": "Searching", "candidate_selected": "Release selected", "submitting": "Sending to AltMount", "transport_unknown": "Checking AltMount", "queued": "Queued in AltMount", "streaming_ready": "Ready in AltMount", "import_complete": "Imported", "verifying": "Verifying", "publishing": "Publishing", "plex_scanning": "Waiting for Plex", "needs_attention": "Needs attention", "held": "On hold", "blocked": "Blocked", "quarantined": "Quarantined", "plex_confirmed": "Available", "cancelled": "Cancelled"}
-	requestPageNote  = "Open in a browser to see the status or request it"
+	stateLabels      = map[string]string{"monitored": "Overvåges", "waiting": "Venter på en udgivelse", "searching": "Søger", "candidate_selected": "Udgivelse valgt", "submitting": "Sendes til AltMount", "transport_unknown": "Tjekker AltMount", "queued": "I kø i AltMount", "streaming_ready": "Klar i AltMount", "import_complete": "Importeret", "verifying": "Kontrolleres", "publishing": "Udgives", "plex_scanning": "Venter på Plex", "needs_attention": "Kræver handling", "held": "Afventer", "blocked": "Blokeret", "quarantined": "I karantæne", "plex_confirmed": "Tilgængelig", "cancelled": "Annulleret"}
+	requestPageNote  = "Åbn i en browser for at se status eller stille en anmodning"
 )
 
 type addon struct {
@@ -300,20 +300,20 @@ func (a *addon) manifest(w http.ResponseWriter, r *http.Request) {
 	catalogs = append(catalogs, a.wrestlingManifestRows()...)
 	catalogs = append(catalogs, a.ufcManifestRows()...)
 	catalogs = append(catalogs, a.boxingManifestRows()...)
-	description := "Curated movie and series catalogs with Usenet release streaming. Selecting a title searches your indexers through Media Manager."
+	description := "Udvalgte film- og serierækker med streaming af Usenet-udgivelser. Når du vælger en titel, søger Media Manager hos dine indexere."
 	name := "Media Manager"
 	if a.cfg.KidsMode {
 		name = "Media Manager Børn"
 		description = "Film og serier for børn. Kun titler i børnekatalogerne kan afspilles."
 	}
 	if a.currentSnapshot() == nil && !a.cfg.KidsMode {
-		description = "Curated library rows for your Media Manager/Plex library, plus Usenet release streaming. Titles you don't have yet can be requested through Media Manager."
+		description = "Dine biblioteksrækker fra Media Manager/Plex plus streaming af Usenet-udgivelser. Titler, du ikke har endnu, kan anmodes om gennem Media Manager."
 		if a.usenet != nil {
-			description = "Choose Usenet releases with Danish subtitle information, detailed audio/video metadata and AltMount streaming. Includes your verified library."
+			description = "Vælg Usenet-udgivelser med oplysninger om danske undertekster, detaljeret lyd- og billedinfo og streaming gennem AltMount. Inkluderer dit bekræftede bibliotek."
 		}
 	}
 	if a.share != nil && !snapshotMode {
-		description += " Copies on " + a.share.name + " are offered as extra streams."
+		description += " Udgaver på " + a.share.name + " tilbydes som ekstra streams."
 		for _, kind := range []string{"movie", "series"} {
 			libraries := []string{}
 			if sections, err := a.share.sectionsFor(r.Context(), kind); err == nil {

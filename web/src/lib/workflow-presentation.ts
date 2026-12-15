@@ -1,3 +1,5 @@
+import { attentionHeadlineText, retryPlanText } from "@/i18n"
+
 /**
  * Plain-language presentation of persisted workflow state. The backend owns
  * the durable state machine; these helpers only describe it. Nothing here
@@ -35,31 +37,10 @@ export function workflowStep(state: string): { current: number; complete: boolea
  * A short owner-facing headline for an attention code. The persisted detail is
  * always shown next to it; this only names the kind of problem.
  */
-export function attentionHeadline(code: string | undefined, state?: string): { label: string; tone: "warn" | "bad" } {
-  const value = code ?? ""
-  if (value.startsWith("subtitle") || value.includes("verification") || value === "output_inspection_failed") return { label: "Verification failed", tone: "warn" }
-  if (value.startsWith("round_exhausted") || value === "no_acceptable_release" || value === "no_eligible_candidate") return { label: "No acceptable release", tone: "warn" }
-  if (value.startsWith("altmount") || value === "infrastructure_attention") return { label: "Download client needs you", tone: "warn" }
-  if (value === "season_expectation_missing") return { label: "Season details missing", tone: "warn" }
-  if (state === "quarantined" || state === "transport_unknown") return { label: "Owner action required", tone: "bad" }
-  return { label: "Needs your decision", tone: "warn" }
-}
+export const attentionHeadline = attentionHeadlineText
 
 /**
  * When Media Manager will try again on its own, in words. Only persisted
  * schedule facts are used; with none, it says so plainly.
  */
-export function retryPlan(workflow: { retry_discovery_state?: string; next_rescan_at?: string } | undefined, now = Date.now()): string {
-  if (!workflow) return "Will not retry automatically"
-  if (workflow.retry_discovery_state === "ready") return "New release found · waiting for your approval"
-  if (workflow.next_rescan_at) {
-    const minutes = Math.round((new Date(workflow.next_rescan_at).getTime() - now) / 60000)
-    if (minutes <= 0) return "Automatic retry due now"
-    if (minutes < 60) return `Auto-retry in ${minutes}m`
-    const hours = Math.floor(minutes / 60)
-    if (hours < 48) return `Auto-retry in ${hours}h ${minutes % 60}m`
-    return `Auto-retry ${new Date(workflow.next_rescan_at).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })}`
-  }
-  if (workflow.retry_discovery_state === "waiting") return "Waiting for a new eligible release"
-  return "Will not retry automatically"
-}
+export const retryPlan = retryPlanText

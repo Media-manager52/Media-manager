@@ -1,4 +1,5 @@
 import type { APIManagedFile, APIWorkflow } from "@/api/client"
+import { stateLabel } from "@/i18n"
 import { isActivelyAcquiring, requiresOwnerAttention } from "@/lib/workflow-states"
 
 /**
@@ -184,14 +185,14 @@ type SeasonAddCheck = { status: "ready" } | { status: "confirm"; message: string
 export function seasonAddCheck(season: number, workflows: APIWorkflow[], rollup: SeriesSeasonRollup | undefined, expectedEpisodes = 0): SeasonAddCheck {
   const finished = (workflow: APIWorkflow) => Boolean(workflow.terminal_at) || workflow.state === "plex_confirmed" || workflow.state === "cancelled"
   const active = workflows.find((workflow) => workflow.variant === formatSeasonVariant(season) && !finished(workflow))
-  if (active) return { status: "blocked", message: `Season ${season} already has an active workflow (${active.state.replaceAll("_", " ")}). Open it in Workflows instead of adding another.` }
+  if (active) return { status: "blocked", message: `Sæson ${season} har allerede et aktivt arbejde (${stateLabel(active.state)}). Åbn det under Arbejde i stedet for at tilføje et nyt.` }
   const packInPlex = rollup?.packWorkflow?.state === "plex_confirmed" || (rollup?.packFiles ?? []).some((file) => file.state === "current" && file.plex_confirmed)
   const acquired = rollup?.acquiredEpisodes.length ?? 0
-  const of = expectedEpisodes > 0 ? ` of ${expectedEpisodes}` : ""
-  if (packInPlex || (expectedEpisodes > 0 && acquired >= expectedEpisodes)) return { status: "confirm", message: `Season ${season} is already in Plex${expectedEpisodes > 0 ? ` (${expectedEpisodes}${of} episodes)` : ""}. Adding it again starts a new search for a replacement season pack.` }
-  if (acquired > 0) return { status: "confirm", message: `Season ${season} is partly in Plex (${acquired}${of} episodes). Adding it starts a season-pack search alongside what is already there.` }
+  const of = expectedEpisodes > 0 ? ` af ${expectedEpisodes}` : ""
+  if (packInPlex || (expectedEpisodes > 0 && acquired >= expectedEpisodes)) return { status: "confirm", message: `Sæson ${season} ligger allerede i Plex${expectedEpisodes > 0 ? ` (${expectedEpisodes}${of} afsnit)` : ""}. Hvis du tilføjer den igen, starter en ny søgning efter en sæsonpakke.` }
+  if (acquired > 0) return { status: "confirm", message: `Sæson ${season} ligger delvist i Plex (${acquired}${of} afsnit). Hvis du tilføjer den, starter en søgning efter en sæsonpakke ved siden af det, du allerede har.` }
   const activeEpisodes = (rollup?.episodeWorkflows ?? []).filter((workflow) => !finished(workflow)).length
-  if (activeEpisodes > 0) return { status: "confirm", message: `Season ${season} already has ${activeEpisodes} episode workflow${activeEpisodes === 1 ? "" : "s"} in progress. Adding the season also searches for a season pack.` }
+  if (activeEpisodes > 0) return { status: "confirm", message: `Sæson ${season} har allerede ${activeEpisodes} afsnit i gang. Hvis du tilføjer sæsonen, søges der også efter en sæsonpakke.` }
   return { status: "ready" }
 }
 

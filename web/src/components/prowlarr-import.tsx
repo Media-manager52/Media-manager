@@ -5,7 +5,7 @@ import { useState } from "react"
 import { approveProwlarrImport, uploadProwlarrBackup, type APIProwlarrImport } from "@/api/client"
 import { useToast } from "@/components/toast"
 import { Badge, Button, Card, CardHeader } from "@/components/ui"
-import { errorMessage } from "@/i18n"
+import { errorMessage, translateDetail } from "@/i18n"
 
 /** Kilder → Hent fra Prowlarr: read a Prowlarr backup and add its indexers (turned off). */
 export function ProwlarrImportCard() {
@@ -66,7 +66,7 @@ export function ProwlarrImportCard() {
                         {candidate.attention_detail ? <Badge tone="warn">Se detaljer</Badge> : null}
                       </span>
                     </div>
-                    <p className="break-all text-xs text-text-3">{candidate.base_url}{candidate.attention_detail ? ` · ${candidate.attention_detail}` : ""}</p>
+                    <p className="break-all text-xs text-text-3">{candidate.base_url}{candidate.attention_detail ? ` · ${translateDetail(candidate.attention_detail)}` : ""}</p>
                     {selected ? (
                       <label className="block text-xs font-medium">
                         Navnet på API-nøglen (i serverens .env.integrations)

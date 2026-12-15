@@ -155,7 +155,7 @@ func TestRefreshCatalogInstallsOnlySaneSnapshots(t *testing.T) {
 		t.Fatalf("generator got token %q, want the addon's own", seen)
 	}
 	log, _ := os.ReadFile(filepath.Join(data, "catalog", "refresh.log"))
-	for _, want := range []string{"installed the first snapshot", "lost too much", "generator failed", "installed new snapshot"} {
+	for _, want := range []string{"installerede den første udgave", "mistede for meget", "generatoren fejlede", "installerede en ny udgave"} {
 		if !strings.Contains(string(log), want) {
 			t.Errorf("refresh.log lacks %q:\n%s", want, log)
 		}
