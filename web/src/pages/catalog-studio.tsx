@@ -53,7 +53,7 @@ function LintBox({ lint }: { lint: CatalogLintReport }) {
   )
 }
 
-const iconButton = "rounded-lg p-1.5 text-text-3 hover:bg-surface-2 hover:text-text disabled:opacity-30"
+const iconButton = "inline-flex size-10 items-center justify-center rounded-lg text-text-3 hover:bg-surface-2 hover:text-text disabled:opacity-30"
 
 // Same row id the server derives when the settings leave id out.
 const catalogRowID = (library: CatalogConfigLibrary, row: CatalogConfigRow) =>

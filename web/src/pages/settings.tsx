@@ -19,37 +19,40 @@ import { ModulesSection } from "@/components/modules-section"
 import { formatDateTime, formatNumber, formatRelative, pluralize } from "@/format"
 import { activityLabel, errorMessage, kindLabel, languageName, notificationDeliveryLabel, notificationDeliveryTone } from "@/i18n"
 import { profileOptions, rootOptions } from "@/lib/pickers"
+import { usePlexModule } from "@/lib/modules"
 import { audioLabel, resolutionLabel, type RuleRecord } from "@/lib/quality-profile-rules"
 import { useShowMore } from "@/lib/show-more"
 
-const sections = [
+const sections: Array<{ id: string; label: string; plex?: boolean }> = [
   { id: "profiler", label: "Kvalitetsprofiler" },
-  { id: "biblioteker", label: "Biblioteker" },
-  { id: "seerr", label: "Seerr-regler" },
+  { id: "biblioteker", label: "Biblioteker", plex: true },
+  { id: "seerr", label: "Seerr-regler", plex: true },
   { id: "notifikationer", label: "Notifikationer" },
   { id: "forbindelser", label: "Forbindelser" },
   { id: "usenet-servere", label: "Usenet-servere" },
   { id: "stremio", label: "Stremio og Nuvio" },
   { id: "moduler", label: "Moduler" },
-  { id: "overtag", label: "Overtag bibliotek" },
+  { id: "overtag", label: "Overtag bibliotek", plex: true },
 ]
 
 export function SettingsPage() {
   const { section = "profiler" } = useParams()
+  const plex = usePlexModule()
+  const visibleSections = sections.filter((entry) => plex || !entry.plex)
   return (
     <>
       <PageHeader title="Indstillinger" description="Hvordan Media Manager vælger udgivelser, og hvor filerne havner." />
-      <PillNav label="Indstillinger" items={sections.map((entry) => ({ to: `/indstillinger/${entry.id}`, label: entry.label }))} />
+      <PillNav label="Indstillinger" items={visibleSections.map((entry) => ({ to: `/indstillinger/${entry.id}`, label: entry.label }))} />
       {section === "profiler" ? <Profiles /> : null}
-      {section === "biblioteker" ? <Roots /> : null}
-      {section === "seerr" ? <SeerrRoutes /> : null}
+      {section === "biblioteker" && plex ? <Roots /> : null}
+      {section === "seerr" && plex ? <SeerrRoutes /> : null}
       {section === "notifikationer" ? <Notifications /> : null}
       {section === "forbindelser" ? <ConnectionsSection /> : null}
       {section === "usenet-servere" ? <UsenetServersSection /> : null}
       {section === "stremio" ? <StremioAddonSection /> : null}
       {section === "moduler" ? <ModulesSection /> : null}
-      {section === "overtag" ? <AdoptionGuide /> : null}
-      {!sections.some((entry) => entry.id === section) ? <Card><Empty title="Ukendt indstillingsside">Vælg en fane ovenfor.</Empty></Card> : null}
+      {section === "overtag" && plex ? <AdoptionGuide /> : null}
+      {!visibleSections.some((entry) => entry.id === section) ? <Card><Empty title="Ukendt indstillingsside">Vælg en fane ovenfor.</Empty></Card> : null}
     </>
   )
 }

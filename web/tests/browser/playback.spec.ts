@@ -105,12 +105,15 @@ test("device and Dolby Vision preferences survive a reload on the same personal 
     return route.fulfill({ json: { data: [viewer] } })
   })
   await page.goto("/indstillinger/stremio")
+  const openSettings = () => page.getByRole("button", { name: "Indstillinger for Liv" }).click()
+  await openSettings()
   const limit = page.getByLabel("Samtidige streams for Liv")
   await expect(limit).toHaveValue("0")
   await expect(limit.locator("option")).toHaveText(["Ubegrænset", "1", "2", "3", "4", "5"])
   await limit.selectOption("2")
   await expect.poll(() => writes.at(-1)?.body).toEqual({ max_concurrent_streams: 2 })
   await page.reload()
+  await openSettings()
   await expect(limit).toHaveValue("2")
   await limit.selectOption("0")
   await expect.poll(() => writes.at(-1)?.body).toEqual({ max_concurrent_streams: 0 })
@@ -119,6 +122,7 @@ test("device and Dolby Vision preferences survive a reload on the same personal 
   await device.selectOption("mobile")
   await expect.poll(() => writes.at(-1)).toEqual({ method: "PATCH", path: "/api/v1/settings/stremio/viewers/Liv", body: { device: "mobile" } })
   await page.reload()
+  await openSettings()
   await expect(device).toHaveValue("mobile")
   await expect(page.getByLabel("Kan Livs tv vise Dolby Vision?")).toHaveValue("no")
   await page.getByRole("button", { name: "Vis Livs adresse" }).click()
@@ -131,6 +135,7 @@ test("device and Dolby Vision preferences survive a reload on the same personal 
   await profile.selectOption("teen")
   await expect.poll(() => writes.at(-1)?.body).toEqual({ profile: "teen" })
   await page.reload()
+  await openSettings()
   await expect(profile).toHaveValue("teen")
   await expect(page.getByRole("listitem").filter({ hasText: "Liv" })).toContainText("Ungeprofil")
 })
@@ -146,6 +151,7 @@ test("a person can be renamed without a new address", async ({ page }) => {
     return route.fulfill({ json: { data: [{ name: "Main 1", profile: "main", manifest_url: "https://stremio.example.test/v/manifest.json", created_at: "2026-12-05T00:00:00Z" }] } })
   })
   await page.goto("/indstillinger/stremio")
+  await page.getByRole("button", { name: "Indstillinger for Main 1" }).click()
   await page.getByRole("button", { name: "Omdøb Main 1" }).click()
   const dialog = page.getByRole("dialog", { name: "Omdøb Main 1" })
   await dialog.getByLabel("Nyt navn").fill("Mor")
@@ -236,6 +242,7 @@ test("a guest pass is created, shown with its end and can be extended", async ({
   expect(writes.at(-1)).toEqual({ method: "POST", path: "/api/v1/settings/stremio/viewers", body: { name: "Gæst", profile: "main", expires_in_hours: 48 } })
   const row = page.getByRole("listitem").filter({ hasText: "Gæst" })
   await expect(row).toContainText("Gæstepas udløbet")
+  await page.getByRole("button", { name: "Indstillinger for Gæst" }).click()
   await page.getByLabel("Forlæng Gæsts adgang").selectOption("168")
   await expect.poll(() => writes.at(-1)?.body).toEqual({ expires_in_hours: 168 })
   await expect(row).toContainText("Gæstepas til")
@@ -262,6 +269,40 @@ test("Afspilning shows trends, sources, top titles and Stream Doctor findings", 
   await expect(page.getByText("Problem: Langsom start (25 s).")).toBeVisible()
 })
 
+test("the daily chart shows the day's value on hover, tap and keyboard", async ({ page }) => {
+  await mockApi(page)
+  const noon = (offset: number) => {
+    const date = new Date()
+    date.setHours(12, 0, 0, 0)
+    date.setDate(date.getDate() + offset)
+    return date.toISOString()
+  }
+  const at = (id: string, dayOffset: number, viewer: string) => {
+    const started = noon(dayOffset)
+    return { ...finished, id, viewer, title: "Frost", started_at: started, last_activity: new Date(Date.parse(started) + 1_800_000).toISOString() }
+  }
+  await page.route("**/api/v1/system/playback**", (route) => route.fulfill({ json: { data: { live: [], history: [
+    at("today-a", 0, "Liv"), at("today-b", 0, "Far"), at("yesterday", -1, "Mor"),
+  ] } } }))
+  await page.goto("/afspilning")
+  const chart = page.getByRole("img", { name: "Afspilninger pr. dag" })
+  await expect(chart).toBeVisible()
+  const tooltip = page.getByRole("status")
+  await chart.focus()
+  await page.keyboard.press("ArrowLeft")
+  await expect(tooltip).toContainText("2 afspilninger")
+  await page.keyboard.press("ArrowLeft")
+  await expect(tooltip).toContainText("1 afspilning")
+  await page.keyboard.press("Escape")
+  await expect(tooltip).toHaveCount(0)
+  const box = await chart.boundingBox()
+  expect(box).not.toBeNull()
+  await chart.click({ position: { x: box!.width - 4, y: box!.height / 2 } })
+  await expect(tooltip).toContainText("2 afspilninger")
+  await page.getByRole("radio", { name: "Timer set" }).click()
+  await expect(tooltip).toHaveCount(0)
+})
+
 test("a person can get a new address, and a shared-looking address is flagged", async ({ page }) => {
   const writes = await mockApi(page)
   const viewer = { name: "Thor", profile: "main", manifest_url: "https://stremio.example.test/old/manifest.json", created_at: "2026-12-05T00:00:00Z" }
@@ -278,6 +319,7 @@ test("a person can get a new address, and a shared-looking address is flagged", 
   await page.route("**/api/v1/system/playback**", (route) => route.fulfill({ json: { data: { live: [], history } } }))
   await page.goto("/indstillinger/stremio")
   await expect(page.getByRole("listitem").filter({ hasText: "Thor" })).toContainText("Brugt fra 4 steder de sidste 7 dage")
+  await page.getByRole("button", { name: "Indstillinger for Thor" }).click()
   await page.getByRole("button", { name: "Ny adresse til Thor" }).click()
   await page.getByRole("dialog").getByRole("button", { name: "Lav ny adresse" }).click()
   await expect.poll(() => writes.at(-1)?.path).toBe("/api/v1/settings/stremio/viewers/Thor/rotate")

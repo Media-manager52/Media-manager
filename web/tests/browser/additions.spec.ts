@@ -294,6 +294,7 @@ test("sources show the newest-uploads reader and let the owner set the page size
     return route.fulfill({ json: {} })
   })
   await page.goto("/kilder")
+  await page.getByText("Flere detaljer").click()
   await expect(page.getByText(/Nye uploads læst .+ · 3 passede til ventende titler sidste døgn/)).toBeVisible()
   await page.getByRole("button", { name: "Rediger" }).first().click()
   const pageSize = page.getByLabel("Resultater pr. svar (højst 500)")

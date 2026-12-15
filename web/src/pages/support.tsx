@@ -4,7 +4,7 @@ import { useState } from "react"
 
 import { banRelease, loadReleaseBans, loadSupportTickets, resolveSupportTicket, unbanRelease, undoSupportAction, type APISupportTicket } from "@/api/client"
 import { useToast } from "@/components/toast"
-import { Badge, Button, Card, Empty, ErrorBox, ListSkeleton, PageHeader, Segmented } from "@/components/ui"
+import { Badge, Button, Card, Dialog, Empty, ErrorBox, ListSkeleton, PageHeader, Segmented } from "@/components/ui"
 import { formatDateTime, formatRelative } from "@/format"
 import { errorMessage, supportActionStatusLabel, supportActionStatusTone } from "@/i18n"
 import { supportActionUndoable, supportAdvice, supportCategoryLabels, supportFacts } from "@/lib/support"
@@ -15,6 +15,7 @@ function TicketCard({ ticket }: { ticket: APISupportTicket }) {
   const toast = useToast()
   const client = useQueryClient()
   const [reply, setReply] = useState(ticket.reply)
+  const [banOpen, setBanOpen] = useState(false)
   const resolve = useMutation({
     mutationFn: () => resolveSupportTicket(ticket.id, reply.trim()),
     onSuccess: () => {
@@ -27,6 +28,7 @@ function TicketCard({ ticket }: { ticket: APISupportTicket }) {
   const ban = useMutation({
     mutationFn: () => banRelease(release, `Fejlrapport: ${supportCategoryLabels[ticket.category]}`),
     onSuccess: () => {
+      setBanOpen(false)
       toast("good", "Udgivelsen er spærret. Nuvio viser den ikke mere for nogen.")
       void client.invalidateQueries({ queryKey: ["release-bans"] })
     },
@@ -105,17 +107,32 @@ function TicketCard({ ticket }: { ticket: APISupportTicket }) {
           </Button>
           {release ? (
             <Button
-              busy={ban.isPending}
-              onClick={() => {
-                if (!window.confirm(`Spær udgivelsen i Nuvio for alle?\n\n${release}\n\nDen vises ikke mere for nogen, heller ikke fra andre indexere. Du kan fjerne spærringen igen nederst på siden.`)) return
-                ban.mutate()
-              }}
+              className="text-bad"
+              onClick={() => setBanOpen(true)}
               title="Udgivelsen vises ikke mere i Nuvio for nogen, heller ikke fra andre indexere. Kan fjernes igen nederst på siden."
             >
               <Ban aria-hidden className="size-4" />Spær udgivelsen i Nuvio
             </Button>
           ) : null}
         </div>
+        {release ? (
+          <Dialog
+            open={banOpen}
+            onClose={() => { if (!ban.isPending) setBanOpen(false) }}
+            title="Spær udgivelsen i Nuvio for alle?"
+            footer={
+              <>
+                <Button variant="ghost" disabled={ban.isPending} onClick={() => setBanOpen(false)}>Fortryd</Button>
+                <Button variant="danger" busy={ban.isPending} onClick={() => ban.mutate()}>Spær udgivelsen</Button>
+              </>
+            }
+          >
+            <div className="space-y-3">
+              <p className="break-all font-mono text-xs text-text">{release}</p>
+              <p>Den vises ikke mere for nogen, heller ikke fra andre indexere. Du kan fjerne spærringen igen nederst på siden.</p>
+            </div>
+          </Dialog>
+        ) : null}
       </div>
     </Card>
   )

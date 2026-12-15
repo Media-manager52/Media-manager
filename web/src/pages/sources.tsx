@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { ChevronDown } from "lucide-react"
 import { useState } from "react"
 import { Link } from "react-router"
 
@@ -99,8 +100,7 @@ function IndexerCard({ indexer }: { indexer: APIIndexerUsage }) {
           <div className="mb-1 flex justify-between"><span className="text-text-2">Hentninger (NZB)</span><span className="tabular">{formatNumber(grabs.used)} / {formatNumber(grabs.limit)}</span></div>
           <Progress value={grabs.used} max={grabs.limit} tone={grabs.blocked ? "warn" : "info"} label="Hentninger brugt" />
         </div>
-        {indexer.effective_budget ? <p className="text-xs text-text-3">Tilbage nu: {formatNumber(queries.remaining)} søgninger · {formatNumber(grabs.remaining)} hentninger. Egne reservationer: {formatNumber(usage.queries_used)} søgninger · {formatNumber(usage.grabs_used)} hentninger.</p> : null}
-        {([ ["Søgninger", indexer.provider_counters?.queries], ["Hentninger", indexer.provider_counters?.grabs] ] as const).map(([label, counter]) => counter ? <p key={label} className="text-xs text-text-3">{label} hos kilden: {counter.used == null ? "forbrug ikke oplyst" : formatNumber(counter.used)} / {formatNumber(counter.count_maximum ?? counter.maximum)}{counter.observed_at ? ` · aflæst ${formatRelative(counter.observed_at)}` : ` · grænse aflæst ${formatRelative(counter.maximum_observed_at)}`}{counter.observed_at && counter.observed_at !== counter.maximum_observed_at ? ` · seneste grænse ${formatNumber(counter.maximum)} aflæst ${formatRelative(counter.maximum_observed_at)}` : ""}</p> : null)}
+        {indexer.effective_budget ? <p className="text-xs text-text-3">Tilbage nu: {formatNumber(queries.remaining)} søgninger · {formatNumber(grabs.remaining)} hentninger.</p> : null}
         {queries.blocked ? <p className="rounded-xl border border-warn/30 bg-warn-soft px-3 py-2 text-xs text-warn">Søgninger venter på ledig kvote{queries.retry_at ? ` · prøver tidligst ${formatDateTime(queries.retry_at)}` : ""}.</p> : null}
         {grabs.blocked ? <p className="rounded-xl border border-warn/30 bg-warn-soft px-3 py-2 text-xs text-warn">Hentninger venter på ledig kvote{grabs.retry_at ? ` · prøver tidligst ${formatDateTime(grabs.retry_at)}` : ""}.</p> : null}
         {downloads ? (
@@ -109,19 +109,29 @@ function IndexerCard({ indexer }: { indexer: APIIndexerUsage }) {
             {downloads.finished ? <Progress value={downloads.verified} max={downloads.finished} tone="good" label="Godkendte downloads de seneste 30 dage" /> : null}
           </div>
         ) : null}
-        <div className="grid gap-x-4 gap-y-1 border-t border-line pt-3 text-xs text-text-3 sm:grid-cols-2">
-          <span>Automatiske søgninger tilbage: {formatNumber(usage.background_queries_remaining)}</span>
-          {outcomes.length ? <span className="sm:col-span-2">Sidste døgn: {formatNumber(succeeded)} svar · {formatNumber(deferred)} udsat (grænse/pause){failed ? <> · <span className="font-medium text-bad">{formatNumber(failed)} fejl</span></> : ""}</span> : null}
-          {pacing.last_outcome_at ? <span>Seneste svar {formatRelative(pacing.last_outcome_at)}</span> : null}
-          {cooling ? <span>Pause til {formatDateTime(pacing.cooldown_until)}</span> : null}
-          {newUploads ? (
-            <span className={newUploadsFailed ? "text-warn sm:col-span-2" : "sm:col-span-2"} title="Media Manager læser listen over indexerens nyeste uploads. Passer en upload til en titel, der venter, søges titlen med det samme.">
-              {newUploadsFailed ? `Nye uploads kunne ikke læses${newUploads.next_read_at ? ` (prøver igen ${formatRelative(newUploads.next_read_at)})` : ""}` : `Nye uploads læst ${newUploads.last_read_at ? formatRelative(newUploads.last_read_at) : "snart"}`}
-              {newUploads.matches_24h ? ` · ${formatNumber(newUploads.matches_24h)} passede til ventende titler sidste døgn` : ""}
-              {newUploads.gap_reads ? ` · ${formatNumber(newUploads.gap_reads)} af ${formatNumber(newUploads.reads ?? 0)} læsninger nåede ikke tilbage til forrige læsning` : ""}
-            </span>
-          ) : null}
-        </div>
+        <details className="group">
+          <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-2 border-t border-line pt-3 text-xs font-medium text-text-2 hover:text-text [&::-webkit-details-marker]:hidden">
+            Flere detaljer
+            <ChevronDown aria-hidden className="size-4 shrink-0 transition-transform group-open:rotate-180" />
+          </summary>
+          <div className="space-y-2 pt-3 text-xs text-text-3">
+            {indexer.effective_budget ? <p>Egne reservationer: {formatNumber(usage.queries_used)} søgninger · {formatNumber(usage.grabs_used)} hentninger.</p> : null}
+            {([ ["Søgninger", indexer.provider_counters?.queries], ["Hentninger", indexer.provider_counters?.grabs] ] as const).map(([label, counter]) => counter ? <p key={label}>{label} hos kilden: {counter.used == null ? "forbrug ikke oplyst" : formatNumber(counter.used)} / {formatNumber(counter.count_maximum ?? counter.maximum)}{counter.observed_at ? ` · aflæst ${formatRelative(counter.observed_at)}` : ` · grænse aflæst ${formatRelative(counter.maximum_observed_at)}`}{counter.observed_at && counter.observed_at !== counter.maximum_observed_at ? ` · seneste grænse ${formatNumber(counter.maximum)} aflæst ${formatRelative(counter.maximum_observed_at)}` : ""}</p> : null)}
+            <div className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
+              <span>Automatiske søgninger tilbage: {formatNumber(usage.background_queries_remaining)}</span>
+              {outcomes.length ? <span className="sm:col-span-2">Sidste døgn: {formatNumber(succeeded)} svar · {formatNumber(deferred)} udsat (grænse/pause){failed ? <> · <span className="font-medium text-bad">{formatNumber(failed)} fejl</span></> : ""}</span> : null}
+              {pacing.last_outcome_at ? <span>Seneste svar {formatRelative(pacing.last_outcome_at)}</span> : null}
+              {cooling ? <span>Pause til {formatDateTime(pacing.cooldown_until)}</span> : null}
+              {newUploads ? (
+                <span className={newUploadsFailed ? "text-warn sm:col-span-2" : "sm:col-span-2"} title="Media Manager læser listen over indexerens nyeste uploads. Passer en upload til en titel, der venter, søges titlen med det samme.">
+                  {newUploadsFailed ? `Nye uploads kunne ikke læses${newUploads.next_read_at ? ` (prøver igen ${formatRelative(newUploads.next_read_at)})` : ""}` : `Nye uploads læst ${newUploads.last_read_at ? formatRelative(newUploads.last_read_at) : "snart"}`}
+                  {newUploads.matches_24h ? ` · ${formatNumber(newUploads.matches_24h)} passede til ventende titler sidste døgn` : ""}
+                  {newUploads.gap_reads ? ` · ${formatNumber(newUploads.gap_reads)} af ${formatNumber(newUploads.reads ?? 0)} læsninger nåede ikke tilbage til forrige læsning` : ""}
+                </span>
+              ) : null}
+            </div>
+          </div>
+        </details>
       </div>
       {editing ? <EditIndexer indexer={indexer} onClose={() => setEditing(false)} /> : null}
     </Card>

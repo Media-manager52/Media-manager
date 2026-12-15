@@ -7,6 +7,7 @@ import { searchCatalogMedia } from "@/api/client"
 import { Poster, sizedArtwork } from "@/components/poster"
 import { cx } from "@/components/ui"
 import { titleHref } from "@/lib/links"
+import { usePlexModule } from "@/lib/modules"
 
 function isApplePlatform(): boolean {
   if (typeof navigator === "undefined") return false
@@ -21,6 +22,7 @@ function isApplePlatform(): boolean {
 export function GlobalSearch({ onNavigate, autoFocus = false, shortcut = false }: { onNavigate?: () => void; autoFocus?: boolean; shortcut?: boolean }) {
   const id = useId()
   const input = useRef<HTMLInputElement>(null)
+  const plex = usePlexModule()
   const shortcutLabel = useMemo(() => (isApplePlatform() ? "⌘K" : "Ctrl K"), [])
   useEffect(() => {
     if (!shortcut) return
@@ -61,10 +63,12 @@ export function GlobalSearch({ onNavigate, autoFocus = false, shortcut = false }
   const navigableTargets = useMemo(() => {
     if (!showResults) return [] as string[]
     const list = matches.map((item) => titleHref(item.id))
-    if (matches.length > 0) list.push(`/bibliotek?q=${encodeURIComponent(needle)}`)
-    list.push(`/tilfoej?q=${encodeURIComponent(needle)}`)
+    if (plex) {
+      if (matches.length > 0) list.push(`/bibliotek?q=${encodeURIComponent(needle)}`)
+      list.push(`/tilfoej?q=${encodeURIComponent(needle)}`)
+    }
     return list
-  }, [showResults, matches, needle])
+  }, [showResults, matches, needle, plex])
   const clampedActive = activeIndex >= 0 && activeIndex < navigableTargets.length ? activeIndex : -1
   const leave = () => {
     setOpen(false)
@@ -81,7 +85,9 @@ export function GlobalSearch({ onNavigate, autoFocus = false, shortcut = false }
       leave()
       return
     }
-    navigate(`/bibliotek?q=${encodeURIComponent(needle)}`)
+    if (plex) navigate(`/bibliotek?q=${encodeURIComponent(needle)}`)
+    else if (matches.length > 0) navigate(titleHref(matches[0].id))
+    else return
     leave()
   }
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -99,8 +105,8 @@ export function GlobalSearch({ onNavigate, autoFocus = false, shortcut = false }
       setActiveIndex((current) => (current <= 0 ? navigableTargets.length - 1 : current - 1))
     }
   }
-  const allLibraryIndex = matches.length > 0 ? matches.length : -1
-  const addNewIndex = matches.length > 0 ? matches.length + 1 : 0
+  const allLibraryIndex = plex && matches.length > 0 ? matches.length : -1
+  const addNewIndex = plex ? (matches.length > 0 ? matches.length + 1 : 0) : -1
   return (
     <div
       className={cx("px-1", shortcut && "relative")}
@@ -122,14 +128,14 @@ export function GlobalSearch({ onNavigate, autoFocus = false, shortcut = false }
           autoComplete="off"
           aria-keyshortcuts={shortcut ? "Control+K /" : undefined}
           aria-activedescendant={clampedActive >= 0 ? `${id}-opt-${clampedActive}` : undefined}
-          className={cx("h-10 w-full rounded-lg border border-line bg-surface pl-9 text-sm shadow-sm placeholder:text-text-3 lg:h-9", value ? "pr-9" : shortcut ? "pr-16" : "pr-3")}
+          className={cx("h-10 w-full rounded-lg border border-line bg-surface pl-9 text-sm shadow-sm placeholder:text-text-3 lg:h-9", value ? "pr-12" : shortcut ? "pr-16" : "pr-3")}
         />
         {value ? (
           <button
             type="button"
             aria-label="Ryd søgning"
             onClick={() => { setValue(""); setDebounced(""); setActiveIndex(-1); input.current?.focus() }}
-            className="absolute right-2 top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded-md text-text-3 hover:bg-surface-2 hover:text-text"
+            className="absolute right-1 top-1/2 flex size-10 -translate-y-1/2 items-center justify-center rounded-md text-text-3 hover:bg-surface-2 hover:text-text"
           >
             <X aria-hidden className="size-3.5" />
           </button>
@@ -162,28 +168,30 @@ export function GlobalSearch({ onNavigate, autoFocus = false, shortcut = false }
               ))}
             </ul>
           ) : null}
-          <div className="flex flex-col border-t border-line">
-            {matches.length > 0 ? (
+          {plex ? (
+            <div className="flex flex-col border-t border-line">
+              {matches.length > 0 ? (
+                <Link
+                  id={`${id}-opt-${allLibraryIndex}`}
+                  to={`/bibliotek?q=${encodeURIComponent(needle)}`}
+                  onClick={leave}
+                  onMouseEnter={() => setActiveIndex(allLibraryIndex)}
+                  className={cx("px-3 py-2 font-medium text-accent-strong hover:bg-surface-2", clampedActive === allLibraryIndex && "bg-surface-2")}
+                >
+                  Se alle i biblioteket
+                </Link>
+              ) : null}
               <Link
-                id={`${id}-opt-${allLibraryIndex}`}
-                to={`/bibliotek?q=${encodeURIComponent(needle)}`}
+                id={`${id}-opt-${addNewIndex}`}
+                to={`/tilfoej?q=${encodeURIComponent(needle)}`}
                 onClick={leave}
-                onMouseEnter={() => setActiveIndex(allLibraryIndex)}
-                className={cx("px-3 py-2 font-medium text-accent-strong hover:bg-surface-2", clampedActive === allLibraryIndex && "bg-surface-2")}
+                onMouseEnter={() => setActiveIndex(addNewIndex)}
+                className={cx("px-3 py-2 font-medium text-accent-strong hover:bg-surface-2", clampedActive === addNewIndex && "bg-surface-2")}
               >
-                Se alle i biblioteket
+                Find &quot;{needle}&quot; som ny titel
               </Link>
-            ) : null}
-            <Link
-              id={`${id}-opt-${addNewIndex}`}
-              to={`/tilfoej?q=${encodeURIComponent(needle)}`}
-              onClick={leave}
-              onMouseEnter={() => setActiveIndex(addNewIndex)}
-              className={cx("px-3 py-2 font-medium text-accent-strong hover:bg-surface-2", clampedActive === addNewIndex && "bg-surface-2")}
-            >
-              Find &quot;{needle}&quot; som ny titel
-            </Link>
-          </div>
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>

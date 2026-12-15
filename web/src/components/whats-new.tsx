@@ -11,7 +11,7 @@ const storageKey = "mm-whats-new-seen"
 const news: Array<{ title: string; text: string; to: string }> = [
   { title: "Min side til alle", text: "Hver person har sin egen side med QR-kode, tv-valg, Min liste og hvad de har set. Find linket ved hver person.", to: "/indstillinger/stremio" },
   { title: "Fejlrapporter", text: "Folk kan melde et problem med ét tryk. Du svarer her, og kan spærre en dårlig udgivelse i Nuvio.", to: "/fejlrapporter" },
-  { title: "Statistik og Stream Doctor", text: "Grafer over afspilning, mest sete titler, skærmtid for børnene og forklaring på afspilninger, der gik galt.", to: "/afspilning" },
+  { title: "Statistik og Stream-tjek", text: "Grafer over afspilning, mest sete titler, skærmtid for børnene og forklaring på afspilninger, der gik galt.", to: "/afspilning" },
   { title: "Katalogstudie", text: "Ret rækkerne i Nuvio på hjemmesiden: rækkefølge, navne og forside. Alt kan rulles tilbage.", to: "/kataloger/studie" },
   { title: "Samlinger og Nuvio-profiler", text: "Skift billeder på fliserne, og send ændringer ud til alle Nuvio-profiler.", to: "/kataloger/samlinger" },
   { title: "Unge, Børn og gæstepas", text: "Vælg Voksen, Unge eller Børn pr. person, giv midlertidige gæstepas, eller lav en ny adresse, hvis en er blevet delt.", to: "/indstillinger/stremio" },

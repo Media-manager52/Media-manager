@@ -44,7 +44,7 @@ export function StreamingOverview() {
           )}
         </Card>
         <Card>
-          <CardHeader title={<span className="flex items-center gap-2"><Stethoscope aria-hidden className="size-4 text-accent-strong" />Stream Doctor</span>} description="Afspilninger med problemer de sidste 7 dage." action={<Link to="/afspilning" className="inline-flex min-h-10 min-w-10 items-center justify-center text-sm font-medium text-accent-strong hover:underline">Se alle</Link>} />
+          <CardHeader title={<span className="flex items-center gap-2"><Stethoscope aria-hidden className="size-4 text-accent-strong" />Stream-tjek</span>} description="Afspilninger med problemer de sidste 7 dage." action={<Link to="/afspilning" className="inline-flex min-h-10 min-w-10 items-center justify-center text-sm font-medium text-accent-strong hover:underline">Se alle</Link>} />
           {problems.length === 0 ? <p className="px-5 pb-5 text-sm text-text-2">Ingen problemer fundet.</p> : (
             <ul className="divide-y divide-line">
               {problems.slice(0, 5).map(({ session, findings }) => (

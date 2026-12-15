@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query"
-import { Gauge, Shield } from "lucide-react"
+import { ChevronDown, Gauge, Shield } from "lucide-react"
 import { useState } from "react"
 
 import { loadIndexerROI, loadMeasurementInsights, loadReadiness, retryPremeasure, type APIIndexerROIRow, type APINextPremeasure, type APIReadiness } from "@/api/client"
@@ -29,6 +29,16 @@ export function nextPremeasureText(next: APINextPremeasure): string {
 }
 
 const percent = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 100) : 0)
+
+/** Collapsed row for the detailed tables, with a chevron that points down when open. */
+function DetailSummary({ label }: { label: string }) {
+  return (
+    <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-2 px-5 py-3 text-sm font-medium text-text-2 hover:text-text [&::-webkit-details-marker]:hidden">
+      {label}
+      <ChevronDown aria-hidden className="size-4 shrink-0 transition-transform group-open:rotate-180" />
+    </summary>
+  )
+}
 
 function PlaybackShieldState({ shield }: { shield: NonNullable<APIReadiness["shield"]> }) {
   const state = !shield.enabled
@@ -184,7 +194,9 @@ function Insights() {
       {query.error ? <div className="px-5 py-4"><ErrorBox error={query.error} retry={() => query.refetch()} /></div> : null}
       {query.isPending ? <ListSkeleton rows={3} /> : null}
       {insights ? (
-        <div className="divide-y divide-line">
+        <details className="group">
+          <DetailSummary label="Vis målinger pr. indexer" />
+          <div className="divide-y divide-line border-t border-line">
           <section className="px-5 py-4">
             <h3 className="text-sm font-semibold">Indexere</h3>
             <p className="mt-0.5 text-xs text-text-3">Hvor ofte uploads fra hver indexer har dansk tale eller danske undertekster ifølge målingen.</p>
@@ -211,6 +223,7 @@ function Insights() {
                 </tbody>
               </table>
             </div>
+            <p className="mt-1 text-xs text-text-3 sm:hidden">Træk til siden for at se alle kolonner.</p>
           </section>
           <section className="px-5 py-4">
             <h3 className="text-sm font-semibold">Navnemærker</h3>
@@ -237,6 +250,7 @@ function Insights() {
                 </tbody>
               </table>
             </div>
+            <p className="mt-1 text-xs text-text-3 sm:hidden">Træk til siden for at se alle kolonner.</p>
           </section>
           <section className="px-5 py-4">
             <h3 className="text-sm font-semibold">Udgivergrupper uden dansk mærke</h3>
@@ -262,8 +276,10 @@ function Insights() {
                 </tbody>
               </table>
             </div>
+            <p className="mt-1 text-xs text-text-3 sm:hidden">Træk til siden for at se alle kolonner.</p>
           </section>
-        </div>
+          </div>
+        </details>
       ) : null}
     </Card>
   )
@@ -287,7 +303,9 @@ function IndexerROI() {
       {query.error ? <div className="px-5 py-4"><ErrorBox error={query.error} retry={() => query.refetch()} /></div> : null}
       {query.isPending ? <ListSkeleton rows={3} /> : null}
       {roi ? (
-        <div className="px-5 py-4">
+        <details className="group">
+          <DetailSummary label="Vis udbytte pr. indexer" />
+          <div className="border-t border-line px-5 py-4">
           <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Indexer-ROI">
             <table className="w-full text-sm sm:min-w-[44rem]" aria-label="Indexer-ROI">
               <thead className="text-left text-text-3">
@@ -323,10 +341,12 @@ function IndexerROI() {
               </tbody>
             </table>
           </div>
+          <p className="mt-1 text-xs text-text-3 sm:hidden">Træk til siden for at se alle kolonner.</p>
           <p className="mt-2 text-xs text-text-3">
             Vurderingen ser på udbyttet de sidste 30 dage: <strong>Giver meget</strong> ved mindst 3 udgivelser set til slut, <strong>Giver lidt</strong> ved færre eller målt dansk tale, og <strong>Bruger kun forespørgsler</strong>, når indexeren har været brugt uden udbytte. Uden data står der <strong>Ingen data endnu</strong>. API-brug er brugen lige nu. Hvis to indexere har samme navn, kan seernes afsluttede udgivelser og fejl ikke fordeles mellem dem; søgninger og målinger tælles stadig hver for sig.
           </p>
-        </div>
+          </div>
+        </details>
       ) : null}
     </Card>
   )

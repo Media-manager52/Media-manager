@@ -60,8 +60,11 @@ test("a reported release can be banned from Nuvio and the ban lifted again", asy
     return route.fulfill({ json: { data: bans } })
   })
   await page.goto("/fejlrapporter")
-  page.once("dialog", (dialog) => { void dialog.accept() })
   await page.getByRole("button", { name: "Spær udgivelsen i Nuvio" }).click()
+  const dialog = page.getByRole("dialog", { name: "Spær udgivelsen i Nuvio for alle?" })
+  await expect(dialog).toContainText("Frost.2013.ENGLISH.1080p")
+  await dialog.getByRole("button", { name: "Spær udgivelsen", exact: true }).click()
+  await expect(dialog).toHaveCount(0)
   await expect.poll(() => writes.at(-1)?.body).toEqual({ release: "Frost.2013.ENGLISH.1080p", reason: "Fejlrapport: Mangler dansk tale" })
   const list = page.getByRole("list", { name: "Spærrede udgivelser" })
   await expect(list).toContainText("Frost.2013.ENGLISH.1080p")
@@ -144,21 +147,20 @@ test("a report's release is only banned in Nuvio after confirmation", async ({ p
   await page.goto("/fejlrapporter")
   const card = page.getByRole("article").filter({ hasText: "Frost" })
   const banButton = card.getByRole("button", { name: "Spær udgivelsen i Nuvio" })
+  await expect(banButton).toHaveClass(/text-bad/)
+  const dialog = page.getByRole("dialog", { name: "Spær udgivelsen i Nuvio for alle?" })
 
-  let dismissType = ""
-  let dismissMessage = ""
-  page.once("dialog", (dialog) => {
-    dismissType = dialog.type()
-    dismissMessage = dialog.message()
-    void dialog.dismiss()
-  })
   await banButton.click()
-  expect(dismissType).toBe("confirm")
-  expect(dismissMessage).toContain("Frost.2013.1080p.WEB")
+  await expect(dialog).toBeVisible()
+  await expect(dialog).toContainText("Frost.2013.1080p.WEB")
+  await expect(dialog).toContainText("Den vises ikke mere for nogen, heller ikke fra andre indexere.")
+  await dialog.getByRole("button", { name: "Fortryd" }).click()
+  await expect(dialog).toHaveCount(0)
   await expect.poll(() => writes.filter((write) => write.path === "/api/v1/streaming/release-bans")).toEqual([])
 
-  page.once("dialog", (dialog) => { void dialog.accept() })
   await banButton.click()
+  await dialog.getByRole("button", { name: "Spær udgivelsen", exact: true }).click()
+  await expect(dialog).toHaveCount(0)
   await expect.poll(() => writes.find((write) => write.path === "/api/v1/streaming/release-bans")).toEqual({
     method: "POST",
     path: "/api/v1/streaming/release-bans",

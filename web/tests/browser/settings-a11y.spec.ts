@@ -58,7 +58,10 @@ for (const [viewportName, viewport] of viewports) {
         await page.goto(path)
         await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible()
         await expect(page.getByRole("heading", { name: section })).toBeVisible()
-        if (path === "/indstillinger/stremio") await expect(page.getByLabel("Enhed for Liv")).toBeVisible()
+        if (path === "/indstillinger/stremio") {
+          await page.getByRole("button", { name: "Indstillinger for Liv" }).click()
+          await expect(page.getByLabel("Enhed for Liv")).toBeVisible()
+        }
         if (path === "/indstillinger/notifikationer") {
           await expect(page.getByText("Telegram til familien").first()).toBeVisible()
           await expect(page.getByText("Modtageren svarede med en fejl").first()).toBeVisible()

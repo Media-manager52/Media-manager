@@ -97,7 +97,7 @@ const failureTexts: Record<string, Finding> = {
 }
 
 /**
- * Stream Doctor: plain-Danish findings for playback that went wrong, newest
+ * Stream-tjek: plain-Danish findings for playback that went wrong, newest
  * first. It only reads what the server saw (start time, speed, how far the
  * person got); it cannot see the player's own screen.
  */

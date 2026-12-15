@@ -212,6 +212,7 @@ function Queue() {
           </tbody>
         </table>
       </div>
+      <p className="px-5 pb-3 text-xs text-text-3 sm:hidden">Træk til siden for at se alle kolonner.</p>
       <QueueTimings queue={q} />
     </Card>
   )

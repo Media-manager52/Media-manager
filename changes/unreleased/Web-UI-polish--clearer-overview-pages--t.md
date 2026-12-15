@@ -1,0 +1,1 @@
+- Web UI polish: clearer overview pages, touch chart, own dialogs

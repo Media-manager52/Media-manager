@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test"
 
-import { mockApi } from "./mock-api"
+import { ids, mockApi } from "./mock-api"
 
 test("turning the Plex module off hides its pages from the menu", async ({ page }) => {
   const writes = await mockApi(page)
@@ -27,7 +27,28 @@ test("turning the Plex module off hides its pages from the menu", async ({ page 
   for (const shown of ["Afspilning", "Fejlrapporter", "Kataloger", "Indstillinger"]) {
     await expect(menu.getByRole("link", { name: shown })).toBeVisible()
   }
-  // A hidden page still opens from a direct link.
+  const tabs = page.getByRole("navigation", { name: "Indstillinger" })
+  for (const hidden of ["Biblioteker", "Seerr-regler", "Overtag bibliotek"]) {
+    await expect(tabs.getByRole("link", { name: hidden })).toHaveCount(0)
+  }
+  for (const shown of ["Kvalitetsprofiler", "Notifikationer", "Forbindelser", "Usenet-servere", "Stremio og Nuvio", "Moduler"]) {
+    await expect(tabs.getByRole("link", { name: shown })).toBeVisible()
+  }
+  // A hidden page still opens from a direct link, and a hidden settings tab shows the fallback.
   await page.goto("/handling")
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
+  await page.goto("/indstillinger/biblioteker")
+  await expect(page.getByRole("heading", { level: 1, name: "Indstillinger" })).toBeVisible()
+  await expect(page.getByText("Ukendt indstillingsside")).toBeVisible()
+  await expect(page.getByText("Vælg en fane ovenfor.")).toBeVisible()
+  // The search dropdown only offers titles while the library module is off.
+  await page.goto("/")
+  const field = page.getByRole("searchbox", { name: "Søg i dine titler" })
+  await field.fill("Testf")
+  await expect(page.getByRole("list", { name: "Fundne titler" }).getByRole("link", { name: /Testfilmen/ })).toBeVisible()
+  await expect(page.getByRole("link", { name: "Se alle i biblioteket" })).toHaveCount(0)
+  await expect(page.getByRole("link", { name: /som ny titel/ })).toHaveCount(0)
+  await field.press("ArrowDown")
+  await field.press("Enter")
+  await expect(page).toHaveURL(new RegExp(`/bibliotek/${ids.movie}$`))
 })

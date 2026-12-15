@@ -28,6 +28,10 @@ test("a person can be added with Voksen, Unge or Børn profile and switched betw
   expect(writes.at(-1)).toEqual({ method: "POST", path: "/api/v1/settings/stremio/viewers", body: { name: "Bo", profile: "kids" } })
 
   const liv = page.getByRole("listitem").filter({ hasText: "Liv" })
+  const toggle = page.getByRole("button", { name: "Indstillinger for Liv" })
+  await expect(toggle).toHaveAttribute("aria-expanded", "false")
+  await toggle.click()
+  await expect(toggle).toHaveAttribute("aria-expanded", "true")
   const profile = page.getByLabel("Profil for Liv")
   await expect(profile.locator("option")).toHaveText(["Unge", "Børn"])
   await profile.selectOption("kids")
@@ -48,6 +52,7 @@ test("a guest pass can be created with an end date", async ({ page }) => {
   const row = page.getByRole("listitem").filter({ hasText: "Gæst" })
   await expect(row).toContainText("Gæstepas til")
   await expect(row).not.toContainText("Gæstepas udløbet")
+  await page.getByRole("button", { name: "Indstillinger for Gæst" }).click()
   await expect(page.getByLabel("Forlæng Gæsts adgang")).toBeVisible()
 })
 
@@ -64,6 +69,7 @@ test("a new address needs confirmation and replaces both the install address and
   const row = page.getByRole("listitem").filter({ hasText: "Thor" })
   await expect(row.getByRole("link", { name: "Min side for Thor" })).toHaveAttribute("href", oldPortal)
 
+  await page.getByRole("button", { name: "Indstillinger for Thor" }).click()
   await page.getByRole("button", { name: "Ny adresse til Thor" }).click()
   const dialog = page.getByRole("dialog", { name: "Ny adresse til Thor?" })
   await expect(dialog).toContainText("Den nuværende adresse holder op med at virke med det samme.")
@@ -93,6 +99,7 @@ test("the Min side link can be copied", async ({ page, context }) => {
   await mockApi(page, { stremioViewers: [viewer] })
   await page.goto("/indstillinger/stremio")
   await expect(page.getByRole("link", { name: "Min side for Liv" })).toHaveAttribute("href", portal)
+  await page.getByRole("button", { name: "Indstillinger for Liv" }).click()
   await page.getByRole("button", { name: "Kopiér Livs Min side-link" }).click()
   await expect(page.getByRole("status").filter({ hasText: "Livs Min side-link er kopieret." })).toBeVisible()
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(portal)

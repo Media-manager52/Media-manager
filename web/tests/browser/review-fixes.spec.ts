@@ -42,6 +42,7 @@ test("Kilder shows the enforced provider limit and explains blocked downloads", 
   await expect(page.getByText("Kvote opbrugt", { exact: true })).toBeVisible()
   await expect(page.getByText("30 / 30", { exact: true })).toBeVisible()
   await expect(page.getByText(/Hentninger venter på ledig kvote/)).toBeVisible()
+  await page.getByText("Flere detaljer").click()
   await expect(page.getByText(/Hentninger hos kilden: 30 \/ 30/)).toBeVisible()
   await expect(page.getByText(/Egne reservationer: 5 søgninger · 0 hentninger/)).toBeVisible()
 })

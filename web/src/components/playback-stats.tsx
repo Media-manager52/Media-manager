@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useState, type KeyboardEvent as ReactKeyboardEvent } from "react"
 import { Stethoscope, TrendingUp } from "lucide-react"
 import type { APIPlaybackSession } from "@/api/client"
 import { dailyStats, diagnose, kidsScreenTime, qualityMix, sourceMix, topTitles, type DayStat, type ShareStat } from "@/lib/playback-stats"
@@ -7,13 +7,13 @@ import { Card, CardHeader, Segmented } from "@/components/ui"
 
 type Metric = "plays" | "hours" | "start"
 
-const metricInfo: Record<Metric, { label: string; value: (day: DayStat) => number | null; format: (value: number) => string; empty: string }> = {
-  plays: { label: "Afspilninger", value: (day) => day.plays, format: (v) => `${v} ${v === 1 ? "afspilning" : "afspilninger"}`, empty: "Ingen afspilninger" },
-  hours: { label: "Timer set", value: (day) => day.seconds / 3600, format: (v) => formatPlayTime(v * 3600) || "0 min", empty: "Intet set" },
-  start: { label: "Opstartstid", value: (day) => (day.startMs == null ? null : day.startMs / 1000), format: (v) => `${v.toLocaleString("da-DK", { maximumFractionDigits: 1 })} s (median)`, empty: "Ingen målinger" },
+const metricInfo: Record<Metric, { label: string; value: (day: DayStat) => number | null; format: (value: number) => string; axis: (value: number) => string; empty: string }> = {
+  plays: { label: "Afspilninger", value: (day) => day.plays, format: (v) => `${v} ${v === 1 ? "afspilning" : "afspilninger"}`, axis: (v) => v.toLocaleString("da-DK", { maximumFractionDigits: 1 }), empty: "Ingen afspilninger" },
+  hours: { label: "Timer set", value: (day) => day.seconds / 3600, format: (v) => formatPlayTime(v * 3600) || "0 min", axis: (v) => formatPlayTime(v * 3600) || "0 min", empty: "Intet set" },
+  start: { label: "Opstartstid", value: (day) => (day.startMs == null ? null : day.startMs / 1000), format: (v) => `${v.toLocaleString("da-DK", { maximumFractionDigits: 1 })} s (median)`, axis: (v) => `${v.toLocaleString("da-DK", { maximumFractionDigits: 1 })} s`, empty: "Ingen målinger" },
 }
 
-/** Daily bars for one measure; hover or focus a bar for the exact value. */
+/** Daily bars for one measure; hover, tap or use the arrow keys for the exact value. */
 function DailyChart({ days, metric }: { days: DayStat[]; metric: Metric }) {
   const info = metricInfo[metric]
   const [active, setActive] = useState<number | null>(null)
@@ -28,33 +28,62 @@ function DailyChart({ days, metric }: { days: DayStat[]; metric: Metric }) {
   if (max === 0) {
     return <p className="px-5 py-10 text-center text-sm text-text-3">{info.empty} i perioden endnu.</p>
   }
+  const onKeyDown = (event: ReactKeyboardEvent<SVGSVGElement>) => {
+    if (event.key === "Escape") {
+      setActive(null)
+      return
+    }
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return
+    event.preventDefault()
+    setActive((current) => {
+      if (days.length === 0) return null
+      if (current == null) return event.key === "ArrowLeft" ? days.length - 1 : 0
+      return event.key === "ArrowLeft" ? Math.max(0, current - 1) : Math.min(days.length - 1, current + 1)
+    })
+  }
   const shown = active == null ? null : days[active]
   return (
     <div className="px-5 pb-4">
       <div className="relative">
-        <svg viewBox={`0 0 ${days.length * step} ${height + 22}`} className="h-48 w-full overflow-visible" role="img" aria-label={`${info.label} pr. dag`} preserveAspectRatio="none">
-          {[0.5, 1].map((f) => (
-            <line key={f} x1={0} x2={days.length * step} y1={height - height * f} y2={height - height * f} className="stroke-line" strokeWidth={1} vectorEffect="non-scaling-stroke" strokeDasharray="3 4" />
-          ))}
-          <line x1={0} x2={days.length * step} y1={height} y2={height} className="stroke-line" strokeWidth={1} vectorEffect="non-scaling-stroke" />
-          {days.map((day, index) => {
-            const value = values[index] ?? 0
-            const h = value > 0 ? Math.max(3, (value / max) * height) : 0
-            return (
-              <g key={day.day} onMouseEnter={() => setActive(index)} onMouseLeave={() => setActive(null)}>
-                <rect x={index * step} y={0} width={step} height={height} fill="transparent" />
-                {h > 0 ? (
-                  <rect x={index * step + gap / 2} y={height - h} width={barWidth} height={h} rx={Math.min(4, barWidth / 2)} className={active === index ? "fill-accent-strong" : "fill-accent"} />
-                ) : null}
-              </g>
-            )
-          })}
-        </svg>
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-between text-[11px] text-text-3" aria-hidden>
-          {days.map((day, index) => (index % labelEvery === 0 || index === days.length - 1 ? <span key={day.day}>{day.label}</span> : null))}
+        <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2">
+          <div className="flex h-40 flex-col justify-between text-right text-[11px] leading-none text-text-3 tabular-nums" aria-hidden>
+            <span>{info.axis(max)}</span>
+            <span>{info.axis(max / 2)}</span>
+            <span>0</span>
+          </div>
+          <svg
+            viewBox={`0 0 ${days.length * step} ${height}`}
+            className="h-40 w-full overflow-visible"
+            role="img"
+            aria-label={`${info.label} pr. dag`}
+            tabIndex={0}
+            preserveAspectRatio="none"
+            onKeyDown={onKeyDown}
+          >
+            {[0.5, 1].map((f) => (
+              <line key={f} x1={0} x2={days.length * step} y1={height - height * f} y2={height - height * f} className="stroke-line" strokeWidth={1} vectorEffect="non-scaling-stroke" strokeDasharray="3 4" />
+            ))}
+            <line x1={0} x2={days.length * step} y1={height} y2={height} className="stroke-line" strokeWidth={1} vectorEffect="non-scaling-stroke" />
+            {days.map((day, index) => {
+              const value = values[index] ?? 0
+              const h = value > 0 ? Math.max(3, (value / max) * height) : 0
+              return (
+                <g key={day.day} onMouseEnter={() => setActive(index)} onMouseLeave={() => setActive(null)} onClick={() => setActive(index)}>
+                  <rect x={index * step} y={0} width={step} height={height} fill="transparent" />
+                  {h > 0 ? (
+                    <rect x={index * step + gap / 2} y={height - h} width={barWidth} height={h} rx={Math.min(4, barWidth / 2)} className={active === index ? "fill-accent-strong" : "fill-accent"} />
+                  ) : null}
+                </g>
+              )
+            })}
+          </svg>
+          <span aria-hidden />
+          <div className="mt-1 flex justify-between text-[11px] text-text-3" aria-hidden>
+            {days.map((day, index) => (index % labelEvery === 0 || index === days.length - 1 ? <span key={day.day}>{day.label}</span> : null))}
+          </div>
         </div>
         {shown ? (
-          <div className="pointer-events-none absolute top-0 right-0 rounded-lg border border-line bg-surface px-3 py-2 text-xs shadow-card" role="status">
+          <div className="pointer-events-none absolute right-0 top-0 rounded-lg border border-line bg-surface px-3 py-2 text-xs shadow-card" role="status">
             <div className="font-semibold text-text">{shown.label}</div>
             <div className="text-text-2">{values[active!] == null ? info.empty : info.format(values[active!] ?? 0)}</div>
             <div className="text-text-3">{shown.people} {shown.people === 1 ? "person" : "personer"}{shown.slowStarts ? ` · ${shown.slowStarts} langsomme starter` : ""}</div>
@@ -113,10 +142,11 @@ export function PlaybackStats({ history, days, windowLabel }: { history: APIPlay
         <Card>
           <CardHeader
             title={<span className="flex items-center gap-2"><TrendingUp aria-hidden className="size-4 text-accent-strong" />Udvikling</span>}
-            description={`Pr. dag, de sidste ${windowLabel}. Hold musen over en dag for tallene.`}
+            description={`Pr. dag, de sidste ${windowLabel}. Hold musen over en dag, eller tryk på den, for tallene.`}
             action={<Segmented label="Vis" value={metric} onChange={setMetric} options={[{ value: "plays", label: "Afspilninger" }, { value: "hours", label: "Timer set" }, { value: "start", label: "Opstartstid" }]} />}
           />
-          <DailyChart days={daily} metric={metric} />
+          {/* A new measure starts with no day selected. */}
+          <DailyChart key={metric} days={daily} metric={metric} />
         </Card>
       ) : null}
       {days >= 7 ? <ScreenTimeCard history={history} /> : null}
@@ -141,7 +171,7 @@ export function PlaybackStats({ history, days, windowLabel }: { history: APIPlay
       </Card>
       <Card>
         <CardHeader
-          title={<span className="flex items-center gap-2"><Stethoscope aria-hidden className="size-4 text-accent-strong" />Stream Doctor</span>}
+          title={<span className="flex items-center gap-2"><Stethoscope aria-hidden className="size-4 text-accent-strong" />Stream-tjek</span>}
           description="Afspilninger, der ikke gik godt, med forklaring og et forslag. Bygger på det, serveren så: opstartstid, hastighed og hvor langt personen nåede."
         />
         {problems.length === 0 ? (
@@ -177,6 +207,7 @@ function ScreenTimeCard({ history }: { history: APIPlaybackSession[] }) {
   return (
     <Card>
       <CardHeader title="Skærmtid" description="Hvor længe børnene (Unge og Børn) har set noget hver dag den sidste uge. Tæller den dag, de startede." />
+      <p className="px-5 pt-2 text-xs text-text-3 sm:hidden">Træk til siden for at se alle dage.</p>
       <div className="overflow-x-auto px-5 pb-5" tabIndex={0} role="region" aria-label="Skærmtid pr. barn">
         <table className="w-full min-w-[36rem] text-left text-sm">
           <thead className="text-xs text-text-3">

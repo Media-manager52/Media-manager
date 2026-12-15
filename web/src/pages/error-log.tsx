@@ -111,7 +111,7 @@ export function ErrorLogPage() {
                   <Badge>{errorAreaLabel(entry.area)}</Badge>
                   {entry.open ? <Badge tone="bad">Kræver dig</Badge> : null}
                   {entry.count > 1 ? <Badge tone="warn">{entry.count} gange</Badge> : null}
-                  <button type="button" className="ml-auto inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-text-2 hover:bg-surface-2 hover:text-text" onClick={() => void copy(errorEntryText(entry, scope), "Fejlen er kopieret")}>
+                  <button type="button" className="ml-auto inline-flex min-h-10 items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-text-2 hover:bg-surface-2 hover:text-text" onClick={() => void copy(errorEntryText(entry, scope), "Fejlen er kopieret")}>
                     <Copy aria-hidden className="size-3" />
                     Kopiér
                   </button>
@@ -125,7 +125,7 @@ export function ErrorLogPage() {
                   <div className="mt-1.5 rounded-xl bg-surface-2 p-3 text-xs text-text-2">
                     <div className="break-words">Kode: <span className="font-mono">{entry.code}</span></div>
                     {entry.detail ? <div className="mt-1 whitespace-pre-wrap break-words">{errorDetail(entry)}</div> : null}
-                    <button type="button" className="mt-2 font-medium text-accent-strong hover:underline" onClick={() => void copy(errorEntryText(entry, scope), "Fejlen er kopieret")}>Kopiér denne fejl</button>
+                    <button type="button" className="mt-2 inline-flex min-h-10 items-center font-medium text-accent-strong hover:underline" onClick={() => void copy(errorEntryText(entry, scope), "Fejlen er kopieret")}>Kopiér denne fejl</button>
                   </div>
                 </details>
               </li>

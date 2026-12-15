@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Check, Copy, ExternalLink, Eye, EyeOff, Pencil, RefreshCw, Share2, Trash2 } from "lucide-react"
+import { Check, ChevronDown, Copy, ExternalLink, Eye, EyeOff, Pencil, RefreshCw, Share2, Trash2 } from "lucide-react"
 import { useEffect, useRef, useState, type FormEvent } from "react"
 
 import { createStremioViewer, deleteStremioViewer, loadPlayback, loadStremioAddon, rotateStremioViewer, loadStremioViewers, renameStremioViewer, setStremioPlayback, type StreamDevice, updateStremioSettings, type APIStremioViewer } from "@/api/client"
@@ -211,6 +211,7 @@ function ViewersCard({ kids }: { kids: boolean }) {
   })
   const [copiedName, setCopiedName] = useState<string | null>(null)
   const [revealedName, setRevealedName] = useState<string | null>(null)
+  const [openName, setOpenName] = useState<string | null>(null)
   const copyTimer = useRef<number | undefined>(undefined)
   useEffect(() => () => { if (copyTimer.current) window.clearTimeout(copyTimer.current) }, [])
   const canShare = typeof navigator !== "undefined" && typeof navigator.share === "function"
@@ -264,6 +265,8 @@ function ViewersCard({ kids }: { kids: boolean }) {
         {(viewers.data ?? []).map((viewer) => {
           const isCopied = copiedName === viewer.name
           const isRevealed = revealedName === viewer.name
+          const isOpen = openName === viewer.name
+          const iconButton = "inline-flex size-10 items-center justify-center rounded-lg text-text-3 hover:bg-surface-2 hover:text-text"
           return (
             <li key={viewer.name} className="px-5 py-3">
               <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
@@ -284,127 +287,143 @@ function ViewersCard({ kids }: { kids: boolean }) {
                     </div>
                   </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-3 xl:justify-end">
-                  {viewer.profile !== "main" ? (
-                    <label className="text-xs text-text-3">
-                      Profil
-                      <select
-                        aria-label={`Profil for ${viewer.name}`}
-                        value={viewer.profile}
-                        disabled={playback.isPending}
-                        onChange={(event) => playback.mutate({ viewer, setting: { profile: event.target.value as "teen" | "kids" } })}
-                        className="ml-2 h-8 rounded-lg border border-line bg-surface px-2 text-sm text-text"
-                      >
-                        <option value="teen">Unge</option>
-                        <option value="kids">Børn</option>
-                      </select>
-                    </label>
-                  ) : null}
-                  {viewer.expires_at ? (
-                    <label className="text-xs text-text-3">
-                      Forlæng
-                      <select
-                        aria-label={`Forlæng ${viewer.name}s adgang`}
-                        value=""
-                        disabled={playback.isPending}
-                        onChange={(event) => { if (event.target.value !== "") playback.mutate({ viewer, setting: { expires_in_hours: Number(event.target.value) } }) }}
-                        className="ml-2 h-8 rounded-lg border border-line bg-surface px-2 text-sm text-text"
-                      >
-                        <option value="">Vælg</option>
-                        {guestPassChoices.filter((choice) => choice.hours).map((choice) => <option key={choice.hours} value={choice.hours}>{choice.label} fra nu</option>)}
-                        <option value="0">Altid</option>
-                      </select>
-                    </label>
-                  ) : null}
-                  <label className="text-xs text-text-3">
-                    Samtidige streams
-                    <select
-                      aria-label={`Samtidige streams for ${viewer.name}`}
-                      value={viewer.max_concurrent_streams ?? 0}
-                      disabled={playback.isPending}
-                      onChange={(event) => playback.mutate({ viewer, setting: { max_concurrent_streams: Number(event.target.value) } })}
-                      className="ml-2 h-8 rounded-lg border border-line bg-surface px-2 text-sm text-text"
-                    >
-                      <option value="0">Ubegrænset</option>
-                      {Array.from({ length: 5 }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
-                    </select>
-                  </label>
-                  <label className="text-xs text-text-3">
-                    Enhed
-                    <select
-                      aria-label={`Enhed for ${viewer.name}`}
-                      value={viewer.device ?? ""}
-                      disabled={playback.isPending}
-                      onChange={(event) => playback.mutate({ viewer, setting: { device: event.target.value as StreamDevice } })}
-                      className="ml-2 h-8 rounded-lg border border-line bg-surface px-2 text-sm text-text"
-                    >
-                      {Object.entries(streamDevices).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
-                    </select>
-                  </label>
-                  <label className="text-xs text-text-3">
-                    Dolby Vision-tv
-                    <select
-                      aria-label={`Kan ${viewer.name}s tv vise Dolby Vision?`}
-                      value={viewer.dolby_vision ?? ""}
-                      disabled={playback.isPending}
-                      onChange={(event) => playback.mutate({ viewer, setting: { dolby_vision: event.target.value as "yes" | "no" | "" } })}
-                      className="ml-2 h-8 rounded-lg border border-line bg-surface px-2 text-sm text-text"
-                    >
-                      <option value="">Ved ikke</option>
-                      <option value="yes">Ja</option>
-                      <option value="no">Nej</option>
-                    </select>
-                  </label>
-                  <div className="flex flex-wrap items-center gap-1">
-                    <Button className="h-8 text-xs" onClick={() => void copy(viewer)}>
-                      {isCopied ? <Check aria-hidden className="size-3.5 text-good" /> : <Copy aria-hidden className="size-3.5" />}
-                      {isCopied ? "Kopieret" : "Kopiér adresse"}
-                    </Button>
+                <div className="flex flex-wrap items-center gap-2 xl:justify-end">
+                  <Button className="h-8 text-xs" onClick={() => void copy(viewer)}>
+                    {isCopied ? <Check aria-hidden className="size-3.5 text-good" /> : <Copy aria-hidden className="size-3.5" />}
+                    {isCopied ? "Kopieret" : "Kopiér adresse"}
+                  </Button>
+                  <a
+                    href={stremioAppLink(viewer.manifest_url)}
+                    aria-label={`Åbn ${viewer.name}s adresse i Stremio`}
+                    title="Åbn i Stremio"
+                    className="inline-flex min-h-10 min-w-10 items-center justify-center gap-1 rounded-lg border border-line bg-surface px-2.5 text-xs font-medium text-text hover:bg-surface-2"
+                  >
+                    <ExternalLink aria-hidden className="size-3.5" />
+                    <span className="hidden xl:inline">Stremio</span>
+                  </a>
+                  {viewer.portal_url ? (
                     <a
-                      href={stremioAppLink(viewer.manifest_url)}
-                      aria-label={`Åbn ${viewer.name}s adresse i Stremio`}
-                      title="Åbn i Stremio"
-                      className="inline-flex min-h-10 min-w-10 items-center justify-center gap-1 rounded-lg border border-line bg-surface px-2.5 text-xs font-medium text-text hover:bg-surface-2"
+                      href={viewer.portal_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label={`Min side for ${viewer.name}`}
+                      title="Personens egen side: hjælp til at installere, tv-valg og hvad de har set. Send linket til personen."
+                      className="inline-flex min-h-10 items-center gap-1 rounded-lg border border-line bg-surface px-2.5 text-xs font-medium text-text hover:bg-surface-2"
                     >
                       <ExternalLink aria-hidden className="size-3.5" />
-                      <span className="hidden xl:inline">Stremio</span>
+                      Min side
                     </a>
-                    {viewer.portal_url ? (
-                      <>
-                        <a
-                          href={viewer.portal_url}
-                          target="_blank"
-                          rel="noreferrer"
-                          aria-label={`Min side for ${viewer.name}`}
-                          title="Personens egen side: hjælp til at installere, tv-valg og hvad de har set. Send linket til personen."
-                          className="inline-flex min-h-10 items-center gap-1 rounded-lg border border-line bg-surface px-2.5 text-xs font-medium text-text hover:bg-surface-2"
-                        >
-                          <ExternalLink aria-hidden className="size-3.5" />
-                          Min side
-                        </a>
-                        <button
-                          type="button"
-                          aria-label={`Kopiér ${viewer.name}s Min side-link`}
-                          title="Kopiér Min side-link"
-                          onClick={() => void copyMinSide(viewer)}
-                          className="rounded-lg p-2 text-text-3 hover:bg-surface-2 hover:text-text"
-                        >
-                          <Copy aria-hidden className="size-4" />
-                        </button>
-                      </>
-                    ) : null}
-                    {canShare ? (
-                      <button type="button" aria-label={`Del ${viewer.name}s adresse`} title="Del adresse" onClick={() => void share(viewer)} className="rounded-lg p-2 text-text-3 hover:bg-surface-2 hover:text-text"><Share2 className="size-4" /></button>
-                    ) : null}
-                    <button type="button" aria-label={isRevealed ? `Skjul ${viewer.name}s adresse` : `Vis ${viewer.name}s adresse`} aria-expanded={isRevealed} title={isRevealed ? "Skjul adresse" : "Vis adresse"} onClick={() => setRevealedName(isRevealed ? null : viewer.name)} className="rounded-lg p-2 text-text-3 hover:bg-surface-2 hover:text-text">
-                      {isRevealed ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-                    </button>
-                    <button type="button" aria-label={`Omdøb ${viewer.name}`} onClick={() => { setRenaming(viewer); setRenameText(viewer.name) }} className="rounded-lg p-2 text-text-3 hover:bg-surface-2 hover:text-text"><Pencil className="size-4" /></button>
-                    <button type="button" aria-label={`Ny adresse til ${viewer.name}`} title="Ny adresse (den gamle holder op med at virke)" onClick={() => setRotating(viewer)} className="rounded-lg p-2 text-text-3 hover:bg-surface-2 hover:text-text"><RefreshCw className="size-4" /></button>
-                    <button type="button" aria-label={`Slet ${viewer.name}`} onClick={() => setRemoving(viewer)} className="rounded-lg p-2 text-text-3 hover:bg-surface-2 hover:text-bad"><Trash2 className="size-4" /></button>
-                  </div>
+                  ) : null}
+                  <button
+                    type="button"
+                    aria-label={`Indstillinger for ${viewer.name}`}
+                    aria-expanded={isOpen}
+                    onClick={() => setOpenName(isOpen ? null : viewer.name)}
+                    className="inline-flex min-h-10 items-center gap-1 rounded-lg border border-line bg-surface px-2.5 text-xs font-medium text-text hover:bg-surface-2"
+                  >
+                    Indstillinger
+                    <ChevronDown aria-hidden className={`size-3.5 transition-transform ${isOpen ? "rotate-180" : ""}`} />
+                  </button>
                 </div>
               </div>
+              {isOpen ? (
+                <div className="mt-3 rounded-xl border border-line bg-surface-2/50 p-3">
+                  <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
+                    {viewer.profile !== "main" ? (
+                      <label className="text-xs text-text-3">
+                        Profil
+                        <select
+                          aria-label={`Profil for ${viewer.name}`}
+                          value={viewer.profile}
+                          disabled={playback.isPending}
+                          onChange={(event) => playback.mutate({ viewer, setting: { profile: event.target.value as "teen" | "kids" } })}
+                          className="ml-2 h-10 rounded-lg border border-line bg-surface px-2 text-sm text-text"
+                        >
+                          <option value="teen">Unge</option>
+                          <option value="kids">Børn</option>
+                        </select>
+                      </label>
+                    ) : null}
+                    {viewer.expires_at ? (
+                      <label className="text-xs text-text-3">
+                        Forlæng
+                        <select
+                          aria-label={`Forlæng ${viewer.name}s adgang`}
+                          value=""
+                          disabled={playback.isPending}
+                          onChange={(event) => { if (event.target.value !== "") playback.mutate({ viewer, setting: { expires_in_hours: Number(event.target.value) } }) }}
+                          className="ml-2 h-10 rounded-lg border border-line bg-surface px-2 text-sm text-text"
+                        >
+                          <option value="">Vælg</option>
+                          {guestPassChoices.filter((choice) => choice.hours).map((choice) => <option key={choice.hours} value={choice.hours}>{choice.label} fra nu</option>)}
+                          <option value="0">Altid</option>
+                        </select>
+                      </label>
+                    ) : null}
+                    <label className="text-xs text-text-3">
+                      Samtidige streams
+                      <select
+                        aria-label={`Samtidige streams for ${viewer.name}`}
+                        value={viewer.max_concurrent_streams ?? 0}
+                        disabled={playback.isPending}
+                        onChange={(event) => playback.mutate({ viewer, setting: { max_concurrent_streams: Number(event.target.value) } })}
+                        className="ml-2 h-10 rounded-lg border border-line bg-surface px-2 text-sm text-text"
+                      >
+                        <option value="0">Ubegrænset</option>
+                        {Array.from({ length: 5 }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
+                      </select>
+                    </label>
+                    <label className="text-xs text-text-3">
+                      Enhed
+                      <select
+                        aria-label={`Enhed for ${viewer.name}`}
+                        value={viewer.device ?? ""}
+                        disabled={playback.isPending}
+                        onChange={(event) => playback.mutate({ viewer, setting: { device: event.target.value as StreamDevice } })}
+                        className="ml-2 h-10 rounded-lg border border-line bg-surface px-2 text-sm text-text"
+                      >
+                        {Object.entries(streamDevices).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+                      </select>
+                    </label>
+                    <label className="text-xs text-text-3">
+                      Dolby Vision-tv
+                      <select
+                        aria-label={`Kan ${viewer.name}s tv vise Dolby Vision?`}
+                        value={viewer.dolby_vision ?? ""}
+                        disabled={playback.isPending}
+                        onChange={(event) => playback.mutate({ viewer, setting: { dolby_vision: event.target.value as "yes" | "no" | "" } })}
+                        className="ml-2 h-10 rounded-lg border border-line bg-surface px-2 text-sm text-text"
+                      >
+                        <option value="">Ved ikke</option>
+                        <option value="yes">Ja</option>
+                        <option value="no">Nej</option>
+                      </select>
+                    </label>
+                  </div>
+                  <div className="mt-3 flex flex-wrap items-center gap-1 border-t border-line pt-3">
+                    {canShare ? (
+                      <button type="button" aria-label={`Del ${viewer.name}s adresse`} title="Del adresse" onClick={() => void share(viewer)} className={iconButton}><Share2 className="size-4" /></button>
+                    ) : null}
+                    {viewer.portal_url ? (
+                      <button
+                        type="button"
+                        aria-label={`Kopiér ${viewer.name}s Min side-link`}
+                        title="Kopiér Min side-link"
+                        onClick={() => void copyMinSide(viewer)}
+                        className={iconButton}
+                      >
+                        <Copy aria-hidden className="size-4" />
+                      </button>
+                    ) : null}
+                    <button type="button" aria-label={isRevealed ? `Skjul ${viewer.name}s adresse` : `Vis ${viewer.name}s adresse`} aria-expanded={isRevealed} title={isRevealed ? "Skjul adresse" : "Vis adresse"} onClick={() => setRevealedName(isRevealed ? null : viewer.name)} className={iconButton}>
+                      {isRevealed ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                    </button>
+                    <button type="button" aria-label={`Omdøb ${viewer.name}`} title="Omdøb" onClick={() => { setRenaming(viewer); setRenameText(viewer.name) }} className={iconButton}><Pencil className="size-4" /></button>
+                    <button type="button" aria-label={`Ny adresse til ${viewer.name}`} title="Ny adresse (den gamle holder op med at virke)" onClick={() => setRotating(viewer)} className={iconButton}><RefreshCw className="size-4" /></button>
+                    <button type="button" aria-label={`Slet ${viewer.name}`} title="Slet" onClick={() => setRemoving(viewer)} className={`${iconButton} hover:text-bad`}><Trash2 className="size-4" /></button>
+                  </div>
+                </div>
+              ) : null}
               {isRevealed ? (
                 <input
                   readOnly
