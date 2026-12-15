@@ -212,6 +212,7 @@ const activityActions: Record<string, string> = {
   "notice.altmount_unreachable": "Advarsel: AltMount svarer ikke",
   "notice.catalog_refresh_failed": "Advarsel: Katalogopdateringen fejlede",
   "notice.certificate_expiring": "Advarsel: Certifikatet udløber snart",
+  "notice.owner_digest": "Daglig oversigt fra Media Manager",
   "media.metadata_refreshed": "Titeloplysninger opdateret",
   "request.intake": "Anmodning modtaget",
   "season.airing_coordinated": "Igangværende sæson planlagt",
