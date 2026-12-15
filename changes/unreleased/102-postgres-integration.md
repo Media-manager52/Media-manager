@@ -1,0 +1,1 @@
+- Add migrations entry to core area config
