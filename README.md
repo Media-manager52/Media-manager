@@ -98,6 +98,7 @@ locally drawn artwork; see [how to regenerate them](CONTRIBUTING.md#verification
 | Looking for | Guide |
 | --- | --- |
 | Installation and first title | [Getting started](docs/getting-started.md) · [Dansk vejledning](docs/onboarding/kom-i-gang.da.md) |
+| New features in plain Danish | [Ejer-guide på dansk](docs/owner-guide-da.md) |
 | Configuration, updates and backups | [Operations runbook](docs/operations/runbook.md) · [Manual configuration](docs/operations/manual-install.md) |
 | Code, API and architecture | [Developer onboarding](docs/onboarding/README.md) · [API reference](docs/architecture/api.md) |
 | Changes and image identities | [Changelog](CHANGELOG.md) · [Release records](docs/README.md#releases) |
