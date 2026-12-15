@@ -137,7 +137,8 @@ func parseWrestlingEvents(wikitext, defaultBrand string) []wrestlingWikiEvent {
 			}
 			display := strings.Join(strings.Fields(wikiLinkText(eventCell)), " ")
 			// A second night's row names its main match, not the event.
-			if !wikiHasLetter.MatchString(display) || strings.Contains(strings.ToLower(display), " vs") || len(display) > 80 {
+			if !wikiHasLetter.MatchString(display) || strings.Contains(strings.ToLower(display), " vs") ||
+				strings.Contains(strings.ToLower(eventCell), " vs") || len(display) > 80 {
 				continue
 			}
 			parsed, err := time.Parse("2006 January 2", tableYear+" "+month+" "+day)

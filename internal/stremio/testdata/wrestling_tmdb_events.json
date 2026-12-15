@@ -1,0 +1,57 @@
+{
+  "results": [
+    {
+      "id": 10,
+      "title": "WWE Survivor Series: WarGames",
+      "poster_path": "/ss.jpg",
+      "backdrop_path": "/ssb.jpg",
+      "release_date": "2025-11-29",
+      "overview": "WarGames"
+    },
+    {
+      "id": 11,
+      "title": "WWE Survivor Series - Countdown",
+      "poster_path": "/c.jpg",
+      "backdrop_path": "/cb.jpg",
+      "release_date": "2025-11-29"
+    },
+    {
+      "id": 12,
+      "title": "AAA Heroes Inmortales",
+      "poster_path": "/a.jpg",
+      "release_date": "2025-11-29"
+    },
+    {
+      "id": 13,
+      "title": "NXT Stand & Deliver",
+      "poster_path": "/n.jpg",
+      "backdrop_path": "/nb.jpg",
+      "release_date": "2026-04-04",
+      "popularity": 5
+    },
+    {
+      "id": 14,
+      "title": "WWE NXT Stand & Deliver",
+      "poster_path": "/n2.jpg",
+      "release_date": "2026-04-04",
+      "popularity": 99
+    },
+    {
+      "id": 15,
+      "title": "WWE Future Event",
+      "poster_path": "/f.jpg",
+      "release_date": "2026-12-31"
+    },
+    {
+      "id": 16,
+      "title": "WWE No Poster",
+      "release_date": "2026-01-01"
+    },
+    {
+      "id": 17,
+      "title": "WWE Bad Date",
+      "poster_path": "/b.jpg",
+      "release_date": "bad"
+    }
+  ]
+}
