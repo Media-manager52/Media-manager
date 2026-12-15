@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"math"
 	"net/http"
 	"net/url"
 	"sort"
@@ -50,6 +51,15 @@ type portalCase struct {
 	Resolved                     bool
 }
 
+type portalWeekTitle struct {
+	Title, Count string
+}
+
+type portalWeek struct {
+	Watched string
+	Titles  []portalWeekTitle
+}
+
 type portalView struct {
 	Name, Profile, ManifestURL, CollectionsURL string
 	StremioURL                                 template.URL
@@ -68,6 +78,7 @@ type portalView struct {
 	Query                                      string
 	Results                                    []portalTitle
 	List                                       []portalTitle
+	Week                                       *portalWeek
 }
 
 var portalPage = template.Must(template.New("portal").Parse(`<!doctype html>
@@ -94,6 +105,11 @@ ul.w{list-style:none;padding:0;margin:0}ul.w li{display:flex;justify-content:spa
 <p>Det her er din egen side. Adressen er personlig, så del den ikke med andre.</p>
 {{if .Ends}}<p class="ok">Du har et gæstepas. Det virker til {{.Ends}}.</p>{{end}}
 {{if .Saved}}<p class="ok" role="status">{{.Saved}}</p>{{end}}{{if .Error}}<p class="bad" role="alert">{{.Error}}</p>{{end}}
+
+{{with .Week}}<section aria-labelledby="week"><h2 id="week">Din uge</h2>
+<p>Du har set <strong>{{.Watched}}</strong> denne uge.</p>
+{{if .Titles}}<p class="muted">Det har du set mest:</p><ul class="w">{{range .Titles}}<li><strong>{{.Title}}</strong><span class="muted">{{.Count}}</span></li>{{end}}</ul>{{else}}<p class="muted">Du har ikke set nogen titler endnu denne uge.</p>{{end}}
+</section>{{end}}
 
 <section aria-labelledby="install"><h2 id="install">Sådan kommer du i gang</h2>
 <ol><li>Åbn <strong>Nuvio</strong> (eller Stremio) på din profil.</li>
@@ -187,6 +203,7 @@ func servePortal(w http.ResponseWriter, r *http.Request, viewers *viewerStore, t
 	}
 	if tracker != nil {
 		now := time.Now()
+		view.Week = portalWeekSummary(tracker, viewer, now)
 		view.Watches = portalWatches(tracker, viewer, now)
 		view.Continue = portalContinueItems(tracker, viewer, now)
 	}
@@ -249,6 +266,96 @@ func portalWatches(tracker *playbackTracker, viewer Viewer, now time.Time) []por
 		}
 	}
 	return watches
+}
+
+// portalWeekSummary is the person's own watch time and three most watched
+// titles in the current week, which starts Monday morning Danish time.
+func portalWeekSummary(tracker *playbackTracker, viewer Viewer, now time.Time) *portalWeek {
+	start := weekStart(now)
+	live, history := tracker.snapshot()
+	sessions := append(append([]PlaybackSession(nil), live...), history...)
+	var watched float64
+	type titleCount struct {
+		Title string
+		Plays int
+	}
+	counts := map[string]*titleCount{}
+	for _, s := range sessions {
+		at := s.StartedAt
+		if at.IsZero() {
+			at = s.LastActivity
+		}
+		if at.Before(start) || at.After(now) || !s.belongsTo(viewer.ID, viewer.Name) {
+			continue
+		}
+		if s.State == "failed" || s.FailureCode != "" {
+			continue
+		}
+		watched += playbackWatchedSeconds(s.DurationSeconds, s.PositionBytes, s.SizeBytes)
+		title := strings.TrimSpace(s.Title)
+		if title == "" {
+			continue
+		}
+		key := strings.ToLower(title) + "\x00" + s.Kind
+		entry, ok := counts[key]
+		if !ok {
+			entry = &titleCount{Title: title}
+			counts[key] = entry
+		}
+		entry.Plays++
+	}
+	titles := make([]*titleCount, 0, len(counts))
+	for _, entry := range counts {
+		titles = append(titles, entry)
+	}
+	sort.Slice(titles, func(i, j int) bool {
+		if titles[i].Plays != titles[j].Plays {
+			return titles[i].Plays > titles[j].Plays
+		}
+		return strings.ToLower(titles[i].Title) < strings.ToLower(titles[j].Title)
+	})
+	if len(titles) > 3 {
+		titles = titles[:3]
+	}
+	week := &portalWeek{Watched: danishWeekDuration(watched)}
+	for _, entry := range titles {
+		count := fmt.Sprintf("%d gange", entry.Plays)
+		if entry.Plays == 1 {
+			count = "1 gang"
+		}
+		week.Titles = append(week.Titles, portalWeekTitle{Title: entry.Title, Count: count})
+	}
+	return week
+}
+
+// weekStart is Monday 00:00 in the Danish calendar week that contains now.
+func weekStart(now time.Time) time.Time {
+	at := now.In(copenhagen)
+	day := time.Date(at.Year(), at.Month(), at.Day(), 0, 0, 0, 0, copenhagen)
+	offset := (int(at.Weekday()) + 6) % 7
+	return day.AddDate(0, 0, -offset)
+}
+
+// playbackWatchedSeconds estimates watch time from how far through the file
+// the player got, the same way the owner overview does.
+func playbackWatchedSeconds(durationSeconds float64, positionBytes, sizeBytes int64) float64 {
+	if durationSeconds <= 0 || positionBytes <= 0 {
+		return 0
+	}
+	if sizeBytes <= 0 {
+		return durationSeconds
+	}
+	if positionBytes > sizeBytes {
+		positionBytes = sizeBytes
+	}
+	return durationSeconds * float64(positionBytes) / float64(sizeBytes)
+}
+
+func danishWeekDuration(seconds float64) string {
+	if seconds <= 0 {
+		return "0 min"
+	}
+	return danishDuration(int64(math.Round(seconds)))
 }
 
 func playbackFinished(s PlaybackSession) bool {

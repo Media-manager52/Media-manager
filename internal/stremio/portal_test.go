@@ -282,3 +282,61 @@ func TestPortalReportStartsAutomaticLanguageOrStartCheck(t *testing.T) {
 		t.Fatal("the language check was not started")
 	}
 }
+
+func TestPortalWeekCountsOwnSessionsAndTopThreeTitles(t *testing.T) {
+	now := time.Date(2026, 12, 16, 12, 0, 0, 0, copenhagen)
+	tracker := newPlaybackTracker("")
+	inWeek := aWeekSession("liv", "Liv", "Bluey", 1200, now.Add(-time.Hour))
+	tracker.history = []PlaybackSession{
+		inWeek,
+		aWeekSession("liv", "Liv", "Bluey", 1200, now.Add(-2*time.Hour)),
+		aWeekSession("liv", "Liv", "Bluey", 1200, now.Add(-3*time.Hour)),
+		aWeekSession("liv", "Liv", "Frost", 1800, now.Add(-4*time.Hour)),
+		aWeekSession("liv", "Liv", "Frost", 1800, now.Add(-5*time.Hour)),
+		aWeekSession("liv", "Liv", "Barnaby", 900, now.Add(-6*time.Hour)),
+		aWeekSession("liv", "Liv", "Zebra", 600, now.Add(-7*time.Hour)),
+		aWeekSession("other", "Far", "Hemmelig", 3600, now.Add(-time.Hour)),
+		aWeekSession("liv", "Liv", "Sidste uge", 3600, weekStart(now).Add(-time.Minute)),
+		{ViewerID: "liv", Viewer: "Liv", Title: "Fejlet", DurationSeconds: 3600, PositionBytes: 100, SizeBytes: 100, StartedAt: now.Add(-time.Hour), LastActivity: now, State: "failed"},
+	}
+	week := portalWeekSummary(tracker, Viewer{ID: "liv", Name: "Liv"}, now)
+	if week.Watched != "2 t 25 min" {
+		t.Fatalf("watched = %q", week.Watched)
+	}
+	want := []portalWeekTitle{{"Bluey", "3 gange"}, {"Frost", "2 gange"}, {"Barnaby", "1 gang"}}
+	if len(week.Titles) != len(want) {
+		t.Fatalf("titles = %+v", week.Titles)
+	}
+	for i := range want {
+		if week.Titles[i] != want[i] {
+			t.Fatalf("titles[%d] = %+v, want %+v", i, week.Titles[i], want[i])
+		}
+	}
+}
+
+func aWeekSession(viewerID, name, title string, duration float64, at time.Time) PlaybackSession {
+	return PlaybackSession{
+		ViewerID: viewerID, Viewer: name, Title: title, StartedAt: at, LastActivity: at,
+		DurationSeconds: duration, PositionBytes: 100, SizeBytes: 100,
+	}
+}
+
+func TestPortalShowsDinUgeBox(t *testing.T) {
+	f := newPortalFixture(t)
+	f.tracker.history = []PlaybackSession{
+		aWeekSession(f.liv.ID, f.liv.Name, "Frost", 3600, time.Now().Add(-time.Hour)),
+		aWeekSession("other", "Far", "Hemmelig", 3600, time.Now().Add(-time.Hour)),
+	}
+	response, body := get(t, f.server.URL+"/"+f.liv.Token+"/"+portalSegment)
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("status %d", response.StatusCode)
+	}
+	for _, want := range []string{"Din uge", "1 t", "Frost", "1 gang"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("page lacks %q", want)
+		}
+	}
+	if strings.Contains(body, "Hemmelig") {
+		t.Fatal("page leaks another person's title")
+	}
+}
