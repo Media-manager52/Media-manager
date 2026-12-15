@@ -273,7 +273,7 @@ function Backups() {
         </BackupFact>
       </div>
       <div className="mx-5 mb-4 space-y-1 rounded-xl bg-surface-2 px-4 py-3 text-xs text-text-2">
-        <p>Prøvegendannelsen kontrollerer kun databasen. En samlet gendannelse af installation, nøgler, mapper og medier er ikke dokumenteret her.</p>
+        <p>Backup indeholder kun databasen. Medier, filer, <code>.env</code> og <code>.env.integrations</code> er ikke med. Den aktive katalogopsætning (<code>config/catalogs.json</code> og <code>config/catalogs-kids.json</code>) og egne billeder til samlinger (<code>state/art</code> og <code>state-kids/art</code>) ligger også i filer under <code>/var/lib/media-manager/stremio</code>. Gem dem særskilt.</p>
         <p>Gem backup-nøglen og nøglen til gemte forbindelser sikkert uden for serveren. Backup-nøglen åbner backupfilen; forbindelsernes nøgle åbner de gemte adgangsoplysninger.</p>
       </div>
       {b.configured ? <p className="px-5 pb-3 text-sm text-text-2">{backupScheduleText(b.schedule)}</p> : null}

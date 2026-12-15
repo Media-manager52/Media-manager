@@ -42,7 +42,7 @@ test("the backup page names the latest restore test and not more", async ({ page
   await expect(line).toBeVisible()
   // The failed backup a week later must not count as a restore test.
   await expect(line).not.toContainText("8.")
-  await expect(page.getByText(/er ikke dokumenteret her/)).toBeVisible()
+  await expect(page.getByText(/Backup indeholder kun databasen/)).toBeVisible()
 })
 
 test("an indexer's language claim is labelled as unchecked", async ({ page }) => {

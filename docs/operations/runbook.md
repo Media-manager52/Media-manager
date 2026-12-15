@@ -221,6 +221,14 @@ Two independent backup mechanisms:
    docker compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > media-manager.dump
    ```
 
+The encrypted backup contains PostgreSQL data only. It does not contain
+`.env`, `.env.integrations`, the backup or database encryption keys, media,
+AltMount output or the Stremio/Nuvio data directory. In particular, the active
+`config/catalogs*.json` files and owner-uploaded collection images in
+`state*/art` are file-only data and need a separate copy. The full list and an
+automated two-container backup/restore check are in
+[backup-roundtrip-test.md](backup-roundtrip-test.md).
+
 Restore procedure (manual):
 
 1. For an encrypted `.mmbackup`, copy it into the running API container and
@@ -236,13 +244,20 @@ Restore procedure (manual):
    after the complete authenticated stream succeeds; a tampered/truncated input
    leaves no partial plaintext output.
 2. Stop the API/UI (`docker compose stop api ui`).
-3. Restore the dump into a fresh database.
-4. Run `docker compose run --rm api migrate`.
+3. Create an empty database and restore the dump into it. Copy the dump into
+   the database container or another container that can reach it, then use
+   `pg_restore --exit-on-error --no-owner --no-privileges --dbname <new-db>`.
+   Never overwrite the live database as a restore test.
+4. Run `docker compose run --rm api migrate` against the restored database.
 5. Verify `/health/ready` schema version.
 6. Complete two live workflow checks before serving traffic.
 
 **Always back up `.env` and `.env.integrations` together with the database**;
-without them the DB cannot reach integrations. Protect all three as secrets.
+without them the DB cannot reach integrations. Save the backup key and the
+key that opens database-stored secrets separately too: the artifact cannot be
+decrypted or its sealed integration secrets used without them. Protect all of
+these as secrets. Recreate the file-only catalog and collection-art files
+listed above from their separate copy before using the restored instance.
 
 ### Prune repeated release observations
 
