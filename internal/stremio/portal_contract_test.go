@@ -105,16 +105,16 @@ func (b *portalViewerBackend) Rotate(_ context.Context, viewer Viewer) (Viewer, 
 
 func (b *portalViewerBackend) SetSharedLinksDisabled(context.Context, bool) error { return nil }
 
-type portalWatchlist struct {
+type portalWatchlistFake struct {
 	mu    sync.Mutex
 	items map[string][]WatchItem
 }
 
-func newPortalWatchlist() *portalWatchlist {
-	return &portalWatchlist{items: map[string][]WatchItem{}}
+func newPortalWatchlist() *portalWatchlistFake {
+	return &portalWatchlistFake{items: map[string][]WatchItem{}}
 }
 
-func (w *portalWatchlist) Add(_ context.Context, viewerID string, item WatchItem) error {
+func (w *portalWatchlistFake) Add(_ context.Context, viewerID string, item WatchItem) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	for _, existing := range w.items[viewerID] {
@@ -126,7 +126,7 @@ func (w *portalWatchlist) Add(_ context.Context, viewerID string, item WatchItem
 	return nil
 }
 
-func (w *portalWatchlist) Remove(_ context.Context, viewerID, imdb string) error {
+func (w *portalWatchlistFake) Remove(_ context.Context, viewerID, imdb string) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	var kept []WatchItem
@@ -139,17 +139,17 @@ func (w *portalWatchlist) Remove(_ context.Context, viewerID, imdb string) error
 	return nil
 }
 
-func (w *portalWatchlist) List(_ context.Context, viewerID string) ([]WatchItem, error) {
+func (w *portalWatchlistFake) List(_ context.Context, viewerID string) ([]WatchItem, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return append([]WatchItem(nil), w.items[viewerID]...), nil
 }
 
-func (w *portalWatchlist) ProfileTitles(context.Context, string, int) ([]WatchItem, error) {
+func (w *portalWatchlistFake) ProfileTitles(context.Context, string, int) ([]WatchItem, error) {
 	return nil, nil
 }
 
-func (w *portalWatchlist) has(viewerID, imdb string) bool {
+func (w *portalWatchlistFake) has(viewerID, imdb string) bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	for _, item := range w.items[viewerID] {
@@ -160,7 +160,7 @@ func (w *portalWatchlist) has(viewerID, imdb string) bool {
 	return false
 }
 
-func (w *portalWatchlist) count(viewerID string) int {
+func (w *portalWatchlistFake) count(viewerID string) int {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return len(w.items[viewerID])
@@ -215,7 +215,7 @@ type portalFixture struct {
 	viewers   *viewerStore
 	liv       Viewer
 	support   *portalSupport
-	watchlist *portalWatchlist
+	watchlist *portalWatchlistFake
 	tracker   *playbackTracker
 	server    *httptest.Server
 }
