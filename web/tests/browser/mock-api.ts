@@ -68,6 +68,23 @@ const routes: Array<[RegExp, (url: URL) => unknown]> = [
   [/^\/api\/v1\/system\/logs$/, () => [{ time: now, level: "WARN", message: "indexer slow apikey=…" }, { time: now, level: "INFO", message: "started" }]],
   [/^\/api\/v1\/system\/host$/, () => ({ at: now, cpus: 12, cpu_percent: 23, load1: 1.2, load5: 0.9, mem_total_bytes: 32e9, mem_available_bytes: 24e9, disks: [{ label: "Media Managers data", path: "/var/lib/media-manager", total_bytes: 1e12, free_bytes: 4e11 }], net_rx_bytes: 1000, net_tx_bytes: 2000, uptime_hours: 600 })],
   [/^\/api\/v1\/system\/streaming$/, () => []],
+  [/^\/api\/v1\/system\/streaming\/insights$/, () => ({
+    indexers: [
+      { integration_id: "newznab-1", name: "NZBgeek", measured: 40, danish_audio: 10, danish_subtitles: 25 },
+      { integration_id: "oldboys-1", name: "OldBoys", measured: 20, danish_audio: 6, danish_subtitles: 12 },
+    ],
+    hints: [
+      { hint: "NORDiC", measured: 12, danish_audio: 2, danish_subtitles: 9 },
+      { hint: "DANiSH", measured: 8, danish_audio: 5, danish_subtitles: 7 },
+      { hint: "MULTi", measured: 4, danish_audio: 1, danish_subtitles: 3 },
+      { hint: "DK", measured: 6, danish_audio: 3, danish_subtitles: 2 },
+      { hint: "none", measured: 30, danish_audio: 9, danish_subtitles: 18 },
+    ],
+    groups: [
+      { name: "goodgrp", measured: 4, danish_audio: 3 },
+      { name: "halfgrp", measured: 2, danish_audio: 1 },
+    ],
+  })],
   [/^\/api\/v1\/settings\/modules$/, () => ({ plex_library: true })],
   [/^\/api\/v1\/system\/catalogs$/, () => [{ profile: "kids", mdblist: false, outcome: "held", running: false, last_attempt: now, snapshot_at: now, next_night: now, log: ["unchanged"], shrunk: { films: "40 → 1" }, rows: [{ id: "films", name: "Ugens film", library: "Børnefilm", title_count: 1, titles: [] }] }]],
   [/^\/api\/v1\/system\/catalogs\/kids\/rows\/films$/, () => ({ id: "films", name: "Ugens film", library: "Børnefilm", title_count: 1, titles: [{ name: "Prøvefilmen", year: "2025", poster: "" }] })],

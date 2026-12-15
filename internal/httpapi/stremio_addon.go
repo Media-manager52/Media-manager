@@ -388,6 +388,15 @@ func (server *Server) streamingReadiness(writer http.ResponseWriter, _ *http.Req
 	writeJSON(writer, http.StatusOK, dataEnvelope{Data: readiness})
 }
 
+func (server *Server) streamingInsights(writer http.ResponseWriter, request *http.Request) {
+	insights, err := server.store.MeasurementInsights(request.Context())
+	if err != nil {
+		writeError(writer, http.StatusInternalServerError, "database_error", "could not load measured insights")
+		return
+	}
+	writeJSON(writer, http.StatusOK, dataEnvelope{Data: insights})
+}
+
 type nuvioSyncInput struct {
 	// Mode is "check" (show what would change) or "apply" (update the profiles).
 	Mode string `json:"mode"`

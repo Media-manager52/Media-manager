@@ -275,6 +275,9 @@ type Options struct {
 	// LibraryBackend reads active library items directly from PostgreSQL when
 	// configured; when nil, GET /api/v1/media is paged over HTTP.
 	LibraryBackend LibraryBackend
+	// MeasurementInsightsBackend reads measured upload statistics from
+	// PostgreSQL when configured; when nil, exploring keeps its name-hint order.
+	MeasurementInsightsBackend MeasurementInsightsBackend
 }
 
 // Secrets read Media Manager's current provider keys, from its environment
@@ -496,6 +499,7 @@ func NewServer(ctx context.Context, options Options) (*Server, error) {
 	for _, profile := range profiles {
 		if profile != nil {
 			profile.watchlist = options.WatchlistBackend
+			profile.insights = options.MeasurementInsightsBackend
 		}
 	}
 	tracker, err := newPlaybackTrackerWithBackend(ctx, dataPath("playback-history.json"), options.PlaybackBackend)

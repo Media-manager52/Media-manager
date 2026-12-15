@@ -109,7 +109,10 @@ type usenetService struct {
 	// exploreLeft is how many uploads without a Danish hint tonight's
 	// premeasure run may still measure (premeasure_explore.go).
 	exploreLeft atomic.Int32
-	rawLoads    map[string]*rawSearchLoad
+	// exploreGroups holds the release groups with a good measured
+	// Danish-audio record for this night's premeasure run.
+	exploreGroups map[string]bool
+	rawLoads      map[string]*rawSearchLoad
 }
 type streamEntry struct {
 	release        usenetRelease

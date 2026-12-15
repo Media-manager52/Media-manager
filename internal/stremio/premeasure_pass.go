@@ -360,6 +360,7 @@ func coveredOutcome(outcome string) bool {
 func (a *addon) premeasurePass(ctx context.Context, until time.Time) {
 	u := a.usenet
 	u.exploreLeft.Store(premeasureExplorePerRun)
+	u.exploreGroups = a.loadExploreGroups(ctx)
 	films := a.premeasureFilms()
 	report := premeasureReport{Started: time.Now().UTC(), Running: true, Catalog: a.cfg.PremeasureCatalog, Rows: a.premeasureRows(),
 		Depth: a.cfg.PremeasureDepth, Total: len(films), PreparationsByIndexer: map[string]int{}}

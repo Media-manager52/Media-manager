@@ -2,9 +2,10 @@ import { useQuery } from "@tanstack/react-query"
 import { Gauge } from "lucide-react"
 import { useState } from "react"
 
-import { loadReadiness, type APIReadiness } from "@/api/client"
+import { loadMeasurementInsights, loadReadiness, type APIReadiness } from "@/api/client"
 import { Card, CardHeader, Empty, ErrorBox, ListSkeleton, PageHeader, Segmented } from "@/components/ui"
 import { formatDateTime, formatRelative } from "@/format"
+import { nameHintLabel } from "@/i18n"
 
 const profileNames: Record<string, string> = { main: "Voksen", kids: "Børn og Unge" }
 
@@ -93,6 +94,101 @@ function ProfileReadiness({ status }: { status: APIReadiness }) {
   )
 }
 
+function Insights() {
+  const query = useQuery({ queryKey: ["streaming", "insights"], queryFn: ({ signal }) => loadMeasurementInsights(signal), refetchInterval: 60_000 })
+  const share = (part: number, whole: number) => (whole > 0 ? `${percent(part, whole)} %` : "–")
+  const insights = query.data
+  return (
+    <Card>
+      <CardHeader title="Indexer-indsigt" description="Lært af rigtige målinger af uploads: hvor ofte der faktisk var dansk tale og danske undertekster." />
+      {query.error ? <div className="px-5 py-4"><ErrorBox error={query.error} retry={() => query.refetch()} /></div> : null}
+      {query.isPending ? <ListSkeleton rows={3} /> : null}
+      {insights ? (
+        <div className="divide-y divide-line">
+          <section className="px-5 py-4">
+            <h3 className="text-sm font-semibold">Indexere</h3>
+            <p className="mt-0.5 text-xs text-text-3">Hvor ofte uploads fra hver indexer har dansk tale eller danske undertekster ifølge målingen.</p>
+            <div className="mt-2 overflow-x-auto" tabIndex={0} role="region" aria-label="Indexere">
+              <table className="w-full text-sm sm:min-w-[32rem]" aria-label="Indexere">
+                <thead className="text-left text-text-3">
+                  <tr className="border-b border-line">
+                    <th className="py-1.5 pr-3 font-medium">Indexer</th>
+                    <th className="px-2 py-1.5 text-right font-medium">Antal målt</th>
+                    <th className="px-2 py-1.5 text-right font-medium">Dansk tale %</th>
+                    <th className="py-1.5 pl-2 text-right font-medium">Danske undertekster %</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {insights.indexers.length === 0 ? <tr><td colSpan={4} className="py-2 text-text-3">Ingen målinger endnu.</td></tr> : null}
+                  {insights.indexers.map((row) => (
+                    <tr key={row.integration_id}>
+                      <td className="py-1.5 pr-3 font-medium">{row.name}</td>
+                      <td className="tabular px-2 py-1.5 text-right">{row.measured}</td>
+                      <td className="tabular px-2 py-1.5 text-right">{share(row.danish_audio, row.measured)}</td>
+                      <td className="tabular py-1.5 pl-2 text-right">{share(row.danish_subtitles, row.measured)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+          <section className="px-5 py-4">
+            <h3 className="text-sm font-semibold">Navnemærker</h3>
+            <p className="mt-0.5 text-xs text-text-3">Hvor ofte et ord i navnet som NORDiC eller DANiSH passer med det, målingen fandt.</p>
+            <div className="mt-2 overflow-x-auto" tabIndex={0} role="region" aria-label="Navnemærker">
+              <table className="w-full text-sm sm:min-w-[32rem]" aria-label="Navnemærker">
+                <thead className="text-left text-text-3">
+                  <tr className="border-b border-line">
+                    <th className="py-1.5 pr-3 font-medium">Mærke</th>
+                    <th className="px-2 py-1.5 text-right font-medium">Antal målt</th>
+                    <th className="px-2 py-1.5 text-right font-medium">Dansk tale %</th>
+                    <th className="py-1.5 pl-2 text-right font-medium">Danske undertekster %</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {insights.hints.map((row) => (
+                    <tr key={row.hint}>
+                      <td className="py-1.5 pr-3 font-medium">{nameHintLabel(row.hint)}</td>
+                      <td className="tabular px-2 py-1.5 text-right">{row.measured}</td>
+                      <td className="tabular px-2 py-1.5 text-right">{share(row.danish_audio, row.measured)}</td>
+                      <td className="tabular py-1.5 pl-2 text-right">{share(row.danish_subtitles, row.measured)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+          <section className="px-5 py-4">
+            <h3 className="text-sm font-semibold">Udgivergrupper uden dansk mærke</h3>
+            <p className="mt-0.5 text-xs text-text-3">Udgivergrupper uden et dansk mærke i navnet med mindst to målinger, sorteret efter hvor ofte målingen fandt dansk tale.</p>
+            <div className="mt-2 overflow-x-auto" tabIndex={0} role="region" aria-label="Udgivergrupper uden dansk mærke">
+              <table className="w-full text-sm sm:min-w-[32rem]" aria-label="Udgivergrupper uden dansk mærke">
+                <thead className="text-left text-text-3">
+                  <tr className="border-b border-line">
+                    <th className="py-1.5 pr-3 font-medium">Gruppe</th>
+                    <th className="px-2 py-1.5 text-right font-medium">Antal målt</th>
+                    <th className="py-1.5 pl-2 text-right font-medium">Dansk tale %</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {insights.groups.length === 0 ? <tr><td colSpan={3} className="py-2 text-text-3">Ingen grupper med nok målinger endnu.</td></tr> : null}
+                  {insights.groups.map((row) => (
+                    <tr key={row.name}>
+                      <td className="py-1.5 pr-3 font-medium">{row.name}</td>
+                      <td className="tabular px-2 py-1.5 text-right">{row.measured}</td>
+                      <td className="tabular py-1.5 pl-2 text-right">{share(row.danish_audio, row.measured)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      ) : null}
+    </Card>
+  )
+}
+
 export function ReadinessPage() {
   const readiness = useQuery({ queryKey: ["readiness"], queryFn: ({ signal }) => loadReadiness(signal), refetchInterval: 60_000 })
   const [profile, setProfile] = useState("main")
@@ -108,6 +204,7 @@ export function ReadinessPage() {
       ) : null}
       {current ? <ProfileReadiness status={current} /> : null}
       {readiness.data && profiles.length === 0 ? <Card><Empty title="Stremio og Nuvio er slået fra">Slå tilføjelsen til under Indstillinger → Stremio og Nuvio.</Empty></Card> : null}
+      <Insights />
     </div>
   )
 }

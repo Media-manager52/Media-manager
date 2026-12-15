@@ -52,6 +52,10 @@ type StreamingViewerRecord = accountstore.StreamingViewerRecord
 type StreamingAddonSettings = accountstore.StreamingAddonSettings
 type PlaybackHistoryRecord = streamingstore.PlaybackHistoryRecord
 type ReleaseHealthRecord = streamingstore.ReleaseHealthRecord
+type MeasurementInsights = streamingstore.MeasurementInsights
+type IndexerInsight = streamingstore.IndexerInsight
+type NameHintInsight = streamingstore.NameHintInsight
+type ReleaseGroupInsight = streamingstore.ReleaseGroupInsight
 
 var (
 	ErrStreamingViewerExists   = accountstore.ErrViewerExists
