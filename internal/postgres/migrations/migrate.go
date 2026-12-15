@@ -16,7 +16,7 @@ import (
 //go:embed *.sql
 var Files embed.FS
 
-const CurrentSchemaVersion int64 = 87
+const CurrentSchemaVersion int64 = 88
 
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	return Through(ctx, pool, CurrentSchemaVersion)

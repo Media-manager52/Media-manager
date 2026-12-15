@@ -18,6 +18,7 @@ import (
 	"github.com/media-manager/media-manager/internal/intake"
 	"github.com/media-manager/media-manager/internal/mediainfo"
 	metadataservice "github.com/media-manager/media-manager/internal/metadata"
+	"github.com/media-manager/media-manager/internal/notices"
 	"github.com/media-manager/media-manager/internal/notifications"
 	"github.com/media-manager/media-manager/internal/oldboyscredentials"
 	"github.com/media-manager/media-manager/internal/platform"
@@ -156,6 +157,15 @@ func startBackground(ctx context.Context, deps background, mode backgroundMode) 
 			maintainAcquisition(ctx, store, deps.Seerr)
 		}()
 	}
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		noticeService := notices.NewService(notices.Config{
+			Store: store, BackupConfigured: deps.Backup.Configured,
+			BackupDirectory: deps.Backup.Directory, ResolveSecret: acquisition.SecretResolver(deps.ResolveSecret),
+		})
+		maintainNotices(ctx, noticeService)
+	}()
 	wait := func() {
 		done := make(chan struct{})
 		go func() {
@@ -393,4 +403,26 @@ func (f fallbackRepairMetadata) SeasonMetadata(ctx context.Context, tmdbID int64
 		return seerr.SeasonMetadata{}, err
 	}
 	return provider.SeasonMetadata(ctx, tmdbID, season)
+}
+
+// maintainNotices sends owner notices to the configured notification
+// destinations. The store's daily dedup makes each notice at most one send
+// per day even if several processes run this loop.
+func maintainNotices(ctx context.Context, service *notices.Service) {
+	send := func() {
+		sendCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+		defer cancel()
+		logPeriodicError("send_owner_notices", service.Send(sendCtx))
+	}
+	send()
+	ticker := time.NewTicker(5 * time.Minute)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ticker.C:
+			send()
+		case <-ctx.Done():
+			return
+		}
+	}
 }

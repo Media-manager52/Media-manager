@@ -6,6 +6,7 @@ import (
 
 	"github.com/media-manager/media-manager/internal/acquisition"
 	"github.com/media-manager/media-manager/internal/intake"
+	"github.com/media-manager/media-manager/internal/notices"
 	"github.com/media-manager/media-manager/internal/oldboyscredentials"
 	"github.com/media-manager/media-manager/internal/plexlogin"
 	"github.com/media-manager/media-manager/internal/postgres"
@@ -182,6 +183,7 @@ func (server *Server) apiOperations() []apiOperation {
 		{Method: "GET", Path: "/api/v1/system/altmount", Handler: s.getAltMountStatus, Auth: owner, Effect: effectProvider, Tag: "system", Summary: "AltMount's drive, news servers (connections, errors, quota) and current streams", Response: altMountStatus{}, Description: "Reads AltMount's live status with the AltMount connection's login and changes nothing. Streams carry the title when Media Manager made the upload. A part AltMount does not answer for is named in unavailable; the rest is still returned. 409 altmount_not_configured without one enabled AltMount connection, 502 altmount_unavailable when AltMount does not accept the login."},
 		{Method: "GET", Path: "/api/v1/system/health", Handler: s.systemHealth, Auth: owner, Effect: effectRead, Tag: "system", Summary: "Integration health, outbox and failure counters"},
 		{Method: "GET", Path: "/api/v1/problems", Handler: s.listProblems, Auth: owner, Effect: effectRead, Tag: "system", Summary: "Grouped owner-actionable problems derived from persisted workflows, integrations, backups, notifications and repairs", Response: postgres.ProblemFeed{}},
+		{Method: "GET", Path: "/api/v1/notices", Handler: s.listNotices, Auth: owner, Effect: effectProvider, Tag: "overview", Summary: "Owner notices for disk, backup, indexers, AltMount, nightly catalogs and certificates", Description: "Plain Danish notice list shown at the top of Oversigt. Each notice says what the owner can do. The same notice is also sent through the existing notification destinations as audit action notice.<code>, at most once per day per notice.", Response: notices.Feed{}},
 		{Method: "GET", Path: "/api/v1/errors", Handler: s.listErrorLog, Auth: owner, Effect: effectRead, Tag: "system", Query: []apiParam{{Name: "area", Type: "string", Description: "Filter by product area."}, {Name: "q", Type: "string", Description: "Case-insensitive search text."}, limitParam}, Response: postgres.ErrorLog{}, Summary: "Everything that went wrong, newest first, with credentials removed"},
 		{Method: "GET", Path: "/api/v1/problems/support", Handler: s.supportBundle, Auth: owner, Effect: effectRead, Tag: "system", ResponseContentType: "text/plain; charset=utf-8", Summary: "Redacted plain-text support bundle with problems, schema, components and recent backup/queue state"},
 		{Method: "GET", Path: "/api/v1/system/queue", Handler: s.systemQueue, Auth: owner, Effect: effectRead, Tag: "system", Summary: "Background queue: due, scheduled, leased and retrying events per type, plus recent throughput", Description: "background_tasks_enabled reports whether this API runs its queue worker. A disabled worker retains queued events.", Response: queueResponse{}},
