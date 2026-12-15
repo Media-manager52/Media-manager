@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"runtime"
+	"sort"
 	"sync"
 	"testing"
 	"time"
@@ -226,6 +227,9 @@ func TestRelayConcurrentRangeSmoke(t *testing.T) {
 	if len(latencies) != want {
 		t.Fatalf("recorded %d latencies, want %d", len(latencies), want)
 	}
+	sort.Slice(latencies, func(i, j int) bool { return latencies[i] < latencies[j] })
+	t.Logf("relay smoke: requests=%d p50=%s p95=%s", len(latencies),
+		relayLoadPercentile(latencies, 0.50), relayLoadPercentile(latencies, 0.95))
 
 	fixture.closeConnections()
 	waitForRelayLoadGoroutines(t, baselineGoroutines, 10)

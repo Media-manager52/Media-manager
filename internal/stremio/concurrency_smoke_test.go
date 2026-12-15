@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"runtime"
+	"sort"
 	"sync"
 	"testing"
 	"time"
@@ -319,6 +320,9 @@ func TestAddonConcurrentSmoke(t *testing.T) {
 	if len(latencies) != want {
 		t.Fatalf("recorded %d latencies, want %d", len(latencies), want)
 	}
+	sort.Slice(latencies, func(i, j int) bool { return latencies[i] < latencies[j] })
+	t.Logf("addon smoke: requests=%d p50=%s p95=%s", len(latencies),
+		addonLoadPercentile(latencies, 0.50), addonLoadPercentile(latencies, 0.95))
 
 	fixture.closeConnections()
 	waitForAddonLoadGoroutines(t, baselineGoroutines, 10)
