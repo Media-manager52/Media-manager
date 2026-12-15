@@ -71,7 +71,7 @@ function DailyChart({ days, metric }: { days: DayStat[]; metric: Metric }) {
                 <g key={day.day} onMouseEnter={() => setActive(index)} onMouseLeave={() => setActive(null)} onClick={() => setActive(index)}>
                   <rect x={index * step} y={0} width={step} height={height} fill="transparent" />
                   {h > 0 ? (
-                    <rect x={index * step + gap / 2} y={height - h} width={barWidth} height={h} rx={Math.min(4, barWidth / 2)} className={active === index ? "fill-accent-strong" : "fill-accent"} />
+                    <rect x={index * step + gap / 2} y={height - h} width={barWidth} height={h} rx={Math.min(4, barWidth / 2)} className={active === index ? "fill-text" : "fill-accent"} />
                   ) : null}
                 </g>
               )
@@ -94,7 +94,7 @@ function DailyChart({ days, metric }: { days: DayStat[]; metric: Metric }) {
         <summary className="min-h-10 cursor-pointer py-2.5 text-text-2 hover:text-text">Vis som tabel</summary>
         <div className="mt-2 overflow-x-auto" tabIndex={0} role="region" aria-label="Afspilninger pr. dag">
           <table className="w-full min-w-[30rem] text-left text-xs">
-            <thead className="text-text-3"><tr><th className="py-1 font-medium">Dag</th><th className="font-medium">Afspilninger</th><th className="font-medium">Set</th><th className="font-medium">Personer</th><th className="font-medium">Opstart (median)</th></tr></thead>
+            <thead className="text-[11px] uppercase tracking-wide text-text-3"><tr><th className="py-1 font-medium">Dag</th><th className="font-medium">Afspilninger</th><th className="font-medium">Set</th><th className="font-medium">Personer</th><th className="font-medium">Opstart (median)</th></tr></thead>
             <tbody>
               {days.filter((day) => day.plays > 0).reverse().map((day) => (
                 <tr key={day.day} className="border-t border-line">
@@ -136,6 +136,8 @@ export function PlaybackStats({ history, days, windowLabel }: { history: APIPlay
   const daily = dailyStats(history, Math.max(days, 1))
   const top = topTitles(history, 8)
   const problems = diagnose(history, 12)
+  const screenTime = days >= 7 ? kidsScreenTime(history, 7) : null
+  const hasScreenTime = (screenTime?.children.length ?? 0) > 0
   return (
     <div className="space-y-6">
       {days > 1 ? (
@@ -149,21 +151,30 @@ export function PlaybackStats({ history, days, windowLabel }: { history: APIPlay
           <DailyChart key={metric} days={daily} metric={metric} />
         </Card>
       ) : null}
-      {days >= 7 ? <ScreenTimeCard history={history} /> : null}
-      <div className="grid gap-4 lg:grid-cols-2">
-        <ShareBars title="Kilder" items={sourceMix(history)} />
-        <ShareBars title="Kvalitet" items={qualityMix(history)} />
-      </div>
+      {hasScreenTime && screenTime ? (
+        <div className="grid gap-4 lg:grid-cols-2">
+          <ScreenTimeCard screenTime={screenTime} />
+          <div className="grid gap-4">
+            <ShareBars title="Kilder" items={sourceMix(history)} />
+            <ShareBars title="Kvalitet" items={qualityMix(history)} />
+          </div>
+        </div>
+      ) : (
+        <div className="grid gap-4 lg:grid-cols-2">
+          <ShareBars title="Kilder" items={sourceMix(history)} />
+          <ShareBars title="Kvalitet" items={qualityMix(history)} />
+        </div>
+      )}
       <Card>
         <CardHeader title="Mest sete" description={`Efter tid set de sidste ${windowLabel}. En serie tæller som én titel.`} />
         <ol className="grid gap-3 px-5 pb-5 sm:grid-cols-2 xl:grid-cols-4">
           {top.map((title, index) => (
             <li key={title.key} className="flex min-w-0 items-center gap-3">
-              <span className="w-5 shrink-0 text-right text-sm font-semibold text-text-3">{index + 1}</span>
+              <span className="w-5 shrink-0 text-right font-serif text-lg font-semibold leading-none text-text-3">{index + 1}</span>
               {title.poster ? <img src={title.poster} alt="" loading="lazy" className="h-16 w-11 shrink-0 rounded-md object-cover shadow-poster" /> : <span className="h-16 w-11 shrink-0 rounded-md bg-surface-2" />}
               <span className="min-w-0">
                 <span className="block truncate font-medium">{title.title}</span>
-                <span className="block text-xs text-text-2">{formatPlayTime(title.seconds) || "0 min"} · {title.people} {title.people === 1 ? "person" : "personer"}</span>
+                <span className="block truncate text-xs text-text-2">{[title.year ? String(title.year) : "", formatPlayTime(title.seconds) || "0 min", `${title.people} ${title.people === 1 ? "person" : "personer"}`].filter(Boolean).join(" · ")}</span>
               </span>
             </li>
           ))}
@@ -200,8 +211,8 @@ export function PlaybackStats({ history, days, windowLabel }: { history: APIPlay
 }
 
 /** Skærmtid: each child's watch time per day for the last week. */
-function ScreenTimeCard({ history }: { history: APIPlaybackSession[] }) {
-  const { labels, children } = kidsScreenTime(history, 7)
+function ScreenTimeCard({ screenTime }: { screenTime: ReturnType<typeof kidsScreenTime> }) {
+  const { labels, children } = screenTime
   if (children.length === 0) return null
   const minutes = (seconds: number) => (seconds < 60 ? (seconds > 0 ? "< 1 min" : "–") : formatPlayTime(seconds))
   return (
@@ -210,7 +221,7 @@ function ScreenTimeCard({ history }: { history: APIPlaybackSession[] }) {
       <p className="px-5 pt-2 text-xs text-text-3 sm:hidden">Træk til siden for at se alle dage.</p>
       <div className="overflow-x-auto px-5 pb-5" tabIndex={0} role="region" aria-label="Skærmtid pr. barn">
         <table className="w-full min-w-[36rem] text-left text-sm">
-          <thead className="text-xs text-text-3">
+          <thead className="text-[11px] uppercase tracking-wide text-text-3">
             <tr><th className="py-1.5 font-medium">Barn</th>{labels.map((label) => <th key={label} className="py-1.5 font-medium">{label}</th>)}<th className="py-1.5 font-medium">I alt</th></tr>
           </thead>
           <tbody>

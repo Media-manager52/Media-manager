@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Activity, Clock, Film, Gauge, Link2Off, MessageSquare, Pause, Play, Radio, RefreshCw, ShieldAlert, Trash2, Tv, Users, X } from "lucide-react"
+import { Activity, Clock, Film, Gauge, Link2Off, MessageSquare, Pause, Radio, RefreshCw, ShieldAlert, Trash2, Tv, Users, X } from "lucide-react"
 import { useState, type ReactNode } from "react"
 import { Link } from "react-router"
 
@@ -7,7 +7,7 @@ import { clearSharedPlaybackHistory, loadLivePlayback, loadPlayback, rotateStrem
 import { chipColor, initials } from "@/components/icon-chip"
 import { PlaybackStats } from "@/components/playback-stats"
 import { useToast } from "@/components/toast"
-import { Badge, Button, Card, CardHeader, cx, Dialog, Empty, ErrorBox, ListSkeleton, SearchField, Segmented, ShowMore } from "@/components/ui"
+import { Badge, Button, Card, CardHeader, cx, Dialog, Empty, ErrorBox, ListSkeleton, SearchField, ShowMore } from "@/components/ui"
 import { formatBytes, formatDateTime, formatRelative } from "@/format"
 import { errorMessage } from "@/i18n"
 import {
@@ -172,7 +172,16 @@ function LiveSessionCard({ session, onStop }: { session: APIPlaybackSession; onS
               {subtitle ? <div className="mt-0.5 truncate text-sm text-text-2">{subtitle}</div> : null}
             </div>
             <Badge tone={message ? "warn" : playing ? "good" : "warn"} className="shrink-0 px-2.5 py-0.5">
-              {message ? <MessageSquare aria-hidden className="size-3" /> : playing ? <Play aria-hidden className="size-3 fill-current" /> : <Pause aria-hidden className="size-3" />}
+              {message ? (
+                <MessageSquare aria-hidden className="size-3" />
+              ) : playing ? (
+                <span aria-hidden className="relative flex size-2">
+                  <span className="absolute inline-flex size-full animate-ping rounded-full bg-good opacity-60" />
+                  <span className="relative inline-flex size-2 rounded-full bg-good" />
+                </span>
+              ) : (
+                <Pause aria-hidden className="size-3" />
+              )}
               {message ? "Besked" : playing ? "Spiller" : "Pause"}
             </Badge>
           </div>
@@ -213,7 +222,7 @@ function LiveSessionCard({ session, onStop }: { session: APIPlaybackSession; onS
             <span className="shrink-0 font-medium text-text-2">
               {[progressText(session), remaining].filter(Boolean).join(" · ")}
             </span>
-            {session.release ? <span className="truncate" title={session.release}>{session.release}</span> : null}
+            {session.release ? <span className="min-w-0 truncate" title={session.release}>{session.release}</span> : null}
           </div>
         </div>
       ) : null}
@@ -245,7 +254,7 @@ function MetricCard({ label, value, detail, icon, liveDot }: { label: string; va
   )
 }
 
-type DayWindow = "1" | "7" | "30" | "90"
+export type DayWindow = "1" | "7" | "30" | "90"
 
 const windowLabels: Record<DayWindow, string> = {
   "1": "24 timer",
@@ -255,10 +264,9 @@ const windowLabels: Record<DayWindow, string> = {
 }
 
 /** Afspilning: who watches what right now, per-person overview, and history. */
-export function PlaybackSection() {
+export function PlaybackSection({ days = "7" }: { days?: DayWindow }) {
   const toast = useToast()
   const queryClient = useQueryClient()
-  const [days, setDays] = useState<DayWindow>("7")
   const [person, setPerson] = useState("")
   const [search, setSearch] = useState("")
   const [confirmClearShared, setConfirmClearShared] = useState(false)
@@ -346,21 +354,7 @@ export function PlaybackSection() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        <span className="text-sm text-text-2">Periode</span>
-        <Segmented
-          label="Periode"
-          value={days}
-          onChange={setDays}
-          options={[
-            { value: "1", label: "24 t" },
-            { value: "7", label: "7 dage" },
-            { value: "30", label: "30 dage" },
-            { value: "90", label: "90 dage" },
-          ]}
-        />
-      </div>
-      <div className="grid grid-cols-2 gap-3.5 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
         <MetricCard label="Ser lige nu" value={String(live.length)} detail={liveDetail} liveDot={playingCount > 0} icon={<Radio className="size-4" />} />
         <MetricCard label="Båndbredde" value={formatBitrate(bandwidth) || "0 Mbit/s"} detail={bandwidthDetail} icon={<Gauge className="size-4" />} />
         <MetricCard label={`Afspilninger (${windowLabels[days]})`} value={String(history.length)} detail={playsDetail} icon={<Activity className="size-4" />} />
@@ -420,7 +414,7 @@ export function PlaybackSection() {
             </Empty>
           </Card>
         ) : (
-          <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
+          <div className="grid gap-4 md:grid-cols-2">
             {live.map((session) => <LiveSessionCard key={session.id} session={session} onStop={() => setStopping(session)} />)}
           </div>
         )}
@@ -623,12 +617,12 @@ export function NowPlayingCard() {
         description="I Stremio og Nuvio."
         action={<Link to="/afspilning" className="inline-flex min-h-10 items-center text-sm font-medium text-accent-strong hover:underline">Afspilning</Link>}
       />
-      <ul className="grid gap-3 p-5 md:grid-cols-2">
+      <ul className="divide-y divide-line">
         {live.slice(0, 4).map((session) => {
           const viewer = viewerLabel(session)
           return (
-            <li key={session.id} className="min-w-0">
-              <Link to="/afspilning" className="flex items-center gap-3 rounded-xl border border-line p-2.5 transition-colors hover:bg-surface-2">
+            <li key={session.id}>
+              <Link to="/afspilning" className="flex items-center gap-3.5 px-5 py-3 transition-colors hover:bg-surface-2/50">
                 <Poster session={session} className="h-16 w-11 shrink-0" />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2">

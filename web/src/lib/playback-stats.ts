@@ -68,7 +68,7 @@ function groupBy(history: APIPlaybackSession[], name: (session: APIPlaybackSessi
   return [...totals.values()].sort((a, b) => b.seconds - a.seconds || b.plays - a.plays || a.name.localeCompare(b.name, "da"))
 }
 
-export type TopTitle = { key: string; title: string; poster?: string; kind: string; plays: number; seconds: number; people: number }
+export type TopTitle = { key: string; title: string; poster?: string; kind: string; year?: number; plays: number; seconds: number; people: number }
 
 /** Most watched titles (a series counts as one title), by watch time. */
 export function topTitles(history: APIPlaybackSession[], limit = 10): TopTitle[] {
@@ -76,11 +76,12 @@ export function topTitles(history: APIPlaybackSession[], limit = 10): TopTitle[]
   for (const session of history) {
     if (!session.title) continue
     const key = session.imdb || `${session.kind}|${session.title}`
-    const entry = titles.get(key) ?? { key, title: session.title, poster: session.poster, kind: session.kind, plays: 0, seconds: 0, people: 0, who: new Set<string>() }
+    const entry = titles.get(key) ?? { key, title: session.title, poster: session.poster, kind: session.kind, year: session.year, plays: 0, seconds: 0, people: 0, who: new Set<string>() }
     entry.plays++
     entry.seconds += sessionLength(session)
     entry.who.add(session.viewer_id || session.viewer || "fælles")
     entry.poster ||= session.poster
+    entry.year ||= session.year
     titles.set(key, entry)
   }
   return [...titles.values()]
