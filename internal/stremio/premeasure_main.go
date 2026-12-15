@@ -13,14 +13,22 @@ const mainPremeasureMaxAttempts = 2
 // it. Unlike the kids profile, it does not require Danish speech: a library
 // copy or any ready, healthy release that plays on every TV already covers the
 // title.
-func (a *addon) premeasureOneMain(ctx context.Context, film premeasureFilm) (result premeasureResult) {
+func (a *addon) premeasureOneMain(ctx context.Context, film premeasureFilm) premeasureResult {
+	return a.premeasureOneMainWith(ctx, film, false)
+}
+
+// premeasureOneMainWith is premeasureOneMain; force ignores a recent checked
+// outcome for the owner's single-title retry.
+func (a *addon) premeasureOneMainWith(ctx context.Context, film premeasureFilm, force bool) (result premeasureResult) {
 	u := a.usenet
 	t := film.target()
 	ctx = context.WithValue(ctx, backgroundSearch{}, true)
 	u.refreshReserve(ctx)
 	result = premeasureResultFor(film)
-	if earlier, ok := u.premeasureShortcut(film, time.Now()); ok {
-		return earlier
+	if !force {
+		if earlier, ok := u.premeasureShortcut(film, time.Now()); ok {
+			return earlier
+		}
 	}
 	defer func() {
 		if ctx.Err() != nil {

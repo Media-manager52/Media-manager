@@ -209,14 +209,22 @@ func loadPremeasureSettingsFor(cfg *config, prefix string) error {
 
 // premeasureOne covers one film, or says why it could not. Outside the first
 // screen a film covered or checked recently is not searched again.
-func (a *addon) premeasureOne(ctx context.Context, film premeasureFilm) (result premeasureResult) {
+func (a *addon) premeasureOne(ctx context.Context, film premeasureFilm) premeasureResult {
+	return a.premeasureOneWith(ctx, film, false)
+}
+
+// premeasureOneWith is premeasureOne; force ignores a recent checked outcome so
+// the owner's single-title retry really measures the title again.
+func (a *addon) premeasureOneWith(ctx context.Context, film premeasureFilm, force bool) (result premeasureResult) {
 	u := a.usenet
 	t := film.target()
 	ctx = context.WithValue(ctx, backgroundSearch{}, true)
 	u.refreshReserve(ctx)
 	result = premeasureResultFor(film)
-	if earlier, ok := u.premeasureShortcut(film, time.Now()); ok {
-		return earlier
+	if !force {
+		if earlier, ok := u.premeasureShortcut(film, time.Now()); ok {
+			return earlier
+		}
 	}
 	defer func() {
 		if ctx.Err() != nil {

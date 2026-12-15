@@ -79,6 +79,8 @@ type addon struct {
 	readyCache       map[string]readyCacheEntry
 	probes           playbackProbes
 	playback         *playbackTracker
+	// premeasureGate serializes one premeasure run (nightly or a single retry).
+	premeasureGate sync.Mutex
 }
 
 type streamCacheEntry struct {

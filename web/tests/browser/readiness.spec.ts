@@ -141,3 +141,29 @@ test("Klargøring shows Indexer-ROI with one plain verdict per indexer", async (
   await expect(shared).toContainText("Navnet deles med en anden indexer, så seer- og fejltal ikke kan fordeles.")
   await expect(table.locator("tr").filter({ hasText: "NZBgeek" })).not.toContainText("Navnet deles")
 })
+test("Klargøring retries one missing title and shows the result in Danish", async ({ page }) => {
+  const writes = await mockApi(page)
+  const now = new Date().toISOString()
+  await page.route("**/api/v1/system/streaming", (route) => route.fulfill({ json: { data: [
+    { profile: "main", premeasure: { started: now, finished: now, running: false, total: 10, covered: 8, from_library: 1, missing: 2, covered_tonight: 0,
+      first_screen: { films: 5, covered: 5 }, missing_reasons: [{ reason: "Ingen udgaver fundet hos indexerne", count: 2 }],
+      missing_titles: [
+        { imdb: "tt1", name: "Sjælden film", kind: "movie", reason: "Ingen udgaver fundet hos indexerne" },
+        { imdb: "tt2", name: "Manglende serie", kind: "series", season: 1, episode: 2, reason: "Ingen udgaver fundet hos indexerne" },
+      ] }, searches: [] },
+  ] } }))
+  await page.goto("/klargoering")
+  await page.getByText(/Se manglende film/).click()
+  const movieRow = page.locator("li").filter({ hasText: "Sjælden film" })
+  await movieRow.getByRole("button", { name: "Prøv igen" }).click()
+  await expect(movieRow).toContainText("Udgaven er klargjort nu.")
+  await expect.poll(() => writes.find((write) => write.path === "/api/v1/system/streaming/premeasure")?.body).toEqual({ profile: "main", imdb: "tt1", kind: "movie" })
+  const seriesRow = page.locator("li").filter({ hasText: "Manglende serie" })
+  await seriesRow.getByRole("button", { name: "Prøv igen" }).click()
+  await expect(seriesRow).toContainText("Udgaven er klargjort nu.")
+  await expect.poll(() => writes.filter((write) => write.path === "/api/v1/system/streaming/premeasure")[1]?.body).toEqual({ profile: "main", imdb: "tt2", kind: "series", season: 1, episode: 2 })
+
+  await page.route("**/api/v1/system/streaming/premeasure", (route) => route.fulfill({ status: 409, json: { error: { code: "premeasure_busy", message: "another premeasure run is busy" } } }))
+  await movieRow.getByRole("button", { name: "Prøv igen" }).click()
+  await expect(movieRow).toContainText("En klargøring kører allerede. Vent lidt, og prøv igen.")
+})

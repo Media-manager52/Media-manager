@@ -62,6 +62,7 @@ type StremioControl interface {
 	Viewers() []stremio.ViewerLink
 	AddViewer(name, profile string, expiresAt *time.Time) (stremio.ViewerLink, error)
 	Readiness() []stremio.StreamingReadiness
+	RetryPremeasure(context.Context, stremio.PremeasureRetryInput) (stremio.PremeasureRetryResult, error)
 	LiveSettings() stremio.LiveSettings
 	ApplyLiveSettings(stremio.LiveSettings) error
 	ReleaseBans(ctx context.Context) ([]stremio.ReleaseBan, error)
@@ -395,6 +396,40 @@ func (server *Server) streamingReadiness(writer http.ResponseWriter, _ *http.Req
 		readiness = []stremio.StreamingReadiness{}
 	}
 	writeJSON(writer, http.StatusOK, dataEnvelope{Data: readiness})
+}
+
+type premeasureRetryInput struct {
+	Profile string `json:"profile"`
+	IMDb    string `json:"imdb"`
+	Kind    string `json:"kind,omitempty"`
+	Season  int    `json:"season,omitempty"`
+	Episode int    `json:"episode,omitempty"`
+}
+
+func (server *Server) retryPremeasure(writer http.ResponseWriter, request *http.Request) {
+	if !server.requireStremio(writer) {
+		return
+	}
+	var input premeasureRetryInput
+	if err := decodeJSON(request, &input, 4<<10); err != nil || strings.TrimSpace(input.Profile) == "" || strings.TrimSpace(input.IMDb) == "" {
+		writeError(writer, http.StatusBadRequest, "invalid_request", "profile and imdb are required, with an optional kind, season and episode")
+		return
+	}
+	result, err := server.stremio.RetryPremeasure(request.Context(), stremio.PremeasureRetryInput{
+		Profile: input.Profile, IMDb: input.IMDb, Kind: input.Kind, Season: input.Season, Episode: input.Episode,
+	})
+	switch {
+	case errors.Is(err, stremio.ErrPremeasureBusy):
+		writeError(writer, http.StatusConflict, "premeasure_busy", "another premeasure run is busy")
+	case errors.Is(err, stremio.ErrPremeasureProfile):
+		writeError(writer, http.StatusNotFound, "not_found", "unknown streaming profile")
+	case errors.Is(err, stremio.ErrPremeasureTarget):
+		writeError(writer, http.StatusBadRequest, "invalid_request", "the title fields do not describe one catalog title")
+	case err != nil:
+		writeError(writer, http.StatusInternalServerError, "premeasure_failed", "the title could not be tried now")
+	default:
+		writeJSON(writer, http.StatusOK, dataEnvelope{Data: result})
+	}
 }
 
 func (server *Server) streamingInsights(writer http.ResponseWriter, request *http.Request) {

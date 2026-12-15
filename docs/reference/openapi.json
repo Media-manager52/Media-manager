@@ -3436,6 +3436,26 @@
         },
         "type": "object"
       },
+      "PremeasureRetryInput": {
+        "properties": {
+          "episode": {
+            "type": "integer"
+          },
+          "imdb": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "profile": {
+            "type": "string"
+          },
+          "season": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "PreviewCollectionInput": {
         "properties": {
           "media_ids": {
@@ -4323,7 +4343,13 @@
       },
       "Stremio_MissingTitle": {
         "properties": {
+          "episode": {
+            "type": "integer"
+          },
           "imdb": {
+            "type": "string"
+          },
+          "kind": {
             "type": "string"
           },
           "name": {
@@ -4331,6 +4357,9 @@
           },
           "reason": {
             "type": "string"
+          },
+          "season": {
+            "type": "integer"
           }
         },
         "type": "object"
@@ -4496,6 +4525,38 @@
             "type": "boolean"
           },
           "live_streams": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "Stremio_PremeasureRetryResult": {
+        "properties": {
+          "episode": {
+            "type": "integer"
+          },
+          "imdb": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "limited": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "release": {
+            "type": "string"
+          },
+          "season": {
             "type": "integer"
           }
         },
@@ -14022,6 +14083,70 @@
         ],
         "x-mm-auth": "owner",
         "x-mm-effect": "read"
+      }
+    },
+    "/api/v1/system/streaming/premeasure": {
+      "post": {
+        "description": "Waits for the Playback Shield, uses the night run's remaining explore budget and contacts indexers as premeasuring does. 400 invalid_request for bad title fields; 404 not_found for an unknown profile; 409 premeasure_busy while a nightly run or another retry is busy.\n\nSends or queues requests to indexers, Seerr, Plex or metadata services; can spend provider budget.",
+        "operationId": "retryPremeasure",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/PremeasureRetryInput"
+                  }
+                ],
+                "required": [
+                  "profile",
+                  "imdb"
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "2XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Stremio_PremeasureRetryResult"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success. 202 means the work was queued; 204 means an idempotent no-op."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error with a stable code."
+          }
+        },
+        "summary": "Premeasure one missing catalog title now",
+        "tags": [
+          "system"
+        ],
+        "x-mm-auth": "owner",
+        "x-mm-effect": "provider"
       }
     },
     "/api/v1/system/tasks": {

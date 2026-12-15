@@ -542,6 +542,8 @@ const errorCodes: Record<string, string> = {
   invalid_device: "Vælg Automatisk, 4K-tv, HD-tv eller Mobil.",
   invalid_dolby_vision: "Vælg Ja, Nej eller Ved ikke for Dolby Vision.",
   catalog_busy: "Et katalogbyggeri er allerede i gang.",
+  premeasure_busy: "En klargøring kører allerede. Vent lidt, og prøv igen.",
+  premeasure_failed: "Titlen kunne ikke prøves igen lige nu. Prøv igen om lidt.",
   catalog_disabled: "Katalogbyggeren er slået fra.",
   catalog_missing: "Katalogprofilen eller rækken findes ikke.",
   catalog_start_failed: "Byggeriet kunne ikke startes.",
@@ -812,6 +814,19 @@ export function replacementOutcomeText(outcome: string): string {
     needs_attention: "Filen kan ikke erstattes automatisk. Se årsagen under System → Reparationer.",
   }
   return messages[outcome] ?? "Svaret kunne ikke genkendes. Se status under System → Reparationer, før du prøver igen."
+}
+
+/** Plain Danish for one single-title premeasure retry result. */
+export function premeasureRetryResultText(outcome: string, reason?: string): string {
+  const text = reason?.trim()
+  if (text) return text
+  const labels: Record<string, string> = {
+    covered: "Titlen er klargjort.",
+    ready: "Der var allerede en klar udgave.",
+    library: "Titlen ligger i biblioteket.",
+    missing: "Titlen mangler stadig en klar udgave.",
+  }
+  return labels[outcome] ?? "Forsøget er gennemført."
 }
 
 export function errorMessage(error: unknown): string {

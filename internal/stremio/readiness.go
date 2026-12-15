@@ -41,9 +41,12 @@ type ReasonCount struct {
 }
 
 type MissingTitle struct {
-	IMDb   string `json:"imdb"`
-	Name   string `json:"name"`
-	Reason string `json:"reason"`
+	IMDb    string `json:"imdb"`
+	Name    string `json:"name"`
+	Kind    string `json:"kind"`
+	Season  int    `json:"season,omitempty"`
+	Episode int    `json:"episode,omitempty"`
+	Reason  string `json:"reason"`
 }
 
 // SearchReport is one recent search for a title, per indexer.
@@ -127,7 +130,14 @@ func readPremeasureSummary(path string) *PremeasureSummary {
 			reason := releaseCount.ReplaceAllString(film.Reason, "N")
 			reasons[reason]++
 			if len(summary.MissingTitles) < missingTitleLimit {
-				summary.MissingTitles = append(summary.MissingTitles, MissingTitle{IMDb: film.IMDb, Name: film.Name, Reason: film.Reason})
+				kind := film.Kind
+				if kind == "" {
+					kind = "movie"
+					if film.Season > 0 || film.Episode > 0 {
+						kind = "series"
+					}
+				}
+				summary.MissingTitles = append(summary.MissingTitles, MissingTitle{IMDb: film.IMDb, Name: film.Name, Kind: kind, Season: film.Season, Episode: film.Episode, Reason: film.Reason})
 			}
 		}
 	}

@@ -3084,6 +3084,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/streaming/premeasure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Premeasure one missing catalog title now
+         * @description Waits for the Playback Shield, uses the night run's remaining explore budget and contacts indexers as premeasuring does. 400 invalid_request for bad title fields; 404 not_found for an unknown profile; 409 premeasure_busy while a nightly run or another retry is busy.
+         *
+         *     Sends or queues requests to indexers, Seerr, Plex or metadata services; can spend provider budget.
+         */
+        post: operations["retryPremeasure"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/tasks": {
         parameters: {
             query?: never;
@@ -4767,6 +4789,13 @@ export interface components {
             variant?: string;
             year?: number;
         };
+        PremeasureRetryInput: {
+            episode?: number;
+            imdb?: string;
+            kind?: string;
+            profile?: string;
+            season?: number;
+        };
         PreviewCollectionInput: {
             media_ids?: string[];
         };
@@ -5056,9 +5085,12 @@ export interface components {
             };
         };
         Stremio_MissingTitle: {
+            episode?: number;
             imdb?: string;
+            kind?: string;
             name?: string;
             reason?: string;
+            season?: number;
         };
         Stremio_NuvioSyncOrder: {
             mode?: string;
@@ -5119,6 +5151,17 @@ export interface components {
             active?: boolean;
             enabled?: boolean;
             live_streams?: number;
+        };
+        Stremio_PremeasureRetryResult: {
+            episode?: number;
+            imdb?: string;
+            kind?: string;
+            limited?: boolean;
+            name?: string;
+            outcome?: string;
+            reason?: string;
+            release?: string;
+            season?: number;
         };
         Stremio_PremeasureSummary: {
             covered?: number;
@@ -10896,6 +10939,41 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Envelope"] & {
                         data?: components["schemas"]["Postgres_MeasurementInsights"];
+                    };
+                };
+            };
+            /** @description Error with a stable code. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    retryPremeasure: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": WithRequired<components["schemas"]["PremeasureRetryInput"], "profile" | "imdb">;
+            };
+        };
+        responses: {
+            /** @description Success. 202 means the work was queued; 204 means an idempotent no-op. */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"] & {
+                        data?: components["schemas"]["Stremio_PremeasureRetryResult"];
                     };
                 };
             };

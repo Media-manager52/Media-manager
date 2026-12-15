@@ -1,11 +1,11 @@
-import { useQuery } from "@tanstack/react-query"
+import { useMutation, useQuery } from "@tanstack/react-query"
 import { Gauge, Shield } from "lucide-react"
 import { useState } from "react"
 
-import { loadIndexerROI, loadMeasurementInsights, loadReadiness, type APIIndexerROIRow, type APIReadiness } from "@/api/client"
-import { Badge, Card, CardHeader, Empty, ErrorBox, ListSkeleton, PageHeader, Segmented } from "@/components/ui"
+import { loadIndexerROI, loadMeasurementInsights, loadReadiness, retryPremeasure, type APIIndexerROIRow, type APIMissingTitle, type APIReadiness } from "@/api/client"
+import { Badge, Button, Card, CardHeader, Empty, ErrorBox, ListSkeleton, PageHeader, Segmented } from "@/components/ui"
 import { formatDateTime, formatNumber, formatRelative } from "@/format"
-import { indexerROIAmbiguousNameHint, indexerROIVerdictLabel, indexerROIVerdictTone, nameHintLabel } from "@/i18n"
+import { errorMessage, indexerROIAmbiguousNameHint, indexerROIVerdictLabel, indexerROIVerdictTone, nameHintLabel, premeasureRetryResultText } from "@/i18n"
 
 const profileNames: Record<string, string> = { main: "Voksen", kids: "Børn og Unge" }
 
@@ -43,6 +43,32 @@ function Coverage({ label, part, whole, detail }: { label: string; part: number;
       </div>
       <div className="mt-1.5 text-xs text-text-3">{detail}</div>
     </div>
+  )
+}
+
+function MissingTitleRow({ profile, title }: { profile: string; title: APIMissingTitle }) {
+  const retry = useMutation({
+    mutationFn: () => retryPremeasure({ profile, imdb: title.imdb, kind: title.kind ?? "movie", season: title.season, episode: title.episode }),
+  })
+  const covered = retry.data ? ["library", "ready", "covered"].includes(retry.data.outcome) : false
+  return (
+    <li className="py-2">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="font-medium">{title.name}</div>
+          <div className="text-text-3">{title.reason}</div>
+        </div>
+        <Button variant="secondary" busy={retry.isPending} onClick={() => retry.mutate()}>Prøv igen</Button>
+      </div>
+      {retry.data ? (
+        <p role="status" className={`mt-1 text-xs ${covered ? "text-good" : "text-text-2"}`}>
+          Prøvning nu: {premeasureRetryResultText(retry.data.outcome, retry.data.reason)}
+        </p>
+      ) : null}
+      {retry.error ? (
+        <p role="alert" className="mt-1 text-xs text-bad">{errorMessage(retry.error)}</p>
+      ) : null}
+    </li>
   )
 }
 
@@ -86,7 +112,7 @@ function ProfileReadiness({ status }: { status: APIReadiness }) {
               <summary className="min-h-10 cursor-pointer py-2.5 font-medium">Se manglende film ({Math.min(run.missing_titles.length, run.missing)} af {run.missing})</summary>
               <ul className="mt-2 divide-y divide-line">
                 {run.missing_titles.map((title) => (
-                  <li key={title.imdb} className="flex flex-wrap justify-between gap-2 py-1.5"><span className="font-medium">{title.name}</span><span className="text-text-3">{title.reason}</span></li>
+                  <MissingTitleRow key={`${title.imdb}|${title.kind}|${title.season ?? ""}|${title.episode ?? ""}`} profile={status.profile} title={title} />
                 ))}
               </ul>
             </details>

@@ -374,6 +374,7 @@ type premeasureMeasure struct {
 type premeasureResult struct {
 	IMDb    string   `json:"imdb"`
 	Name    string   `json:"name"`
+	Kind    string   `json:"kind,omitempty"`
 	Places  []string `json:"places"`
 	Phase   int      `json:"phase"`
 	Season  int      `json:"season,omitempty"`
@@ -404,6 +405,8 @@ func coveredOutcome(outcome string) bool {
 // premeasurePass is one run. It checks personal titles and the whole first
 // screen, then takes further films until the next run is due.
 func (a *addon) premeasurePass(ctx context.Context, until time.Time) {
+	a.premeasureGate.Lock()
+	defer a.premeasureGate.Unlock()
 	u := a.usenet
 	u.exploreLeft.Store(premeasureExplorePerRun)
 	u.exploreGroups = a.loadExploreGroups(ctx)

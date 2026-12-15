@@ -627,6 +627,7 @@ export type APIModules = { plex_library: boolean }
 export const loadModules = (signal?: AbortSignal) => requestJSON<APIModules>("/api/v1/settings/modules", { signal })
 export const saveModules = (modules: APIModules) => requestJSON<APIModules>("/api/v1/settings/modules", { method: "PATCH", body: JSON.stringify(modules) })
 
+export type APIMissingTitle = { imdb: string; name: string; kind?: "movie" | "series"; season?: number; episode?: number; reason: string }
 export type APIReadiness = {
   profile: string
   /** The global Playback Shield state (same on every profile). */
@@ -636,11 +637,18 @@ export type APIReadiness = {
     first_screen: { films: number; covered: number }
     personal?: { films: number; covered: number }
     missing_reasons: Array<{ reason: string; count: number }>
-    missing_titles: Array<{ imdb: string; name: string; reason: string }>
+    missing_titles: APIMissingTitle[]
   }
   searches: Array<{ title: string; episode?: string; at: string; providers: Array<{ name: string; status: string; found: number; listed: number }> }>
 }
 export const loadReadiness = (signal?: AbortSignal) => requestJSON<APIReadiness[]>("/api/v1/system/streaming", { signal })
+
+export type APIPremeasureRetryResult = {
+  imdb: string; name?: string; kind: "movie" | "series"; season?: number; episode?: number
+  outcome: "library" | "ready" | "covered" | "missing" | string; reason: string; release?: string; limited?: boolean
+}
+export const retryPremeasure = (input: { profile: string; imdb: string; kind?: "movie" | "series"; season?: number; episode?: number }) =>
+  requestJSON<APIPremeasureRetryResult>("/api/v1/system/streaming/premeasure", { method: "POST", body: JSON.stringify(input) })
 
 export type MeasurementInsights = {
   indexers: Array<{ integration_id: string; name: string; measured: number; danish_audio: number; danish_subtitles: number }>

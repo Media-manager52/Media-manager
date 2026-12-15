@@ -24,6 +24,9 @@ type fakeStremioControl struct {
 	preview       stremio.CatalogRowPreview
 	previewFound  bool
 	sharingAlerts []stremio.ViewerSharingAlert
+	retryInput    stremio.PremeasureRetryInput
+	retryResult   stremio.PremeasureRetryResult
+	retryErr      error
 }
 
 func (f *fakeStremioControl) Playback(liveOnly bool) ([]stremio.PlaybackSession, []stremio.PlaybackSession) {
@@ -50,6 +53,11 @@ func (f *fakeStremioControl) SharedLinksEnabled() bool                { return f
 func (f *fakeStremioControl) SetSharedLinksEnabled(v bool) error      { f.sharedEnabled = v; return nil }
 func (f *fakeStremioControl) RemoveViewer(string) error               { return nil }
 func (f *fakeStremioControl) Readiness() []stremio.StreamingReadiness { return nil }
+
+func (f *fakeStremioControl) RetryPremeasure(_ context.Context, input stremio.PremeasureRetryInput) (stremio.PremeasureRetryResult, error) {
+	f.retryInput = input
+	return f.retryResult, f.retryErr
+}
 
 func (f *fakeStremioControl) LiveSettings() stremio.LiveSettings {
 	return stremio.LiveSettings{Profiles: map[string]stremio.ProfileLiveSettings{}}
@@ -431,5 +439,46 @@ func TestCatalogLintRouteReturnsStructuredWarnings(t *testing.T) {
 	server.Handler().ServeHTTP(response, bad)
 	if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "invalid_json") {
 		t.Fatalf("missing config status=%d body=%s", response.Code, response.Body)
+	}
+}
+
+func TestRetryPremeasureRouteIsOwnerOnlyAndMapsRefusals(t *testing.T) {
+	owner := strings.Repeat("o", 32)
+	server, err := New(Config{OwnerToken: owner, Version: "test"}, &postgres.Store{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctrl := &fakeStremioControl{retryResult: stremio.PremeasureRetryResult{IMDb: "tt1234567", Kind: "movie", Outcome: "covered", Reason: "Udgave klargjort"}}
+	server.SetStremio(ctrl)
+	call := func(token, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest("POST", "/api/v1/system/streaming/premeasure", strings.NewReader(body))
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		server.Handler().ServeHTTP(rec, req)
+		return rec
+	}
+	if rec := call("", `{"profile":"main","imdb":"tt1234567"}`); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("anonymous retry status=%d", rec.Code)
+	}
+	if rec := call(owner, `{"profile":"main","imdb":"tt1234567","kind":"movie"}`); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"outcome":"covered"`) || ctrl.retryInput.IMDb != "tt1234567" {
+		t.Fatalf("retry status=%d body=%s input=%+v", rec.Code, rec.Body.String(), ctrl.retryInput)
+	}
+	ctrl.retryErr = stremio.ErrPremeasureBusy
+	if rec := call(owner, `{"profile":"main","imdb":"tt1234567"}`); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "premeasure_busy") {
+		t.Fatalf("busy retry status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	ctrl.retryErr = stremio.ErrPremeasureTarget
+	if rec := call(owner, `{"profile":"main","imdb":"bad"}`); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "invalid_request") {
+		t.Fatalf("invalid retry status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	ctrl.retryErr = stremio.ErrPremeasureProfile
+	if rec := call(owner, `{"profile":"nope","imdb":"tt1234567"}`); rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "not_found") {
+		t.Fatalf("unknown profile retry status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if rec := call(owner, `{}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("empty body status=%d", rec.Code)
 	}
 }

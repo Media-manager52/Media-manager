@@ -72,7 +72,7 @@ func premeasureResultKey(result premeasureResult) string {
 
 func premeasureResultFor(film premeasureFilm) premeasureResult {
 	t := film.target()
-	result := premeasureResult{IMDb: film.ID, Name: film.Name, Places: film.Places, Phase: film.Phase}
+	result := premeasureResult{IMDb: film.ID, Name: film.Name, Kind: t.Kind, Places: film.Places, Phase: film.Phase}
 	if t.Kind == "series" {
 		result.Season, result.Episode = t.Season, t.Episode
 	}

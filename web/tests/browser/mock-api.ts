@@ -359,6 +359,13 @@ export async function mockApi(page: Page, options: { shortTitles?: boolean; supp
     if (request.method() !== "GET") {
       const body = request.postData() ? JSON.parse(request.postData()!) : null
       writes.push({ method: request.method(), path: url.pathname, body })
+      if (url.pathname === "/api/v1/system/streaming/premeasure" && request.method() === "POST") {
+        const payload = (body ?? {}) as { imdb?: string; kind?: "movie" | "series"; season?: number; episode?: number }
+        return route.fulfill({ json: { data: {
+          imdb: payload.imdb ?? "", kind: payload.kind ?? "movie", season: payload.season, episode: payload.episode,
+          outcome: "covered", reason: "Udgaven er klargjort nu.",
+        } } })
+      }
       if (url.pathname === "/api/v1/settings/stremio/viewers" && request.method() === "POST") {
         const payload = (body ?? {}) as { name?: string; profile?: MockStremioViewer["profile"]; expires_in_hours?: number }
         const name = (payload.name ?? "").trim()
