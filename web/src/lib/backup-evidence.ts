@@ -6,6 +6,11 @@ export function confirmedExternalCopy(record: APIBackupRecord): boolean {
   return record.state === "verified" && record.offsite_state === "uploaded" && Boolean(at && /^\d{4}-\d{2}-\d{2}T/.test(at) && Number.isFinite(Date.parse(at)))
 }
 
+/** A verified backup can be downloaded only when a file exists locally or in a confirmed off-site copy. */
+export function backupDownloadable(record: APIBackupRecord): boolean {
+  return record.state === "verified" && Boolean(record.filename) && (!record.local_file_deleted || confirmedExternalCopy(record))
+}
+
 export function latestExternalCopy(records: APIBackupRecord[]): string | undefined {
   return records.filter(confirmedExternalCopy).map((record) => record.offsite_uploaded_at!).sort((a, b) => Date.parse(b) - Date.parse(a))[0]
 }

@@ -15,6 +15,8 @@ test("verified backups offer a download link while deleted local backups without
       { id: "bk-local", state: "verified", format: "mmbackup", filename: "mm-local.mmbackup", size_bytes: 2_000_000, attempts: 1, created_at: "2026-12-10T03:00:00Z", completed_at: "2026-12-10T03:01:00Z" },
       { id: "bk-offsite", state: "verified", format: "mmbackup", filename: "mm-offsite.mmbackup", size_bytes: 1_500_000, attempts: 1, local_file_deleted: true, offsite_state: "uploaded", offsite_uploaded_at: "2026-12-09T03:02:00Z", created_at: "2026-12-09T03:00:00Z", completed_at: "2026-12-09T03:01:00Z" },
       { id: "bk-gone", state: "verified", format: "mmbackup", filename: "mm-gone.mmbackup", size_bytes: 1_000_000, attempts: 1, local_file_deleted: true, created_at: "2026-12-08T03:00:00Z", completed_at: "2026-12-08T03:01:00Z" },
+      { id: "bk-failed", state: "failed", format: "mmbackup", filename: "mm-failed.mmbackup", size_bytes: 0, attempts: 1, created_at: "2026-12-07T03:00:00Z", completed_at: "2026-12-07T03:01:00Z" },
+      { id: "bk-noname", state: "verified", format: "mmbackup", size_bytes: 1_000_000, attempts: 1, created_at: "2026-12-06T03:00:00Z", completed_at: "2026-12-06T03:01:00Z" },
     ],
   } } }))
   await page.goto("/system/backup")
@@ -60,6 +62,10 @@ test("Indstillinger -> Notifikationer displays the delivery log", async ({ page 
   await expect(page.getByText("Fejlede", { exact: true })).toBeVisible()
   await expect(page.getByText("HTTP 502", { exact: false })).toBeVisible()
   await expect(page.getByText("upstream gateway timeout")).toBeVisible()
+  const failedRow = page.locator("li", { hasText: "upstream gateway timeout" })
+  await expect(failedRow).toContainText("Backup fejlede")
+  await expect(failedRow).toHaveClass(/border-l-bad/)
+  await expect(page.locator("li", { hasText: "HTTP 204" })).not.toHaveClass(/border-l-bad/)
 })
 
 test("owner can block a candidate from a workflow and remove it under Kilder", async ({ page }) => {
@@ -105,6 +111,18 @@ test("owner can block a candidate from a workflow and remove it under Kilder", a
   await page.getByRole("button", { name: "Fjern", exact: true }).click()
   await expect.poll(() => writes.at(-1)).toEqual({ method: "DELETE", path: "/api/v1/blocklist/blk-1", body: null })
   await expect(page.getByText("Ingen blokerede udgivelser")).toBeVisible()
+
+  await page.getByRole("button", { name: "Tilføj blokering" }).click()
+  const picker = page.getByRole("dialog", { name: "Blokér udgivelse" })
+  await picker.getByRole("button", { name: "Vælg Testfilmen.2024.DANiSH.1080p.WEB-DL" }).click()
+  await picker.getByLabel("Begrundelse").fill("Dårlig lyd")
+  await picker.getByRole("button", { name: "Blokér", exact: true }).click()
+  await expect.poll(() => writes.at(-1)).toEqual({
+    method: "POST",
+    path: "/api/v1/blocklist",
+    body: { candidate_id: "cand-observed", scope: "native_release", reason: "Dårlig lyd", retention_days: 90 },
+  })
+  await expect(page.getByText("Dårlig lyd")).toBeVisible()
 })
 
 test("/tilfoej avoids full catalog paging and checks existing titles by TMDB IDs", async ({ page }) => {

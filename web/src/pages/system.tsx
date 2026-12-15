@@ -15,7 +15,7 @@ import { TasksSection } from "@/components/tasks-section"
 import { formatBytes, formatDateTime, formatNumber, formatRelative, pluralize } from "@/format"
 import { activityActorLabel, activityLabel, backupStateLabel, componentKindLabel, componentOutcomeLabel, errorMessage, externalCopyLabel, humanize, queueEventLabel, repairReasonLabel, translateDetail } from "@/i18n"
 import { plexAltMountGuide, plexAltMountLine } from "@/lib/altmount-status"
-import { backupScheduleText, confirmedExternalCopy, externalCopyState, latestExternalCopy, latestRestoreTest } from "@/lib/backup-evidence"
+import { backupDownloadable, backupScheduleText, confirmedExternalCopy, externalCopyState, latestExternalCopy, latestRestoreTest } from "@/lib/backup-evidence"
 import { invalidateRecycleMutation } from "@/lib/cache"
 import { scopeLabel, titleHref, workflowHref } from "@/lib/links"
 import { useShowMore } from "@/lib/show-more"
@@ -285,7 +285,7 @@ function Backups() {
             <Badge tone={record.local_file_deleted ? "neutral" : record.state === "verified" ? "good" : record.state === "failed" ? "bad" : "info"}>{backupStateLabel(record.state, record.local_file_deleted)}</Badge>
             <span className="flex-1">{formatDateTime(record.completed_at ?? record.created_at)}{record.automatic ? <span className="ml-2 text-text-3">Automatisk</span> : null}</span>
             <span className="tabular text-text-3">{formatBytes(record.size_bytes)}</span>
-            {record.state === "verified" && (!record.local_file_deleted || confirmedExternalCopy(record)) ? (
+            {backupDownloadable(record) ? (
               <a
                 href={backupDownloadHref(record.id)}
                 download={record.filename ?? ""}

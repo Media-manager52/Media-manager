@@ -14,7 +14,7 @@ import { AddNotificationDialog, AddProfileDialog, AddRootDialog, ConnectionsSect
 import { useToast } from "@/components/toast"
 import { StremioAddonSection } from "@/components/stremio-addon"
 import { UsenetServersSection } from "@/components/usenet-servers"
-import { Badge, Button, Card, CardHeader, Dialog, Empty, ErrorBox, PageHeader, PillNav, ShowMore, ListSkeleton } from "@/components/ui"
+import { Badge, Button, Card, CardHeader, cx, Dialog, Empty, ErrorBox, PageHeader, PillNav, ShowMore, ListSkeleton } from "@/components/ui"
 import { ModulesSection } from "@/components/modules-section"
 import { formatDateTime, formatNumber, formatRelative, pluralize } from "@/format"
 import { activityLabel, errorMessage, kindLabel, languageName, notificationDeliveryLabel, notificationDeliveryTone } from "@/i18n"
@@ -425,7 +425,7 @@ function NotificationDeliveries() {
       {!query.isPending && !query.error && items.length === 0 ? <Empty title="Ingen leveringer endnu">Når Media Manager sender en notifikation, vises resultatet her.</Empty> : null}
       <ul className="divide-y divide-line">
         {shown.map((delivery) => (
-          <li key={delivery.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-5 py-3 text-sm">
+          <li key={delivery.id} className={cx("flex flex-wrap items-center gap-x-3 gap-y-1.5 px-5 py-3 text-sm", delivery.state === "failed" && "border-l-2 border-l-bad bg-bad-soft/20")}>
             <Badge tone={notificationDeliveryTone(delivery.state)}>{notificationDeliveryLabel(delivery.state)}</Badge>
             <span className="min-w-0 flex-1">
               <span className="font-medium">{delivery.destination}</span>

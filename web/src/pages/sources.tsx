@@ -3,6 +3,7 @@ import { useState } from "react"
 import { Link } from "react-router"
 
 import { deleteIntegration, deleteReleaseBlock, loadIndexers, loadOldBoysCredentialStatus, loadReleaseBlocks, saveOldBoysCredentials, updateIndexer, type APIIndexerUsage } from "@/api/client"
+import { BlockReleaseDialog } from "@/components/release-block"
 import { AddIndexerDialog, DeleteSettingDialog, IndexerSetupActions } from "@/components/setup-forms"
 import { chipColor, IconChip, initials } from "@/components/icon-chip"
 import { useToast } from "@/components/toast"
@@ -210,6 +211,7 @@ function OldBoysCard() {
 function ReleaseBlocklistCard() {
   const queryClient = useQueryClient()
   const toast = useToast()
+  const [adding, setAdding] = useState(false)
   const query = useQuery({ queryKey: ["blocklist"], queryFn: ({ signal }) => loadReleaseBlocks(signal), refetchInterval: 60_000 })
   const remove = useMutation({
     mutationFn: (id: string) => deleteReleaseBlock(id),
@@ -225,8 +227,10 @@ function ReleaseBlocklistCard() {
     <Card className="mt-6">
       <CardHeader
         title="Blokerede udgivelser"
-        description="Udgivelser og sæsonpakker, du har bedt Media Manager om at springe over. Du kan tilføje en blokering fra en opgaves udgivelser."
+        description="Udgivelser og sæsonpakker, du har bedt Media Manager om at springe over."
+        action={<Button onClick={() => setAdding(true)}>Tilføj blokering</Button>}
       />
+      {adding ? <BlockReleaseDialog onClose={() => setAdding(false)} /> : null}
       {query.error ? <div className="p-4"><ErrorBox error={query.error} retry={() => query.refetch()} /></div> : null}
       {query.isPending ? <ListSkeleton rows={3} /> : null}
       {!query.isPending && !query.error && items.length === 0 ? (

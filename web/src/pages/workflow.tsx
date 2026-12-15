@@ -1,15 +1,15 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useQuery } from "@tanstack/react-query"
 import { Check, ChevronRight } from "lucide-react"
 import { useEffect, useState } from "react"
 import { Link, useParams } from "react-router"
 
-import { createReleaseBlock, isNotFound, loadWorkflow, loadWorkflowCandidates, loadWorkflowDryRun, loadWorkflowSearches, loadWorkflowVerifications, type APIDryRunResult, type APIWorkflow, type APIWorkflowCandidate } from "@/api/client"
+import { isNotFound, loadWorkflow, loadWorkflowCandidates, loadWorkflowDryRun, loadWorkflowSearches, loadWorkflowVerifications, type APIDryRunResult, type APIWorkflow, type APIWorkflowCandidate } from "@/api/client"
 import { sizedArtwork } from "@/components/poster"
-import { useToast } from "@/components/toast"
-import { Badge, Button, Card, CardHeader, cx, Dialog, Dot, Empty, ErrorBox, KeyValue, Progress, Segmented, Skeleton, ListSkeleton } from "@/components/ui"
+import { BlockReleaseDialog } from "@/components/release-block"
+import { Badge, Button, Card, CardHeader, cx, Dot, Empty, ErrorBox, KeyValue, Progress, Segmented, Skeleton, ListSkeleton } from "@/components/ui"
 import { WorkflowActions } from "@/components/workflow-actions"
 import { formatBytes, formatDateTime, formatNumber, formatRelative, pluralize } from "@/format"
-import { attentionLabel, errorMessage, humanize, stateLabel, stateTone, translateDetail, workflowDisplayState } from "@/i18n"
+import { attentionLabel, humanize, stateLabel, stateTone, translateDetail, workflowDisplayState } from "@/i18n"
 import { candidateReasonText } from "@/lib/candidate-reasons"
 import { describeVariant, titleHref } from "@/lib/links"
 import type { Tone } from "@/lib/tone"
@@ -280,7 +280,14 @@ function Candidates({ id, variant }: { id: string; variant: string }) {
         {filtered.slice(0, 60).map((candidate) => <CandidateRow key={candidate.id} candidate={candidate} onBlock={() => setBlocking(candidate)} />)}
       </ul>
       {filtered.length > 60 ? <p className="border-t border-line px-5 py-3 text-xs text-text-3">Viser de 60 bedste af {filtered.length} udgivelser.</p> : null}
-      {blocking ? <BlockCandidateDialog workflowID={id} variant={variant} candidate={blocking} onClose={() => setBlocking(null)} /> : null}
+      {blocking ? (
+        <BlockReleaseDialog
+          workflowID={id}
+          variant={variant}
+          candidate={{ id: blocking.id, title: blocking.title, indexerName: blocking.indexer_name }}
+          onClose={() => setBlocking(null)}
+        />
+      ) : null}
     </Card>
   )
 }
@@ -302,81 +309,6 @@ function CandidateRow({ candidate: c, onBlock }: { candidate: APIWorkflowCandida
       </div>
       {c.exclusion ? <p className="mt-1 break-words text-xs text-bad">{translateDetail(c.exclusion.reason)}</p> : reasons ? <p className="mt-1 break-words text-xs text-text-2">{reasons}</p> : null}
     </li>
-  )
-}
-
-function BlockCandidateDialog({ workflowID, variant, candidate, onClose }: { workflowID: string; variant: string; candidate: APIWorkflowCandidate; onClose: () => void }) {
-  const queryClient = useQueryClient()
-  const toast = useToast()
-  const isSeason = variant.startsWith("season:")
-  const [scope, setScope] = useState<"native_release" | "pack_release">("native_release")
-  const [retention, setRetention] = useState<"30" | "90" | "">("90")
-  const [reason, setReason] = useState("")
-  const mutation = useMutation({
-    mutationFn: () => createReleaseBlock({
-      candidate_id: candidate.id,
-      scope,
-      reason: reason.trim(),
-      ...(retention ? { retention_days: Number(retention) as 30 | 90 } : {}),
-    }),
-    onSuccess: async () => {
-      toast("good", "Udgivelsen er blokeret. Du kan altid fjerne blokeringen under Kilder.")
-      onClose()
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["blocklist"] }),
-        queryClient.invalidateQueries({ queryKey: ["workflow", workflowID] }),
-        queryClient.invalidateQueries({ queryKey: ["workflow", workflowID, "candidates"] }),
-      ])
-    },
-    onError: (error) => toast("bad", errorMessage(error)),
-  })
-  const trimmed = reason.trim()
-  const valid = trimmed.length >= 3 && trimmed.length <= 500
-  const field = "mt-1 h-9 w-full rounded-lg border border-line bg-surface px-3 text-sm text-text"
-  return (
-    <Dialog
-      open
-      onClose={onClose}
-      title="Blokér udgivelse"
-      footer={(
-        <>
-          <Button variant="ghost" onClick={onClose}>Fortryd</Button>
-          <Button variant="primary" busy={mutation.isPending} disabled={!valid} onClick={() => mutation.mutate()}>Blokér</Button>
-        </>
-      )}
-    >
-      <div className="space-y-4">
-        <p className="break-all text-sm font-medium text-text">{candidate.title}</p>
-        {isSeason ? (
-          <label className="block text-sm">
-            Omfang
-            <select value={scope} onChange={(event) => setScope(event.target.value as "native_release" | "pack_release")} className={field}>
-              <option value="native_release">Kun denne udgivelse hos {candidate.indexer_name.replace(/\s*\{DK\}\s*/i, "")}</option>
-              <option value="pack_release">Hele sæsonpakken for denne sæson</option>
-            </select>
-          </label>
-        ) : null}
-        <label className="block text-sm">
-          Varighed
-          <select value={retention} onChange={(event) => setRetention(event.target.value as "30" | "90" | "")} className={field}>
-            <option value="30">30 dage</option>
-            <option value="90">90 dage</option>
-            <option value="">Uden udløb (fjernes manuelt)</option>
-          </select>
-        </label>
-        <label className="block text-sm">
-          Begrundelse
-          <input
-            type="text"
-            value={reason}
-            onChange={(event) => setReason(event.target.value)}
-            placeholder="Fx forkerte undertekster eller defekt lydspor"
-            className={field}
-          />
-          <span className="mt-1 block text-xs text-text-3">Mindst 3 tegn. Gemmes i blokeringslisten under Kilder.</span>
-        </label>
-      </div>
-    </Dialog>
   )
 }
 
