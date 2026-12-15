@@ -437,13 +437,29 @@ func (e *tmdbEpisode) aired() *airedEpisode {
 	return &airedEpisode{Season: e.Season, Episode: e.Episode, Name: strings.TrimSpace(e.Name), AirDate: e.AirDate, Overview: strings.TrimSpace(e.Overview)}
 }
 
+// snapshotIMDbID reports whether a snapshot id looks like an IMDb id ("tt"
+// followed by digits). Snapshot ids come from the owner's catalogs as-is and
+// are not necessarily full IMDb ids; imdbPattern stays the stricter check for
+// ids TMDB returns.
+func snapshotIMDbID(id string) bool {
+	if !strings.HasPrefix(id, "tt") || len(id) < 3 {
+		return false
+	}
+	for _, character := range id[2:] {
+		if character < '0' || character > '9' {
+			return false
+		}
+	}
+	return true
+}
+
 // fetchShowSchedule reads one show from TMDB. A show TMDB does not know
 // comes back empty without an error: it is an answer, checked again weekly.
 func (a *addon) fetchShowSchedule(ctx context.Context, id string, tmdbID int) (showSchedule, error) {
 	if tmdbID == 0 {
 		if rest, ok := strings.CutPrefix(id, tmdbIDPrefix); ok {
 			tmdbID, _ = strconv.Atoi(rest)
-		} else if imdbPattern.MatchString(id) {
+		} else if snapshotIMDbID(id) {
 			var found struct {
 				Shows []struct {
 					ID int `json:"id"`

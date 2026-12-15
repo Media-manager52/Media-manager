@@ -291,3 +291,109 @@ func TestEpisodeRefreshLogOmitsZeroFailures(t *testing.T) {
 		t.Fatalf("warnLine=%q", warnLine)
 	}
 }
+
+func fetchScheduleForTest(t *testing.T, body string) showSchedule {
+	t.Helper()
+	tmdb := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, body)
+	}))
+	defer tmdb.Close()
+	a := &addon{}
+	a.tmdb = newTMDBResolver(tmdb.URL, "token")
+	show, err := a.fetchShowSchedule(context.Background(), "tt1", 11)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return show
+}
+
+func checkAiredEpisode(t *testing.T, got, want *airedEpisode) {
+	t.Helper()
+	if want == nil {
+		if got != nil {
+			t.Fatalf("got %+v, want nil", got)
+		}
+		return
+	}
+	if got == nil || got.Season != want.Season || got.Episode != want.Episode || got.AirDate != want.AirDate {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+}
+
+func TestNextEpisodeGoesToNextSeason(t *testing.T) {
+	show := fetchScheduleForTest(t, `{"status":"Returning Series",
+		"last_episode_to_air":{"season_number":1,"episode_number":10,"name":"Finale","air_date":"2026-11-24"},
+		"next_episode_to_air":{"season_number":2,"episode_number":1,"name":"Premiere","air_date":"2026-12-08"}}`)
+	checkAiredEpisode(t, show.Last, &airedEpisode{Season: 1, Episode: 10, AirDate: "2026-11-24"})
+	checkAiredEpisode(t, show.Next, &airedEpisode{Season: 2, Episode: 1, AirDate: "2026-12-08"})
+
+	today := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	checkAiredEpisode(t, show.latest(today, false), &airedEpisode{Season: 1, Episode: 10, AirDate: "2026-11-24"})
+	checkAiredEpisode(t, show.upcoming(today, false), &airedEpisode{Season: 2, Episode: 1, AirDate: "2026-12-08"})
+
+	after := time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC)
+	checkAiredEpisode(t, show.latest(after, false), &airedEpisode{Season: 2, Episode: 1, AirDate: "2026-12-08"})
+	checkAiredEpisode(t, show.upcoming(after, false), nil)
+}
+
+func TestEpisodeExtractionSkipsSpecials(t *testing.T) {
+	cases := []struct {
+		name     string
+		body     string
+		wantLast *airedEpisode
+		wantNext *airedEpisode
+	}{
+		{
+			name: "special as next episode",
+			body: `{"status":"Returning Series",
+				"last_episode_to_air":{"season_number":2,"episode_number":5,"air_date":"2026-11-24"},
+				"next_episode_to_air":{"season_number":0,"episode_number":1,"air_date":"2026-12-01"}}`,
+			wantLast: &airedEpisode{Season: 2, Episode: 5, AirDate: "2026-11-24"},
+			wantNext: nil,
+		},
+		{
+			name: "special as last episode",
+			body: `{"status":"Returning Series",
+				"last_episode_to_air":{"season_number":0,"episode_number":1,"air_date":"2026-11-24"},
+				"next_episode_to_air":{"season_number":2,"episode_number":6,"air_date":"2026-12-01"}}`,
+			wantLast: nil,
+			wantNext: &airedEpisode{Season: 2, Episode: 6, AirDate: "2026-12-01"},
+		},
+	}
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			show := fetchScheduleForTest(t, tc.body)
+			checkAiredEpisode(t, show.Last, tc.wantLast)
+			checkAiredEpisode(t, show.Next, tc.wantNext)
+		})
+	}
+}
+
+func TestNextEpisodeMissingNumbers(t *testing.T) {
+	cases := []struct{ name, body string }{
+		{"no episode number", `{"status":"Returning Series",
+			"next_episode_to_air":{"season_number":2,"air_date":"2026-12-08"}}`},
+		{"episode zero", `{"status":"Returning Series",
+			"next_episode_to_air":{"season_number":2,"episode_number":0,"air_date":"2026-12-08"}}`},
+		{"no season number", `{"status":"Returning Series",
+			"next_episode_to_air":{"episode_number":1,"air_date":"2026-12-08"}}`},
+	}
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			show := fetchScheduleForTest(t, tc.body)
+			checkAiredEpisode(t, show.Next, nil)
+		})
+	}
+}
+
+func TestFinishedSeriesHasNoNextEpisode(t *testing.T) {
+	show := fetchScheduleForTest(t, `{"status":"Ended",
+		"last_episode_to_air":{"season_number":3,"episode_number":10,"air_date":"2026-06-01"},
+		"next_episode_to_air":null}`)
+	checkAiredEpisode(t, show.Next, nil)
+
+	today := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	checkAiredEpisode(t, show.upcoming(today, false), nil)
+}
