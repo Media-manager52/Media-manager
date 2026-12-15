@@ -101,3 +101,27 @@ func (b pgReleaseBanBackend) Add(ctx context.Context, ban stremio.ReleaseBan) er
 func (b pgReleaseBanBackend) Remove(ctx context.Context, key string) error {
 	return b.store.RemoveReleaseBan(ctx, key)
 }
+
+// pgMeasurementInsightsBackend reads measured upload statistics from
+// PostgreSQL for smarter exploring. The owner's Klargøring page reads the same
+// data directly from the store through the HTTP API.
+type pgMeasurementInsightsBackend struct{ store *postgres.Store }
+
+func newPGMeasurementInsightsBackend(store *postgres.Store) stremio.MeasurementInsightsBackend {
+	if store == nil {
+		return nil
+	}
+	return pgMeasurementInsightsBackend{store: store}
+}
+
+func (b pgMeasurementInsightsBackend) MeasurementInsights(ctx context.Context) (stremio.MeasurementInsights, error) {
+	insights, err := b.store.MeasurementInsights(ctx)
+	if err != nil {
+		return stremio.MeasurementInsights{}, err
+	}
+	out := stremio.MeasurementInsights{}
+	for _, group := range insights.Groups {
+		out.Groups = append(out.Groups, stremio.ReleaseGroupInsight{Name: group.Name, Measured: group.Measured, DanishAudio: group.DanishAudio})
+	}
+	return out, nil
+}

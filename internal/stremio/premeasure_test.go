@@ -936,13 +936,39 @@ func TestExploreRankSkipsKindsThatRarelyHaveDanishSpeech(t *testing.T) {
 		"Film.2019.1080p.Retail.WEB-DL-R": true,
 		"Film.2019.720p.HDTV-H":           true,
 	} {
-		if _, ok := exploreRank(usenetRelease{Title: title}); ok != want {
+		if _, ok := exploreRank(usenetRelease{Title: title}, nil); ok != want {
 			t.Errorf("%s: %v", title, ok)
 		}
 	}
-	retail, _ := exploreRank(usenetRelease{Title: "Film.2019.1080p.Retail.WEB-DL-R"})
-	bluray, _ := exploreRank(usenetRelease{Title: "Film.2019.1080p.BluRay.x264-B"})
+	retail, _ := exploreRank(usenetRelease{Title: "Film.2019.1080p.Retail.WEB-DL-R"}, nil)
+	bluray, _ := exploreRank(usenetRelease{Title: "Film.2019.1080p.BluRay.x264-B"}, nil)
 	if !lessKey(retail[:], bluray[:]) {
 		t.Error("retail is not tried before Blu-ray")
+	}
+}
+
+func TestExplorePrefersReleaseGroupsWithMeasuredDanishAudio(t *testing.T) {
+	groups := map[string]bool{"good": true}
+	good, _ := exploreRank(usenetRelease{Title: "Film.2019.1080p.WEB-DL-Good"}, groups)
+	plain, _ := exploreRank(usenetRelease{Title: "Film.2019.1080p.WEB-DL-Plain"}, groups)
+	retail, _ := exploreRank(usenetRelease{Title: "Film.2019.1080p.Retail.WEB-DL-Plain"}, groups)
+	if !lessKey(good[:], plain[:]) {
+		t.Error("a group with measured Danish audio is not tried before an equally ranked other")
+	}
+	if !lessKey(retail[:], good[:]) {
+		t.Error("a good group jumped ahead of a better-ranked kind")
+	}
+	a := newAddon(config{KidsMode: true, UsenetEnabled: true, UsenetStateDir: t.TempDir(), AddonToken: testToken}, nil, cinemeta{})
+	entries := []streamEntry{
+		{release: usenetRelease{ID: idWeb, Title: "Film.2019.1080p.WEB-DL-Plain", Indexer: "One"}},
+		{release: usenetRelease{ID: idBluRay, Title: "Film.2019.1080p.WEB-DL-Good", Indexer: "Two"}},
+	}
+	film := target{Kind: "movie", IMDb: "tt0000001"}
+	if next, ok := a.usenet.pickExploreCandidate(film, entries, map[string]bool{}); !ok || next.id != idWeb {
+		t.Fatalf("without group stats picked %+v ok=%v, want the first upload", next, ok)
+	}
+	a.usenet.exploreGroups = groups
+	if next, ok := a.usenet.pickExploreCandidate(film, entries, map[string]bool{}); !ok || next.id != idBluRay {
+		t.Fatalf("with group stats picked %+v ok=%v, want the measured group", next, ok)
 	}
 }

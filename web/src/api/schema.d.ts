@@ -2886,6 +2886,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/streaming/insights": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What measured uploads taught about Danish audio and subtitles per indexer, name hint and release group
+         * @description Learned from ffprobe measurements of real uploads (outcome measured). indexers: per indexer, measured uploads and how many had Danish audio or Danish subtitles. hints: the same counts per release-name hint (NORDiC, DANiSH, MULTi, DK, none; first match wins). groups: release groups of uploads without a Danish hint, with at least 2 measurements, at most 30, sorted by Danish-audio rate then count. Reads only; contacts no provider.
+         *
+         *     No state change and no provider contact. Always safe.
+         */
+        get: operations["streamingInsights"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/tasks": {
         parameters: {
             query?: never;
@@ -4023,6 +4045,12 @@ export interface components {
             next_read_at?: string;
             reads?: number;
         };
+        Postgres_IndexerInsight: {
+            danish_audio?: number;
+            danish_subtitles?: number;
+            measured?: number;
+            name?: string;
+        };
         Postgres_IndexerOutcomeCount: {
             count?: number;
             detail?: string;
@@ -4173,6 +4201,11 @@ export interface components {
             provider_episode_id?: string;
             title?: string;
         };
+        Postgres_MeasurementInsights: {
+            groups?: components["schemas"]["Postgres_ReleaseGroupInsight"][];
+            hints?: components["schemas"]["Postgres_NameHintInsight"][];
+            indexers?: components["schemas"]["Postgres_IndexerInsight"][];
+        };
         Postgres_MediaRelocation: {
             /** Format: uuid */
             media_id?: string;
@@ -4190,6 +4223,12 @@ export interface components {
             media_id?: string;
             missing?: number;
             root_ids?: string[];
+        };
+        Postgres_NameHintInsight: {
+            danish_audio?: number;
+            danish_subtitles?: number;
+            hint?: string;
+            measured?: number;
         };
         Postgres_OutboxTiming: {
             active_p50_ms?: number;
@@ -4309,6 +4348,11 @@ export interface components {
             verdict?: string;
             /** Format: uuid */
             workflow_id?: string;
+        };
+        Postgres_ReleaseGroupInsight: {
+            danish_audio?: number;
+            measured?: number;
+            name?: string;
         };
         Postgres_SearchRunIndexerOutcome: {
             /** Format: date-time */
@@ -10169,6 +10213,37 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Envelope"] & {
                         data?: components["schemas"]["Stremio_StreamingReadiness"][];
+                    };
+                };
+            };
+            /** @description Error with a stable code. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    streamingInsights: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. 202 means the work was queued; 204 means an idempotent no-op. */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"] & {
+                        data?: components["schemas"]["Postgres_MeasurementInsights"];
                     };
                 };
             };

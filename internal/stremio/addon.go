@@ -42,6 +42,9 @@ type addon struct {
 	live *liveProfile
 	// watchlist holds Min liste per person (nil without PostgreSQL).
 	watchlist WatchlistBackend
+	// insights reads measured upload statistics when wired by
+	// cmd/media-manager; nil keeps exploring unchanged.
+	insights MeasurementInsightsBackend
 	// catalogSet holds the curated catalog settings; SaveCatalogConfig
 	// swaps it when the owner saves new settings, without a restart.
 	catalogSet       atomic.Pointer[catalogSet]

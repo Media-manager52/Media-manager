@@ -79,6 +79,7 @@ type stremioBackends struct {
 	Support       stremio.SupportBackend
 	Watchlist     stremio.WatchlistBackend
 	ReleaseBans   stremio.ReleaseBanBackend
+	Insights      stremio.MeasurementInsightsBackend
 }
 
 // startStremioAddon runs the built-in addon on its own listener when
@@ -96,16 +97,17 @@ func startStremioAddon(ctx context.Context, api http.Handler, ownerToken, player
 		slog.Warn("secret encryption key is not configured; Stremio viewers remain in viewers.json instead of PostgreSQL")
 	}
 	addon, err := stremio.NewServer(ctx, stremio.Options{
-		Transport:            handlerTransport{handler: api},
-		Token:                token,
-		Secrets:              secrets,
-		ViewerBackend:        backends.Viewers,
-		PlaybackBackend:      backends.Playback,
-		SupportBackend:       backends.Support,
-		WatchlistBackend:     backends.Watchlist,
-		ReleaseBanBackend:    backends.ReleaseBans,
-		ReleaseHealthBackend: backends.ReleaseHealth,
-		LibraryBackend:       backends.Library,
+		Transport:                  handlerTransport{handler: api},
+		Token:                      token,
+		Secrets:                    secrets,
+		ViewerBackend:              backends.Viewers,
+		PlaybackBackend:            backends.Playback,
+		SupportBackend:             backends.Support,
+		WatchlistBackend:           backends.Watchlist,
+		ReleaseBanBackend:          backends.ReleaseBans,
+		ReleaseHealthBackend:       backends.ReleaseHealth,
+		LibraryBackend:             backends.Library,
+		MeasurementInsightsBackend: backends.Insights,
 	})
 	if err != nil {
 		return nil, func() {}, err

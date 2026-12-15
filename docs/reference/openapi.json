@@ -1954,6 +1954,23 @@
         },
         "type": "object"
       },
+      "Postgres_IndexerInsight": {
+        "properties": {
+          "danish_audio": {
+            "type": "integer"
+          },
+          "danish_subtitles": {
+            "type": "integer"
+          },
+          "measured": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "Postgres_IndexerOutcomeCount": {
         "properties": {
           "count": {
@@ -2348,6 +2365,29 @@
         },
         "type": "object"
       },
+      "Postgres_MeasurementInsights": {
+        "properties": {
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/Postgres_ReleaseGroupInsight"
+            },
+            "type": "array"
+          },
+          "hints": {
+            "items": {
+              "$ref": "#/components/schemas/Postgres_NameHintInsight"
+            },
+            "type": "array"
+          },
+          "indexers": {
+            "items": {
+              "$ref": "#/components/schemas/Postgres_IndexerInsight"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "Postgres_MediaRelocation": {
         "properties": {
           "media_id": {
@@ -2392,6 +2432,23 @@
               "type": "string"
             },
             "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "Postgres_NameHintInsight": {
+        "properties": {
+          "danish_audio": {
+            "type": "integer"
+          },
+          "danish_subtitles": {
+            "type": "integer"
+          },
+          "hint": {
+            "type": "string"
+          },
+          "measured": {
+            "type": "integer"
           }
         },
         "type": "object"
@@ -2703,6 +2760,20 @@
           },
           "workflow_id": {
             "format": "uuid",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Postgres_ReleaseGroupInsight": {
+        "properties": {
+          "danish_audio": {
+            "type": "integer"
+          },
+          "measured": {
+            "type": "integer"
+          },
+          "name": {
             "type": "string"
           }
         },
@@ -12800,6 +12871,52 @@
           }
         },
         "summary": "How ready each Nuvio/Stremio profile's catalog is to play at once, and its latest searches",
+        "tags": [
+          "system"
+        ],
+        "x-mm-auth": "owner",
+        "x-mm-effect": "read"
+      }
+    },
+    "/api/v1/system/streaming/insights": {
+      "get": {
+        "description": "Learned from ffprobe measurements of real uploads (outcome measured). indexers: per indexer, measured uploads and how many had Danish audio or Danish subtitles. hints: the same counts per release-name hint (NORDiC, DANiSH, MULTi, DK, none; first match wins). groups: release groups of uploads without a Danish hint, with at least 2 measurements, at most 30, sorted by Danish-audio rate then count. Reads only; contacts no provider.\n\nNo state change and no provider contact. Always safe.",
+        "operationId": "streamingInsights",
+        "responses": {
+          "2XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Postgres_MeasurementInsights"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success. 202 means the work was queued; 204 means an idempotent no-op."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error with a stable code."
+          }
+        },
+        "summary": "What measured uploads taught about Danish audio and subtitles per indexer, name hint and release group",
         "tags": [
           "system"
         ],

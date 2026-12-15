@@ -281,6 +281,19 @@ export function languageName(code: string | undefined): string {
   return languageNames[code.toLowerCase()] ?? code.toUpperCase()
 }
 
+const nameHintLabels: Record<string, string> = {
+  NORDiC: "NORDiC",
+  DANiSH: "DANiSH",
+  MULTi: "MULTi",
+  DK: "DK",
+  none: "Intet dansk mærke",
+}
+
+/** The release-name hint an insight row was classified into. */
+export function nameHintLabel(hint: string): string {
+  return nameHintLabels[hint] ?? hint
+}
+
 /**
  * Danish versions of the server's most common explanations. Anything not
  * listed is shown as the server wrote it, so no detail is ever lost.
