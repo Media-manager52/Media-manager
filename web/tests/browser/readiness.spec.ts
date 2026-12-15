@@ -63,6 +63,48 @@ test("Klargøring shows the live Playback Shield state", async ({ page }) => {
   await expect(page.getByText("Afspilningsskjold: slået fra")).toBeVisible()
 })
 
+test("Klargøring keeps indexer tables in their own scroll regions without page overflow", async ({ page }) => {
+  await mockApi(page)
+  await page.goto("/klargoering")
+  await expect(page.getByRole("heading", { level: 1, name: "Klargøring" })).toBeVisible()
+  await expect(page.getByRole("status")).toContainText("Afspilningsskjold: klar – ingen ser noget lige nu")
+  await expect(page.getByRole("heading", { name: "Indexer-indsigt" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Indexer-ROI" })).toBeVisible()
+  for (const name of ["Indexere", "Navnemærker", "Udgivergrupper uden dansk mærke", "Indexer-ROI"]) {
+    const region = page.getByRole("region", { name })
+    await expect(region).toBeVisible()
+    await expect(region.locator("table")).toBeVisible()
+    const metrics = await region.evaluate((element) => ({
+      overflowX: getComputedStyle(element).overflowX,
+      tabIndex: element.tabIndex,
+      right: element.getBoundingClientRect().right,
+      viewport: document.documentElement.clientWidth,
+    }))
+    expect(metrics.overflowX, `${name} has its own horizontal scroll region`).toMatch(/auto|scroll/)
+    expect(metrics.tabIndex, `${name} scroll region is keyboard reachable`).toBeGreaterThanOrEqual(0)
+    expect(metrics.right, `${name} region stays inside the screen`).toBeLessThanOrEqual(metrics.viewport + 1)
+  }
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+  expect(overflow, "no horizontal page scrolling").toBeLessThanOrEqual(1)
+})
+
+test("Klargøring shows a Danish message when its API calls fail", async ({ page }) => {
+  await mockApi(page)
+  await page.route(/\/api\/v1\/system\/streaming(\/insights|\/indexer-roi)?$/, (route) =>
+    route.fulfill({ status: 503, json: { error: { code: "database_error", message: "database unavailable" } } }))
+  await page.goto("/klargoering")
+  const alerts = page.getByRole("alert")
+  await expect(alerts).toHaveCount(3)
+  for (const alert of await alerts.all()) {
+    await expect(alert).toContainText("Kunne ikke hente data")
+    await expect(alert).toContainText("Media Manager kunne ikke læse eller gemme i databasen. Prøv igen om lidt.")
+    await expect(alert).not.toContainText("database unavailable")
+    await expect(alert.getByRole("button", { name: "Prøv igen" })).toBeVisible()
+  }
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+  expect(overflow, "no horizontal page scrolling").toBeLessThanOrEqual(1)
+})
+
 test("Klargøring shows Indexer-ROI with one plain verdict per indexer", async ({ page }) => {
   await mockApi(page)
   await page.route("**/api/v1/system/streaming/indexer-roi", (route) => route.fulfill({ json: { data: {

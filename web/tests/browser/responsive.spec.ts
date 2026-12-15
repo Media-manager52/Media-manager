@@ -334,6 +334,60 @@ test("Klargøring at phone size shows tables that scroll in place", async ({ pag
   await expectVisibleDarkContrast(page)
 })
 
+test("Klargøring at 390x844 scrolls each indexer table in its own region and shows the shield", async ({ page }) => {
+  await mockApi(page)
+  const longName = "UtroligtLangtIndexerNavnUdenMellemrumSomTvingerTabellenTilAtRulle"
+  await page.route("**/api/v1/system/streaming/insights", (route) => route.fulfill({ json: { data: {
+    indexers: [{ integration_id: "newznab-1", name: longName, measured: 10, danish_audio: 5, danish_subtitles: 4 }],
+    hints: [{ hint: longName, measured: 10, danish_audio: 5, danish_subtitles: 4 }],
+    groups: [{ name: longName, measured: 10, danish_audio: 5 }],
+  } } }))
+  await page.route("**/api/v1/system/streaming/indexer-roi", (route) => route.fulfill({ json: { data: {
+    window_days: 30,
+    indexers: [{ integration_id: "newznab-1", name: longName, kind: "newznab", enabled: true, ambiguous_name: false, verdict: "giver_meget", searches_30d: 42, api_limit: { used: 57, limit: 1000, window_seconds: 86400, from_indexer: true }, finished_uploads_30d: 5, measured_30d: 10, danish_audio_30d: 7, missing_articles_30d: 1, start_failures_30d: 2 }],
+  } } }))
+  await page.goto("/klargoering")
+  await expect(page.getByRole("heading", { level: 1, name: "Klargøring" })).toBeVisible()
+  await expect(page.getByRole("status")).toContainText("Afspilningsskjold: klar – ingen ser noget lige nu")
+  for (const name of ["Indexere", "Navnemærker", "Udgivergrupper uden dansk mærke", "Indexer-ROI"]) {
+    const region = page.getByRole("region", { name })
+    await expect(region).toBeVisible()
+    const metrics = await region.evaluate((element) => ({
+      overflowX: getComputedStyle(element).overflowX,
+      tabIndex: element.tabIndex,
+      clientWidth: element.clientWidth,
+      scrollWidth: element.scrollWidth,
+      right: element.getBoundingClientRect().right,
+      viewport: document.documentElement.clientWidth,
+    }))
+    expect(metrics.overflowX, `${name} has its own horizontal scroll region`).toBe("auto")
+    expect(metrics.tabIndex, `${name} scroll region is keyboard reachable`).toBeGreaterThanOrEqual(0)
+    expect(metrics.scrollWidth, `${name} overflows its region at 390px`).toBeGreaterThan(metrics.clientWidth)
+    expect(metrics.right, `${name} region stays inside the screen`).toBeLessThanOrEqual(metrics.viewport + 1)
+    const moved = await region.evaluate((element) => { element.scrollLeft = 80; return element.scrollLeft })
+    expect(moved, `${name} scrolls in place`).toBeGreaterThan(0)
+  }
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+  expect(overflow, "no horizontal page scrolling").toBeLessThanOrEqual(1)
+})
+
+test("Klargøring shows a Danish message when its API calls fail", async ({ page }) => {
+  await mockApi(page)
+  await page.route(/\/api\/v1\/system\/streaming(\/insights|\/indexer-roi)?$/, (route) =>
+    route.fulfill({ status: 503, json: { error: { code: "database_error", message: "database unavailable" } } }))
+  await page.goto("/klargoering")
+  const alerts = page.getByRole("alert")
+  await expect(alerts).toHaveCount(3)
+  for (const alert of await alerts.all()) {
+    await expect(alert).toContainText("Kunne ikke hente data")
+    await expect(alert).toContainText("Media Manager kunne ikke læse eller gemme i databasen. Prøv igen om lidt.")
+    await expect(alert).not.toContainText("database unavailable")
+  }
+  await expect(page.getByRole("button", { name: "Prøv igen" })).toHaveCount(3)
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+  expect(overflow, "no horizontal page scrolling").toBeLessThanOrEqual(1)
+})
+
 test("Fejlrapporter at phone size keeps long tickets and actions usable", async ({ page }) => {
   await mockApi(page)
   await page.route("**/api/v1/support/tickets**", (route) => route.fulfill({ json: { data: [openTicket] } }))
