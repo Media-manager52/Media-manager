@@ -353,6 +353,182 @@ func TestARefusedMDBListKeyStillBuildsTheTMDBCatalogsAndNeverReachesTheLog(t *te
 	}
 }
 
+func TestCatalogRefreshHoldsThePreviousSnapshotAndRecordsWhy(t *testing.T) {
+	defaults, next := fakeGenerator(t)
+	t.Setenv("STREMIO_CATALOG_DEFAULTS_DIR", defaults)
+	data := t.TempDir()
+	t.Setenv("STREMIO_DATA_DIR", data)
+	a := &addon{cfg: config{CatalogConfig: filepath.Join(data, "config", "catalogs.json"), CatalogSnapshot: filepath.Join(data, "catalog", "catalog-snapshot.json"), TMDBToken: "t"}}
+	script := filepath.Join(defaults, "gen_catalog_snapshot.py")
+	read := func() string { raw, _ := os.ReadFile(a.cfg.CatalogSnapshot); return string(raw) }
+	profile := func() CatalogProfile {
+		t.Helper()
+		profiles, err := (&Server{profiles: []*addon{a}}).CatalogProfiles(context.Background(), true)
+		if err != nil || len(profiles) != 1 {
+			t.Fatalf("catalog profiles = %+v, err = %v", profiles, err)
+		}
+		return profiles[0]
+	}
+
+	first := snapshotJSON(map[string]int{"a": 100, "b": 5})
+	os.WriteFile(next, []byte(first), 0o644)
+	a.refreshCatalog(context.Background(), script, Secrets{})
+	if read() != first || profile().Outcome != "installed" {
+		t.Fatalf("first refresh: snapshot %q outcome %q", read(), profile().Outcome)
+	}
+
+	// A failed run keeps the previous snapshot and records the failure.
+	os.Remove(next)
+	a.refreshCatalog(context.Background(), script, Secrets{})
+	if read() != first {
+		t.Fatal("a failed refresh replaced the live snapshot")
+	}
+	if got := profile(); got.Outcome != "failed" {
+		t.Fatalf("failed refresh outcome = %q", got.Outcome)
+	}
+	log, _ := os.ReadFile(filepath.Join(data, "catalog", "refresh.log"))
+	for _, want := range []string{"kataloggeneratoren fejlede", "beholder den nuværende udgave"} {
+		if !strings.Contains(string(log), want) {
+			t.Errorf("failure reason %q not recorded:\n%s", want, log)
+		}
+	}
+
+	// A row that shrinks drastically holds the previous snapshot and is recorded.
+	shrunk := snapshotJSON(map[string]int{"a": 10, "b": 5})
+	os.WriteFile(next, []byte(shrunk), 0o644)
+	a.refreshCatalog(context.Background(), script, Secrets{})
+	if read() != first {
+		t.Fatal("a drastically shrunk snapshot replaced the live one")
+	}
+	got := profile()
+	if got.Outcome != "held" || got.Shrunk["a"] != "100 → 10" {
+		t.Fatalf("shrunk refresh: outcome %q, shrunk %v", got.Outcome, got.Shrunk)
+	}
+	log, _ = os.ReadFile(filepath.Join(data, "catalog", "refresh.log"))
+	if !strings.Contains(string(log), "ADVARSEL: rækken a skrumpede 100 -> 10") || !strings.Contains(string(log), "mistede for meget") {
+		t.Fatalf("shrink reason not recorded:\n%s", log)
+	}
+
+	// A sane refresh replaces the held snapshot.
+	grown := snapshotJSON(map[string]int{"a": 110, "b": 5})
+	os.WriteFile(next, []byte(grown), 0o644)
+	a.refreshCatalog(context.Background(), script, Secrets{})
+	if read() != grown || profile().Outcome != "installed" {
+		t.Fatalf("successful refresh did not replace the snapshot: %q (%q)", read(), profile().Outcome)
+	}
+}
+
+func TestTwoCatalogRefreshesNeverRunAtTheSameTime(t *testing.T) {
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("python3 is not installed")
+	}
+	defaults := t.TempDir()
+	data := t.TempDir()
+	t.Setenv("STREMIO_CATALOG_DEFAULTS_DIR", defaults)
+	t.Setenv("STREMIO_DATA_DIR", data)
+	next := filepath.Join(t.TempDir(), "next.json")
+	good := snapshotJSON(map[string]int{"a": 30})
+	if err := os.WriteFile(next, []byte(good), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	liveDir := filepath.Join(data, "catalog")
+	started := filepath.Join(liveDir, "started")
+	release := filepath.Join(liveDir, "release")
+	script := filepath.Join(defaults, "gen_catalog_snapshot.py")
+	body := fmt.Sprintf(`import argparse, os, shutil, sys, time
+p = argparse.ArgumentParser()
+for flag in ("--config", "--out", "--availability-state", "--availability-state-out"):
+    p.add_argument(flag)
+a = p.parse_args()
+open(%q, "a").write("x\n")
+for _ in range(1000):
+    if os.path.exists(%q):
+        break
+    time.sleep(0.01)
+else:
+    sys.exit(2)
+shutil.copy(%q, a.out)
+`, started, release, next)
+	if err := os.WriteFile(script, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	defer os.WriteFile(release, []byte("1"), 0o644)
+
+	a := &addon{cfg: config{CatalogConfig: filepath.Join(data, "config", "catalogs.json"), CatalogSnapshot: filepath.Join(liveDir, "catalog-snapshot.json"), TMDBToken: "t"}}
+	firstDone := make(chan struct{})
+	go func() {
+		defer close(firstDone)
+		a.refreshCatalog(context.Background(), script, Secrets{})
+	}()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if raw, err := os.ReadFile(started); err == nil && len(raw) > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			os.WriteFile(release, []byte("1"), 0o644)
+			t.Fatal("the first refresh never started")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	secondDone := make(chan struct{})
+	go func() {
+		defer close(secondDone)
+		a.refreshCatalog(context.Background(), script, Secrets{})
+	}()
+	select {
+	case <-secondDone:
+	case <-time.After(3 * time.Second):
+		os.WriteFile(release, []byte("1"), 0o644)
+		t.Fatal("a second refresh ran while the first was still running")
+	}
+	os.WriteFile(release, []byte("1"), 0o644)
+	select {
+	case <-firstDone:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the first refresh did not finish")
+	}
+	raw, _ := os.ReadFile(started)
+	if runs := strings.Count(string(raw), "\n"); runs != 1 {
+		t.Fatalf("generator ran %d times, want once", runs)
+	}
+	if got, _ := os.ReadFile(a.cfg.CatalogSnapshot); string(got) != good {
+		t.Fatalf("installed snapshot = %q", got)
+	}
+}
+
+func TestCatalogNextNightAcrossDaylightSaving(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		now    time.Time
+		kids   bool
+		want   time.Time
+		offset time.Duration
+	}{
+		{
+			"spring forward overnight", time.Date(2026, 3, 28, 23, 0, 0, 0, copenhagen), false,
+			time.Date(2026, 3, 29, 3, 45, 0, 0, copenhagen), 3*time.Hour + 45*time.Minute,
+		},
+		{
+			"after spring refresh", time.Date(2026, 3, 29, 4, 20, 0, 0, copenhagen), true,
+			time.Date(2026, 3, 30, 4, 15, 0, 0, copenhagen), 23*time.Hour + 55*time.Minute,
+		},
+		{
+			"fall back overnight", time.Date(2026, 10, 24, 23, 0, 0, 0, copenhagen), false,
+			time.Date(2026, 10, 25, 3, 45, 0, 0, copenhagen), 5*time.Hour + 45*time.Minute,
+		},
+		{
+			"after fall refresh", time.Date(2026, 10, 25, 4, 20, 0, 0, copenhagen), true,
+			time.Date(2026, 10, 26, 4, 15, 0, 0, copenhagen), 23*time.Hour + 55*time.Minute,
+		},
+	} {
+		got := nextPremeasure(test.now, catalogRefreshAt(test.kids))
+		if !got.Equal(test.want) || got.Sub(test.now) != test.offset {
+			t.Errorf("%s: got %s (%s), want %s (%s)", test.name, got, got.Sub(test.now), test.want, test.offset)
+		}
+	}
+}
+
 func TestChangedSettingsMayShrinkTheCatalogs(t *testing.T) {
 	defaults, next := fakeGenerator(t)
 	t.Setenv("STREMIO_CATALOG_DEFAULTS_DIR", defaults)

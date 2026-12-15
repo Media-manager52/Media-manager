@@ -179,19 +179,22 @@ func (p *CatalogProfile) readLog(path string) error {
 			continue
 		}
 		switch {
-		case strings.HasPrefix(line, "installed "):
+		case strings.HasPrefix(line, "installed "), strings.HasPrefix(line, "installerede "):
 			p.Outcome = "installed"
-		case line == "unchanged":
+		case line == "unchanged", line == "uændret":
 			p.Outcome = "unchanged"
-		case strings.HasPrefix(line, "new snapshot lost too much"):
+		case strings.HasPrefix(line, "new snapshot lost too much"), strings.HasPrefix(line, "den nye udgave mistede for meget"):
 			p.Outcome = "held"
-		case strings.HasPrefix(line, "catalog build failed:"), strings.Contains(line, "keeping the current"), strings.HasPrefix(line, "no TMDB access token"):
+		case strings.HasPrefix(line, "catalog build failed:"), strings.HasPrefix(line, "katalogbyggeriet fejlede:"), strings.HasPrefix(line, "kataloggeneratoren fejlede:"), strings.Contains(line, "keeping the current"), strings.Contains(line, "beholder den nuværende"), strings.HasPrefix(line, "no TMDB access token"), strings.HasPrefix(line, "der er endnu ingen TMDB-adgangsnøgle"):
 			p.Outcome = "failed"
-		case strings.HasPrefix(line, "WARNING: row "):
-			var id string
-			var before, after int
-			if _, err := fmt.Sscanf(line, "WARNING: row %s shrank %d -> %d", &id, &before, &after); err == nil {
-				p.Shrunk[id] = fmt.Sprintf("%d → %d", before, after)
+		case strings.HasPrefix(line, "WARNING: row "), strings.HasPrefix(line, "ADVARSEL: rækken "):
+			for _, format := range []string{"WARNING: row %s shrank %d -> %d", "ADVARSEL: rækken %s skrumpede %d -> %d"} {
+				var id string
+				var before, after int
+				if _, err := fmt.Sscanf(line, format, &id, &before, &after); err == nil {
+					p.Shrunk[id] = fmt.Sprintf("%d → %d", before, after)
+					break
+				}
 			}
 		}
 	}
