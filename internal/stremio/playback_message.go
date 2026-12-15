@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"time"
 )
 
 // streamLimitMessage is the short Danish notice shown instead of the film.
@@ -37,6 +38,19 @@ func (tracker *playbackTracker) limitMessageFor(viewer requestViewer, info playb
 		return "", false
 	}
 	return streamLimitMessage(count), true
+}
+
+// recordLimitRefusal notes one refused viewer request for the owner notice.
+// Errors never change the player's response.
+func (tracker *playbackTracker) recordLimitRefusal(viewer requestViewer) {
+	if tracker == nil || tracker.refusals == nil || viewer.Name == "" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if err := tracker.refusals.RecordStreamLimitRefusal(ctx, viewer.Name, tracker.now()); err != nil {
+		logf("stream limit refusal: %v", err)
+	}
 }
 
 // viewerLimitMessage names the active screens for the message endpoint;

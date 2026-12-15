@@ -117,6 +117,7 @@ func (a *addon) streamLimitCard(r *http.Request, t target) (map[string]any, bool
 	if !blocked {
 		return nil, false
 	}
+	a.playback.recordLimitRefusal(viewer)
 	return map[string]any{
 		"name":          "Media Manager",
 		"title":         message,

@@ -154,6 +154,7 @@ func serve(store *postgres.Store) error {
 		ReleaseFailures: pgReleaseFailureBackend{store: store},
 		Insights:        newPGMeasurementInsightsBackend(store),
 		Sharing:         pgSharingBackend{store: store},
+		LimitRefusals:   pgLimitRefusalBackend{store: store},
 	}
 	serveErr := serveHTTP(api, ownerToken, playerToken, stremio.Secrets{TMDBToken: metadata.TMDB.AccessToken, MDBListKey: mdblistKey}, backends, stremioInfo, stopWorker)
 	stopWorker()

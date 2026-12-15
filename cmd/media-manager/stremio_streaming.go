@@ -197,3 +197,11 @@ func (b *pgReleaseHealthBackend) Upsert(ctx context.Context, entry stremio.Relea
 func (b *pgReleaseHealthBackend) Delete(ctx context.Context, profile, healthKey string) error {
 	return b.store.DeleteStreamReleaseHealth(ctx, profile, healthKey)
 }
+
+type pgLimitRefusalBackend struct {
+	store *postgres.Store
+}
+
+func (b pgLimitRefusalBackend) RecordStreamLimitRefusal(ctx context.Context, viewer string, at time.Time) error {
+	return b.store.RecordStreamLimitRefusal(ctx, viewer, at)
+}

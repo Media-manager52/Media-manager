@@ -22,6 +22,12 @@ type PlaybackBackend interface {
 	PruneHistory(ctx context.Context, keepAfter time.Time, maxRows int) error
 }
 
+// StreamLimitRefusalBackend records a viewer request refused by the
+// per-viewer concurrent stream limit so the owner notice can count them.
+type StreamLimitRefusalBackend interface {
+	RecordStreamLimitRefusal(ctx context.Context, viewer string, at time.Time) error
+}
+
 type playbackPersistOp struct {
 	upsert    *PlaybackSession
 	viewerID  string

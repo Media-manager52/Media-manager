@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -184,5 +185,75 @@ func TestGenerateMessageVideoIsAnMP4(t *testing.T) {
 	}
 	if len(raw) < 100 || len(raw) > messageVideoMaxBytes || string(raw[4:8]) != "ftyp" {
 		t.Fatalf("generated video has %d bytes and is not an MP4", len(raw))
+	}
+}
+
+type recordingLimitRefusals struct {
+	mu      sync.Mutex
+	viewers []string
+	at      []time.Time
+}
+
+func (r *recordingLimitRefusals) RecordStreamLimitRefusal(_ context.Context, viewer string, at time.Time) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.viewers = append(r.viewers, viewer)
+	r.at = append(r.at, at)
+	return nil
+}
+
+func (r *recordingLimitRefusals) count() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return len(r.viewers)
+}
+
+func TestStreamLimitRefusalIncrementsAggregateAndNormalPlaybackDoesNot(t *testing.T) {
+	now := time.Date(2026, 12, 15, 20, 0, 0, 0, time.UTC)
+	recorder := &recordingLimitRefusals{}
+	tracker := newPlaybackTracker("")
+	tracker.now = func() time.Time { return now }
+	tracker.refusals = recorder
+	viewer := requestViewer{Name: "Liv", Profile: "main", MaxConcurrentStreams: 1}
+	first := httptest.NewRequest(http.MethodGet, "/play/a/a.mkv", nil)
+	first.RemoteAddr = "198.51.100.30:1000"
+	keyA := playbackRequestKey(viewer, "play/a", first)
+	report, status := tracker.admit(keyA, viewer, playbackInfo{Kind: "movie", Title: "A", IMDb: "tt1"}, first, 0, nil)
+	if status != 0 {
+		t.Fatalf("normal playback refused: %d", status)
+	}
+	if recorder.count() != 0 {
+		t.Fatalf("normal playback recorded a refusal: %d", recorder.count())
+	}
+	report(5<<20, true)
+	// Range reads of the same stream stay allowed and are not refusals.
+	if _, status := tracker.admit(keyA, viewer, playbackInfo{Kind: "movie", Title: "A", IMDb: "tt1"}, first, 1024, nil); status != 0 || recorder.count() != 0 {
+		t.Fatalf("range request status=%d refusals=%d", status, recorder.count())
+	}
+
+	second := httptest.NewRequest(http.MethodGet, "/play/b/b.mkv", nil)
+	second.RemoteAddr = "198.51.100.31:2000"
+	keyB := playbackRequestKey(viewer, "play/b", second)
+	for i := 1; i <= 2; i++ {
+		_, status := tracker.admit(keyB, viewer, playbackInfo{Kind: "movie", Title: "B", IMDb: "tt2"}, second, 0, nil)
+		if status != http.StatusTooManyRequests {
+			t.Fatalf("refusal %d status = %d, want 429", i, status)
+		}
+		if recorder.count() != i {
+			t.Fatalf("refusals after %d refused request(s) = %d", i, recorder.count())
+		}
+	}
+	recorder.mu.Lock()
+	firstViewer, firstAt := recorder.viewers[0], recorder.at[0]
+	recorder.mu.Unlock()
+	if firstViewer != "Liv" || !firstAt.Equal(now) {
+		t.Fatalf("recorded = %q at %v, want Liv at %v", firstViewer, firstAt, now)
+	}
+	message, blocked := tracker.limitMessageFor(viewer, playbackInfo{Kind: "movie", Title: "C", IMDb: "tt3"}, clientAddress(second))
+	if !blocked || message != "Der ses allerede på 1 skærm" {
+		t.Fatalf("limit message = %q, %v", message, blocked)
+	}
+	if recorder.count() != 2 {
+		t.Fatalf("message lookup should not add a refusal: %d", recorder.count())
 	}
 }

@@ -22,3 +22,27 @@ test("owner notices are shown at the top of Oversigt in plain Danish", async ({ 
   await expect(page.getByText("Film har kun 7 % plads tilbage. Slet noget, du ikke behøver, eller flyt data til en større disk.")).toBeVisible()
   await expect(page.getByRole("link", { name: /Se mere/ }).first()).toHaveAttribute("href", "/system/server")
 })
+
+test("stream limit notice links to the setting and stays dismissed per browser", async ({ page }) => {
+  await mockApi(page)
+  await page.route("**/api/v1/notices", (route) => route.fulfill({ json: { data: {
+    checked_at: "2026-12-15T12:00:00Z",
+    notices: [
+      { code: "stream_limit_reached", level: "warning", title: "Grænsen for samtidige afspilninger blev nået", detail: "Der blev afvist 3 afspilninger i de sidste 24 timer, fordi grænsen for samtidige afspilninger blev nået (Liv). Gå til Indstillinger → Stremio og Nuvio for at ændre grænsen.", href: "/indstillinger/stremio" },
+    ],
+  } } }))
+  await page.goto("/")
+  const title = page.getByText("Grænsen for samtidige afspilninger blev nået", { exact: true })
+  await expect(title).toBeVisible()
+  await expect(page.getByText(/3 afspilninger/)).toBeVisible()
+  await expect(page.getByRole("link", { name: /Se mere/ })).toHaveAttribute("href", "/indstillinger/stremio")
+  await page.getByRole("link", { name: /Se mere/ }).click()
+  await expect(page).toHaveURL(/\/indstillinger\/stremio$/)
+  await expect(page.getByRole("heading", { name: "Indstillinger" })).toBeVisible()
+  await page.goBack()
+  await expect(title).toBeVisible()
+  await page.getByRole("button", { name: /Skjul/ }).click()
+  await expect(title).toHaveCount(0)
+  await page.reload()
+  await expect(title).toHaveCount(0)
+})

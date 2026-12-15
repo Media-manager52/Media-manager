@@ -82,6 +82,7 @@ type stremioBackends struct {
 	ReleaseFailures stremio.ReleaseFailureBackend
 	Insights        stremio.MeasurementInsightsBackend
 	Sharing         stremio.SharingBackend
+	LimitRefusals   stremio.StreamLimitRefusalBackend
 }
 
 // startStremioAddon runs the built-in addon on its own listener when
@@ -104,6 +105,7 @@ func startStremioAddon(ctx context.Context, api http.Handler, ownerToken, player
 		Secrets:                    secrets,
 		ViewerBackend:              backends.Viewers,
 		PlaybackBackend:            backends.Playback,
+		LimitRefusalBackend:        backends.LimitRefusals,
 		SupportBackend:             backends.Support,
 		WatchlistBackend:           backends.Watchlist,
 		ReleaseBanBackend:          backends.ReleaseBans,

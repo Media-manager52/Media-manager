@@ -162,6 +162,15 @@ func (s *Service) conditions(ctx context.Context, now time.Time) ([]Condition, e
 	}
 
 	if s.cfg.Store != nil && s.cfg.Store.Pool != nil {
+		refusals, err := s.cfg.Store.StreamLimitRefusalsSince(ctx, now.Add(-StreamLimitRefusalWindow))
+		if err != nil {
+			return nil, err
+		}
+		items := make([]StreamLimitRefusal, 0, len(refusals))
+		for _, refusal := range refusals {
+			items = append(items, StreamLimitRefusal{Viewer: refusal.Viewer, Count: refusal.Count})
+		}
+		add(StreamLimitCondition(items))
 		failures, err := s.cfg.Store.IndexerFailures(ctx)
 		if err != nil {
 			return nil, err

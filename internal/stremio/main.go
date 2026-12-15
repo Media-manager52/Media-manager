@@ -263,6 +263,8 @@ type Options struct {
 	// PlaybackBackend persists finished playback history in PostgreSQL when
 	// configured; when nil, playback-history.json is used.
 	PlaybackBackend PlaybackBackend
+	// LimitRefusalBackend records refusals of the per-viewer stream limit.
+	LimitRefusalBackend StreamLimitRefusalBackend
 	// SupportBackend stores problem reports from Min side.
 	SupportBackend SupportBackend
 	// WatchlistBackend stores Min liste per person.
@@ -541,6 +543,7 @@ func NewServer(ctx context.Context, options Options) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
+	tracker.refusals = options.LimitRefusalBackend
 	if err := tracker.configureSharing(ctx, options.SharingBackend); err != nil {
 		logf("sharing alerts: %v", err)
 	}

@@ -96,6 +96,7 @@ type playbackTracker struct {
 	path           string
 	now            func() time.Time
 	backend        PlaybackBackend
+	refusals       StreamLimitRefusalBackend
 	writer         *playbackPersistQueue
 	shieldDisabled atomic.Bool
 	shield         playbackShieldGate
@@ -236,6 +237,9 @@ func (tracker *playbackTracker) admit(key string, viewer requestViewer, info pla
 	if status != 0 {
 		tracker.mu.Unlock()
 		tracker.writeHistory(write)
+		if status == http.StatusTooManyRequests {
+			tracker.recordLimitRefusal(viewer)
+		}
 		return nil, status
 	}
 	unregister := tracker.registerCancelLocked(key, stop)

@@ -192,3 +192,42 @@ func CatalogOutcome(logLines []string) string {
 	}
 	return outcome
 }
+
+// StreamLimitRefusal is one viewer's refusal count in the last 24 hours.
+type StreamLimitRefusal struct {
+	Viewer string
+	Count  int
+}
+
+// StreamLimitRefusalWindow is how far back refusals are counted.
+const StreamLimitRefusalWindow = 24 * time.Hour
+
+// StreamLimitCondition reports that a viewer request was refused by the
+// per-viewer concurrent stream limit, with the number of refusals in the last
+// 24 hours and who hit the limit.
+func StreamLimitCondition(refusals []StreamLimitRefusal) (Condition, bool) {
+	total := 0
+	names := []string{}
+	for _, item := range refusals {
+		if item.Viewer == "" || item.Count <= 0 {
+			continue
+		}
+		total += item.Count
+		names = append(names, item.Viewer)
+	}
+	if total == 0 {
+		return Condition{}, false
+	}
+	countText := fmt.Sprintf("%d afspilninger", total)
+	if total == 1 {
+		countText = "1 afspilning"
+	}
+	who := strings.Join(names, ", ")
+	if len(names) > 1 {
+		who = strings.Join(names[:len(names)-1], ", ") + " og " + names[len(names)-1]
+	}
+	return condition("stream_limit_reached", "limit", LevelWarning,
+		"Grænsen for samtidige afspilninger blev nået",
+		fmt.Sprintf("Der blev afvist %s i de sidste 24 timer, fordi grænsen for samtidige afspilninger blev nået (%s). Gå til Indstillinger → Stremio og Nuvio for at ændre grænsen.", countText, who),
+		"/indstillinger/stremio"), true
+}

@@ -68,3 +68,53 @@ func (store *Notices) ClaimOwnerNoticeSend(ctx context.Context, noticeKey, day s
 	}
 	return true, nil
 }
+
+// StreamLimitRefusal is the number of viewer requests refused by the
+// per-viewer concurrent stream limit within the queried window.
+type StreamLimitRefusal struct {
+	Viewer string
+	Count  int
+}
+
+// RecordStreamLimitRefusal increments the per-viewer counter for the minute
+// containing at. Old buckets are removed so the table stays small.
+func (store *Notices) RecordStreamLimitRefusal(ctx context.Context, viewer string, at time.Time) error {
+	if viewer == "" {
+		return nil
+	}
+	bucket := at.UTC().Truncate(time.Minute)
+	if _, err := store.Pool.Exec(ctx, `INSERT INTO stream_limit_refusals(viewer_name,bucket_start,refusals)
+		VALUES($1,$2,1)
+		ON CONFLICT(viewer_name,bucket_start) DO UPDATE SET refusals=stream_limit_refusals.refusals+1`, viewer, bucket); err != nil {
+		return err
+	}
+	_, err := store.Pool.Exec(ctx, `DELETE FROM stream_limit_refusals WHERE bucket_start < $1`, at.UTC().Add(-48*time.Hour))
+	return err
+}
+
+// StreamLimitRefusalsSince sums the refusals per viewer from since and later,
+// ordered by viewer name.
+func (store *Notices) StreamLimitRefusalsSince(ctx context.Context, since time.Time) ([]StreamLimitRefusal, error) {
+	rows, err := store.Pool.Query(ctx, `SELECT viewer_name,COALESCE(SUM(refusals),0)::bigint
+		FROM stream_limit_refusals
+		WHERE bucket_start > $1
+		GROUP BY viewer_name
+		ORDER BY viewer_name`, since.UTC().Truncate(time.Minute))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := []StreamLimitRefusal{}
+	for rows.Next() {
+		var item StreamLimitRefusal
+		var count int64
+		if err := rows.Scan(&item.Viewer, &count); err != nil {
+			return nil, err
+		}
+		item.Count = int(count)
+		if item.Count > 0 {
+			result = append(result, item)
+		}
+	}
+	return result, rows.Err()
+}
