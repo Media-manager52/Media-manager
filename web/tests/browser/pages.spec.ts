@@ -9,6 +9,8 @@ const pages: Array<[string, string]> = [
   ["/kataloger", "Kataloger"],
   ["/handling", "Kræver handling"],
   ["/bibliotek", "Bibliotek"],
+  ["/bibliotek?type=film", "Film"],
+  ["/bibliotek?type=serier", "Serier"],
   ["/bibliotek/mangler", "Find manglende"],
   ["/bibliotek/mangler?vis=aeldre", "Find manglende"],
   ["/bibliotek/mangler?vis=film", "Find manglende"],
@@ -28,6 +30,7 @@ const pages: Array<[string, string]> = [
   ["/indstillinger/notifikationer", "Indstillinger"],
   ["/indstillinger/forbindelser", "Indstillinger"],
   ["/indstillinger/usenet-servere", "Indstillinger"],
+  ["/indstillinger/stremio", "Indstillinger"],
   ["/indstillinger/overtag", "Indstillinger"],
   ["/kom-i-gang", "Kom i gang"],
   ["/system", "System"],
@@ -38,6 +41,7 @@ const pages: Array<[string, string]> = [
   ["/system/aktivitet", "System"],
   ["/system/server", "System"],
   ["/system/opgaver", "System"],
+  ["/system/papirkurv", "System"],
   ["/bibliotek/filer", "Filer"],
   ["/bibliotek/samlinger", "Titelsamlinger"],
   ["/system/log", "System"],
@@ -52,6 +56,9 @@ for (const [path, heading] of pages) {
   test(`${path} renders without errors or accessibility violations`, async ({ page }) => {
     const errors: string[] = []
     page.on("pageerror", (error) => errors.push(error.message))
+    page.on("console", (message) => {
+      if (message.type() === "error") errors.push(`${message.text()} ${message.location().url}`.trim())
+    })
     await mockApi(page)
     await page.goto(path)
     await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible()
@@ -64,6 +71,42 @@ for (const [path, heading] of pages) {
     expect(serious.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(", ")}`)).toEqual([])
   })
 }
+
+test("every owner page in the sidebar can be opened from the menu", async ({ page }) => {
+  test.skip(test.info().project.name !== "desktop", "the sidebar is shown only on desktop")
+  await mockApi(page)
+  await page.goto("/")
+  const menu = page.getByRole("navigation", { name: "Hovedmenu" })
+  const destinations: Array<[string, string, string]> = [
+    ["/", "/", "Oversigt"],
+    ["/afspilning", "/afspilning", "Afspilning"],
+    ["/fejlrapporter", "/fejlrapporter", "Fejlrapporter"],
+    ["/kataloger", "/kataloger", "Kataloger"],
+    ["/klargoering", "/klargoering", "Klargøring"],
+    ["/bibliotek", "/bibliotek", "Bibliotek"],
+    ["/bibliotek?type=film", "/bibliotek", "Film"],
+    ["/bibliotek?type=serier", "/bibliotek", "Serier"],
+    ["/bibliotek/mangler", "/bibliotek/mangler", "Find manglende"],
+    ["/bibliotek/filer", "/bibliotek/filer", "Filer"],
+    ["/bibliotek/samlinger", "/bibliotek/samlinger", "Titelsamlinger"],
+    ["/tilfoej", "/tilfoej", "Tilføj film eller serie"],
+    ["/kalender", "/kalender", "Kalender"],
+    ["/handling", "/handling", "Kræver handling"],
+    ["/anmodninger", "/anmodninger", "Anmodninger"],
+    ["/arbejde", "/arbejde", "Arbejde"],
+    ["/lister", "/lister", "Lister"],
+    ["/fejl", "/fejl", "Fejllog"],
+    ["/kilder", "/kilder", "Kilder"],
+    ["/indstillinger", "/indstillinger/profiler", "Indstillinger"],
+    ["/system", "/system", "System"],
+    ["/kom-i-gang", "/kom-i-gang", "Kom i gang"],
+  ]
+  for (const [href, pathname, heading] of destinations) {
+    await menu.locator(`a[href="${href}"]`).click()
+    await expect(page).toHaveURL((url) => url.pathname === pathname && (href.includes("?") ? url.search === href.slice(href.indexOf("?")) : url.search === ""))
+    await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible()
+  }
+})
 
 test("old English addresses still land on the new pages", async ({ page }) => {
   await mockApi(page)

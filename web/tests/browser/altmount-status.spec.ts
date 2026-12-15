@@ -47,7 +47,7 @@ test("Ret Plex shows what changes and fixes Plex with a Cosmos token that is not
   await expect(page.getByText("Cosmos-nøglen er ikke gemt. Du kan slette den i Cosmos nu.")).toBeVisible()
   const sent = writes.filter((write) => write.path === "/api/v1/setup/plex-access")
   expect(sent.map((write) => (write.body as { apply: boolean }).apply)).toEqual([false, true])
-  expect(sent[1].body).toMatchObject({ cosmos_api_key: "cosmos-token-1", cosmos_host: "127.0.0.1:4174" })
+  expect(sent[1].body).toMatchObject({ cosmos_api_key: "cosmos-token-1", cosmos_host: new URL(page.url()).host })
 })
 
 test("a normal AltMount can switch to Media Manager's build with a Cosmos token that is not kept", async ({ page }) => {
@@ -66,5 +66,5 @@ test("a normal AltMount can switch to Media Manager's build with a Cosmos token 
   await expect(page.getByText("Cosmos-nøglen er ikke gemt. Du kan slette den i Cosmos nu.")).toBeVisible()
   const sent = writes.filter((write) => write.path === "/api/v1/system/altmount/switch")
   expect(sent.map((write) => (write.body as { apply: boolean }).apply)).toEqual([false, true])
-  expect(sent[1].body).toMatchObject({ cosmos_api_key: "cosmos-token-2", cosmos_host: "127.0.0.1:4174" })
+  expect(sent[1].body).toMatchObject({ cosmos_api_key: "cosmos-token-2", cosmos_host: new URL(page.url()).host })
 })

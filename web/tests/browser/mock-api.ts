@@ -51,6 +51,7 @@ const media = [
 const routes: Array<[RegExp, (url: URL) => unknown]> = [
   [/^\/api\/v1\/dashboard$/, () => ({ counts: { movies: 1, series: 1, active_workflows: 1, needs_attention: 1, current_files: 3, recycle_entries: 0, pending_events: 2 }, recent_workflows: [attentionWorkflow, seasonWorkflow], recent_activity: [], generated_at: now })],
   [/^\/api\/v1\/workflows$/, (url) => (url.searchParams.get("attention") === "true" || url.searchParams.get("state") === "needs_attention" ? [attentionWorkflow] : url.searchParams.get("state") === "plex_confirmed" ? [seasonWorkflow] : [])],
+  [/^\/api\/v1\/acquisition-verifications$/, () => []],
   [/^\/api\/v1\/workflows\/[0-9a-f-]+\/searches$/, () => [{ id: "run-1", mode: "targeted", state: "complete", started_at: now, completed_at: now, new_candidates: 2, indexers: [{ indexer_id: ids.indexer, indexer_name: "TestIndexer {DK}", indexer_kind: "newznab", state: "succeeded" }] }]],
   [/^\/api\/v1\/workflows\/[0-9a-f-]+\/candidates$/, () => [{ id: "cand-1", title: "Testfilmen.2024.DANiSH.1080p.WEB-DL", indexer_id: ids.indexer, indexer_name: "TestIndexer", indexer_kind: "newznab", size_bytes: 4_000_000_000, attempted: true, decision: { verdict: "eligible", score: 41000 } }]],
   [/^\/api\/v1\/workflows\/[0-9a-f-]+$/, (url) => (url.pathname.endsWith(ids.season) ? seasonWorkflow : attentionWorkflow)],
@@ -101,6 +102,8 @@ const routes: Array<[RegExp, (url: URL) => unknown]> = [
     ],
   })],
   [/^\/api\/v1\/settings\/modules$/, () => ({ plex_library: true })],
+  [/^\/api\/v1\/settings\/stremio$/, () => ({ enabled: true, shared_links_enabled: true, version: "test", manifest_url: "https://stremio.example.test/t/manifest.json", kids_manifest_url: "https://stremio.example.test/k/manifest.json" })],
+  [/^\/api\/v1\/settings\/stremio\/viewers$/, () => []],
   [/^\/api\/v1\/system\/catalogs$/, () => [{ profile: "kids", mdblist: false, outcome: "held", running: false, last_attempt: now, snapshot_at: now, next_night: now, log: ["unchanged"], shrunk: { films: "40 → 1" }, rows: [{ id: "films", name: "Ugens film", library: "Børnefilm", title_count: 1, titles: [] }] }]],
   [/^\/api\/v1\/system\/catalogs\/kids\/rows\/films$/, () => ({ id: "films", name: "Ugens film", library: "Børnefilm", title_count: 1, titles: [{ name: "Prøvefilmen", year: "2025", poster: "" }] })],
   [/^\/api\/v1\/system\/playback$/, () => ({ live: [], history: [], shield: { enabled: true, active: false, live_streams: 0 } })],
@@ -248,7 +251,10 @@ const routes: Array<[RegExp, (url: URL) => unknown]> = [
   ] })],
   [/^\/api\/v1\/setup\/plex\/login\/login1$/, () => ({ state: "approved", servers: [{ id: "machine-1", name: "Hjemme", owned: true, recommended: "http://plex:32400", addresses: [{ uri: "http://plex:32400", local: true, relay: false, reachable: true }, { uri: "https://10-0-0-5.abc.plex.direct:32400", local: true, relay: false, reachable: true }] }] })],
   [/^\/api\/v1\/backups$/, () => ({ configured: true, format: "mmbackup", restore_verification: "isolated", automatic_deletion: false, production_restore: false, offsite: { configured: false, kind: "", prefix: "" }, records: [{ id: "b1", state: "verified", format: "mmbackup", size_bytes: 1_000_000, attempts: 1, created_at: now, completed_at: now }] })],
+  [/^\/api\/v1\/recycle$/, () => []],
   [/^\/api\/v1\/repairs$/, () => []],
+  [/^\/api\/v1\/collections$/, () => []],
+  [/^\/api\/v1\/adoption$/, () => []],
   [/^\/api\/v1\/activity$/, () => [{ id: "act-1", kind: "audit", actor: "owner", action: "workflow.search_requested", aggregate_type: "workflow", aggregate_id: ids.attention, detail: {}, occurred_at: now }]],
   [/^\/api\/v1\/import-lists$/, () => [{
     id: "44444444-4444-4444-8444-444444444444", name: "Danske favoritter", provider: "mdblist", enabled: true,
