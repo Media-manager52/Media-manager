@@ -4681,6 +4681,17 @@
         },
         "type": "object"
       },
+      "Stremio_PremeasureTonightResult": {
+        "properties": {
+          "queued": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "Stremio_ProfileLiveSettings": {
         "properties": {
           "measure_on_open": {
@@ -14348,6 +14359,52 @@
           }
         },
         "summary": "Premeasure one missing catalog title now",
+        "tags": [
+          "system"
+        ],
+        "x-mm-auth": "owner",
+        "x-mm-effect": "provider"
+      }
+    },
+    "/api/v1/system/streaming/premeasure/tonight": {
+      "post": {
+        "description": "Queues only the episodes airing today in Europe/Copenhagen for series on the family's watchlist profiles, reusing the nightly premeasure path with its search pacing, indexer reserve and remaining explore budget. Returns queued with the title count, already_ready when nothing needs work, or waiting_for_shield without starting work while the Playback Shield is active. A second trigger within a minute returns rate_limited without queuing duplicate work. 409 premeasure_busy while a nightly run or another premeasure holds the gate.\n\nSends or queues requests to indexers, Seerr, Plex or metadata services; can spend provider budget.",
+        "operationId": "premeasureTonight",
+        "responses": {
+          "2XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Stremio_PremeasureTonightResult"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success. 202 means the work was queued; 204 means an idempotent no-op."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error with a stable code."
+          }
+        },
+        "summary": "Queue tonight's airing watchlist episodes for premeasure now",
         "tags": [
           "system"
         ],

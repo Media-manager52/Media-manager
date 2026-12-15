@@ -3150,6 +3150,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/streaming/premeasure/tonight": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Queue tonight's airing watchlist episodes for premeasure now
+         * @description Queues only the episodes airing today in Europe/Copenhagen for series on the family's watchlist profiles, reusing the nightly premeasure path with its search pacing, indexer reserve and remaining explore budget. Returns queued with the title count, already_ready when nothing needs work, or waiting_for_shield without starting work while the Playback Shield is active. A second trigger within a minute returns rate_limited without queuing duplicate work. 409 premeasure_busy while a nightly run or another premeasure holds the gate.
+         *
+         *     Sends or queues requests to indexers, Seerr, Plex or metadata services; can spend provider budget.
+         */
+        post: operations["premeasureTonight"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/tasks": {
         parameters: {
             query?: never;
@@ -5245,6 +5267,10 @@ export interface components {
             /** Format: date-time */
             started?: string;
             total?: number;
+        };
+        Stremio_PremeasureTonightResult: {
+            queued?: number;
+            status?: string;
         };
         Stremio_ProfileLiveSettings: {
             measure_on_open?: boolean;
@@ -11114,6 +11140,37 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Envelope"] & {
                         data?: components["schemas"]["Stremio_PremeasureRetryResult"];
+                    };
+                };
+            };
+            /** @description Error with a stable code. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    premeasureTonight: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. 202 means the work was queued; 204 means an idempotent no-op. */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"] & {
+                        data?: components["schemas"]["Stremio_PremeasureTonightResult"];
                     };
                 };
             };

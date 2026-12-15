@@ -1,19 +1,28 @@
-import { useQuery } from "@tanstack/react-query"
+import { useMutation, useQuery } from "@tanstack/react-query"
 import { CalendarDays } from "lucide-react"
 import { useState } from "react"
 import { Link } from "react-router"
 
-import { loadCalendar, type APICalendarEntry } from "@/api/client"
+import { loadCalendar, premeasureTonight, type APICalendarEntry } from "@/api/client"
 import { CardGridSkeleton } from "@/components/media-card"
 import { sizedArtwork } from "@/components/poster"
 import { Badge, Button, Card, Dot, Empty, ErrorBox, PageHeader, SearchField, Segmented } from "@/components/ui"
 import { formatWeekday, pluralize } from "@/format"
-import { stateLabel, stateTone } from "@/i18n"
+import { errorMessage, premeasureTonightResultText, stateLabel, stateTone } from "@/i18n"
 import { groupCalendarDay, type CalendarGroup } from "@/lib/calendar-groups"
 import { titleHref } from "@/lib/links"
 
 function localDay(value: string | undefined): string {
   return (value ?? "").slice(0, 10)
+}
+
+const copenhagenDateFormat = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Copenhagen", year: "numeric", month: "2-digit", day: "2-digit" })
+
+/** Today's date in Europe/Copenhagen as YYYY-MM-DD. */
+export function copenhagenDay(now = new Date()): string {
+  const parts = copenhagenDateFormat.formatToParts(now)
+  const part = (type: string) => parts.find((entry) => entry.type === type)?.value ?? ""
+  return `${part("year")}-${part("month")}-${part("day")}`
 }
 
 type CalendarView = "alle" | "kommer" | "seneste"
@@ -22,8 +31,8 @@ export function CalendarPage() {
   const query = useQuery({ queryKey: ["calendar"], queryFn: ({ signal }) => loadCalendar(signal) })
   const [view, setView] = useState<CalendarView>("alle")
   const [search, setSearch] = useState("")
-  const today = new Date()
-  const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`
+  const tonight = useMutation({ mutationFn: () => premeasureTonight() })
+  const todayKey = copenhagenDay()
   const yesterdayKey = shiftDay(todayKey, -1)
   const tomorrowKey = shiftDay(todayKey, 1)
   const minDay = shiftDay(todayKey, -7)
@@ -42,12 +51,27 @@ export function CalendarPage() {
     groups.set(key, [...(groups.get(key) ?? []), entry])
   }
   const hasFilters = view !== "alle" || needle.length > 0
+  const hasTonight = (query.data ?? []).some((entry) => localDay(entry.air_date) === todayKey)
+  const noTonight = !query.isPending && !query.error && !hasTonight
   return (
     <>
       <PageHeader
         title="Kalender"
         description="Afsnit fra den seneste uge og dem, der kommer. Media Manager søger automatisk, når de er sendt."
-        actions={inWindow.length > 0 ? <SearchField value={search} onChange={setSearch} placeholder="Søg i serier" label="Søg i kalenderen" /> : undefined}
+        actions={
+          <>
+            {inWindow.length > 0 ? <SearchField value={search} onChange={setSearch} placeholder="Søg i serier" label="Søg i kalenderen" /> : null}
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="primary" busy={tonight.isPending} disabled={!hasTonight || query.isPending} aria-describedby={noTonight ? "tonight-empty" : undefined} onClick={() => tonight.mutate()}>
+                Klargør til i aften
+              </Button>
+              {noTonight ? <span id="tonight-empty" className="text-sm text-text-3">Der er ingen afsnit i aften.</span> : null}
+              {tonight.isPending ? <span role="status" className="text-sm text-text-2">Klargør til i aften …</span> : null}
+              {tonight.data ? <span role="status" className="text-sm text-text-2">{premeasureTonightResultText(tonight.data)}</span> : null}
+              {tonight.error ? <span role="alert" className="text-sm text-bad">{errorMessage(tonight.error)}</span> : null}
+            </div>
+          </>
+        }
       />
       {inWindow.length > 0 ? (
         <div className="mb-5 flex flex-wrap items-center gap-3">

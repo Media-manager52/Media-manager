@@ -27,6 +27,8 @@ type fakeStremioControl struct {
 	retryInput    stremio.PremeasureRetryInput
 	retryResult   stremio.PremeasureRetryResult
 	retryErr      error
+	tonightResult stremio.PremeasureTonightResult
+	tonightErr    error
 }
 
 func (f *fakeStremioControl) Playback(liveOnly bool) ([]stremio.PlaybackSession, []stremio.PlaybackSession) {
@@ -57,6 +59,10 @@ func (f *fakeStremioControl) Readiness() []stremio.StreamingReadiness { return n
 func (f *fakeStremioControl) RetryPremeasure(_ context.Context, input stremio.PremeasureRetryInput) (stremio.PremeasureRetryResult, error) {
 	f.retryInput = input
 	return f.retryResult, f.retryErr
+}
+
+func (f *fakeStremioControl) PremeasureTonight(context.Context) (stremio.PremeasureTonightResult, error) {
+	return f.tonightResult, f.tonightErr
 }
 
 func (f *fakeStremioControl) LiveSettings() stremio.LiveSettings {
@@ -480,5 +486,35 @@ func TestRetryPremeasureRouteIsOwnerOnlyAndMapsRefusals(t *testing.T) {
 	}
 	if rec := call(owner, `{}`); rec.Code != http.StatusBadRequest {
 		t.Fatalf("empty body status=%d", rec.Code)
+	}
+}
+
+func TestPremeasureTonightRouteIsOwnerOnlyAndMapsRefusals(t *testing.T) {
+	owner := strings.Repeat("o", 32)
+	server, err := New(Config{OwnerToken: owner, Version: "test"}, &postgres.Store{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctrl := &fakeStremioControl{tonightResult: stremio.PremeasureTonightResult{Status: stremio.PremeasureTonightQueued, Queued: 2}}
+	server.SetStremio(ctrl)
+	call := func(token string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest("POST", "/api/v1/system/streaming/premeasure/tonight", nil)
+		req.Header.Set("Sec-Fetch-Site", "same-origin")
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		rec := httptest.NewRecorder()
+		server.Handler().ServeHTTP(rec, req)
+		return rec
+	}
+	if rec := call(""); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("anonymous tonight status=%d", rec.Code)
+	}
+	if rec := call(owner); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"status":"queued"`) || !strings.Contains(rec.Body.String(), `"queued":2`) {
+		t.Fatalf("tonight status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	ctrl.tonightErr = stremio.ErrPremeasureBusy
+	if rec := call(owner); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "premeasure_busy") {
+		t.Fatalf("busy tonight status=%d body=%s", rec.Code, rec.Body.String())
 	}
 }

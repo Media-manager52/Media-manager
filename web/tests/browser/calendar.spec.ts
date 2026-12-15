@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright"
 import { expect, test, type Page } from "@playwright/test"
 
 import { ids, mockApi, recentDay, type MockCalendarEntry } from "./mock-api"
@@ -69,8 +70,44 @@ test("an episode without air time is left out while dated episodes still show", 
   expect(errors).toEqual([])
 })
 
+test("Klargør til i aften is disabled with a Danish explanation when nothing airs tonight", async ({ page }) => {
+  await mockApi(page, { calendar: [
+    episode({ episode: 1, episode_title: "I morgen afsnit", air_date: recentDay(1) }),
+    episode({ episode: 2, episode_title: "Senere afsnit", air_date: recentDay(3) }),
+  ] })
+  await page.goto("/kalender")
+  const button = page.getByRole("button", { name: "Klargør til i aften" })
+  await expect(button).toBeDisabled()
+  await expect(page.getByText("Der er ingen afsnit i aften.")).toBeVisible()
+  expect(await page.getByRole("status").count()).toBe(0)
+})
+
 test.describe("phone 390x844", () => {
   test.use({ viewport: { width: 390, height: 844 } })
+
+  test("Klargør til i aften shows busy then a plain-Danish result and passes axe", async ({ page }) => {
+    await mockApi(page, { calendar: entries })
+    let finish!: () => void
+    const gate = new Promise<void>((resolve) => { finish = resolve })
+    await page.route("**/api/v1/system/streaming/premeasure/tonight", async (route) => {
+      await gate
+      await route.fulfill({ json: { data: { status: "queued", queued: 2 } } })
+    })
+    await page.goto("/kalender")
+    const button = page.getByRole("button", { name: "Klargør til i aften" })
+    await expect(button).toBeEnabled()
+    await button.click()
+    await expect(button).toBeDisabled()
+    await expect(page.getByRole("status")).toContainText("Klargør til i aften")
+    const axeBusy = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze()
+    expect(axeBusy.violations).toEqual([])
+    finish()
+    await expect(page.getByRole("status")).toContainText("2 titler sat i gang")
+    await expect(button).toBeEnabled()
+    await expectNoHorizontalScroll(page)
+    const axeDone = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze()
+    expect(axeDone.violations).toEqual([])
+  })
 
   test("the calendar fits without horizontal scrolling", async ({ page }) => {
     await mockApi(page, { calendar: entries })

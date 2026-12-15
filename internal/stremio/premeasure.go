@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -60,8 +61,8 @@ const (
 var (
 	// premeasureMeasureWait bounds the wait for Media Manager's measurement
 	// of a prepared upload (it gives up reading after 90 seconds).
-	premeasureMeasureWait = 100 * time.Second
-	premeasurePoll        = 4 * time.Second
+	premeasureMeasureWait atomic.Int64
+	premeasurePoll        atomic.Int64
 	// premeasureIncompleteWait is how long a search that left a slow
 	// provider (OldBoys) loading is given before it is asked again; Media
 	// Manager keeps such a list for 30 seconds.
@@ -80,6 +81,16 @@ var (
 	premeasureSearchGateMu sync.Mutex
 	premeasureNextSearchAt time.Time
 )
+
+func init() {
+	premeasureMeasureWait.Store(int64(100 * time.Second))
+	premeasurePoll.Store(int64(4 * time.Second))
+}
+
+func premeasureMeasureWaitDuration() time.Duration {
+	return time.Duration(premeasureMeasureWait.Load())
+}
+func premeasurePollDuration() time.Duration { return time.Duration(premeasurePoll.Load()) }
 
 func setPremeasureSearchGap(gap time.Duration) func() {
 	premeasureSearchGateMu.Lock()
@@ -493,7 +504,7 @@ func (u *usenetService) waitOnMount(ctx context.Context, raw string) {
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(premeasurePoll):
+		case <-time.After(premeasurePollDuration()):
 		}
 	}
 }
@@ -501,7 +512,7 @@ func (u *usenetService) waitOnMount(ctx context.Context, raw string) {
 // waitReadyDanish waits until the list has a ready card with measured
 // Danish speech.
 func (u *usenetService) waitReadyDanish(ctx context.Context, t target) bool {
-	deadline := time.Now().Add(premeasureMeasureWait)
+	deadline := time.Now().Add(premeasureMeasureWaitDuration())
 	for {
 		if entries, err := u.searchEntries(ctx, t); err == nil {
 			if _, ok := u.readyDanishEntry(t, entries); ok {
@@ -514,7 +525,7 @@ func (u *usenetService) waitReadyDanish(ctx context.Context, t target) bool {
 		select {
 		case <-ctx.Done():
 			return false
-		case <-time.After(premeasurePoll):
+		case <-time.After(premeasurePollDuration()):
 		}
 	}
 }
@@ -802,13 +813,13 @@ func (u *usenetService) premeasurePrepare(ctx context.Context, id string) (strin
 // waitMeasured waits until Media Manager has stored the measurement of the
 // upload just prepared and returns it as the list now shows it.
 func (u *usenetService) waitMeasured(ctx context.Context, t target, title string) (usenetRelease, bool) {
-	deadline := time.Now().Add(premeasureMeasureWait)
+	deadline := time.Now().Add(premeasureMeasureWaitDuration())
 	name := normalizeReleaseTitle(title)
 	for time.Now().Before(deadline) {
 		select {
 		case <-ctx.Done():
 			return usenetRelease{}, false
-		case <-time.After(premeasurePoll):
+		case <-time.After(premeasurePollDuration()):
 		}
 		entries, err := u.searchEntries(ctx, t)
 		if err != nil {

@@ -831,6 +831,24 @@ export function premeasureRetryResultText(outcome: string, reason?: string): str
   return labels[outcome] ?? "Forsøget er gennemført."
 }
 
+/** Plain Danish for the Kalender page's "Klargør til i aften" result. */
+export function premeasureTonightResultText(result: { status?: string; queued?: number }): string {
+  switch (result.status) {
+    case "waiting_for_shield":
+      return "Klargøring venter, mens nogen ser med"
+    case "rate_limited":
+      return "Klargøringen er allerede sat i gang."
+    case "queued": {
+      const queued = result.queued ?? 0
+      if (queued <= 0) return "Allerede klar"
+      return queued === 1 ? "1 titel sat i gang" : `${queued} titler sat i gang`
+    }
+    case "already_ready":
+    default:
+      return "Allerede klar"
+  }
+}
+
 export function errorMessage(error: unknown): string {
   if (typeof error === "object" && error !== null) {
     const code = (error as { code?: unknown }).code

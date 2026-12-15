@@ -64,6 +64,7 @@ type StremioControl interface {
 	AddViewer(name, profile string, expiresAt *time.Time) (stremio.ViewerLink, error)
 	Readiness() []stremio.StreamingReadiness
 	RetryPremeasure(context.Context, stremio.PremeasureRetryInput) (stremio.PremeasureRetryResult, error)
+	PremeasureTonight(context.Context) (stremio.PremeasureTonightResult, error)
 	LiveSettings() stremio.LiveSettings
 	ApplyLiveSettings(stremio.LiveSettings) error
 	ReleaseBans(ctx context.Context) ([]stremio.ReleaseBan, error)
@@ -473,6 +474,21 @@ type premeasureRetryInput struct {
 	Kind    string `json:"kind,omitempty"`
 	Season  int    `json:"season,omitempty"`
 	Episode int    `json:"episode,omitempty"`
+}
+
+func (server *Server) premeasureTonight(writer http.ResponseWriter, request *http.Request) {
+	if !server.requireStremio(writer) {
+		return
+	}
+	result, err := server.stremio.PremeasureTonight(request.Context())
+	switch {
+	case errors.Is(err, stremio.ErrPremeasureBusy):
+		writeError(writer, http.StatusConflict, "premeasure_busy", "another premeasure run is busy")
+	case err != nil:
+		writeError(writer, http.StatusInternalServerError, "premeasure_failed", "tonight's titles could not be queued now")
+	default:
+		writeJSON(writer, http.StatusOK, dataEnvelope{Data: result})
+	}
 }
 
 func (server *Server) retryPremeasure(writer http.ResponseWriter, request *http.Request) {

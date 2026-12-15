@@ -23,8 +23,12 @@ func (s exploreInsightsStub) MeasurementInsights(context.Context) (MeasurementIn
 
 func newExploreTwoFilmAddon(t *testing.T, m *premeasureMM) *addon {
 	t.Helper()
-	premeasurePoll, premeasureMeasureWait = 5*time.Millisecond, 2*time.Second
-	t.Cleanup(func() { premeasurePoll, premeasureMeasureWait = 4*time.Second, 100*time.Second })
+	premeasurePoll.Store(int64(5 * time.Millisecond))
+	premeasureMeasureWait.Store(int64(2 * time.Second))
+	t.Cleanup(func() {
+		premeasurePoll.Store(int64(4 * time.Second))
+		premeasureMeasureWait.Store(int64(100 * time.Second))
+	})
 	t.Cleanup(setPremeasureSearchGap(0))
 	if m.root == "" {
 		m.root = t.TempDir()

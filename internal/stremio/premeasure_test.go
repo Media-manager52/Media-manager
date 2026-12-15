@@ -28,6 +28,7 @@ type premeasureMM struct {
 	files     []map[string]any // library files of the film
 	budgets   []indexerBudget
 	onPrepare func(id string) // test hook after a prepare request
+	searches  []string        // "imdb:season:episode" of each background search
 }
 
 func (m *premeasureMM) handler(t *testing.T) http.Handler {
@@ -52,6 +53,13 @@ func (m *premeasureMM) handler(t *testing.T) http.Handler {
 		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/media/m-film/detail":
 			reply(200, map[string]any{"media": map[string]any{"id": "m-film"}, "files": m.files, "workflows": []any{}})
 		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/streaming/search":
+			var query struct {
+				IMDb    string `json:"imdb_id"`
+				Season  int    `json:"season"`
+				Episode int    `json:"episode"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&query)
+			m.searches = append(m.searches, fmt.Sprintf("%s:%d:%d", query.IMDb, query.Season, query.Episode))
 			var out []usenetRelease
 			for _, release := range m.releases {
 				if path, ok := m.measured[release.ID]; ok {
@@ -93,8 +101,12 @@ func newPremeasureAddon(t *testing.T, m *premeasureMM, language string) *addon {
 
 func newPremeasureAddonKind(t *testing.T, m *premeasureMM, language, kind string) *addon {
 	t.Helper()
-	premeasurePoll, premeasureMeasureWait = 5*time.Millisecond, 2*time.Second
-	t.Cleanup(func() { premeasurePoll, premeasureMeasureWait = 4*time.Second, 100*time.Second })
+	premeasurePoll.Store(int64(5 * time.Millisecond))
+	premeasureMeasureWait.Store(int64(2 * time.Second))
+	t.Cleanup(func() {
+		premeasurePoll.Store(int64(4 * time.Second))
+		premeasureMeasureWait.Store(int64(100 * time.Second))
+	})
 	t.Cleanup(setPremeasureSearchGap(0))
 	if m.root == "" {
 		m.root = t.TempDir()

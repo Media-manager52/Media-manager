@@ -1,10 +1,13 @@
 import type { Page, Request } from "@playwright/test"
 
-/** A day relative to today, so calendar fixtures never fall out of the visible week. */
+const copenhagenDayFormat = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Copenhagen", year: "numeric", month: "2-digit", day: "2-digit" })
+
+/** A day relative to today in Europe/Copenhagen, so calendar fixtures never fall out of the visible week. */
 export function recentDay(offset: number): string {
-  const day = new Date()
-  day.setDate(day.getDate() + offset)
-  return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`
+  const parts = copenhagenDayFormat.formatToParts(new Date())
+  const part = (type: string) => Number(parts.find((entry) => entry.type === type)?.value ?? 0)
+  const day = new Date(Date.UTC(part("year"), part("month") - 1, part("day") + offset))
+  return day.toISOString().slice(0, 10)
 }
 
 export type MockCalendarEntry = {
@@ -384,6 +387,9 @@ export async function mockApi(page: Page, options: { shortTitles?: boolean; supp
           imdb: payload.imdb ?? "", kind: payload.kind ?? "movie", season: payload.season, episode: payload.episode,
           outcome: "covered", reason: "Udgaven er klargjort nu.",
         } } })
+      }
+      if (url.pathname === "/api/v1/system/streaming/premeasure/tonight" && request.method() === "POST") {
+        return route.fulfill({ json: { data: { status: "queued", queued: 2 } } })
       }
       if (url.pathname === "/api/v1/settings/stremio/viewers" && request.method() === "POST") {
         const payload = (body ?? {}) as { name?: string; profile?: MockStremioViewer["profile"]; expires_in_hours?: number }

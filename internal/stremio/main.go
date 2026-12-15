@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -361,6 +362,12 @@ type Server struct {
 	tracker  *playbackTracker
 	viewers  *viewerStore
 	bases    map[string]string // profile ("main", "kids") -> public base URL
+
+	// premeasureTonightAt rate-limits the owner's "Klargør til i aften"
+	// trigger; premeasureTonightClock is time.Now unless tests set it.
+	premeasureTonightMu    sync.Mutex
+	premeasureTonightAt    time.Time
+	premeasureTonightClock func() time.Time
 }
 
 // ViewerLink is a viewer with the address it installs the addon with.

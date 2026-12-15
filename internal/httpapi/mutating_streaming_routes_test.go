@@ -50,6 +50,9 @@ func mutatingStreamingRoutes(undoTicketID string) []mutatingStreamingRoute {
 			body: `{"release":"Frost.2013.DANiSH.1080p","reason":"Mangler dansk tale"}`,
 		},
 		{
+			name: "premeasure tonight", method: http.MethodPost, path: "/api/v1/system/streaming/premeasure/tonight",
+		},
+		{
 			name: "release ban delete", method: http.MethodDelete,
 			path: "/api/v1/streaming/release-bans/frost2013danish1080p",
 		},

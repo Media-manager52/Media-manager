@@ -669,6 +669,14 @@ export type APIPremeasureRetryResult = {
 export const retryPremeasure = (input: { profile: string; imdb: string; kind?: "movie" | "series"; season?: number; episode?: number }) =>
   requestJSON<APIPremeasureRetryResult>("/api/v1/system/streaming/premeasure", { method: "POST", body: JSON.stringify(input) })
 
+/** Result of asking the addon to prepare tonight's airing watchlist episodes now. */
+export type APIPremeasureTonightResult = {
+  status: "queued" | "already_ready" | "waiting_for_shield" | "rate_limited" | string
+  queued: number
+}
+export const premeasureTonight = () =>
+  requestJSON<APIPremeasureTonightResult>("/api/v1/system/streaming/premeasure/tonight", { method: "POST" })
+
 export type MeasurementInsights = {
   indexers: Array<{ integration_id: string; name: string; measured: number; danish_audio: number; danish_subtitles: number }>
   hints: Array<{ hint: string; measured: number; danish_audio: number; danish_subtitles: number }>
