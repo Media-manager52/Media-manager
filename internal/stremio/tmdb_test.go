@@ -4,8 +4,10 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestTMDBResolverFindsMovieAndSeriesAndCaches(t *testing.T) {
@@ -130,4 +132,156 @@ func TestTMDBDanishMetaUsesSeparateCacheFromEnglishMeta(t *testing.T) {
 
 func newTMDBResolver(base, token string) *tmdbResolver {
 	return (config{TMDBBaseURL: base, TMDBToken: token}).tmdbResolver()
+}
+
+func TestTMDBResolverCachesBackdropAndTitle(t *testing.T) {
+	var backdropCalls, titleCalls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/find/tt0133093":
+			backdropCalls.Add(1)
+			_, _ = w.Write([]byte(`{"movie_results":[{"backdrop_path":"/matrix.jpg"}],"tv_results":[]}`))
+		case "/movie/603":
+			titleCalls.Add(1)
+			_, _ = w.Write([]byte(`{"title":"The Matrix","release_date":"1999-03-30","external_ids":{"imdb_id":"tt0133093"}}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	resolver := newTMDBResolver(server.URL, "test-token")
+
+	first, err := resolver.Backdrop(context.Background(), "movie", "tt0133093")
+	if err != nil || first != tmdbImageBase+"/matrix.jpg" {
+		t.Fatalf("backdrop = %q, %v", first, err)
+	}
+	second, err := resolver.Backdrop(context.Background(), "movie", "tt0133093")
+	if err != nil || second != first {
+		t.Fatalf("cached backdrop = %q, %v", second, err)
+	}
+	meta, err := resolver.TMDBMeta(context.Background(), "movie", 603)
+	if err != nil || meta.Name != "The Matrix" || meta.FirstYear() != 1999 {
+		t.Fatalf("title = %#v, %v", meta, err)
+	}
+	again, err := resolver.TMDBMeta(context.Background(), "movie", 603)
+	if err != nil || again.Name != meta.Name {
+		t.Fatalf("cached title = %#v, %v", again, err)
+	}
+	if backdropCalls.Load() != 1 || titleCalls.Load() != 1 {
+		t.Fatalf("calls backdrop=%d title=%d, want 1 each", backdropCalls.Load(), titleCalls.Load())
+	}
+}
+
+func TestTMDBResolverBacksOffAfter429(t *testing.T) {
+	var calls atomic.Int32
+	var healthy atomic.Bool
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		if !healthy.Load() {
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		_, _ = w.Write([]byte(`{"movie_results":[{"title":"The Matrix","release_date":"1999-03-30"}]}`))
+	}))
+	defer server.Close()
+	resolver := newTMDBResolver(server.URL, "test-token")
+	resolver.gate.base = 20 * time.Millisecond
+
+	start := time.Now()
+	if _, err := resolver.Meta(context.Background(), "movie", "tt0133093"); err == nil || !strings.Contains(err.Error(), "HTTP 429") {
+		t.Fatalf("first error = %v, want HTTP 429", err)
+	}
+	if time.Since(start) >= resolver.gate.base {
+		t.Fatal("first 429 should not wait before answering")
+	}
+	if _, err := resolver.Meta(context.Background(), "movie", "tt0133093"); err == nil || !strings.Contains(err.Error(), "HTTP 429") {
+		t.Fatalf("second error = %v, want HTTP 429", err)
+	}
+	secondWait := time.Since(start)
+	if secondWait < resolver.gate.base {
+		t.Fatalf("second request after %s, want at least %s backoff", secondWait, resolver.gate.base)
+	}
+	healthy.Store(true)
+	meta, err := resolver.Meta(context.Background(), "movie", "tt0133093")
+	if err != nil || meta.Name != "The Matrix" {
+		t.Fatalf("recovered meta = %#v, %v", meta, err)
+	}
+	if calls.Load() != 3 {
+		t.Fatalf("calls = %d, want 3 (one per call, no silent retries)", calls.Load())
+	}
+	// A successful answer clears the penalty.
+	resolver.mu.Lock()
+	resolver.cache = map[string]tmdbCacheEntry{}
+	resolver.mu.Unlock()
+	if _, err := resolver.Meta(context.Background(), "movie", "tt0133093"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestTMDBResolverNetworkErrorsAreClearAndSafe(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	serverURL := server.URL
+	server.Close()
+	resolver := newTMDBResolver(serverURL, "test-token")
+	ctx := context.Background()
+	if _, err := resolver.Meta(ctx, "movie", "tt0133093"); err == nil || !strings.Contains(err.Error(), "TMDB is unreachable") {
+		t.Fatalf("Meta error = %v", err)
+	}
+	if _, err := resolver.Backdrop(ctx, "movie", "tt0133093"); err == nil || !strings.Contains(err.Error(), "TMDB is unreachable") {
+		t.Fatalf("Backdrop error = %v", err)
+	}
+	if _, err := resolver.TMDBMeta(ctx, "movie", 603); err == nil || !strings.Contains(err.Error(), "TMDB is unreachable") {
+		t.Fatalf("TMDBMeta error = %v", err)
+	}
+	if _, err := resolver.Search(ctx, "movie", "matrix"); err == nil || !strings.Contains(err.Error(), "unreachable") {
+		t.Fatalf("Search error = %v", err)
+	}
+
+	var nilResolver *tmdbResolver
+	if _, err := nilResolver.Meta(ctx, "movie", "tt0133093"); err == nil || !strings.Contains(err.Error(), "not configured") {
+		t.Fatalf("nil Meta error = %v", err)
+	}
+	if _, err := nilResolver.Backdrop(ctx, "movie", "tt0133093"); err == nil || !strings.Contains(err.Error(), "not configured") {
+		t.Fatalf("nil Backdrop error = %v", err)
+	}
+	if _, err := nilResolver.TMDBMeta(ctx, "movie", 603); err == nil || !strings.Contains(err.Error(), "not configured") {
+		t.Fatalf("nil TMDBMeta error = %v", err)
+	}
+	if _, err := nilResolver.Search(ctx, "movie", "matrix"); err == nil || !strings.Contains(err.Error(), "not configured") {
+		t.Fatalf("nil Search error = %v", err)
+	}
+	if _, err := nilResolver.streamID(ctx, "movie", "tmdb:603"); err == nil || !strings.Contains(err.Error(), "not configured") {
+		t.Fatalf("nil streamID error = %v", err)
+	}
+	if id, err := nilResolver.streamID(ctx, "movie", "tt0133093"); err != nil || id != "tt0133093" {
+		t.Fatalf("nil passthrough streamID = %q, %v", id, err)
+	}
+}
+
+func TestTMDBResolverSendsDanishLanguageParameters(t *testing.T) {
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		switch r.URL.Path {
+		case "/find/tt2294629":
+			_, _ = w.Write([]byte(`{"movie_results":[{"id":109445,"original_title":"Frozen","original_language":"en"}]}`))
+		case "/movie/109445":
+			if q.Get("language") != "da-DK" {
+				t.Errorf("language = %q, want da-DK", q.Get("language"))
+			}
+			if q.Get("include_image_language") == "" {
+				t.Error("missing include_image_language")
+			}
+			_, _ = w.Write([]byte(`{"id":109445,"title":"Frost","overview":"Dansk handling","release_date":"2013-11-20","external_ids":{"imdb_id":"tt2294629"}}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer fake.Close()
+	resolver := newTMDBResolver(fake.URL, "test-token")
+	if _, err := resolver.DanishMeta(context.Background(), "movie", "tt2294629"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := resolver.FullMeta(context.Background(), "movie", "tt2294629"); err != nil {
+		t.Fatal(err)
+	}
 }

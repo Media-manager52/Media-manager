@@ -29,6 +29,56 @@ type tmdbResolver struct {
 	// searchDates keeps dates seen in search results ("movie:123"), used
 	// when the title page itself has none.
 	searchDates map[string]string
+	gate        tmdbGate
+}
+
+// tmdbGate pauses requests after a 429 so the resolver does not hammer TMDB.
+// The wait doubles from base on repeated 429s, up to max.
+type tmdbGate struct {
+	mu      sync.Mutex
+	next    time.Time
+	backoff time.Duration
+	base    time.Duration // tests shorten these
+	max     time.Duration
+}
+
+func (g *tmdbGate) wait(ctx context.Context) error {
+	g.mu.Lock()
+	wait := time.Until(g.next)
+	g.mu.Unlock()
+	if wait <= 0 {
+		return nil
+	}
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
+}
+
+func (g *tmdbGate) answered(limited bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if !limited {
+		g.backoff = 0
+		return
+	}
+	base := g.base
+	if base <= 0 {
+		base = time.Second
+	}
+	limit := g.max
+	if limit <= 0 {
+		limit = 5 * time.Minute
+	}
+	g.backoff = min(max(2*g.backoff, base), limit)
+	if until := time.Now().Add(g.backoff); until.After(g.next) {
+		g.next = until
+	}
+	logf("TMDB rate limit, waiting %s", g.backoff)
 }
 
 type tmdbCacheEntry struct {
@@ -69,7 +119,15 @@ func (r *tmdbResolver) do(req *http.Request) (*http.Response, error) {
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Accept", "application/json")
-	return r.client.Do(req)
+	if err := r.gate.wait(req.Context()); err != nil {
+		return nil, err
+	}
+	response, err := r.client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	r.gate.answered(response.StatusCode == http.StatusTooManyRequests)
+	return response, nil
 }
 
 func (r *tmdbResolver) Meta(ctx context.Context, kind, imdb string) (cinemetaMeta, error) {

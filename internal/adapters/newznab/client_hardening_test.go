@@ -177,11 +177,13 @@ func TestClientProviderErrorCodesAreClearErrors(t *testing.T) {
 }
 
 func TestClientSlowServerHitsTimeoutWithoutRetry(t *testing.T) {
-	t.Parallel()
 	var requests atomic.Int32
+	var received sync.Once
+	requestSeen := make(chan struct{})
 	release := make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		requests.Add(1)
+		received.Do(func() { close(requestSeen) })
 		select {
 		case <-request.Context().Done():
 		case <-release:
@@ -206,6 +208,11 @@ func TestClientSlowServerHitsTimeoutWithoutRetry(t *testing.T) {
 	}
 	if elapsed < 40*time.Millisecond || elapsed > time.Second {
 		t.Fatalf("elapsed=%s, want around the 50ms timeout", elapsed)
+	}
+	select {
+	case <-requestSeen:
+	case <-time.After(2 * time.Second):
+		t.Fatal("server never received the request")
 	}
 	if got := requests.Load(); got != 1 {
 		t.Fatalf("requests=%d, want 1", got)

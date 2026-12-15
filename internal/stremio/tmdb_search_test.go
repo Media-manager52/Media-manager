@@ -188,3 +188,84 @@ func TestUsenetSearchMarksIncompleteLists(t *testing.T) {
 		t.Fatal("complete search still marked incomplete")
 	}
 }
+
+func TestTMDBSearchCachesSharedAnswersAndSendsDanishParams(t *testing.T) {
+	var calls atomic.Int32
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/search/multi" {
+			http.NotFound(w, r)
+			return
+		}
+		calls.Add(1)
+		q := r.URL.Query()
+		if q.Get("language") != "da-DK" || q.Get("include_adult") != "false" || q.Get("page") != "1" || q.Get("query") != "Susan" {
+			t.Errorf("query = %s", r.URL.RawQuery)
+		}
+		_, _ = io.WriteString(w, `{"results":[{"id":10,"media_type":"movie","title":"Susan Film","overview":"Dansk film","release_date":"2026-01-02"},{"id":11,"media_type":"tv","name":"Susan Serie","overview":"Dansk serie","first_air_date":"2025-03-04"}]}`)
+	}))
+	defer fake.Close()
+	resolver := newTMDBResolver(fake.URL, "test-token")
+	ctx := context.Background()
+	movies, err := resolver.Search(ctx, "movie", "Susan")
+	if err != nil || len(movies) != 1 || movies[0]["description"] != "Dansk film" {
+		t.Fatalf("movies = %#v, %v", movies, err)
+	}
+	moviesAgain, err := resolver.Search(ctx, "movie", "susan")
+	if err != nil || len(moviesAgain) != 1 || moviesAgain[0]["id"] != "tmdb:10" {
+		t.Fatalf("cached movies = %#v, %v", moviesAgain, err)
+	}
+	series, err := resolver.Search(ctx, "series", "susan")
+	if err != nil || len(series) != 1 || series[0]["id"] != "tmdb:11" || series[0]["description"] != "Dansk serie" {
+		t.Fatalf("series = %#v, %v", series, err)
+	}
+	if calls.Load() != 1 {
+		t.Fatalf("search calls = %d, want 1 shared multi-search", calls.Load())
+	}
+}
+
+func TestTMDBSearchBacksOffOn429AndReturnsClearErrors(t *testing.T) {
+	var calls atomic.Int32
+	var healthy atomic.Bool
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		if !healthy.Load() {
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		_, _ = io.WriteString(w, `{"results":[{"id":10,"media_type":"movie","title":"Susan Film"}]}`)
+	}))
+	defer fake.Close()
+	resolver := newTMDBResolver(fake.URL, "test-token")
+	resolver.gate.base = 20 * time.Millisecond
+	ctx := context.Background()
+	if _, err := resolver.Search(ctx, "movie", "susan"); err == nil || !strings.Contains(err.Error(), "429") {
+		t.Fatalf("429 error = %v", err)
+	}
+	start := time.Now()
+	if _, err := resolver.Search(ctx, "movie", "susan"); err == nil || !strings.Contains(err.Error(), "429") {
+		t.Fatalf("second 429 error = %v", err)
+	}
+	if time.Since(start) < resolver.gate.base {
+		t.Fatalf("second search did not wait for backoff: %s", time.Since(start))
+	}
+	healthy.Store(true)
+	metas, err := resolver.Search(ctx, "movie", "susan")
+	if err != nil || len(metas) != 1 {
+		t.Fatalf("recovered search = %#v, %v", metas, err)
+	}
+	if calls.Load() != 3 {
+		t.Fatalf("search calls = %d, want 3", calls.Load())
+	}
+
+	closed := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	closedURL := closed.URL
+	closed.Close()
+	broken := newTMDBResolver(closedURL, "test-token")
+	if _, err := broken.Search(ctx, "movie", "susan"); err == nil || !strings.Contains(err.Error(), "unreachable") {
+		t.Fatalf("network error = %v", err)
+	}
+	var nilResolver *tmdbResolver
+	if _, err := nilResolver.Search(ctx, "movie", "susan"); err == nil || !strings.Contains(err.Error(), "not configured") {
+		t.Fatalf("nil error = %v", err)
+	}
+}
