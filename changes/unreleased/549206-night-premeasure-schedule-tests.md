@@ -1,0 +1,1 @@
+- Night premeasure: tests for moved schedule and Playback Shield deferral

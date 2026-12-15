@@ -95,6 +95,44 @@ func nextPremeasure(now time.Time, at string) time.Time {
 	return next
 }
 
+// scheduleClock lets tests drive the night scheduler with a fake clock.
+// An addon with clock nil uses the system clock.
+type scheduleTimerClock interface {
+	Now() time.Time
+	NewTimer(time.Duration) premeasureTimer
+}
+
+type premeasureTimer interface {
+	C() <-chan time.Time
+	Stop() bool
+}
+
+type wallPremeasureClock struct{}
+
+func (wallPremeasureClock) Now() time.Time { return time.Now() }
+func (wallPremeasureClock) NewTimer(d time.Duration) premeasureTimer {
+	return wallTimer{timer: time.NewTimer(d)}
+}
+
+type wallTimer struct{ timer *time.Timer }
+
+func (t wallTimer) C() <-chan time.Time { return t.timer.C }
+func (t wallTimer) Stop() bool          { return t.timer.Stop() }
+
+func (a *addon) scheduleNow() time.Time {
+	if a != nil && a.clock != nil {
+		return a.clock.Now()
+	}
+	return time.Now()
+}
+
+func (a *addon) premeasureNewTimer(d time.Duration) premeasureTimer {
+	if a != nil && a.clock != nil {
+		return a.clock.NewTimer(d)
+	}
+	return wallPremeasureClock{}.NewTimer(d)
+}
+
 // runPremeasure keeps the covered films ready, runs once at start and then
 // every day at the configured time.
 // premeasureStartDelay is the wait before the first run after a start.
@@ -133,12 +171,14 @@ func (a *addon) runPremeasure(ctx context.Context) {
 	// Then a run starts at the chosen time each night. A changed time only
 	// moves the next run; it never starts an extra one. The short wait lets
 	// the owner's saved settings (which may turn the night run off) apply.
+	start := a.premeasureNewTimer(premeasureStartDelay)
 	select {
 	case <-ctx.Done():
+		start.Stop()
 		return
-	case <-time.After(premeasureStartDelay):
+	case <-start.C():
 	}
-	runNow := !a.premeasuredRecently(time.Now())
+	runNow := !a.premeasuredRecently(a.scheduleNow())
 	if !runNow {
 		logf("premeasure: a run finished less than %s ago; waiting for the next night", premeasureCatchUpAfter)
 	}
@@ -154,11 +194,11 @@ func (a *addon) runPremeasure(ctx context.Context) {
 				continue
 			}
 		}
-		next := nextPremeasure(time.Now(), at)
+		next := nextPremeasure(a.scheduleNow(), at)
 		if runNow {
 			a.premeasurePass(ctx, next)
 		}
-		timer := time.NewTimer(time.Until(next))
+		timer := a.premeasureNewTimer(next.Sub(a.scheduleNow()))
 		select {
 		case <-ctx.Done():
 			timer.Stop()
@@ -166,7 +206,7 @@ func (a *addon) runPremeasure(ctx context.Context) {
 		case <-wake:
 			timer.Stop()
 			runNow = false
-		case <-timer.C:
+		case <-timer.C():
 			runNow = true
 		}
 	}
@@ -411,7 +451,7 @@ func (a *addon) premeasurePass(ctx context.Context, until time.Time) {
 	u.exploreLeft.Store(premeasureExplorePerRun)
 	u.exploreGroups = a.loadExploreGroups(ctx)
 	films := a.premeasureFilms()
-	report := premeasureReport{Started: time.Now().UTC(), Running: true, Catalog: a.cfg.PremeasureCatalog, Rows: a.premeasureRows(),
+	report := premeasureReport{Started: a.scheduleNow().UTC(), Running: true, Catalog: a.cfg.PremeasureCatalog, Rows: a.premeasureRows(),
 		Depth: a.cfg.PremeasureDepth, Total: len(films), PreparationsByIndexer: map[string]int{}}
 	var first, priority, rest, measureSet []int
 	for i, film := range films {
@@ -452,8 +492,8 @@ func (a *addon) premeasurePass(ctx context.Context, until time.Time) {
 		mu.Unlock()
 		u.summarizePremeasure(&snapshot, films)
 		snapshot.Running = !final
-		if final {
-			snapshot.Finished = time.Now().UTC()
+		if final && ctx.Err() == nil {
+			snapshot.Finished = a.scheduleNow().UTC()
 		}
 		if err := u.savePremeasureReport(snapshot, final); err != nil {
 			logf("premeasure: could not save the report: %v", err)
@@ -500,10 +540,10 @@ func (a *addon) premeasureRun(ctx context.Context, films []premeasureFilm, index
 	var active atomic.Int32
 	freed := make(chan struct{}, 1)
 	for _, i := range indexes {
-		if ctx.Err() != nil || !until.IsZero() && time.Now().After(until) {
+		if ctx.Err() != nil || !until.IsZero() && a.scheduleNow().After(until) {
 			break
 		}
-		if earlier, ok := a.usenet.premeasureShortcut(films[i], time.Now()); ok {
+		if earlier, ok := a.usenet.premeasureShortcut(films[i], a.scheduleNow()); ok {
 			done(i, earlier)
 			continue
 		}
@@ -516,7 +556,7 @@ func (a *addon) premeasureRun(ctx context.Context, films []premeasureFilm, index
 		if !a.waitForPlaybackShield(ctx, until) {
 			break
 		}
-		for int(active.Load()) >= premeasureParallelNow(time.Now()) {
+		for int(active.Load()) >= premeasureParallelNow(a.scheduleNow()) {
 			select {
 			case <-ctx.Done():
 				wg.Wait()
@@ -525,7 +565,7 @@ func (a *addon) premeasureRun(ctx context.Context, films []premeasureFilm, index
 			case <-time.After(premeasureSlotPoll):
 			}
 		}
-		if !until.IsZero() && time.Now().After(until) {
+		if !until.IsZero() && a.scheduleNow().After(until) {
 			break
 		}
 		active.Add(1)

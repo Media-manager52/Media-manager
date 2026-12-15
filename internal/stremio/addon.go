@@ -81,6 +81,8 @@ type addon struct {
 	playback         *playbackTracker
 	// premeasureGate serializes one premeasure run (nightly or a single retry).
 	premeasureGate sync.Mutex
+	// clock drives the night scheduler; nil uses the system clock.
+	clock scheduleTimerClock
 }
 
 type streamCacheEntry struct {
