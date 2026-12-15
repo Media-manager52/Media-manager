@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // CatalogConfig is one profile's curated catalog settings as the owner edits
@@ -84,6 +85,79 @@ func (s *Server) LintCatalogConfig(profile string, raw []byte) (CatalogLintRepor
 		return CatalogLintReport{}, err
 	}
 	return lintCatalogReport(raw, a.currentSnapshot(), a.cfg.KidsMode), nil
+}
+
+// CatalogRowPreview is the first posters Nuvio would show for one row in the
+// proposed settings, read from the current snapshot without saving them.
+type CatalogRowPreview struct {
+	ID         string         `json:"id"`
+	Name       string         `json:"name"`
+	TitleCount int            `json:"title_count"`
+	Titles     []CatalogTitle `json:"titles"`
+}
+
+const catalogPreviewLimit = 12
+
+// PreviewCatalogRow returns the first 12 titles Nuvio would show for one row
+// in the proposed settings, using the current snapshot. It changes nothing.
+func (s *Server) PreviewCatalogRow(profile string, raw []byte, rowID string) (CatalogRowPreview, bool, error) {
+	a, err := s.catalogProfile(profile)
+	if err != nil {
+		return CatalogRowPreview{}, false, err
+	}
+	var file catalogConfigFile
+	if err := json.NewDecoder(bytes.NewReader(raw)).Decode(&file); err != nil {
+		return CatalogRowPreview{}, false, ErrCatalogInvalid
+	}
+	preview, found := previewCatalogRow(file, a.currentSnapshot(), rowID)
+	return preview, found, nil
+}
+
+func previewCatalogRow(file catalogConfigFile, snapshot *catalogSnapshot, rowID string) (CatalogRowPreview, bool) {
+	for _, library := range file.Libraries {
+		for _, row := range library.Rows {
+			id := strings.TrimSpace(row.ID)
+			if id == "" {
+				id = strings.TrimSpace(library.ID) + "-" + slug(row.Name)
+			}
+			if id != rowID {
+				continue
+			}
+			preview := CatalogRowPreview{ID: id, Name: strings.TrimSpace(row.Name), Titles: []CatalogTitle{}}
+			items := limitCatalogRowItems(snapshotRowItems(snapshot, id, library.Type), row.Limit)
+			preview.TitleCount = len(items)
+			for _, item := range items {
+				if len(preview.Titles) >= catalogPreviewLimit {
+					break
+				}
+				poster := item.Poster
+				if poster == "" {
+					poster = "https://images.metahub.space/poster/medium/" + item.ID + "/img"
+				}
+				preview.Titles = append(preview.Titles, CatalogTitle{Name: item.Name, Poster: poster, Year: item.ReleaseInfo})
+			}
+			return preview, true
+		}
+	}
+	return CatalogRowPreview{}, false
+}
+
+// snapshotRowItems lists the snapshot titles Nuvio serves for a row: only the
+// library's media type and each title once.
+func snapshotRowItems(snapshot *catalogSnapshot, id, kind string) []catalogSnapshotItem {
+	if snapshot == nil {
+		return nil
+	}
+	items := make([]catalogSnapshotItem, 0, len(snapshot.Catalogs[id]))
+	seen := map[string]bool{}
+	for _, item := range snapshot.Catalogs[id] {
+		if item.Type != "" && item.Type != kind || seen[item.ID] {
+			continue
+		}
+		seen[item.ID] = true
+		items = append(items, item)
+	}
+	return items
 }
 
 // SaveCatalogConfig lints, saves and applies new settings at once, then

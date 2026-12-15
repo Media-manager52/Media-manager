@@ -52,6 +52,7 @@ type StremioControl interface {
 	BuiltinCatalogConfig(profile string) ([]byte, error)
 	CheckCatalogConfig(profile string, raw []byte) (stremio.CatalogLint, error)
 	LintCatalogConfig(profile string, raw []byte) (stremio.CatalogLintReport, error)
+	PreviewCatalogRow(profile string, raw []byte, rowID string) (stremio.CatalogRowPreview, bool, error)
 	SaveCatalogConfig(profile string, raw []byte, audit func(previous []byte) error) (stremio.CatalogLint, error)
 	Playback(liveOnly bool) (live, history []stremio.PlaybackSession)
 	SharingAlerts() []stremio.ViewerSharingAlert

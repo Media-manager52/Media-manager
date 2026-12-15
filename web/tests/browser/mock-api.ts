@@ -450,6 +450,10 @@ export async function mockApi(page: Page, options: { shortTitles?: boolean; supp
       }
       if (url.pathname === "/api/v1/settings/usenet-servers/test") return route.fulfill({ json: { data: { ok: true, rtt_ms: 23 } } })
       if (/^\/api\/v1\/system\/catalogs\/(main|kids)\/lint$/.test(url.pathname)) return route.fulfill({ json: { data: { lint: { errors: [], warnings: [], rows: 0 } } } })
+      if (/^\/api\/v1\/system\/catalogs\/(main|kids)\/preview$/.test(url.pathname)) {
+        const payload = (body ?? {}) as { row_id?: string }
+        return route.fulfill({ json: { data: { id: payload.row_id ?? "", name: "Populære", title_count: 2, titles: [{ name: "Testfilmen", poster: "https://poster.example/1.jpg", year: "2024" }, { name: "Testserien", poster: "https://poster.example/2.jpg", year: "2020" }] } } })
+      }
       if (url.pathname.endsWith("/check")) return route.fulfill({ json: { data: { ok: true, detail: "Plex answered and shows 2 libraries" } } })
       if (url.pathname === "/api/v1/setup/plex/login") return route.fulfill({ status: 201, json: { data: { id: "login1", auth_url: "https://app.plex.tv/auth#?code=abc", expires_at: now } } })
       if (url.pathname === "/api/v1/setup/plex/login/login1/connect") return route.fulfill({ json: { data: { integration: { id: ids.plex, kind: "plex", name: "Hjemme", enabled: true, is_default: true, config: { base_url: "http://plex:32400" }, created_at: now, updated_at: now }, created: true, check: { ok: true, detail: "Plex answered and shows 2 libraries" } } } })

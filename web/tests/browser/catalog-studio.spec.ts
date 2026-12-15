@@ -79,6 +79,25 @@ test("Katalogstudie checks automatically before saving and shows warnings withou
   expect((saved?.body as { config: typeof config }).config.libraries[0].rows[1].name).toBe("Nye film")
 })
 
+test("Katalogstudie shows the first twelve posters of a row before saving", async ({ page }) => {
+  await mockApi(page)
+  const titles = Array.from({ length: 12 }, (_, index) => ({ name: `Film ${index + 1}`, poster: `https://poster.example/${index + 1}.jpg`, year: "2025" }))
+  const seen: Array<{ config?: unknown; row_id?: string }> = []
+  await page.route("**/api/v1/system/catalogs/main/preview", async (route) => {
+    seen.push(route.request().postDataJSON())
+    return route.fulfill({ json: { data: { id: "a", name: "Populære", title_count: 30, titles } } })
+  })
+  await page.goto("/kataloger/studie")
+  await page.getByLabel("Navn på rækken Populære").fill("Populære film")
+  await page.getByRole("listitem").filter({ has: page.getByLabel("Navn på rækken Populære film") }).getByRole("button", { name: "Vis eksempel" }).click()
+  const dialog = page.getByRole("dialog", { name: "Eksempel: Populære film" })
+  await expect(dialog).toContainText("Viser 12 af 30 titler.")
+  await expect(dialog.getByRole("img", { name: "Film 1", exact: true })).toBeVisible()
+  await expect(dialog.getByRole("listitem")).toHaveCount(12)
+  expect(seen[0]?.row_id).toBe("a")
+  expect(seen[0]?.config).toEqual({ libraries: [{ id: "film", name: "Film", type: "movie", rows: [{ id: "a", name: "Populære film" }] }] })
+})
+
 test("Katalogstudie restores an earlier version after confirmation", async ({ page }) => {
   const writes = await mockApi(page)
   const current = { libraries: [{ id: "film", name: "Film", type: "movie", rows: [{ id: "new", name: "Ny række" }] }] }

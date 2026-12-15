@@ -4,8 +4,8 @@ import { useState } from "react"
 import { Link } from "react-router"
 
 import {
-  lintCatalogStudio, loadCatalogStudio, restoreBuiltinCatalog, restoreCatalogVersion, saveCatalogStudio,
-  type CatalogConfigDoc, type CatalogLintReport,
+  lintCatalogStudio, loadCatalogStudio, previewCatalogRow, restoreBuiltinCatalog, restoreCatalogVersion, saveCatalogStudio,
+  type CatalogConfigDoc, type CatalogConfigLibrary, type CatalogConfigRow, type CatalogLintReport,
 } from "@/api/client"
 import { useToast } from "@/components/toast"
 import { Badge, Button, Card, CardHeader, cx, Dialog, ErrorBox, ListSkeleton, PageHeader, Segmented } from "@/components/ui"
@@ -55,6 +55,10 @@ function LintBox({ lint }: { lint: CatalogLintReport }) {
 
 const iconButton = "rounded-lg p-1.5 text-text-3 hover:bg-surface-2 hover:text-text disabled:opacity-30"
 
+// Same row id the server derives when the settings leave id out.
+const catalogRowID = (library: CatalogConfigLibrary, row: CatalogConfigRow) =>
+  row.id?.trim() || `${library.id.trim()}-${row.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")}`
+
 function Editor({ profile, initial, followsBuiltin, versions, lint, setLint }: {
   profile: string; initial: CatalogConfigDoc; followsBuiltin: boolean; versions: Array<{ id: string; note: string; created_at: string }>
   lint: CatalogLintReport | null; setLint: (lint: CatalogLintReport | null) => void
@@ -66,7 +70,14 @@ function Editor({ profile, initial, followsBuiltin, versions, lint, setLint }: {
   const [advanced, setAdvanced] = useState(false)
   const [note, setNote] = useState("")
   const [confirm, setConfirm] = useState<"builtin" | { id: string; label: string } | null>(null)
+  const [previewRow, setPreviewRow] = useState<{ id: string; name: string } | null>(null)
   const dirty = JSON.stringify(doc) !== JSON.stringify(initial)
+
+  const preview = useQuery({
+    queryKey: ["catalog-preview", profile, previewRow?.id, doc],
+    queryFn: ({ signal }) => previewCatalogRow(profile, doc, previewRow?.id ?? "", signal),
+    enabled: previewRow !== null,
+  })
 
   const current = (): CatalogConfigDoc | null => {
     if (!advanced) return doc
@@ -177,6 +188,7 @@ function Editor({ profile, initial, followsBuiltin, versions, lint, setLint }: {
                         På forsiden
                       </label>
                       <div className="flex gap-1">
+                        <Button variant="ghost" className="h-8 text-xs" onClick={() => setPreviewRow({ id: catalogRowID(library, row), name: row.name })}>Vis eksempel</Button>
                         <button type="button" className={iconButton} aria-label={`Flyt rækken ${row.name} op`} disabled={rowIndex === 0} onClick={() => setLibrary(libraryIndex, (lib) => ({ ...lib, rows: move(lib.rows, rowIndex, rowIndex - 1) }))}><ArrowUp className="size-4" /></button>
                         <button type="button" className={iconButton} aria-label={`Flyt rækken ${row.name} ned`} disabled={rowIndex === library.rows.length - 1} onClick={() => setLibrary(libraryIndex, (lib) => ({ ...lib, rows: move(lib.rows, rowIndex, rowIndex + 1) }))}><ArrowDown className="size-4" /></button>
                       </div>
@@ -217,6 +229,30 @@ function Editor({ profile, initial, followsBuiltin, versions, lint, setLint }: {
           </ul>
         )}
       </Card>
+
+      <Dialog open={previewRow !== null} onClose={() => setPreviewRow(null)} title={previewRow ? `Eksempel: ${previewRow.name}` : "Eksempel"}>
+        <div className="space-y-3">
+          <p>Titlerne rækken ville vise i Nuvio med den nuværende katalogudgave. Intet er gemt.</p>
+          {preview.isPending ? <p>Henter eksempel…</p> : null}
+          {preview.error ? <p className="text-bad">{errorMessage(preview.error)}</p> : null}
+          {preview.data ? (
+            preview.data.titles.length === 0 ? <p>Rækken viser ingen titler endnu.</p> : (
+              <>
+                <p>Viser {preview.data.titles.length}{preview.data.title_count > preview.data.titles.length ? ` af ${preview.data.title_count}` : ""} titler.</p>
+                <ul className="grid grid-cols-3 gap-3 sm:grid-cols-4">
+                  {preview.data.titles.map((title, index) => (
+                    <li key={`${index}-${title.name}`} className="space-y-1">
+                      <img src={title.poster} alt={title.name} loading="lazy" className="aspect-[2/3] w-full rounded-lg bg-surface-2 object-cover" />
+                      <p className="text-xs font-medium text-text">{title.name}</p>
+                      {title.year ? <p className="text-xs text-text-3">{title.year}</p> : null}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )
+          ) : null}
+        </div>
+      </Dialog>
 
       <Dialog
         open={confirm !== null}

@@ -670,6 +670,17 @@
         },
         "type": "object"
       },
+      "CatalogPreviewInput": {
+        "properties": {
+          "config": {
+            "description": "Arbitrary JSON."
+          },
+          "row_id": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "CatalogSaveResult": {
         "properties": {
           "lint": {
@@ -4186,6 +4197,26 @@
           },
           "snapshot_at": {
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Stremio_CatalogRowPreview": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "title_count": {
+            "type": "integer"
+          },
+          "titles": {
+            "items": {
+              "$ref": "#/components/schemas/Stremio_CatalogTitle"
+            },
+            "type": "array"
           }
         },
         "type": "object"
@@ -12843,6 +12874,72 @@
           }
         },
         "summary": "Lint catalog settings before saving them",
+        "tags": [
+          "system"
+        ],
+        "x-mm-auth": "owner",
+        "x-mm-effect": "read"
+      }
+    },
+    "/api/v1/system/catalogs/{profile}/preview": {
+      "post": {
+        "description": "Uses the current snapshot and the proposed settings without saving anything; changes nothing and contacts no provider.\n\nNo state change and no provider contact. Always safe.",
+        "operationId": "previewCatalogRow",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "profile",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogPreviewInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "2XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Stremio_CatalogRowPreview"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success. 202 means the work was queued; 204 means an idempotent no-op."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error with a stable code."
+          }
+        },
+        "summary": "Preview the first 12 posters one catalog row would show in Nuvio",
         "tags": [
           "system"
         ],

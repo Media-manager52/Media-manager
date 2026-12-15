@@ -595,7 +595,8 @@ export async function runWorkflowAction(action: APIWorkflowAction, extraBody?: R
 export const loadWorkflowsByState = async ({ state, active, limit, offset, signal }: { state: string; active: boolean; limit: number; offset: number; signal?: AbortSignal }) =>
   await requestJSON<APIWorkflow[] | null>(`/api/v1/workflows?state=${encodeURIComponent(state)}&active=${active}&limit=${limit}&offset=${offset}`, { signal }) ?? []
 
-export type CatalogRow = { id: string; library: string; name: string; title_count: number; titles: { name: string; poster: string; year: string }[] }
+export type CatalogTitle = { name: string; poster: string; year: string }
+export type CatalogRow = { id: string; library: string; name: string; title_count: number; titles: CatalogTitle[] }
 export type CatalogProfile = {
   profile: string; snapshot_at: string; last_attempt: string; outcome: string; next_night?: string
   running: boolean; mdblist: boolean; log: string[]; shrunk: Record<string, string>
@@ -686,6 +687,9 @@ export const checkCatalogStudio = (profile: string, config: CatalogConfigDoc) =>
   requestJSON<{ lint: CatalogLint }>(`/api/v1/system/catalogs/${profile}/config/check`, { method: "POST", body: JSON.stringify({ config }) })
 export const lintCatalogStudio = (profile: string, config: CatalogConfigDoc) =>
   requestJSON<{ lint: CatalogLintReport }>(`/api/v1/system/catalogs/${profile}/lint`, { method: "POST", body: JSON.stringify({ config }) })
+export type CatalogRowPreview = { id: string; name: string; title_count: number; titles: CatalogTitle[] }
+export const previewCatalogRow = (profile: string, config: CatalogConfigDoc, rowID: string, signal?: AbortSignal) =>
+  requestJSON<CatalogRowPreview>(`/api/v1/system/catalogs/${profile}/preview`, { method: "POST", body: JSON.stringify({ config, row_id: rowID }), signal })
 export const saveCatalogStudio = (profile: string, config: CatalogConfigDoc, note: string) =>
   requestJSON<{ lint: CatalogLint }>(`/api/v1/system/catalogs/${profile}/config`, { method: "PUT", body: JSON.stringify({ config, note }) })
 export const restoreBuiltinCatalog = (profile: string) => requestJSON<{ lint: CatalogLint }>(`/api/v1/system/catalogs/${profile}/config/builtin`, { method: "POST" })

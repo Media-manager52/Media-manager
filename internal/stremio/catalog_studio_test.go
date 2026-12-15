@@ -3,6 +3,7 @@ package stremio
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -31,6 +32,68 @@ func TestLintCatalogConfigFindsErrorsAndWarnings(t *testing.T) {
 	}
 	if lint := lintCatalogConfig([]byte(`{`), nil, false); len(lint.Errors) != 1 {
 		t.Fatalf("json errors = %v", lint.Errors)
+	}
+}
+
+func TestPreviewCatalogRowShowsFirstTwelvePostersFromCurrentSnapshot(t *testing.T) {
+	items := make([]catalogSnapshotItem, 0, 18)
+	for i := 1; i <= 15; i++ {
+		items = append(items, catalogSnapshotItem{
+			ID: fmt.Sprintf("tt%d", i), Type: "movie", Name: fmt.Sprintf("Film %d", i),
+			Poster: fmt.Sprintf("https://poster.example/%d.jpg", i), ReleaseInfo: "2025",
+		})
+	}
+	items[1].Poster = ""
+	items = append(items,
+		catalogSnapshotItem{ID: "tt1", Type: "movie", Name: "Dublet"},
+		catalogSnapshotItem{ID: "serie", Type: "series", Name: "Serie"},
+	)
+	snapshot := &catalogSnapshot{Catalogs: map[string][]catalogSnapshotItem{
+		"film-a":     items,
+		"film-short": itemsWith("short", 8),
+		"film-off":   itemsWith("off", 4),
+	}}
+	a := &addon{cfg: config{CatalogConfig: "catalogs.json"}}
+	a.snapshot.Store(snapshot)
+	server := &Server{profiles: []*addon{a}}
+	raw := []byte(`{"libraries":[{"id":"film","name":"Film","type":"movie","rows":[
+		{"id":"film-a","name":"Populære"},
+		{"id":"film-short","name":"Kort","limit":3},
+		{"id":"film-off","name":"Slukket","enabled":false},
+		{"name":"Uden id"}]}]}`)
+
+	preview, found, err := server.PreviewCatalogRow("main", raw, "film-a")
+	if err != nil || !found {
+		t.Fatalf("preview = %+v, %v, %v", preview, found, err)
+	}
+	if preview.TitleCount != 15 || len(preview.Titles) != 12 {
+		t.Fatalf("preview = %+v", preview)
+	}
+	if got := preview.Titles[0]; got.Name != "Film 1" || got.Poster != "https://poster.example/1.jpg" || got.Year != "2025" {
+		t.Fatalf("first = %+v", got)
+	}
+	if preview.Titles[1].Poster != "https://images.metahub.space/poster/medium/tt2/img" {
+		t.Fatalf("fallback poster = %q", preview.Titles[1].Poster)
+	}
+	short, found, err := server.PreviewCatalogRow("main", raw, "film-short")
+	if err != nil || !found || short.TitleCount != 3 || len(short.Titles) != 3 {
+		t.Fatalf("short = %+v, %v, %v", short, found, err)
+	}
+	if off, found, err := server.PreviewCatalogRow("main", raw, "film-off"); err != nil || !found || len(off.Titles) != 4 {
+		t.Fatalf("off = %+v, %v, %v", off, found, err)
+	}
+	generated, found, err := server.PreviewCatalogRow("main", raw, "film-uden-id")
+	if err != nil || !found || generated.ID != "film-uden-id" || len(generated.Titles) != 0 || generated.Titles == nil {
+		t.Fatalf("generated = %+v, %v, %v", generated, found, err)
+	}
+	if _, found, err := server.PreviewCatalogRow("main", raw, "unknown"); err != nil || found {
+		t.Fatalf("unknown found=%v err=%v", found, err)
+	}
+	if _, _, err := server.PreviewCatalogRow("main", []byte(`{`), "film-a"); !errors.Is(err, ErrCatalogInvalid) {
+		t.Fatalf("invalid err = %v", err)
+	}
+	if _, _, err := server.PreviewCatalogRow("kids", raw, "film-a"); !errors.Is(err, ErrCatalogMissing) {
+		t.Fatalf("missing profile err = %v", err)
 	}
 }
 

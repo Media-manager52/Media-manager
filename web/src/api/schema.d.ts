@@ -2668,6 +2668,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/catalogs/{profile}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview the first 12 posters one catalog row would show in Nuvio
+         * @description Uses the current snapshot and the proposed settings without saving anything; changes nothing and contacts no provider.
+         *
+         *     No state change and no provider contact. Always safe.
+         */
+        post: operations["previewCatalogRow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/catalogs/{profile}/refresh": {
         parameters: {
             query?: never;
@@ -3769,6 +3791,11 @@ export interface components {
         };
         CatalogLintResult: {
             lint?: components["schemas"]["Stremio_CatalogLintReport"];
+        };
+        CatalogPreviewInput: {
+            /** @description Arbitrary JSON. */
+            config?: unknown;
+            row_id?: string;
         };
         CatalogSaveResult: {
             lint?: components["schemas"]["Stremio_CatalogLint"];
@@ -4987,6 +5014,12 @@ export interface components {
                 [key: string]: string;
             };
             snapshot_at?: string;
+        };
+        Stremio_CatalogRowPreview: {
+            id?: string;
+            name?: string;
+            title_count?: number;
+            titles?: components["schemas"]["Stremio_CatalogTitle"][];
         };
         Stremio_CatalogRowView: {
             id?: string;
@@ -10168,6 +10201,43 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Envelope"] & {
                         data?: components["schemas"]["CatalogLintResult"];
+                    };
+                };
+            };
+            /** @description Error with a stable code. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    previewCatalogRow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogPreviewInput"];
+            };
+        };
+        responses: {
+            /** @description Success. 202 means the work was queued; 204 means an idempotent no-op. */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"] & {
+                        data?: components["schemas"]["Stremio_CatalogRowPreview"];
                     };
                 };
             };

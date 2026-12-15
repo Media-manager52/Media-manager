@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 	"uuid"
 
@@ -36,6 +37,11 @@ type catalogSaveResult struct {
 
 type catalogLintResult struct {
 	Lint stremio.CatalogLintReport `json:"lint"`
+}
+
+type catalogPreviewInput struct {
+	Config json.RawMessage `json:"config"`
+	RowID  string          `json:"row_id"`
 }
 
 const maxCatalogConfigBytes = 2 << 20
@@ -108,6 +114,32 @@ func (s *Server) lintCatalogConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, dataEnvelope{Data: catalogLintResult{Lint: lint}})
+}
+
+// previewCatalogRow shows the first 12 posters Nuvio would show for one row
+// in the proposed settings, using the current snapshot without saving.
+func (s *Server) previewCatalogRow(w http.ResponseWriter, r *http.Request) {
+	if !s.requireStremio(w) {
+		return
+	}
+	var input catalogPreviewInput
+	if err := decodeJSON(r, &input, maxCatalogConfigBytes); err != nil || len(input.Config) == 0 || strings.TrimSpace(input.RowID) == "" {
+		writeError(w, http.StatusBadRequest, "invalid_json", "request body must be {\"config\": {...}, \"row_id\": \"...\"}")
+		return
+	}
+	preview, found, err := s.stremio.PreviewCatalogRow(r.PathValue("profile"), input.Config, strings.TrimSpace(input.RowID))
+	if errors.Is(err, stremio.ErrCatalogInvalid) {
+		writeError(w, http.StatusBadRequest, "invalid_json", "config must be valid JSON")
+		return
+	}
+	if catalogErrorStatus(w, err) {
+		return
+	}
+	if !found {
+		writeError(w, http.StatusNotFound, "catalog_missing", "unknown catalog row")
+		return
+	}
+	writeJSON(w, http.StatusOK, dataEnvelope{Data: preview})
 }
 
 // saveCatalog saves raw as the profile's settings, keeping the old ones as a

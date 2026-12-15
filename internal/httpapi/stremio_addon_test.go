@@ -21,6 +21,8 @@ type fakeStremioControl struct {
 	maxStreams    int
 	terminatedID  string
 	lintReport    stremio.CatalogLintReport
+	preview       stremio.CatalogRowPreview
+	previewFound  bool
 	sharingAlerts []stremio.ViewerSharingAlert
 }
 
@@ -109,6 +111,10 @@ func (f *fakeStremioControl) CheckCatalogConfig(string, []byte) (stremio.Catalog
 
 func (f *fakeStremioControl) LintCatalogConfig(string, []byte) (stremio.CatalogLintReport, error) {
 	return f.lintReport, nil
+}
+
+func (f *fakeStremioControl) PreviewCatalogRow(string, []byte, string) (stremio.CatalogRowPreview, bool, error) {
+	return f.preview, f.previewFound, nil
 }
 
 func (f *fakeStremioControl) SaveCatalogConfig(string, []byte, func([]byte) error) (stremio.CatalogLint, error) {
@@ -307,6 +313,59 @@ func TestPlaybackAndCatalogReadModes(t *testing.T) {
 		if res.Code != tc.code || !strings.Contains(res.Body.String(), tc.fragment) {
 			t.Fatalf("%s status=%d body=%s", tc.path, res.Code, res.Body.String())
 		}
+	}
+}
+
+func TestCatalogPreviewRouteReturnsRowPosters(t *testing.T) {
+	owner := strings.Repeat("o", 32)
+	addonInfo := &StremioAddon{Enabled: true, Version: "test", ManifestURL: "https://stremio.example.test/t/manifest.json"}
+	server, err := New(Config{OwnerToken: owner, Version: "test", StremioAddon: addonInfo}, &postgres.Store{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctrl := &fakeStremioControl{
+		previewFound: true,
+		preview: stremio.CatalogRowPreview{
+			ID: "a", Name: "Populære", TitleCount: 30,
+			Titles: []stremio.CatalogTitle{{Name: "Testfilmen", Poster: "https://poster.example/1.jpg", Year: "2024"}},
+		},
+	}
+	server.SetStremio(ctrl)
+	req := httptest.NewRequest("POST", "/api/v1/system/catalogs/main/preview", strings.NewReader(`{"config":{"libraries":[]},"row_id":"a"}`))
+	req.Header.Set("Authorization", "Bearer "+owner)
+	req.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	server.Handler().ServeHTTP(response, req)
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d body=%s", response.Code, response.Body)
+	}
+	var body struct {
+		Data stremio.CatalogRowPreview `json:"data"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.Data.ID != "a" || body.Data.TitleCount != 30 || len(body.Data.Titles) != 1 || body.Data.Titles[0].Poster != "https://poster.example/1.jpg" {
+		t.Fatalf("preview = %+v", body.Data)
+	}
+
+	missing := httptest.NewRequest("POST", "/api/v1/system/catalogs/main/preview", strings.NewReader(`{"config":{"libraries":[]}}`))
+	missing.Header.Set("Authorization", "Bearer "+owner)
+	missing.Header.Set("Content-Type", "application/json")
+	response = httptest.NewRecorder()
+	server.Handler().ServeHTTP(response, missing)
+	if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "invalid_json") {
+		t.Fatalf("missing row status=%d body=%s", response.Code, response.Body)
+	}
+
+	ctrl.previewFound = false
+	unknown := httptest.NewRequest("POST", "/api/v1/system/catalogs/main/preview", strings.NewReader(`{"config":{"libraries":[]},"row_id":"nope"}`))
+	unknown.Header.Set("Authorization", "Bearer "+owner)
+	unknown.Header.Set("Content-Type", "application/json")
+	response = httptest.NewRecorder()
+	server.Handler().ServeHTTP(response, unknown)
+	if response.Code != http.StatusNotFound || !strings.Contains(response.Body.String(), "catalog_missing") {
+		t.Fatalf("unknown row status=%d body=%s", response.Code, response.Body)
 	}
 }
 
