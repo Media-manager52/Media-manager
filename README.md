@@ -21,6 +21,18 @@ Beta software · Danish interface · Linux amd64
 
 </div>
 
+## Kort fortalt
+
+Til en husstand, der mest ser film og serier gennem Nuvio:
+- **Nuvio:** Din egen adresse viser biblioteket og katalogerne og afspiller film og serier gennem AltMount.
+- **Min side:** Hver person har en personlig side med QR-kode til Nuvio, tv-indstillinger og de sidste 30 dages set-historie.
+- **Klargøring:** Se hvor meget af kataloget der er klar, hvorfor film mangler, og hvordan søgninger og baggrundsarbejde går.
+- **Fejlrapporter:** En person kan med ét tryk rapportere et afspilningsproblem, og Media Manager kan selv rette op.
+- **Katalogstudie:** Flyt, omdøb og skjul rækker på hjemmeskærmen, få advarsler og gem nye udgaver.
+- **Backup:** Hent bekræftede sikkerhedskopier direkte fra **System → Backup**.
+
+Læs mere i [Ejer-guide på dansk](docs/owner-guide-da.md).
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/overview-dark.png">
   <img src="docs/images/overview.png" alt="Media Manager overview showing upcoming episodes, the library and work that needs attention">
