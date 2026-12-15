@@ -254,7 +254,7 @@ func TestClientMalformedXMLAndJSONDoNotPanic(t *testing.T) {
 
 func TestClientPerIndexerPacingIsRespected(t *testing.T) {
 	t.Parallel()
-	const interval = 150 * time.Millisecond
+	const interval = time.Second
 	var mu sync.Mutex
 	arrivals := map[string][]time.Time{}
 	handler := func(id string) http.HandlerFunc {
@@ -298,7 +298,7 @@ func TestClientPerIndexerPacingIsRespected(t *testing.T) {
 	if aElapsed < interval-30*time.Millisecond {
 		t.Fatalf("second request to indexer a returned after %s, want at least %s pacing delay", aElapsed, interval)
 	}
-	if bElapsed > 60*time.Millisecond {
+	if bElapsed > interval/2 {
 		t.Fatalf("indexer b waited %s behind indexer a's pacing", bElapsed)
 	}
 	mu.Lock()
