@@ -6,6 +6,7 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ### Added
 
+- Add live per-viewer stream limits with danish message video and playback entry
 - Agent changes
 - Indexer client: tests for limits, errors and slow answers
 - Stream lists: tests for Danish sorting, bans and stream JSON shape
