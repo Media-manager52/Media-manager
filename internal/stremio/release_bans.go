@@ -46,42 +46,70 @@ var ErrBansUnavailable = errors.New("release bans need the database")
 // releaseBans is shared by every profile of this process.
 var releaseBans = struct {
 	mu     sync.RWMutex
-	global map[string]bool
-	scoped map[string]map[string]bool
-}{global: map[string]bool{}, scoped: map[string]map[string]bool{}}
+	global map[string]map[string]bool
+	scoped map[string]map[string]map[string]bool
+}{global: map[string]map[string]bool{}, scoped: map[string]map[string]map[string]bool{}}
 
 func releaseScopeKey(kind, imdb string) string {
 	return strings.TrimSpace(kind) + ":" + strings.TrimSpace(imdb)
 }
 
 func releaseBanKey(release string, scope *ReleaseBanScope) string {
-	key := normalizeReleaseTitle(release)
+	key := normalizeReleaseBanKey(release)
 	if key == "" || scope == nil || (scope.Kind == "" && scope.IMDb == "") {
 		return key
 	}
 	return key + "|" + releaseScopeKey(scope.Kind, scope.IMDb)
 }
 
+func addReleaseBanGroups(keys map[string]map[string]bool, key, group string) {
+	if key == "" {
+		return
+	}
+	if keys[key] == nil {
+		keys[key] = map[string]bool{}
+	}
+	keys[key][group] = true
+}
+
+func releaseBanMatches(keys map[string]map[string]bool, key, group string) bool {
+	if key == "" {
+		return false
+	}
+	groups := keys[key]
+	if len(groups) == 0 {
+		return false
+	}
+	// A ban without a group suffix covers the release with or without one, and
+	// a lookup without a suffix matches the release with one. Different named
+	// release groups stay distinct.
+	return groups[""] || group == "" || groups[group]
+}
+
 func setReleaseBans(bans []ReleaseBan) {
-	global := make(map[string]bool, len(bans))
-	scoped := map[string]map[string]bool{}
+	global := make(map[string]map[string]bool, len(bans))
+	scoped := map[string]map[string]map[string]bool{}
 	for _, ban := range bans {
-		releaseKey := ban.ReleaseKey
+		releaseKey := ""
+		if strings.TrimSpace(ban.Release) != "" {
+			releaseKey = normalizeReleaseBanKey(ban.Release)
+		}
 		if releaseKey == "" {
-			releaseKey = normalizeReleaseTitle(ban.Release)
+			releaseKey = ban.ReleaseKey
 		}
 		if releaseKey == "" {
 			releaseKey = ban.Key
 		}
+		group := releaseBanGroup(ban.Release)
 		if ban.Scope == nil || (ban.Scope.Kind == "" && ban.Scope.IMDb == "") {
-			global[releaseKey] = true
+			addReleaseBanGroups(global, releaseKey, group)
 			continue
 		}
 		scope := releaseScopeKey(ban.Scope.Kind, ban.Scope.IMDb)
 		if scoped[scope] == nil {
-			scoped[scope] = map[string]bool{}
+			scoped[scope] = map[string]map[string]bool{}
 		}
-		scoped[scope][releaseKey] = true
+		addReleaseBanGroups(scoped[scope], releaseKey, group)
 	}
 	releaseBans.mu.Lock()
 	releaseBans.global = global
@@ -91,25 +119,26 @@ func setReleaseBans(bans []ReleaseBan) {
 
 // releaseBanned reports whether a release name is banned.
 func releaseBanned(title string) bool {
-	key := normalizeReleaseTitle(title)
+	key := normalizeReleaseBanKey(title)
 	releaseBans.mu.RLock()
 	defer releaseBans.mu.RUnlock()
-	return key != "" && releaseBans.global[key]
+	return releaseBanMatches(releaseBans.global, key, releaseBanGroup(title))
 }
 
 // releaseBannedFor reports whether a release is banned for this title,
 // either globally or by a title-scoped ban.
 func releaseBannedFor(t target, title string) bool {
-	key := normalizeReleaseTitle(title)
+	key := normalizeReleaseBanKey(title)
 	if key == "" {
 		return false
 	}
+	group := releaseBanGroup(title)
 	releaseBans.mu.RLock()
 	defer releaseBans.mu.RUnlock()
-	if releaseBans.global[key] {
+	if releaseBanMatches(releaseBans.global, key, group) {
 		return true
 	}
-	return releaseBans.scoped[releaseScopeKey(t.Kind, t.IMDb)][key]
+	return releaseBanMatches(releaseBans.scoped[releaseScopeKey(t.Kind, t.IMDb)], key, group)
 }
 
 func (s *Server) reloadReleaseBans(ctx context.Context) error {
@@ -151,7 +180,7 @@ func (s *Server) banRelease(ctx context.Context, release, reason string, scope *
 		return ReleaseBan{}, ErrBansUnavailable
 	}
 	release = strings.TrimSpace(release)
-	releaseKey := normalizeReleaseTitle(release)
+	releaseKey := normalizeReleaseBanKey(release)
 	ban := ReleaseBan{Key: releaseBanKey(release, scope), ReleaseKey: releaseKey, Release: release, Reason: strings.TrimSpace(reason), Scope: scope, CreatedAt: time.Now().UTC()}
 	if ban.Key == "" || releaseKey == "" {
 		return ReleaseBan{}, ErrBansUnavailable
@@ -185,7 +214,11 @@ func (s *Server) UnbanRelease(ctx context.Context, key string) error {
 	if err := s.bans.Remove(ctx, key); err != nil {
 		return err
 	}
-	return s.reloadReleaseBans(ctx)
+	if err := s.reloadReleaseBans(ctx); err != nil {
+		return err
+	}
+	s.forgetAllStreams()
+	return nil
 }
 
 // forgetStreams drops the cached source lists so the next request builds

@@ -1,0 +1,1 @@
+- Release bans: tests that one ban matches copies across indexers and variants
