@@ -145,7 +145,7 @@ function AttentionPreview() {
       {query.error ? <div className="p-4"><ErrorBox error={query.error} retry={() => query.refetch()} /></div> : null}
       {query.isPending ? <ListSkeleton /> : null}
       {!query.isPending && items.length === 0 && !query.error ? (
-        <Empty title="Alt kører af sig selv" icon={<CheckCircle2 className="size-8 text-good" />}>Intet venter på dig lige nu.</Empty>
+        <Empty title="Alt kører af sig selv" icon={<CheckCircle2 aria-hidden className="size-8 text-good" />}>Intet venter på dig lige nu.</Empty>
       ) : null}
       <ul className="divide-y divide-line">
         {items.slice(0, 6).map((workflow) => (

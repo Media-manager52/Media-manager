@@ -16,7 +16,7 @@
   --line: #e4e4e8;
   --text: #1d1d1f;
   --text-2: #515154;
-  --text-3: #6e6e73;
+  --text-3: #5f5f64;
   --accent: #1c7349;
   --accent-strong: #145c3a;
   --accent-soft: #dcf1e5;
@@ -45,7 +45,7 @@
     --line: #22332b;
     --text: #f1f6f3;
     --text-2: #a3b5ac;
-    --text-3: #8a9d94;
+    --text-3: #9bada4;
     --accent: #3fbf7f;
     --accent-strong: #74dba6;
     --accent-soft: #12301f;
@@ -74,7 +74,7 @@
   --line: #22332b;
   --text: #f1f6f3;
   --text-2: #a3b5ac;
-  --text-3: #8a9d94;
+  --text-3: #9bada4;
   --accent: #3fbf7f;
   --accent-strong: #74dba6;
   --accent-soft: #12301f;
@@ -135,6 +135,7 @@ body {
 }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
 ::selection { background: var(--accent-soft); }
+::placeholder { color: var(--text-3); opacity: 1; }
 
 /* Every control is at least 40px in each direction, so it is easy to hit on a
    phone or tablet. Links styled as standalone controls opt in with min-h-10. */

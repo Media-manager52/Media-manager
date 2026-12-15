@@ -138,7 +138,7 @@ function NavEntry({ item, counts, onNavigate }: { item: NavItem; counts: Counts;
               </span>
             ) : null}
             {item.badge === "reports" && counts.reports ? (
-              <span className="tabular rounded-full bg-warn-soft px-2 py-0.5 text-xs font-semibold text-warn" aria-label={`${counts.reports} åbne`}>{formatNumber(counts.reports)}</span>
+              <span className="tabular rounded-full bg-warn-soft px-2 py-0.5 text-xs font-semibold text-warn">{formatNumber(counts.reports)}<span className="sr-only"> åbne</span></span>
             ) : null}
             {item.badge === "attention" && counts.attention ? (
               <span className="tabular rounded-full bg-warn-soft px-2 py-0.5 text-xs font-semibold text-warn">{formatNumber(counts.attention)}</span>

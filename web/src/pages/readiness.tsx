@@ -119,7 +119,7 @@ function ProfileReadiness({ status }: { status: APIReadiness }) {
           ) : null}
         </Card>
       ) : (
-        <Card><Empty title="Ingen nattekørsel endnu" icon={<Gauge className="size-8" />}>Når kataloget måles om natten, vises dækningen her.</Empty></Card>
+        <Card><Empty title="Ingen nattekørsel endnu" icon={<Gauge aria-hidden className="size-8" />}>Når kataloget måles om natten, vises dækningen her.</Empty></Card>
       )}
       <Card>
         <CardHeader title="Seneste søgninger" description="De sidste søgninger fra Nuvio og Stremio, pr. indexer. Siden starter ingen søgninger." />
