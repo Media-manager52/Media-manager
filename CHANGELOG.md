@@ -10,6 +10,7 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 - Indexer client: tests for limits, errors and slow answers
 - Benchmarks for catalog building and stream list sorting
 - Problem reports: tests for self-healing and undo
+- Premeasure: more tests for exploring and the release-group preference
 - Stream lists: tests for Danish sorting, bans and stream JSON shape
 - Min side: tests for pages and forms
 - Use percentile helpers in concurrency smoke tests
