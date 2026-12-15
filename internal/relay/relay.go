@@ -23,6 +23,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -39,6 +40,9 @@ type Relay struct {
 	Log *slog.Logger
 	// retryEvery is the pause between attempts (tests shorten it).
 	retryEvery time.Duration
+
+	clientOnce   sync.Once
+	sharedClient *http.Client
 }
 
 // New returns a relay for upstream with a 2-minute window.
@@ -55,17 +59,20 @@ func (relay *Relay) client() *http.Client {
 	if relay.Client != nil {
 		return relay.Client
 	}
-	return &http.Client{
-		Transport: &http.Transport{
-			Proxy:                 nil,
-			DialContext:           (&net.Dialer{Timeout: 5 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
-			MaxIdleConnsPerHost:   64,
-			IdleConnTimeout:       90 * time.Second,
-			ResponseHeaderTimeout: 10 * time.Minute, // a first stream can wait for a download
-			DisableCompression:    true,
-		},
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}
+	relay.clientOnce.Do(func() {
+		relay.sharedClient = &http.Client{
+			Transport: &http.Transport{
+				Proxy:                 nil,
+				DialContext:           (&net.Dialer{Timeout: 5 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+				MaxIdleConnsPerHost:   64,
+				IdleConnTimeout:       90 * time.Second,
+				ResponseHeaderTimeout: 10 * time.Minute, // a first stream can wait for a download
+				DisableCompression:    true,
+			},
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		}
+	})
+	return relay.sharedClient
 }
 
 func (relay *Relay) every() time.Duration {
@@ -198,6 +205,13 @@ func (relay *Relay) copyBody(w http.ResponseWriter, r *http.Request, response *h
 	buffer := make([]byte, 256<<10)
 	next := whole.start
 	source := response.Body
+	// ServeHTTP closes the first response body; a resumed body replaces it
+	// and must be closed here when the stream ends.
+	defer func() {
+		if source != response.Body {
+			source.Close()
+		}
+	}()
 	controller := http.NewResponseController(w)
 	for {
 		n, readErr := source.Read(buffer)
