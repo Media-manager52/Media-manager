@@ -1,35 +1,59 @@
 import { describe, expect, it } from "vitest"
 
-import type { APIMedia } from "@/api/client"
-import { filterMedia, sortMedia } from "@/lib/library-filter"
+import type { APIMediaStatus } from "@/api/client"
+import { libraryFolders, libraryKindParam, librarySortParam, libraryStatusParam, tileStatus } from "@/lib/library-filter"
 
-const media: APIMedia[] = [
-  { id: "1", kind: "movie", title: "Ærø", year: 2001, identities: [] },
-  { id: "2", kind: "series", title: "Borgen", year: 2010, identities: [], metadata: { aliases: [{ name: "Slottet", source: "tmdb" }] } as APIMedia["metadata"] },
-  { id: "3", kind: "movie", title: "Amélie", year: 2001, identities: [] },
-  { id: "4", kind: "movie", title: "Den store Borgfest", year: 2015, identities: [] },
-]
-
-describe("sorting by when a title was added", () => {
-  it("puts the newest file first and titles without a file last, by title", () => {
-    const addedAt = new Map([["1", "2026-11-01T10:00:00Z"], ["2", "2026-11-08T10:00:00Z"]])
-    expect(sortMedia(media, "senest-tilfoejet", addedAt).map((item) => item.title)).toEqual(["Borgen", "Ærø", "Amélie", "Den store Borgfest"])
-  })
-
-  it("falls back to title order when nothing is known", () => {
-    expect(sortMedia(media, "senest-tilfoejet").map((item) => item.id)).toEqual(["3", "2", "4", "1"])
-  })
-
-  it("does not change the list it was given", () => {
-    const before = media.map((item) => item.id)
-    sortMedia(media, "senest-tilfoejet", new Map([["4", "2026-01-01T00:00:00Z"]]))
-    expect(media.map((item) => item.id)).toEqual(before)
+describe("library filter codes", () => {
+  it("maps the Danish URL words to the API's codes", () => {
+    expect(libraryKindParam("alle")).toBeUndefined()
+    expect(libraryKindParam("film")).toBe("movie")
+    expect(libraryKindParam("serier")).toBe("series")
+    expect(libraryStatusParam("alle")).toBeUndefined()
+    expect(libraryStatusParam("mangler")).toBe("missing")
+    expect(libraryStatusParam("handling")).toBe("attention")
+    expect(libraryStatusParam("ikke-hentet")).toBe("not_fetched")
+    expect(librarySortParam("titel")).toBe("title")
+    expect(librarySortParam("senest-tilfoejet")).toBe("added")
+    expect(librarySortParam("aar-nyeste")).toBe("year_desc")
+    expect(librarySortParam("aar-aeldste")).toBe("year_asc")
   })
 })
 
-describe("filtering by search text", () => {
-  it("finds aliases and ignores accents", () => {
-    expect(filterMedia(media, "alle", "slot").map((item) => item.id)).toEqual(["2"])
-    expect(filterMedia(media, "alle", "amel").map((item) => item.id)).toEqual(["3"])
+describe("library folders", () => {
+  const roots = [
+    { id: "film", name: "Film", media_kind: "movie" as const },
+    { id: "boern", name: "Børnefilm", media_kind: "movie" as const },
+    { id: "serier", name: "Serier", media_kind: "series" as const },
+    { id: "tom", name: "Tom mappe", media_kind: "movie" as const },
+  ]
+  const counts = [
+    { root_id: "film", count: 2 },
+    { root_id: "boern", count: 1 },
+    { root_id: "serier", count: 1 },
+  ]
+
+  it("lists the folders that hold a title, in setup order, with counts", () => {
+    expect(libraryFolders(roots, "alle", counts)).toEqual([
+      { id: "film", name: "Film", count: 2 },
+      { id: "boern", name: "Børnefilm", count: 1 },
+      { id: "serier", name: "Serier", count: 1 },
+    ])
+  })
+
+  it("follows the chosen type and never shows an empty folder", () => {
+    expect(libraryFolders(roots, "serier", counts).map((entry) => entry.id)).toEqual(["serier"])
+    expect(libraryFolders(roots, "film", counts).map((entry) => entry.id)).toEqual(["film", "boern"])
+  })
+})
+
+describe("poster status", () => {
+  const status = (patch: Partial<APIMediaStatus>): APIMediaStatus => ({ media_id: "1", in_plex: false, missing: 0, attention: false, ...patch })
+  it("shows nothing for a complete title and the right label otherwise", () => {
+    expect(tileStatus(undefined)).toBeNull()
+    expect(tileStatus(status({ in_plex: true }), "movie")).toBeNull()
+    expect(tileStatus(status({ attention: true }))?.text).toBe("Kræver handling")
+    expect(tileStatus(status({ missing: 1 }), "movie")?.text).toBe("Mangler")
+    expect(tileStatus(status({ missing: 1, in_plex: true }), "series")?.text).toBe("Mangler afsnit")
+    expect(tileStatus(status({}), "movie")?.text).toBe("Ikke hentet")
   })
 })

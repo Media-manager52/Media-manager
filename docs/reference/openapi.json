@@ -728,6 +728,47 @@
         },
         "type": "object"
       },
+      "Catalog_MediaItem": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "identities": {
+            "items": {
+              "$ref": "#/components/schemas/Catalog_ExternalIdentity"
+            },
+            "type": "array"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/Catalog_MediaMetadata"
+          },
+          "playable_files": {
+            "type": "integer"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "year": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "Catalog_MediaMetadata": {
         "properties": {
           "aliases": {
@@ -1278,6 +1319,31 @@
             "type": "string"
           },
           "confirmation": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "MediaTitleGuessInput": {
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "year": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "MediaTitleMatchInput": {
+        "properties": {
+          "guesses": {
+            "items": {
+              "$ref": "#/components/schemas/MediaTitleGuessInput"
+            },
+            "type": "array"
+          },
+          "kind": {
             "type": "string"
           }
         },
@@ -2211,6 +2277,82 @@
         },
         "type": "object"
       },
+      "Postgres_LibraryEntry": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Catalog_MediaItem"
+          },
+          {
+            "properties": {
+              "status": {
+                "$ref": "#/components/schemas/Postgres_MediaStatus"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "Postgres_LibraryFolderCount": {
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "root_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Postgres_LibraryKindCounts": {
+        "properties": {
+          "all": {
+            "type": "integer"
+          },
+          "movies": {
+            "type": "integer"
+          },
+          "series": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "Postgres_LibraryPage": {
+        "properties": {
+          "folders": {
+            "items": {
+              "$ref": "#/components/schemas/Postgres_LibraryFolderCount"
+            },
+            "type": "array"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Postgres_LibraryEntry"
+            },
+            "type": "array"
+          },
+          "kind_counts": {
+            "$ref": "#/components/schemas/Postgres_LibraryKindCounts"
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "offset": {
+            "type": "integer"
+          },
+          "status_counts": {
+            "$ref": "#/components/schemas/Postgres_LibraryStatusCounts"
+          },
+          "total": {
+            "type": "integer"
+          },
+          "unknown": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "Postgres_LibraryRoot": {
         "properties": {
           "destination_root": {
@@ -2261,6 +2403,23 @@
           },
           "name": {
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Postgres_LibraryStatusCounts": {
+        "properties": {
+          "all": {
+            "type": "integer"
+          },
+          "attention": {
+            "type": "integer"
+          },
+          "missing": {
+            "type": "integer"
+          },
+          "not_fetched": {
+            "type": "integer"
           }
         },
         "type": "object"
@@ -2443,6 +2602,38 @@
               "type": "string"
             },
             "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "Postgres_MediaTitleCandidate": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "year": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "Postgres_MediaTitleMatch": {
+        "properties": {
+          "media": {
+            "$ref": "#/components/schemas/Postgres_MediaTitleCandidate"
+          },
+          "title": {
+            "type": "string"
+          },
+          "year": {
+            "type": "integer"
           }
         },
         "type": "object"
@@ -6700,6 +6891,118 @@
         "x-mm-effect": "read"
       }
     },
+    "/api/v1/library": {
+      "get": {
+        "description": "Returns only the requested page of titles (limit 1-200, default 100) together with their status, the total matching the filters, per-kind and per-status counts for the selectors, and the library folders that hold a title of the chosen kind. Titles whose status could not be read are counted in unknown and never match a status filter.\n\nNo state change and no provider contact. Always safe.",
+        "operationId": "listLibrary",
+        "parameters": [
+          {
+            "description": "Filter titles, original titles, aliases and exact year (case, accents and punctuation ignored); at most 200 characters.",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "movie or series; omit for all.",
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "missing (wanted scopes without a file), attention (open work needs the owner) or not_fetched (nothing in Plex or in flight); omit for all.",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only titles with a current file in this library folder.",
+            "in": "query",
+            "name": "folder",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "title (default, Danish order), added (newest verified file first), year_desc or year_asc.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Maximum number of rows to return.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Number of rows to skip, for paging.",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Postgres_LibraryPage"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success. 202 means the work was queued; 204 means an idempotent no-op."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error with a stable code."
+          }
+        },
+        "summary": "One server-side page of the library with search, status, folder and sort filters",
+        "tags": [
+          "library"
+        ],
+        "x-mm-auth": "owner",
+        "x-mm-effect": "read"
+      }
+    },
     "/api/v1/media": {
       "get": {
         "description": "No state change and no provider contact. Always safe.",
@@ -6733,7 +7036,7 @@
             }
           },
           {
-            "description": "movie or series, required with imdb_id.",
+            "description": "movie or series. Required with imdb_id; filters a title search to one kind.",
             "in": "query",
             "name": "kind",
             "required": false,
@@ -6742,7 +7045,7 @@
             }
           },
           {
-            "description": "Look up active library items matching up to 50 comma-separated numeric TMDB IDs.",
+            "description": "Look up active library items matching up to 50 comma-separated positive TMDB IDs with a verified identity; combine with imdb_ids in one call.",
             "in": "query",
             "name": "tmdb_ids",
             "required": false,
@@ -6751,7 +7054,16 @@
             }
           },
           {
-            "description": "Search titles, original titles and aliases (case and accents ignored, or the exact year); at least 2 characters, best matches first, limit 1-50 (default 6), no offset.",
+            "description": "Look up active library items matching up to 50 comma-separated IMDb IDs (tt followed by 7 to 12 digits) with a verified identity; combine with tmdb_ids in one call.",
+            "in": "query",
+            "name": "imdb_ids",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Search titles, original titles and aliases (case, accents and punctuation ignored, or the exact year); at least 2 characters, best matches first, limit 1-50 (default 6), no offset.",
             "in": "query",
             "name": "q",
             "required": false,
@@ -6994,6 +7306,73 @@
         "summary": "Library status of every active title: in Plex, missing scopes, owner attention, library folders and when it was last added to",
         "tags": [
           "media"
+        ],
+        "x-mm-auth": "owner",
+        "x-mm-effect": "read"
+      }
+    },
+    "/api/v1/media/title-matches": {
+      "post": {
+        "description": "Read-only. Accepts at most 50 guesses for one kind (movie or series), each with a title of 1-200 characters and an optional year. Returns one result per guess in the same order, with only the matching title's id, kind, title and year. Exact title matching ignores case, accents and punctuation; a guess with a year matches that year, and a guess without a year matches only when the title is unambiguous. Archived titles are never matched.\n\nNo state change and no provider contact. Always safe.",
+        "operationId": "matchMediaTitles",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/MediaTitleMatchInput"
+                  }
+                ],
+                "required": [
+                  "kind",
+                  "guesses"
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "2XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "items": {
+                            "$ref": "#/components/schemas/Postgres_MediaTitleMatch"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success. 202 means the work was queued; 204 means an idempotent no-op."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error with a stable code."
+          }
+        },
+        "summary": "Match a bounded batch of filename title guesses to exact active library titles",
+        "tags": [
+          "library"
         ],
         "x-mm-auth": "owner",
         "x-mm-effect": "read"
@@ -14450,7 +14829,7 @@
       "name": "releases"
     },
     {
-      "description": "Published files, collections and the recycle bin.",
+      "description": "Library titles and their status, published files, collections and the recycle bin.",
       "name": "library"
     },
     {

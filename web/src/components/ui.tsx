@@ -156,7 +156,7 @@ export function Empty({ title, children, icon }: { title: string; children?: Rea
   )
 }
 
-export function SearchField({ value, onChange, placeholder, label }: { value: string; onChange: (value: string) => void; placeholder: string; label: string }) {
+export function SearchField({ value, onChange, placeholder, label, maxLength }: { value: string; onChange: (value: string) => void; placeholder: string; label: string; maxLength?: number }) {
   const id = useId()
   const inputRef = useRef<HTMLInputElement>(null)
   return (
@@ -169,6 +169,7 @@ export function SearchField({ value, onChange, placeholder, label }: { value: st
         type="search"
         value={value}
         onChange={(event) => onChange(event.target.value)}
+        maxLength={maxLength}
         placeholder={placeholder}
         className={cx("h-9 w-full rounded-lg border border-line bg-surface pl-9 text-sm placeholder:text-text-3", value ? "pr-8" : "pr-3")}
       />

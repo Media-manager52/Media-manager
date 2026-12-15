@@ -35,64 +35,88 @@ type fileScope struct {
 	variant, edition string
 }
 
+// mediaStatusSnapshot holds every active title's status by id, in media id
+// order. The library page filters and counts with the same snapshot that the
+// status endpoint returns.
+type mediaStatusSnapshot struct {
+	statuses map[uuid.UUID]*MediaStatus
+	order    []uuid.UUID
+}
+
+func (snapshot mediaStatusSnapshot) list() []MediaStatus {
+	result := make([]MediaStatus, 0, len(snapshot.order))
+	for _, id := range snapshot.order {
+		result = append(result, *snapshot.statuses[id])
+	}
+	return result
+}
+
 // MediaStatuses returns the library overview of every active title. A wanted
 // scope counts as missing only when nothing in the library covers it: a season
 // whose expected episodes are all present as episode files is not missing, nor
 // is an episode inside a published season pack. An upgrade of a file that is
 // present never counts as missing.
 func (store *Store) MediaStatuses(ctx context.Context) ([]MediaStatus, error) {
+	snapshot, err := store.mediaStatusSnapshot(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return snapshot.list(), nil
+}
+
+func (store *Store) mediaStatusSnapshot(ctx context.Context) (mediaStatusSnapshot, error) {
 	present := map[fileScope]bool{}
 	rows, err := store.Pool.Query(ctx, `SELECT DISTINCT workflow.media_id::text,workflow.variant,workflow.edition FROM library_link_versions version JOIN workflows workflow ON workflow.id=version.workflow_id WHERE version.state='current'
 		UNION SELECT media_id::text,variant,'standard' FROM adopted_files WHERE state='current'`)
 	if err != nil {
-		return nil, err
+		return mediaStatusSnapshot{}, err
 	}
 	for rows.Next() {
 		var mediaText string
 		var scope fileScope
 		if err := rows.Scan(&mediaText, &scope.variant, &scope.edition); err != nil {
 			rows.Close()
-			return nil, err
+			return mediaStatusSnapshot{}, err
 		}
 		scope.media, _ = uuid.Parse(mediaText)
 		present[scope] = true
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
-		return nil, err
+		return mediaStatusSnapshot{}, err
 	}
 	expected := map[uuid.UUID][]int{}
 	rows, err = store.Pool.Query(ctx, `SELECT expectation.workflow_id::text,episode.episode FROM pack_expectation_sets expectation JOIN pack_expected_episodes episode ON episode.expectation_id=expectation.id JOIN workflows workflow ON workflow.id=expectation.workflow_id WHERE workflow.terminal_at IS NULL`)
 	if err != nil {
-		return nil, err
+		return mediaStatusSnapshot{}, err
 	}
 	for rows.Next() {
 		var workflowText string
 		var episode int
 		if err := rows.Scan(&workflowText, &episode); err != nil {
 			rows.Close()
-			return nil, err
+			return mediaStatusSnapshot{}, err
 		}
 		id, _ := uuid.Parse(workflowText)
 		expected[id] = append(expected[id], episode)
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
-		return nil, err
+		return mediaStatusSnapshot{}, err
 	}
 	statuses := map[uuid.UUID]*MediaStatus{}
 	order := []uuid.UUID{}
 	rows, err = store.Pool.Query(ctx, `SELECT media.id::text,workflow.id::text,COALESCE(workflow.variant,''),COALESCE(workflow.edition,''),COALESCE(workflow.state,'') FROM media_items media LEFT JOIN workflows workflow ON workflow.media_id=media.id AND workflow.terminal_at IS NULL WHERE media.deleted_at IS NULL ORDER BY media.id`)
 	if err != nil {
-		return nil, err
+		return mediaStatusSnapshot{}, err
 	}
-	defer rows.Close()
 	for rows.Next() {
 		var mediaText string
 		var workflowText *string
 		var variant, edition, state string
 		if err := rows.Scan(&mediaText, &workflowText, &variant, &edition, &state); err != nil {
-			return nil, err
+			rows.Close()
+			return mediaStatusSnapshot{}, err
 		}
 		mediaID, _ := uuid.Parse(mediaText)
 		status := statuses[mediaID]
@@ -114,8 +138,9 @@ func (store *Store) MediaStatuses(ctx context.Context) ([]MediaStatus, error) {
 		}
 		status.Missing++
 	}
+	rows.Close()
 	if err := rows.Err(); err != nil {
-		return nil, err
+		return mediaStatusSnapshot{}, err
 	}
 	for scope := range present {
 		if status := statuses[scope.media]; status != nil {
@@ -126,14 +151,14 @@ func (store *Store) MediaStatuses(ctx context.Context) ([]MediaStatus, error) {
 		SELECT workflow.media_id::text AS media_id,link.root_id::text AS root_id,version.verified_at FROM library_link_versions version JOIN library_links link ON link.id=version.library_link_id JOIN workflows workflow ON workflow.id=version.workflow_id WHERE version.state='current'
 		UNION ALL SELECT media_id::text,root_id::text,verified_at FROM adopted_files WHERE state='current') file GROUP BY 1,2 ORDER BY 1,2`)
 	if err != nil {
-		return nil, err
+		return mediaStatusSnapshot{}, err
 	}
-	defer folders.Close()
 	for folders.Next() {
 		var mediaText, rootText string
 		var verified *time.Time
 		if err := folders.Scan(&mediaText, &rootText, &verified); err != nil {
-			return nil, err
+			folders.Close()
+			return mediaStatusSnapshot{}, err
 		}
 		mediaID, _ := uuid.Parse(mediaText)
 		status := statuses[mediaID]
@@ -146,14 +171,11 @@ func (store *Store) MediaStatuses(ctx context.Context) ([]MediaStatus, error) {
 			status.AddedAt = verified
 		}
 	}
+	folders.Close()
 	if err := folders.Err(); err != nil {
-		return nil, err
+		return mediaStatusSnapshot{}, err
 	}
-	result := make([]MediaStatus, 0, len(order))
-	for _, id := range order {
-		result = append(result, *statuses[id])
-	}
-	return result, nil
+	return mediaStatusSnapshot{statuses: statuses, order: order}, nil
 }
 
 // scopeCovered reports whether the library already has a file for a wanted

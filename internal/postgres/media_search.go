@@ -13,10 +13,19 @@ import (
 // matches are loaded in full, so the search field no longer needs the whole
 // library in the browser.
 func (store *Store) SearchMedia(ctx context.Context, query string, limit int) ([]catalog.MediaItem, error) {
+	return store.SearchMediaKind(ctx, query, "", limit)
+}
+
+// SearchMediaKind is SearchMedia narrowed to one media kind when kind is not
+// empty. The adoption review searches one kind so a file is never offered a
+// title the server would refuse as incompatible.
+func (store *Store) SearchMediaKind(ctx context.Context, query string, kind catalog.MediaKind, limit int) ([]catalog.MediaItem, error) {
 	if limit < 1 || limit > 50 {
 		limit = 6
 	}
-	rows, err := store.Pool.Query(ctx, `SELECT m.id::text,m.title,m.year,COALESCE(md.data->>'original_title',''),COALESCE(md.data->'aliases','[]'::jsonb) FROM media_items m LEFT JOIN media_metadata md ON md.media_id=m.id WHERE m.deleted_at IS NULL`)
+	rows, err := store.Pool.Query(ctx, `SELECT m.id::text,m.title,m.year,COALESCE(md.data->>'original_title',''),COALESCE(md.data->'aliases','[]'::jsonb)
+		FROM media_items m LEFT JOIN media_metadata md ON md.media_id=m.id
+		WHERE m.deleted_at IS NULL AND ($1 = '' OR m.kind = $1)`, string(kind))
 	if err != nil {
 		return nil, err
 	}
@@ -41,16 +50,7 @@ func (store *Store) SearchMedia(ctx context.Context, query string, limit int) ([
 		if original != "" {
 			candidate.Names = append(candidate.Names, original)
 		}
-		var aliases []struct {
-			Name string `json:"name"`
-		}
-		if json.Unmarshal(aliasesJSON, &aliases) == nil {
-			for _, alias := range aliases {
-				if alias.Name != "" {
-					candidate.Names = append(candidate.Names, alias.Name)
-				}
-			}
-		}
+		candidate.Names = append(candidate.Names, metadataAliasNames(aliasesJSON)...)
 		candidates = append(candidates, candidate)
 	}
 	if err := rows.Err(); err != nil {
@@ -59,31 +59,59 @@ func (store *Store) SearchMedia(ctx context.Context, query string, limit int) ([
 	}
 	rows.Close()
 	ids := catalog.RankSearch(candidates, query, limit)
-	items := make([]catalog.MediaItem, 0, len(ids))
-	idStrings := make([]string, 0, len(ids))
-	for _, id := range ids {
-		item, err := store.mediaRow(ctx, id)
-		if err != nil {
-			return nil, err
-		}
-		items = append(items, item)
-		idStrings = append(idStrings, id.String())
-	}
-	return store.attachMediaDetails(ctx, items, idStrings)
+	return store.mediaItemsByIDs(ctx, ids)
 }
 
-// mediaRow reads one title's own row.
-func (store *Store) mediaRow(ctx context.Context, id uuid.UUID) (catalog.MediaItem, error) {
-	item := catalog.MediaItem{ID: id}
-	var year *int16
-	var revision int64
-	if err := store.Pool.QueryRow(ctx, `SELECT kind,title,year,revision,created_at,updated_at FROM media_items WHERE id=$1`, id.String()).Scan(&item.Kind, &item.Title, &year, &revision, &item.CreatedAt, &item.UpdatedAt); err != nil {
-		return catalog.MediaItem{}, err
+// mediaItemsByIDs loads the full rows for ids in one query, keeping the given
+// order, then adds their details in one pass. It avoids a row query per search
+// match.
+func (store *Store) mediaItemsByIDs(ctx context.Context, ids []uuid.UUID) ([]catalog.MediaItem, error) {
+	if len(ids) == 0 {
+		return []catalog.MediaItem{}, nil
 	}
-	item.Revision = uint64(revision)
-	if year != nil {
-		converted := uint16(*year)
-		item.Year = &converted
+	idStrings := make([]string, len(ids))
+	for index, id := range ids {
+		idStrings[index] = id.String()
 	}
-	return item, nil
+	rows, err := store.Pool.Query(ctx, `SELECT id::text,kind,title,year,revision,created_at,updated_at
+		FROM media_items WHERE id=ANY($1::uuid[]) AND deleted_at IS NULL`, idStrings)
+	if err != nil {
+		return nil, err
+	}
+	items, _, err := scanMediaRows(rows)
+	if err != nil {
+		return nil, err
+	}
+	byID := make(map[uuid.UUID]catalog.MediaItem, len(items))
+	for _, item := range items {
+		byID[item.ID] = item
+	}
+	ordered := make([]catalog.MediaItem, 0, len(ids))
+	orderedIDs := make([]string, 0, len(ids))
+	for _, id := range ids {
+		item, ok := byID[id]
+		if !ok {
+			continue
+		}
+		ordered = append(ordered, item)
+		orderedIDs = append(orderedIDs, id.String())
+	}
+	return store.attachMediaDetails(ctx, ordered, orderedIDs)
+}
+
+// metadataAliasNames reads the stored alias names from a title's metadata.
+func metadataAliasNames(raw []byte) []string {
+	var aliases []struct {
+		Name string `json:"name"`
+	}
+	if json.Unmarshal(raw, &aliases) != nil {
+		return nil
+	}
+	names := make([]string, 0, len(aliases))
+	for _, alias := range aliases {
+		if alias.Name != "" {
+			names = append(names, alias.Name)
+		}
+	}
+	return names
 }

@@ -256,31 +256,20 @@ func (server *Server) listMedia(writer http.ResponseWriter, request *http.Reques
 		writeJSON(writer, http.StatusOK, dataEnvelope{Data: items, Meta: map[string]int{"count": len(items)}})
 		return
 	}
-	if rawTMDB := strings.TrimSpace(request.URL.Query().Get("tmdb_ids")); rawTMDB != "" {
-		parts := strings.Split(rawTMDB, ",")
-		ids := make([]string, 0, len(parts))
-		seen := make(map[string]struct{}, len(parts))
-		for _, part := range parts {
-			value := strings.TrimSpace(part)
-			if value == "" {
-				continue
-			}
-			parsed, err := strconv.ParseInt(value, 10, 64)
-			if err != nil || parsed <= 0 {
-				writeError(writer, http.StatusBadRequest, "invalid_identity", "tmdb_ids must be a comma-separated list of positive numeric TMDB IDs")
-				return
-			}
-			canonical := strconv.FormatInt(parsed, 10)
-			if _, ok := seen[canonical]; !ok {
-				seen[canonical] = struct{}{}
-				ids = append(ids, canonical)
-			}
-		}
-		if len(ids) == 0 || len(ids) > 50 {
-			writeError(writer, http.StatusBadRequest, "invalid_identity", "provide between 1 and 50 TMDB IDs")
+	rawTMDB := strings.TrimSpace(request.URL.Query().Get("tmdb_ids"))
+	rawIMDB := strings.TrimSpace(request.URL.Query().Get("imdb_ids"))
+	if rawTMDB != "" || rawIMDB != "" {
+		tmdbIDs, message := parseTMDBIDs(rawTMDB)
+		if message != "" {
+			writeError(writer, http.StatusBadRequest, "invalid_identity", message)
 			return
 		}
-		items, err := server.store.ListMediaByTMDBIDs(request.Context(), ids)
+		imdbIDs, message := parseIMDbIDs(rawIMDB)
+		if message != "" {
+			writeError(writer, http.StatusBadRequest, "invalid_identity", message)
+			return
+		}
+		items, err := server.store.ListMediaByIdentities(request.Context(), tmdbIDs, imdbIDs)
 		if err != nil {
 			writeError(writer, http.StatusInternalServerError, "database_error", "could not look up media")
 			return
@@ -294,7 +283,12 @@ func (server *Server) listMedia(writer http.ResponseWriter, request *http.Reques
 			writeError(writer, http.StatusBadRequest, "invalid_query", "the search text is too long")
 			return
 		}
-		items, err := server.store.SearchMedia(request.Context(), query, limit)
+		kind := catalog.MediaKind(strings.TrimSpace(request.URL.Query().Get("kind")))
+		if kind != "" && kind != catalog.KindMovie && kind != catalog.KindSeries {
+			writeError(writer, http.StatusBadRequest, "invalid_kind", "kind must be movie or series")
+			return
+		}
+		items, err := server.store.SearchMediaKind(request.Context(), query, kind, limit)
 		if err != nil {
 			writeError(writer, http.StatusInternalServerError, "database_error", "could not search the library")
 			return

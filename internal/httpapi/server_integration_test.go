@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -250,7 +251,8 @@ func createMediaThroughAPI(t *testing.T, baseURL string, payload any, wantWorkfl
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusCreated {
-		t.Fatalf("create status=%d, want %d", response.StatusCode, http.StatusCreated)
+		body, _ := io.ReadAll(response.Body)
+		t.Fatalf("create status=%d, want %d: %s", response.StatusCode, http.StatusCreated, body)
 	}
 	if !strings.HasPrefix(response.Header.Get("Location"), "/api/v1/workflows/") {
 		t.Fatalf("create Location=%q", response.Header.Get("Location"))

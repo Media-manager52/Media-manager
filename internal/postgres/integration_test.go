@@ -320,6 +320,9 @@ func TestManualMovieAndSeasonPackPersistence(t *testing.T) {
 	if err != nil || approvedAdoption.State != "approved" || approvedAdoption.ApprovedItems != 1 || approvedAdoption.Items[0].ExecutionState != "pending" {
 		t.Fatalf("approved adoption plan=%+v err=%v", approvedAdoption, err)
 	}
+	if approvedAdoption.Items[0].MediaTitle != "Integration Movie" || approvedAdoption.Items[0].MediaYear == nil || *approvedAdoption.Items[0].MediaYear != movieYear {
+		t.Fatalf("approved adoption item should name the chosen title: %+v", approvedAdoption.Items[0])
+	}
 	if _, err := store.TransitionWorkflow(ctx, movieWorkflows[0].ID, movieWorkflows[0].Revision, workflows.StateCancelled, "adoption monitoring creates a fresh post-verification workflow", "test", time.Now().UTC()); err != nil {
 		t.Fatal(err)
 	}

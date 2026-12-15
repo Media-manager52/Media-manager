@@ -1,4 +1,4 @@
-import type { APIMedia } from "@/api/client"
+import type { APIAdoptionItem } from "@/api/client"
 
 export const adoptionPhrase = "EXECUTE REVIEWED ADOPTION"
 /** The server executes at most this many approved items in one batch. */
@@ -8,20 +8,38 @@ function normalized(value: string): string {
   return value.toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9æøå]+/g, " ").trim()
 }
 
+export type MediaGuess = { title: string; year?: number }
+
+/** Stable key for correlating a filename guess with the server's batch answer. */
+export const mediaGuessKey = (guess: MediaGuess): string => `${guess.title.toLowerCase()}\u0000${guess.year ?? ""}`
+
 /**
- * A suggestion only: the owner confirms every item. Reads "Title (Year)" from
- * the first folder (or the file name) and requires an exact title match, so a
- * near match is never offered as if it were right.
+ * Reads "Title (Year)" from the first folder (or the file name) and returns
+ * the title in the same normalized form as the library titles it is compared
+ * with. A suggestion only: the owner confirms every item.
  */
-export function guessMedia(relative: string, media: APIMedia[]): APIMedia | undefined {
+export function mediaGuess(relative: string): MediaGuess | undefined {
   const first = relative.split("/")[0].replace(/\.[a-z0-9]{2,4}$/i, "")
   const match = first.match(/^(.*?)[\s._-]*[([{]?((?:19|20)\d{2})[)\]}]?/)
   const title = normalized(match?.[1] || first)
-  const year = match?.[2] ? Number(match[2]) : undefined
   if (!title) return undefined
-  const sameTitle = media.filter((item) => normalized(item.title) === title)
-  if (year) return sameTitle.find((item) => item.year === year)
-  return sameTitle.length === 1 ? sameTitle[0] : undefined
+  return { title, year: match?.[2] ? Number(match[2]) : undefined }
+}
+
+/** Distinct title guesses for review items that still need a title, in display order. */
+export function reviewTitleGuesses(items: APIAdoptionItem[]): MediaGuess[] {
+  const seen = new Set<string>()
+  const guesses: MediaGuess[] = []
+  for (const item of items) {
+    if (item.media_id) continue
+    const guess = mediaGuess(item.original_relative)
+    if (!guess || guess.title.length < 2) continue
+    const key = mediaGuessKey(guess)
+    if (seen.has(key)) continue
+    seen.add(key)
+    guesses.push(guess)
+  }
+  return guesses
 }
 
 /** The season a file belongs to, read from "Season 01" or S01E02; empty if unclear. */

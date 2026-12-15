@@ -77,10 +77,6 @@ test("a search with no match offers to add it as a new title", async ({ page }) 
 
 test("the library sorts by newest file and filters by folder", async ({ page }) => {
   await mockApi(page)
-  await page.route("**/api/v1/media/status", (route) => route.fulfill({ json: { data: [
-    { media_id: ids.movie, in_plex: true, missing: 0, attention: false, root_ids: [ids.root], added_at: "2026-11-01T10:00:00Z" },
-    { media_id: ids.series, in_plex: true, missing: 0, attention: false, root_ids: [], added_at: "2026-11-02T10:00:00Z" },
-  ] } }))
   await page.goto("/bibliotek")
   const titles = page.locator(`main a[href^="/bibliotek/"]:not([href="/bibliotek/mangler"])`)
   await expect(titles).toHaveCount(2)
@@ -97,10 +93,121 @@ test("the library sorts by newest file and filters by folder", async ({ page }) 
 
 test("a folder filter never shows titles when the status is unknown", async ({ page }) => {
   await mockApi(page)
-  await page.route("**/api/v1/media/status", (route) => route.fulfill({ status: 500, json: { error: { code: "internal", message: "down" } } }))
+  await page.route("**/api/v1/library*", (route) => route.fulfill({ status: 500, json: { error: { code: "internal", message: "down" } } }))
   await page.goto(`/bibliotek?mappe=${ids.root}`)
   await expect(page.getByText("kræver titlernes status")).toBeVisible()
   await expect(page.locator(`main a[href^="/bibliotek/"]:not([href="/bibliotek/mangler"])`)).toHaveCount(0)
+})
+
+test("the library asks the server for one page and a search at a time", async ({ page }) => {
+  await mockApi(page)
+  const libraryQueries: URLSearchParams[] = []
+  const catalogPages: string[] = []
+  page.on("request", (request) => {
+    const url = new URL(request.url())
+    if (url.pathname === "/api/v1/media" && url.searchParams.get("limit") === "200") catalogPages.push(url.search)
+  })
+  await page.route("**/api/v1/library*", (route) => {
+    const params = new URL(route.request().url()).searchParams
+    libraryQueries.push(params)
+    const entity = (index: number) => ({ id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`, kind: "movie", title: `Testfilm ${index}`, year: 2024, identities: [], status: { media_id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`, in_plex: true, missing: 0, attention: false, root_ids: [] } })
+    const q = params.get("q")
+    const items = q === "særlig" ? [{ ...entity(999), title: "Særlig film" }] : params.get("offset") === "120" ? [entity(121)] : Array.from({ length: 120 }, (_, index) => entity(index + 1))
+    const total = q === "særlig" ? 1 : 121
+    return route.fulfill({ json: { data: { items, total, limit: 120, offset: Number(params.get("offset") ?? 0), unknown: 0, folders: [], kind_counts: { all: total, movies: total, series: 0 }, status_counts: { all: total, missing: 0, attention: 0, not_fetched: 0 } } } })
+  })
+  await page.goto("/bibliotek")
+  await expect(page.getByRole("link", { name: /Testfilm 1\b/ })).toBeVisible()
+  expect(catalogPages).toEqual([])
+  expect(libraryQueries[0].get("limit")).toBe("120")
+  expect(libraryQueries[0].get("sort")).toBe("title")
+  expect(libraryQueries[0].get("offset")).toBeNull()
+  await page.getByRole("button", { name: /Vis flere \(1 tilbage\)/ }).click()
+  await expect(page.getByRole("link", { name: /Testfilm 121\b/ })).toBeVisible()
+  expect(libraryQueries.at(-1)?.get("offset")).toBe("120")
+  await page.getByRole("searchbox", { name: "Søg i biblioteket" }).fill("særlig")
+  await expect(page.getByRole("link", { name: /Særlig film/ })).toBeVisible()
+  expect(libraryQueries.at(-1)?.get("q")).toBe("særlig")
+  expect(libraryQueries.at(-1)?.get("offset")).toBeNull()
+  await page.getByRole("radiogroup", { name: "Status" }).getByRole("radio", { name: /Kræver handling/ }).click()
+  await expect.poll(() => libraryQueries.at(-1)?.get("status")).toBe("attention")
+})
+
+test("a failed library refresh keeps the loaded titles visible", async ({ page }) => {
+  await mockApi(page)
+  let fail = false
+  let calls = 0
+  await page.route("**/api/v1/library*", (route) => {
+    calls++
+    if (fail) return route.fulfill({ status: 503, json: { error: { code: "database_error", message: "offline" } } })
+    return route.fulfill({ json: { data: {
+      items: [{ id: ids.movie, kind: "movie", title: "Testfilmen", year: 2024, identities: [], status: { media_id: ids.movie, in_plex: true, missing: 0, attention: false } }],
+      total: 2, limit: 120, offset: 0, unknown: 0, folders: [],
+      kind_counts: { all: 2, movies: 1, series: 1 }, status_counts: { all: 2, missing: 0, attention: 0, not_fetched: 0 },
+    } } })
+  })
+  await page.goto("/bibliotek")
+  await expect(page.getByRole("link", { name: /Testfilmen/ })).toBeVisible()
+  await expect(page.getByText(/^Status kontrolleret /)).toBeVisible()
+  fail = true
+  const before = calls
+  await page.getByRole("button", { name: "Kontrollér igen" }).click()
+  await expect.poll(() => calls).toBeGreaterThan(before)
+  await expect(page.getByRole("alert")).toContainText("Kunne ikke hente data")
+  await expect(page.getByText(/De titler, der allerede er hentet, bliver vist/)).toBeVisible()
+  await expect(page.getByRole("link", { name: /Testfilmen/ })).toBeVisible()
+  await expect(page.getByRole("button", { name: /Vis flere \(1 tilbage\)/ })).toBeVisible()
+  await expect(page.getByText(/^Status kontrolleret /)).toBeVisible()
+})
+
+test("a failed next page keeps the loaded titles and can try that page again", async ({ page }) => {
+  await mockApi(page)
+  let failNext = true
+  await page.route("**/api/v1/library*", (route) => {
+    const params = new URL(route.request().url()).searchParams
+    const offset = params.get("offset") ?? "0"
+    if (offset === "1" && failNext) return route.fulfill({ status: 503, json: { error: { code: "database_error", message: "offline" } } })
+    const item = offset === "1"
+      ? { id: ids.series, kind: "series", title: "Testserien", year: 2020, identities: [], status: { media_id: ids.series, in_plex: true, missing: 0, attention: false } }
+      : { id: ids.movie, kind: "movie", title: "Testfilmen", year: 2024, identities: [], status: { media_id: ids.movie, in_plex: true, missing: 0, attention: false } }
+    return route.fulfill({ json: { data: {
+      items: [item], total: 2, limit: 120, offset: Number(offset), unknown: 0, folders: [],
+      kind_counts: { all: 2, movies: 1, series: 1 }, status_counts: { all: 2, missing: 0, attention: 0, not_fetched: 0 },
+    } } })
+  })
+  await page.goto("/bibliotek")
+  await expect(page.getByRole("link", { name: /Testfilmen/ })).toBeVisible()
+  await page.getByRole("button", { name: /Vis flere \(1 tilbage\)/ }).click()
+  await expect(page.getByRole("alert")).toContainText("Kunne ikke hente data")
+  await expect(page.getByRole("link", { name: /Testfilmen/ })).toBeVisible()
+  await expect(page.getByRole("link", { name: /Testserien/ })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: /Vis flere \(1 tilbage\)/ })).toBeVisible()
+  failNext = false
+  await page.getByRole("button", { name: "Prøv igen" }).click()
+  await expect(page.getByRole("link", { name: /Testserien/ })).toBeVisible()
+  await expect(page.getByRole("alert")).toHaveCount(0)
+})
+
+test("a long pasted library search is clamped instead of failing", async ({ page }) => {
+  await mockApi(page)
+  const queries: string[] = []
+  await page.route("**/api/v1/library*", (route) => {
+    const q = new URL(route.request().url()).searchParams.get("q") ?? ""
+    queries.push(q)
+    if (q.length > 200) return route.fulfill({ status: 400, json: { error: { code: "invalid_query", message: "the search text is too long" } } })
+    return route.fulfill({ json: { data: {
+      items: [{ id: ids.movie, kind: "movie", title: "Testfilmen", year: 2024, identities: [], status: { media_id: ids.movie, in_plex: true, missing: 0, attention: false } }],
+      total: 1, limit: 120, offset: 0, unknown: 0, folders: [],
+      kind_counts: { all: 2, movies: 1, series: 1 }, status_counts: { all: 2, missing: 0, attention: 0, not_fetched: 0 },
+    } } })
+  })
+  const long = "x".repeat(250)
+  await page.goto(`/bibliotek?q=${long}`)
+  await expect(page.getByRole("link", { name: /Testfilmen/ })).toBeVisible()
+  await expect(page.getByRole("alert")).toHaveCount(0)
+  expect(queries.every((query) => query.length <= 200)).toBe(true)
+  expect(queries.some((query) => query.length === 200)).toBe(true)
+  await expect(page.getByRole("searchbox", { name: "Søg i biblioteket" })).toHaveValue(long.slice(0, 200))
 })
 
 const second = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"

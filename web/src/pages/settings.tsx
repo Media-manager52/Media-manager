@@ -219,7 +219,7 @@ function Roots() {
     onSuccess: async () => {
       toast("good", `Mappen hedder nu ${newName.trim()}.`)
       setRenaming(undefined)
-      await queryClient.invalidateQueries({ queryKey: ["settings"] })
+      await queryClient.invalidateQueries({ queryKey: ["settings", "roots"] })
     },
   })
   if (query.error) return <ErrorBox error={query.error} retry={() => query.refetch()} />
