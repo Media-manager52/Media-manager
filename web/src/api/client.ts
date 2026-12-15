@@ -550,7 +550,7 @@ export type APIReadiness = {
 export const loadReadiness = (signal?: AbortSignal) => requestJSON<APIReadiness[]>("/api/v1/system/streaming", { signal })
 
 export type MeasurementInsights = {
-  indexers: Array<{ name: string; measured: number; danish_audio: number; danish_subtitles: number }>
+  indexers: Array<{ integration_id: string; name: string; measured: number; danish_audio: number; danish_subtitles: number }>
   hints: Array<{ hint: string; measured: number; danish_audio: number; danish_subtitles: number }>
   groups: Array<{ name: string; measured: number; danish_audio: number }>
 }

@@ -121,7 +121,7 @@ function Insights() {
                 <tbody className="divide-y divide-line">
                   {insights.indexers.length === 0 ? <tr><td colSpan={4} className="py-2 text-text-3">Ingen målinger endnu.</td></tr> : null}
                   {insights.indexers.map((row) => (
-                    <tr key={row.name}>
+                    <tr key={row.integration_id}>
                       <td className="py-1.5 pr-3 font-medium">{row.name}</td>
                       <td className="tabular px-2 py-1.5 text-right">{row.measured}</td>
                       <td className="tabular px-2 py-1.5 text-right">{share(row.danish_audio, row.measured)}</td>
@@ -160,7 +160,7 @@ function Insights() {
           </section>
           <section className="px-5 py-4">
             <h3 className="text-sm font-semibold">Udgivergrupper uden dansk mærke</h3>
-            <p className="mt-0.5 text-xs text-text-3">Udgivergrupper, hvor navnet intet siger om dansk, men målingen fandt dansk tale i mindst halvdelen af mindst to uploads.</p>
+            <p className="mt-0.5 text-xs text-text-3">Udgivergrupper uden et dansk mærke i navnet med mindst to målinger, sorteret efter hvor ofte målingen fandt dansk tale.</p>
             <div className="mt-2 overflow-x-auto" tabIndex={0} role="region" aria-label="Udgivergrupper uden dansk mærke">
               <table className="w-full text-sm sm:min-w-[32rem]" aria-label="Udgivergrupper uden dansk mærke">
                 <thead className="text-left text-text-3">

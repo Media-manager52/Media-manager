@@ -24,6 +24,8 @@ test("Klargøring shows coverage, why films are missing and the latest searches 
   await expect(groups).toBeVisible()
   await expect(groups).toContainText("goodgrp")
   await expect(groups).toContainText("75 %")
+  await expect(page.getByText("Udgivergrupper uden et dansk mærke i navnet med mindst to målinger, sorteret efter hvor ofte målingen fandt dansk tale.")).toBeVisible()
+  await expect(page.getByText(/mindst halvdelen af mindst to uploads/)).toHaveCount(0)
   await expect(page.getByRole("progressbar", { name: "Forsiden" })).toHaveAttribute("aria-valuenow", "100")
   await expect(page.getByRole("progressbar", { name: "Hele kataloget" })).toHaveAttribute("aria-valuenow", "97")
   await page.getByText(/Se manglende film/).click()

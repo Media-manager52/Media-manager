@@ -2895,7 +2895,7 @@ export interface paths {
         };
         /**
          * What measured uploads taught about Danish audio and subtitles per indexer, name hint and release group
-         * @description Learned from ffprobe measurements of real uploads (outcome measured). indexers: per indexer, measured uploads and how many had Danish audio or Danish subtitles. hints: the same counts per release-name hint (NORDiC, DANiSH, MULTi, DK, none; first match wins). groups: release groups of uploads without a Danish hint, with at least 2 measurements, at most 30, sorted by Danish-audio rate then count. Reads only; contacts no provider.
+         * @description Learned from ffprobe measurements of real uploads (outcome measured). Danish audio means programme audio, excluding commentary and audio description; Danish subtitles means full embedded subtitles, excluding external and forced subtitles. indexers: per integration (integration_id keeps same-named indexers apart), measured uploads and how many had Danish audio or Danish subtitles. hints: the same counts per release-name hint (NORDiC, DANiSH, MULTi, DK, none; first match wins). groups: release groups of uploads without a Danish hint, with at least 2 measurements, at most 30, sorted by Danish-audio rate then count. Reads only; contacts no provider.
          *
          *     No state change and no provider contact. Always safe.
          */
@@ -4048,6 +4048,7 @@ export interface components {
         Postgres_IndexerInsight: {
             danish_audio?: number;
             danish_subtitles?: number;
+            integration_id?: string;
             measured?: number;
             name?: string;
         };

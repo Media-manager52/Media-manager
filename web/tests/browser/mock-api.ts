@@ -70,8 +70,8 @@ const routes: Array<[RegExp, (url: URL) => unknown]> = [
   [/^\/api\/v1\/system\/streaming$/, () => []],
   [/^\/api\/v1\/system\/streaming\/insights$/, () => ({
     indexers: [
-      { name: "NZBgeek", measured: 40, danish_audio: 10, danish_subtitles: 25 },
-      { name: "OldBoys", measured: 20, danish_audio: 6, danish_subtitles: 12 },
+      { integration_id: "newznab-1", name: "NZBgeek", measured: 40, danish_audio: 10, danish_subtitles: 25 },
+      { integration_id: "oldboys-1", name: "OldBoys", measured: 20, danish_audio: 6, danish_subtitles: 12 },
     ],
     hints: [
       { hint: "NORDiC", measured: 12, danish_audio: 2, danish_subtitles: 9 },

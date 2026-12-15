@@ -1962,6 +1962,9 @@
           "danish_subtitles": {
             "type": "integer"
           },
+          "integration_id": {
+            "type": "string"
+          },
           "measured": {
             "type": "integer"
           },
@@ -12880,7 +12883,7 @@
     },
     "/api/v1/system/streaming/insights": {
       "get": {
-        "description": "Learned from ffprobe measurements of real uploads (outcome measured). indexers: per indexer, measured uploads and how many had Danish audio or Danish subtitles. hints: the same counts per release-name hint (NORDiC, DANiSH, MULTi, DK, none; first match wins). groups: release groups of uploads without a Danish hint, with at least 2 measurements, at most 30, sorted by Danish-audio rate then count. Reads only; contacts no provider.\n\nNo state change and no provider contact. Always safe.",
+        "description": "Learned from ffprobe measurements of real uploads (outcome measured). Danish audio means programme audio, excluding commentary and audio description; Danish subtitles means full embedded subtitles, excluding external and forced subtitles. indexers: per integration (integration_id keeps same-named indexers apart), measured uploads and how many had Danish audio or Danish subtitles. hints: the same counts per release-name hint (NORDiC, DANiSH, MULTi, DK, none; first match wins). groups: release groups of uploads without a Danish hint, with at least 2 measurements, at most 30, sorted by Danish-audio rate then count. Reads only; contacts no provider.\n\nNo state change and no provider contact. Always safe.",
         "operationId": "streamingInsights",
         "responses": {
           "2XX": {

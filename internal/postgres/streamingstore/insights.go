@@ -19,6 +19,8 @@ type MeasurementInsights struct {
 
 // IndexerInsight is one indexer's measured uploads.
 type IndexerInsight struct {
+	// IntegrationID keeps two indexers with the same display name apart.
+	IntegrationID   string `json:"integration_id"`
 	Name            string `json:"name"`
 	Measured        int    `json:"measured"`
 	DanishAudio     int    `json:"danish_audio"`
@@ -98,18 +100,21 @@ func normalizeReleaseGroup(value string) string {
 func (store *Streaming) MeasurementInsights(ctx context.Context) (MeasurementInsights, error) {
 	insights := MeasurementInsights{Indexers: []IndexerInsight{}, Hints: []NameHintInsight{}, Groups: []ReleaseGroupInsight{}}
 	rows, err := store.Pool.Query(ctx, `
-		SELECT indexer.name, measurement.title,
+		SELECT indexer.id::text, indexer.name, measurement.title,
 			EXISTS (
 				SELECT 1 FROM jsonb_array_elements(
 					CASE WHEN jsonb_typeof(measurement.media->'audio') = 'array' THEN measurement.media->'audio' ELSE '[]'::jsonb END
 				) AS track
 				WHERE lower(CASE WHEN jsonb_typeof(track) = 'object' THEN track->>'language' ELSE '' END) IN ('da','dan','danish')
+					AND track->>'extra' IS DISTINCT FROM 'true'
 			),
 			EXISTS (
 				SELECT 1 FROM jsonb_array_elements(
 					CASE WHEN jsonb_typeof(measurement.media->'subtitles') = 'array' THEN measurement.media->'subtitles' ELSE '[]'::jsonb END
 				) AS track
 				WHERE lower(CASE WHEN jsonb_typeof(track) = 'object' THEN track->>'language' ELSE '' END) IN ('da','dan','danish')
+					AND track->>'external' IS DISTINCT FROM 'true'
+					AND track->>'forced' IS DISTINCT FROM 'true'
 			)
 		FROM stream_media_measurements measurement
 		JOIN integration_instances indexer ON indexer.id = measurement.integration_id
@@ -124,15 +129,15 @@ func (store *Streaming) MeasurementInsights(ctx context.Context) (MeasurementIns
 	type groupTally struct{ measured, danishAudio int }
 	groups := map[string]*groupTally{}
 	for rows.Next() {
-		var indexer, title string
+		var integrationID, indexer, title string
 		var danishAudio, danishSubtitles bool
-		if err := rows.Scan(&indexer, &title, &danishAudio, &danishSubtitles); err != nil {
+		if err := rows.Scan(&integrationID, &indexer, &title, &danishAudio, &danishSubtitles); err != nil {
 			return MeasurementInsights{}, err
 		}
-		byIndexer := indexers[indexer]
+		byIndexer := indexers[integrationID]
 		if byIndexer == nil {
-			byIndexer = &IndexerInsight{Name: indexer}
-			indexers[indexer] = byIndexer
+			byIndexer = &IndexerInsight{IntegrationID: integrationID, Name: indexer}
+			indexers[integrationID] = byIndexer
 		}
 		byIndexer.Measured++
 		if danishAudio {
@@ -184,7 +189,10 @@ func (store *Streaming) MeasurementInsights(ctx context.Context) (MeasurementIns
 		if insights.Indexers[i].Measured != insights.Indexers[j].Measured {
 			return insights.Indexers[i].Measured > insights.Indexers[j].Measured
 		}
-		return insights.Indexers[i].Name < insights.Indexers[j].Name
+		if insights.Indexers[i].Name != insights.Indexers[j].Name {
+			return insights.Indexers[i].Name < insights.Indexers[j].Name
+		}
+		return insights.Indexers[i].IntegrationID < insights.Indexers[j].IntegrationID
 	})
 	for _, hint := range nameHints {
 		byHint := hints[hint.label]

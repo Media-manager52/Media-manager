@@ -12,16 +12,9 @@ import (
 	"uuid"
 )
 
-func insertInsightMeasurement(t *testing.T, ctx context.Context, store *Store, integrationID uuid.UUID, guid, title, outcome string, audio, subtitles []string) {
+func insertInsightMeasurementTracks(t *testing.T, ctx context.Context, store *Store, integrationID uuid.UUID, guid, title, outcome string, audio, subtitles []map[string]any) {
 	t.Helper()
-	tracks := func(languages []string) []map[string]string {
-		out := make([]map[string]string, 0, len(languages))
-		for _, language := range languages {
-			out = append(out, map[string]string{"language": language})
-		}
-		return out
-	}
-	media, err := json.Marshal(map[string]any{"version": 1, "audio": tracks(audio), "subtitles": tracks(subtitles)})
+	media, err := json.Marshal(map[string]any{"version": 1, "audio": audio, "subtitles": subtitles})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,6 +23,18 @@ func insertInsightMeasurement(t *testing.T, ctx context.Context, store *Store, i
 		VALUES($1,$2,'',$3,$4,0,$5,$6,now())`, integrationID.String(), guid, title, hash[:], outcome, string(media)); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func insertInsightMeasurement(t *testing.T, ctx context.Context, store *Store, integrationID uuid.UUID, guid, title, outcome string, audio, subtitles []string) {
+	t.Helper()
+	tracks := func(languages []string) []map[string]any {
+		out := make([]map[string]any, 0, len(languages))
+		for _, language := range languages {
+			out = append(out, map[string]any{"language": language})
+		}
+		return out
+	}
+	insertInsightMeasurementTracks(t, ctx, store, integrationID, guid, title, outcome, tracks(audio), tracks(subtitles))
 }
 
 // TestMeasurementInsightsCountsIndexersHintsAndGroups proves the insights
@@ -79,8 +84,8 @@ func TestMeasurementInsightsCountsIndexersHintsAndGroups(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(insights.Indexers) != 2 || insights.Indexers[0] != (IndexerInsight{Name: "Alpha", Measured: 13, DanishAudio: 6, DanishSubtitles: 4}) ||
-		insights.Indexers[1] != (IndexerInsight{Name: "Beta", Measured: 2, DanishAudio: 2, DanishSubtitles: 1}) {
+	if len(insights.Indexers) != 2 || insights.Indexers[0] != (IndexerInsight{IntegrationID: alpha.ID.String(), Name: "Alpha", Measured: 13, DanishAudio: 6, DanishSubtitles: 4}) ||
+		insights.Indexers[1] != (IndexerInsight{IntegrationID: beta.ID.String(), Name: "Beta", Measured: 2, DanishAudio: 2, DanishSubtitles: 1}) {
 		t.Fatalf("indexers = %+v", insights.Indexers)
 	}
 	wantHints := []NameHintInsight{
@@ -97,6 +102,100 @@ func TestMeasurementInsightsCountsIndexersHintsAndGroups(t *testing.T) {
 		{Name: "good", Measured: 3, DanishAudio: 2},
 		{Name: "half", Measured: 2, DanishAudio: 1},
 		{Name: "low", Measured: 2, DanishAudio: 0},
+	}
+	if !slices.Equal(insights.Groups, wantGroups) {
+		t.Fatalf("groups = %+v, want %+v", insights.Groups, wantGroups)
+	}
+}
+
+// TestMeasurementInsightsKeepsIndexersWithTheSameNameApart proves statistics
+// belong to one integration connection, not to the display name shared by
+// indexers of different kinds.
+func TestMeasurementInsightsKeepsIndexersWithTheSameNameApart(t *testing.T) {
+	databaseURL := os.Getenv("MEDIA_MANAGER_TEST_DATABASE_URL")
+	if databaseURL == "" {
+		t.Skip("MEDIA_MANAGER_TEST_DATABASE_URL is not set")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	store := subtitleIntegrationStore(t, ctx, databaseURL)
+	defer store.Close()
+
+	newznab, err := store.CreateIntegration(ctx, Integration{Kind: "newznab", Name: "Shared name", Config: json.RawMessage(`{"base_url":"https://newznab.invalid/api"}`), SecretRef: "NEWZNAB_KEY"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldboysID := uuid.NewV7()
+	now := time.Now().UTC()
+	if _, err := store.Pool.Exec(ctx, `INSERT INTO integration_instances(id,kind,name,enabled,is_default,config,secret_ref,created_at,updated_at)
+		VALUES($1,'oldboys','Shared name',true,false,'{}'::jsonb,'', $2,$2)`, oldboysID.String(), now); err != nil {
+		t.Fatal(err)
+	}
+	insertInsightMeasurement(t, ctx, store, newznab.ID, "newznab-1", "Film.One.2020.1080p.WEB-DL-Group", "measured", []string{"da"}, nil)
+	insertInsightMeasurement(t, ctx, store, oldboysID, "oldboys-1", "Film.One.2020.1080p.WEB-DL-Group", "measured", []string{"en"}, nil)
+	insertInsightMeasurement(t, ctx, store, oldboysID, "oldboys-2", "Film.Two.2020.1080p.WEB-DL-Group", "measured", []string{"da"}, nil)
+
+	insights, err := store.MeasurementInsights(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(insights.Indexers) != 2 {
+		t.Fatalf("indexers = %+v, want two separate integrations", insights.Indexers)
+	}
+	byID := make(map[string]IndexerInsight, len(insights.Indexers))
+	for _, insight := range insights.Indexers {
+		byID[insight.IntegrationID] = insight
+		if insight.Name != "Shared name" {
+			t.Fatalf("name = %q, want Shared name", insight.Name)
+		}
+	}
+	wantNewznab := IndexerInsight{IntegrationID: newznab.ID.String(), Name: "Shared name", Measured: 1, DanishAudio: 1}
+	wantOldboys := IndexerInsight{IntegrationID: oldboysID.String(), Name: "Shared name", Measured: 2, DanishAudio: 1}
+	if byID[newznab.ID.String()] != wantNewznab || byID[oldboysID.String()] != wantOldboys {
+		t.Fatalf("indexers by id = %+v, want newznab=%+v oldboys=%+v", byID, wantNewznab, wantOldboys)
+	}
+}
+
+// TestMeasurementInsightsIgnoresNonProgrammeDanishTracks proves commentary and
+// audio-description tracks, subtitle sidecars and forced subtitles do not count
+// as the programme's Danish audio or full Danish subtitles.
+func TestMeasurementInsightsIgnoresNonProgrammeDanishTracks(t *testing.T) {
+	databaseURL := os.Getenv("MEDIA_MANAGER_TEST_DATABASE_URL")
+	if databaseURL == "" {
+		t.Skip("MEDIA_MANAGER_TEST_DATABASE_URL is not set")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	store := subtitleIntegrationStore(t, ctx, databaseURL)
+	defer store.Close()
+	indexer, err := store.CreateIntegration(ctx, Integration{Kind: "newznab", Name: "Indexer", Config: json.RawMessage(`{"base_url":"https://indexer.invalid/api"}`), SecretRef: "INDEXER_KEY"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	insertInsightMeasurementTracks(t, ctx, store, indexer.ID, "extra-1", "Film.A.2020.1080p.WEB-DL-Fake", "measured",
+		[]map[string]any{{"language": "en"}, {"language": "da", "extra": true}},
+		[]map[string]any{{"language": "da", "external": true}})
+	insertInsightMeasurementTracks(t, ctx, store, indexer.ID, "extra-2", "Film.B.2020.1080p.WEB-DL-Fake", "measured",
+		[]map[string]any{{"language": "en"}, {"language": "da", "extra": true}},
+		[]map[string]any{{"language": "da", "forced": true}})
+	for i, guid := range []string{"real-1", "real-2"} {
+		insertInsightMeasurementTracks(t, ctx, store, indexer.ID, guid, fmt.Sprintf("Film.%c.2020.1080p.WEB-DL-Real", 'C'+i), "measured",
+			[]map[string]any{{"language": "da", "extra": false}},
+			[]map[string]any{{"language": "da", "external": false, "forced": false}})
+	}
+
+	insights, err := store.MeasurementInsights(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantIndexer := IndexerInsight{IntegrationID: indexer.ID.String(), Name: "Indexer", Measured: 4, DanishAudio: 2, DanishSubtitles: 2}
+	if len(insights.Indexers) != 1 || insights.Indexers[0] != wantIndexer {
+		t.Fatalf("indexers = %+v, want %+v", insights.Indexers, wantIndexer)
+	}
+	wantGroups := []ReleaseGroupInsight{
+		{Name: "real", Measured: 2, DanishAudio: 2},
+		{Name: "fake", Measured: 2, DanishAudio: 0},
 	}
 	if !slices.Equal(insights.Groups, wantGroups) {
 		t.Fatalf("groups = %+v, want %+v", insights.Groups, wantGroups)
