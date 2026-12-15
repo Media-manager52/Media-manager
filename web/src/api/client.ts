@@ -523,16 +523,22 @@ export const loadCatalogs = (signal?: AbortSignal) => requestJSON<CatalogProfile
 export const loadCatalogRow = (profile: string, id: string, signal?: AbortSignal) => requestJSON<CatalogRow>(`/api/v1/system/catalogs/${encodeURIComponent(profile)}/rows/${encodeURIComponent(id)}`, { signal })
 export const buildCatalog = (profile: string) => requestJSON<{ profile: string }>(`/api/v1/system/catalogs/${encodeURIComponent(profile)}/refresh`, { method: "POST" })
 
-export type APISupportCategory = "danish_audio" | "danish_subtitles" | "stutters" | "wrong_title" | "poor_quality" | "other"
+export type APISupportCategory = "danish_audio" | "danish_subtitles" | "stutters" | "wrong_title" | "poor_quality" | "wrong_language" | "wont_start" | "other"
+export type APISupportAction = {
+  id: string; kind: string; status: string; release?: string; release_key?: string; scope_key?: string; scope_kind?: string
+  scope_imdb?: string; scope_title?: string; detail?: string; undo_key?: string; created_at: string; undone_at?: string
+}
 export type APISupportTicket = {
   id: string; viewer: string; profile: string; title: string; imdb?: string; kind?: string; season?: number; episode?: number
-  category: APISupportCategory; message: string; telemetry: Record<string, unknown>; status: "open" | "resolved"; reply: string
+  category: APISupportCategory; message: string; telemetry: Record<string, unknown>; actions?: APISupportAction[]; status: "open" | "resolved"; reply: string
   created_at: string; resolved_at?: string
 }
 export const loadSupportTickets = (status: "" | "open" | "resolved", signal?: AbortSignal) =>
   requestJSON<APISupportTicket[]>(`/api/v1/support/tickets${status ? `?status=${status}` : ""}`, { signal })
 export const resolveSupportTicket = (id: string, reply: string) =>
   requestJSON<APISupportTicket>(`/api/v1/support/tickets/${encodeURIComponent(id)}/resolve`, { method: "POST", body: JSON.stringify({ reply }) })
+export const undoSupportAction = (id: string, actionID: string) =>
+  requestJSON<APISupportTicket>(`/api/v1/support/tickets/${encodeURIComponent(id)}/actions/${encodeURIComponent(actionID)}/undo`, { method: "POST" })
 
 export type APIModules = { plex_library: boolean }
 export const loadModules = (signal?: AbortSignal) => requestJSON<APIModules>("/api/v1/settings/modules", { signal })
@@ -614,7 +620,7 @@ export const loadWanted = (offset: number, signal?: AbortSignal) => requestPage<
 export const archiveMedia = (id: string) => requestJSON<unknown>(`/api/v1/media/${encodeURIComponent(id)}/archive`, { method: "POST" })
 export const unarchiveMedia = (id: string) => requestJSON<unknown>(`/api/v1/media/${encodeURIComponent(id)}/unarchive`, { method: "POST" })
 
-export type APIReleaseBan = { key: string; release: string; reason: string; created_at: string }
+export type APIReleaseBan = { key: string; release: string; reason: string; created_at: string; scope?: { kind?: string; imdb?: string; title?: string } }
 export const loadReleaseBans = (signal?: AbortSignal) => requestJSON<APIReleaseBan[]>("/api/v1/streaming/release-bans", { signal })
 export const banRelease = (release: string, reason: string) => requestJSON<APIReleaseBan>("/api/v1/streaming/release-bans", { method: "POST", body: JSON.stringify({ release, reason }) })
 export const unbanRelease = (key: string) => requestJSON<void>(`/api/v1/streaming/release-bans/${encodeURIComponent(key)}`, { method: "DELETE" })

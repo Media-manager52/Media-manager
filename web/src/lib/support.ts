@@ -2,7 +2,9 @@ import type { APISupportCategory, APISupportTicket } from "@/api/client"
 
 export const supportCategoryLabels: Record<APISupportCategory, string> = {
   danish_audio: "Mangler dansk tale",
+  wrong_language: "Forkert sprog",
   danish_subtitles: "Mangler danske undertekster",
+  wont_start: "Starter ikke",
   stutters: "Hakker eller stopper",
   wrong_title: "Forkert film eller afsnit",
   poor_quality: "Dårlig billedkvalitet",
@@ -12,11 +14,18 @@ export const supportCategoryLabels: Record<APISupportCategory, string> = {
 /** What usually fixes each kind of report, in plain Danish. */
 export const supportAdvice: Record<APISupportCategory, string> = {
   danish_audio: "Udgivelsen havde ikke dansk tale. Vælg en anden udgave under titlen, eller søg en dansk udgave.",
+  wrong_language: "Udgivelsen havde det forkerte sprog. Vi tjekker udgaven og skjuler den for denne titel, hvis den ikke har dansk tale.",
   danish_subtitles: "Udgivelsen havde ikke danske undertekster. Danske undertekster skal følge med udgivelsen; vælg en anden udgave.",
+  wont_start: "Udgaven ville ikke starte. Denne udgave er derfor sat til at blive sprunget over for denne titel i en periode.",
   stutters: "Se hastigheden nedenfor. Er den lavere end filen kræver, så sæt personens Enhed til HD-tv eller Mobil, så mindre filer vælges.",
   wrong_title: "Udgivelsen passer ikke til titlen. Vælg en anden udgave; den forkerte bør ikke vælges igen.",
   poor_quality: "Se kvaliteten nedenfor. Sæt personens Enhed til 4K-tv, hvis tv'et kan, så større filer foretrækkes.",
   other: "Læs beskeden og detaljerne nedenfor.",
+}
+
+/** Whether the owner can undo this automatic step with one click. */
+export function supportActionUndoable(action: { kind: string; status: string }): boolean {
+  return action.status === "applied" && (action.kind === "ban_release" || action.kind === "fail_release")
 }
 
 const num = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : 0)

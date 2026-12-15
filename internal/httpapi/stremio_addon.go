@@ -65,6 +65,7 @@ type StremioControl interface {
 	ReleaseBans(ctx context.Context) ([]stremio.ReleaseBan, error)
 	BanRelease(ctx context.Context, release, reason string) (stremio.ReleaseBan, error)
 	UnbanRelease(ctx context.Context, key string) error
+	ClearReleaseFailure(ctx context.Context, scopeKey, releaseKey string) error
 	RotateViewer(name string) (stremio.ViewerLink, error)
 	NuvioSync() stremio.NuvioSyncStatus
 	RequestNuvioSync(mode string) (stremio.NuvioSyncOrder, error)

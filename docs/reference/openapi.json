@@ -2851,6 +2851,52 @@
         },
         "type": "object"
       },
+      "Postgres_SupportAction": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "release": {
+            "type": "string"
+          },
+          "release_key": {
+            "type": "string"
+          },
+          "scope_imdb": {
+            "type": "string"
+          },
+          "scope_key": {
+            "type": "string"
+          },
+          "scope_kind": {
+            "type": "string"
+          },
+          "scope_title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "undo_key": {
+            "type": "string"
+          },
+          "undone_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "Postgres_WorkflowCandidateView": {
         "properties": {
           "attempted": {
@@ -4199,6 +4245,23 @@
           },
           "release": {
             "type": "string"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/Stremio_ReleaseBanScope"
+          }
+        },
+        "type": "object"
+      },
+      "Stremio_ReleaseBanScope": {
+        "properties": {
+          "imdb": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
           }
         },
         "type": "object"
@@ -4308,6 +4371,12 @@
       },
       "SupportTicketView": {
         "properties": {
+          "actions": {
+            "items": {
+              "$ref": "#/components/schemas/Postgres_SupportAction"
+            },
+            "type": "array"
+          },
           "category": {
             "type": "string"
           },
@@ -11493,6 +11562,70 @@
         ],
         "x-mm-auth": "owner",
         "x-mm-effect": "read"
+      }
+    },
+    "/api/v1/support/tickets/{id}/actions/{actionID}/undo": {
+      "post": {
+        "description": "Lifts the title-scoped release ban or failed-release marking made automatically from this report, and marks the action undone. Safe to repeat; 404 not_found for an unknown report or action.\n\nChanges Media Manager state or queues local work. Audited.",
+        "operationId": "undoSupportAction",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "actionID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/SupportTicketView"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success. 202 means the work was queued; 204 means an idempotent no-op."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error with a stable code."
+          }
+        },
+        "summary": "Undo one automatic step on a problem report",
+        "tags": [
+          "system"
+        ],
+        "x-mm-auth": "owner",
+        "x-mm-effect": "write"
       }
     },
     "/api/v1/support/tickets/{id}/resolve": {

@@ -63,6 +63,10 @@ func (f *fakeStremioControl) BanRelease(context.Context, string, string) (stremi
 
 func (f *fakeStremioControl) UnbanRelease(context.Context, string) error { return nil }
 
+func (f *fakeStremioControl) ClearReleaseFailure(context.Context, string, string) error {
+	return nil
+}
+
 func (f *fakeStremioControl) RotateViewer(string) (stremio.ViewerLink, error) {
 	return stremio.ViewerLink{}, stremio.ErrViewerNotFound
 }

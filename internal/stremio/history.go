@@ -509,6 +509,9 @@ func (u *usenetService) savedPackCards(t target, requireDanishSpeech bool) ([]ma
 		if pack.Kind != t.Kind || pack.IMDb != t.IMDb || (!pack.CompleteSeries && pack.Season != t.Season) {
 			continue
 		}
+		if releaseBannedFor(t, pack.Release) || releaseFailedFor(t, pack.Release) {
+			continue
+		}
 		prepared, ok := u.episodeFromPack(pack, t.Season, t.Episode)
 		if !ok {
 			continue

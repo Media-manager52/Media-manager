@@ -72,14 +72,15 @@ func (recorder *responseRecorder) Write(data []byte) (int, error) {
 }
 
 type stremioBackends struct {
-	Viewers       stremio.ViewerBackend
-	Playback      stremio.PlaybackBackend
-	ReleaseHealth stremio.ReleaseHealthBackend
-	Library       stremio.LibraryBackend
-	Support       stremio.SupportBackend
-	Watchlist     stremio.WatchlistBackend
-	ReleaseBans   stremio.ReleaseBanBackend
-	Insights      stremio.MeasurementInsightsBackend
+	Viewers         stremio.ViewerBackend
+	Playback        stremio.PlaybackBackend
+	ReleaseHealth   stremio.ReleaseHealthBackend
+	Library         stremio.LibraryBackend
+	Support         stremio.SupportBackend
+	Watchlist       stremio.WatchlistBackend
+	ReleaseBans     stremio.ReleaseBanBackend
+	ReleaseFailures stremio.ReleaseFailureBackend
+	Insights        stremio.MeasurementInsightsBackend
 }
 
 // startStremioAddon runs the built-in addon on its own listener when
@@ -105,6 +106,7 @@ func startStremioAddon(ctx context.Context, api http.Handler, ownerToken, player
 		SupportBackend:             backends.Support,
 		WatchlistBackend:           backends.Watchlist,
 		ReleaseBanBackend:          backends.ReleaseBans,
+		ReleaseFailureBackend:      backends.ReleaseFailures,
 		ReleaseHealthBackend:       backends.ReleaseHealth,
 		LibraryBackend:             backends.Library,
 		MeasurementInsightsBackend: backends.Insights,

@@ -113,14 +113,22 @@ func TestPortalWatchesListsOwnRecentTitlesOnce(t *testing.T) {
 
 type fakeSupport struct {
 	reports []SupportReport
+	actions []SupportAction
+	replies []string
 	limit   bool
 }
 
-func (f *fakeSupport) Report(_ context.Context, report SupportReport) error {
+func (f *fakeSupport) Report(_ context.Context, report SupportReport) (string, error) {
 	if f.limit {
-		return ErrSupportLimit
+		return "", ErrSupportLimit
 	}
 	f.reports = append(f.reports, report)
+	return "ticket-1", nil
+}
+
+func (f *fakeSupport) AddAction(_ context.Context, _ string, action SupportAction, reply string) error {
+	f.actions = append(f.actions, action)
+	f.replies = append(f.replies, reply)
 	return nil
 }
 
@@ -179,5 +187,51 @@ func TestPortalReportUsesTheServersOwnRecord(t *testing.T) {
 	support.limit = true
 	if body := post(url.Values{"action": {"report"}, "session": {"rec-liv"}, "category": {"stutters"}}); !strings.Contains(body, "mange beskeder i dag") {
 		t.Fatal("limit not explained")
+	}
+}
+
+func TestPortalReportStartsAutomaticLanguageOrStartCheck(t *testing.T) {
+	viewers := newViewerStore(filepath.Join(t.TempDir(), "viewers.json"))
+	viewers.support = &fakeSupport{}
+	liv, _ := viewers.add("Liv", "kids", nil)
+	tracker := newPlaybackTracker("")
+	tracker.history = []PlaybackSession{{
+		RecordID: "rec-liv", ViewerID: liv.ID, Viewer: "Liv", Profile: "kids", Kind: "movie", Title: "Frost", IMDb: "tt2294629",
+		Release: "Frost.2013.ENGLISH.1080p", Source: "Usenet", LastActivity: time.Now().UTC(),
+	}}
+	type started struct {
+		ticketID string
+		report   SupportReport
+	}
+	startedChecks := make(chan started, 1)
+	viewers.healSupport = func(_ context.Context, report SupportReport, ticketID string, _ *addon) {
+		startedChecks <- started{ticketID: ticketID, report: report}
+	}
+	post := func(category string) {
+		form := url.Values{"action": {"report"}, "session": {"rec-liv"}, "category": {category}}
+		request := httptest.NewRequest(http.MethodPost, "https://kids.example.test/"+liv.Token+"/min-side", strings.NewReader(form.Encode()))
+		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		request.Header.Set("Origin", "https://kids.example.test")
+		request.Header.Set("Referer", "https://kids.example.test/"+liv.Token+"/min-side")
+		recorder := httptest.NewRecorder()
+		servePortal(recorder, request, viewers, tracker, liv, &addon{cfg: config{PublicBaseURL: "https://kids.example.test"}}, liv.Token)
+	}
+	post("wont_start")
+	select {
+	case check := <-startedChecks:
+		if check.ticketID != "ticket-1" || check.report.Category != "wont_start" {
+			t.Fatalf("started = %+v", check)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("the automatic check was not started")
+	}
+	post("wrong_language")
+	select {
+	case check := <-startedChecks:
+		if check.report.Category != "wrong_language" {
+			t.Fatalf("started = %+v", check)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("the language check was not started")
 	}
 }

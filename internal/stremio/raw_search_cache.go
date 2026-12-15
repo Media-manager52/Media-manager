@@ -134,7 +134,7 @@ func (u *usenetService) sharedRawSearchEntries(ctx context.Context, t target) ([
 	if cached, ok := u.rawCache[key]; ok && time.Now().Before(cached.until) {
 		entries := cloneStreamEntries(cached.entries)
 		u.rawMu.Unlock()
-		return u.filterLiveRawEntries(entries), nil
+		return u.filterLiveRawEntries(t, entries), nil
 	}
 	if active := u.rawLoads[key]; active != nil {
 		done := active.done
@@ -144,7 +144,7 @@ func (u *usenetService) sharedRawSearchEntries(ctx context.Context, t target) ([
 			if active.err != nil {
 				return nil, active.err
 			}
-			return u.filterLiveRawEntries(cloneStreamEntries(active.entries)), nil
+			return u.filterLiveRawEntries(t, cloneStreamEntries(active.entries)), nil
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		}
@@ -177,7 +177,7 @@ func (u *usenetService) sharedRawSearchEntries(ctx context.Context, t target) ([
 	delete(u.rawLoads, key)
 	close(load.done)
 	u.rawMu.Unlock()
-	return u.filterLiveRawEntries(entries), err
+	return u.filterLiveRawEntries(t, entries), err
 }
 
 func (u *usenetService) evictRawCacheLocked() {
@@ -201,13 +201,14 @@ func (u *usenetService) evictRawCacheLocked() {
 	}
 }
 
-func (u *usenetService) filterLiveRawEntries(entries []streamEntry) []streamEntry {
+func (u *usenetService) filterLiveRawEntries(t target, entries []streamEntry) []streamEntry {
 	if len(entries) == 0 {
 		return entries
 	}
 	kept := entries[:0]
 	for _, entry := range entries {
-		if u.isBlocked(releaseHealthKey(entry.release)) || releaseBanned(entry.release.Title) {
+		title := entry.release.Title
+		if u.isBlocked(releaseHealthKey(entry.release)) || releaseBannedFor(t, title) || releaseFailedFor(t, title) {
 			continue
 		}
 		kept = append(kept, entry)

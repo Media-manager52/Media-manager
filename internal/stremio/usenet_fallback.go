@@ -103,7 +103,8 @@ func (u *usenetService) alternateChoice(id string, otherReleases bool) (string, 
 	}
 	var ids []string
 	for candidateID, candidate := range u.choices {
-		if candidateID == id || candidate.indexer == selected.indexer || !samePlaybackTarget(selected, candidate) || normalizeReleaseTitle(candidate.title) != normalizeReleaseTitle(selected.title) || u.blockedLocked(candidate.healthKey) {
+		if candidateID == id || candidate.indexer == selected.indexer || !samePlaybackTarget(selected, candidate) || normalizeReleaseTitle(candidate.title) != normalizeReleaseTitle(selected.title) || u.blockedLocked(candidate.healthKey) ||
+			releaseBannedFor(selected.target, candidate.title) || releaseFailedFor(selected.target, candidate.title) {
 			continue
 		}
 		if !candidate.seenAt.IsZero() && time.Since(candidate.seenAt) > choiceFreshFor {
@@ -140,7 +141,8 @@ func (u *usenetService) nextReleasesLocked(id string, selected choiceInfo) []str
 	wantPart := fightPart(selected.title)
 	var ids []string
 	for candidateID, candidate := range u.choices {
-		if candidateID == id || candidate.listID != selected.listID || candidate.rank == 0 || !samePlaybackTarget(selected, candidate) || u.blockedLocked(candidate.healthKey) {
+		if candidateID == id || candidate.listID != selected.listID || candidate.rank == 0 || !samePlaybackTarget(selected, candidate) || u.blockedLocked(candidate.healthKey) ||
+			releaseBannedFor(selected.target, candidate.title) || releaseFailedFor(selected.target, candidate.title) {
 			continue
 		}
 		// Only cards of the list the viewer is looking at (Media Manager's

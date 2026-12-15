@@ -2382,6 +2382,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/support/tickets/{id}/actions/{actionID}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo one automatic step on a problem report
+         * @description Lifts the title-scoped release ban or failed-release marking made automatically from this report, and marks the action undone. Safe to repeat; 404 not_found for an unknown report or action.
+         *
+         *     Changes Media Manager state or queues local work. Audited.
+         */
+        post: operations["undoSupportAction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/support/tickets/{id}/resolve": {
         parameters: {
             query?: never;
@@ -4404,6 +4426,23 @@ export interface components {
             started_at?: string;
             state?: string;
         };
+        Postgres_SupportAction: {
+            /** Format: date-time */
+            created_at?: string;
+            detail?: string;
+            id?: string;
+            kind?: string;
+            release?: string;
+            release_key?: string;
+            scope_imdb?: string;
+            scope_key?: string;
+            scope_kind?: string;
+            scope_title?: string;
+            status?: string;
+            undo_key?: string;
+            /** Format: date-time */
+            undone_at?: string;
+        };
         Postgres_WorkflowCandidateView: {
             attempted?: boolean;
             decision?: components["schemas"]["Postgres_CandidateDecisionView"];
@@ -4865,6 +4904,12 @@ export interface components {
             key?: string;
             reason?: string;
             release?: string;
+            scope?: components["schemas"]["Stremio_ReleaseBanScope"];
+        };
+        Stremio_ReleaseBanScope: {
+            imdb?: string;
+            kind?: string;
+            title?: string;
         };
         Stremio_SearchProvider: {
             found?: number;
@@ -4903,6 +4948,7 @@ export interface components {
             films?: number;
         };
         SupportTicketView: {
+            actions?: components["schemas"]["Postgres_SupportAction"][];
             category?: string;
             /** Format: date-time */
             created_at?: string;
@@ -9386,6 +9432,40 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Envelope"] & {
                         data?: components["schemas"]["SupportTicketView"][];
+                    };
+                };
+            };
+            /** @description Error with a stable code. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    undoSupportAction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                actionID: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. 202 means the work was queued; 204 means an idempotent no-op. */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"] & {
+                        data?: components["schemas"]["SupportTicketView"];
                     };
                 };
             };

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"time"
+	"uuid"
 
 	"github.com/media-manager/media-manager/internal/postgres"
 	"github.com/media-manager/media-manager/internal/postgres/streamingstore"
@@ -13,15 +14,31 @@ import (
 // pgSupportBackend stores problem reports from Min side in PostgreSQL.
 type pgSupportBackend struct{ store *postgres.Store }
 
-func (b pgSupportBackend) Report(ctx context.Context, report stremio.SupportReport) error {
-	_, err := b.store.CreateSupportTicket(ctx, streamingstore.SupportTicket{
+func (b pgSupportBackend) Report(ctx context.Context, report stremio.SupportReport) (string, error) {
+	ticket, err := b.store.CreateSupportTicket(ctx, streamingstore.SupportTicket{
 		ViewerID: report.ViewerID, Viewer: report.Viewer, Profile: report.Profile, SessionID: report.SessionID,
 		Title: report.Title, IMDb: report.IMDb, Kind: report.Kind, Season: report.Season, Episode: report.Episode,
 		Category: report.Category, Message: report.Message, Telemetry: report.Telemetry,
 	}, time.Now())
 	if errors.Is(err, streamingstore.ErrSupportTicketLimit) {
-		return stremio.ErrSupportLimit
+		return "", stremio.ErrSupportLimit
 	}
+	if err != nil {
+		return "", err
+	}
+	return ticket.ID.String(), nil
+}
+
+func (b pgSupportBackend) AddAction(ctx context.Context, ticketID string, action stremio.SupportAction, reply string) error {
+	id, err := uuid.Parse(ticketID)
+	if err != nil {
+		return err
+	}
+	_, err = b.store.AddSupportAction(ctx, id, streamingstore.SupportAction{
+		ID: action.ID, Kind: action.Kind, Status: action.Status, Release: action.Release, ReleaseKey: action.ReleaseKey,
+		ScopeKey: action.ScopeKey, ScopeKind: action.ScopeKind, ScopeIMDb: action.ScopeIMDb, ScopeTitle: action.ScopeTitle,
+		Detail: action.Detail, UndoKey: action.UndoKey, CreatedAt: action.CreatedAt, UndoneAt: action.UndoneAt,
+	}, reply, time.Now())
 	return err
 }
 
@@ -89,17 +106,56 @@ func (b pgReleaseBanBackend) List(ctx context.Context) ([]stremio.ReleaseBan, er
 	}
 	out := make([]stremio.ReleaseBan, 0, len(bans))
 	for _, ban := range bans {
-		out = append(out, stremio.ReleaseBan{Key: ban.TitleKey, Release: ban.ReleaseTitle, Reason: ban.Reason, CreatedAt: ban.CreatedAt})
+		entry := stremio.ReleaseBan{Key: ban.TitleKey, ReleaseKey: ban.ReleaseKey, Release: ban.ReleaseTitle, Reason: ban.Reason, CreatedAt: ban.CreatedAt}
+		if ban.ScopeKind != "" || ban.ScopeIMDb != "" {
+			entry.Scope = &stremio.ReleaseBanScope{Kind: ban.ScopeKind, IMDb: ban.ScopeIMDb, Title: ban.ScopeTitle}
+		}
+		out = append(out, entry)
 	}
 	return out, nil
 }
 
 func (b pgReleaseBanBackend) Add(ctx context.Context, ban stremio.ReleaseBan) error {
-	return b.store.AddReleaseBan(ctx, streamingstore.ReleaseBan{TitleKey: ban.Key, ReleaseTitle: ban.Release, Reason: ban.Reason}, time.Now())
+	stored := streamingstore.ReleaseBan{TitleKey: ban.Key, ReleaseKey: ban.ReleaseKey, ReleaseTitle: ban.Release, Reason: ban.Reason}
+	if ban.Scope != nil {
+		stored.ScopeKind, stored.ScopeIMDb, stored.ScopeTitle = ban.Scope.Kind, ban.Scope.IMDb, ban.Scope.Title
+	}
+	return b.store.AddReleaseBan(ctx, stored, time.Now())
 }
 
 func (b pgReleaseBanBackend) Remove(ctx context.Context, key string) error {
 	return b.store.RemoveReleaseBan(ctx, key)
+}
+
+// pgReleaseFailureBackend stores title-scoped releases that did not start.
+type pgReleaseFailureBackend struct{ store *postgres.Store }
+
+func (b pgReleaseFailureBackend) List(ctx context.Context, now time.Time) ([]stremio.ReleaseFailure, error) {
+	failures, err := b.store.ReleaseFailures(ctx, now)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]stremio.ReleaseFailure, 0, len(failures))
+	for _, failure := range failures {
+		out = append(out, stremio.ReleaseFailure{
+			ScopeKey: failure.ScopeKey, ReleaseKey: failure.ReleaseKey, Release: failure.ReleaseTitle,
+			ScopeKind: failure.ScopeKind, ScopeIMDb: failure.ScopeIMDb, ScopeTitle: failure.ScopeTitle,
+			Reason: failure.Reason, RecordedAt: failure.RecordedAt, ExpiresAt: failure.ExpiresAt,
+		})
+	}
+	return out, nil
+}
+
+func (b pgReleaseFailureBackend) Add(ctx context.Context, failure stremio.ReleaseFailure) error {
+	return b.store.AddReleaseFailure(ctx, streamingstore.ReleaseFailure{
+		ScopeKey: failure.ScopeKey, ReleaseKey: failure.ReleaseKey, ReleaseTitle: failure.Release,
+		ScopeKind: failure.ScopeKind, ScopeIMDb: failure.ScopeIMDb, ScopeTitle: failure.ScopeTitle,
+		Reason: failure.Reason, RecordedAt: failure.RecordedAt, ExpiresAt: failure.ExpiresAt,
+	}, time.Now())
+}
+
+func (b pgReleaseFailureBackend) Remove(ctx context.Context, scopeKey, releaseKey string) error {
+	return b.store.RemoveReleaseFailure(ctx, scopeKey, releaseKey)
 }
 
 // pgMeasurementInsightsBackend reads measured upload statistics from

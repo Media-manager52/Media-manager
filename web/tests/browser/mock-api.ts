@@ -203,6 +203,9 @@ export async function mockApi(page: Page): Promise<Recorded[]> {
     const url = new URL(request.url())
     if (request.method() !== "GET") {
       writes.push({ method: request.method(), path: url.pathname, body: request.postData() ? JSON.parse(request.postData()!) : null })
+      if (/^\/api\/v1\/support\/tickets\/[^/]+\/actions\/[^/]+\/undo$/.test(url.pathname)) {
+        return route.fulfill({ json: { data: { id: "ticket", actions: [] } } })
+      }
       if (url.pathname === "/api/v1/settings/usenet-servers/test") return route.fulfill({ json: { data: { ok: true, rtt_ms: 23 } } })
       if (/^\/api\/v1\/system\/catalogs\/(main|kids)\/lint$/.test(url.pathname)) return route.fulfill({ json: { data: { lint: { errors: [], warnings: [], rows: 0 } } } })
       if (url.pathname.endsWith("/check")) return route.fulfill({ json: { data: { ok: true, detail: "Plex answered and shows 2 libraries" } } })

@@ -68,3 +68,47 @@ test("a reported release can be banned from Nuvio and the ban lifted again", asy
   await expect.poll(() => writes.at(-1)?.method).toBe("DELETE")
   await expect(list).toHaveCount(0)
 })
+
+test("an automatic release ban on a report can be undone with one click", async ({ page }) => {
+  const writes = await mockApi(page)
+  const ticket = {
+    id: "t1", viewer: "Liv", profile: "kids", title: "Frost", category: "danish_audio", message: "",
+    telemetry: { release: "Frost.2013.ENGLISH.1080p" }, status: "open", reply: "Den udgave, du så, har ikke dansk tale. Næste gang du åbner titlen, viser vi en anden udgave.",
+    created_at: new Date().toISOString(),
+    actions: [{
+      id: "a1", kind: "ban_release", status: "applied", release: "Frost.2013.ENGLISH.1080p",
+      detail: "Udgaven har ingen dansk tale og er skjult for denne titel, indtil du fortryder.",
+      undo_key: "frost2013english1080p|movie:tt2294629", created_at: new Date().toISOString(),
+    }],
+  }
+  await page.route("**/api/v1/support/tickets**", (route) => route.fulfill({ json: { data: [ticket] } }))
+  await page.route("**/api/v1/support/tickets/*/actions/*/undo", (route) => {
+    writes.push({ method: "POST", path: new URL(route.request().url()).pathname, body: null })
+    ticket.actions[0].status = "undone"
+    return route.fulfill({ json: { data: ticket } })
+  })
+  await page.goto("/fejlrapporter")
+  const card = page.getByRole("article").filter({ hasText: "Frost" })
+  const actions = card.getByLabel("Automatiske handlinger for Frost")
+  await expect(actions).toContainText("Udgaven har ingen dansk tale og er skjult for denne titel")
+  await expect(actions).toContainText("Udført")
+  await actions.getByRole("button", { name: /Fortryd automatisk handling/ }).click()
+  await expect.poll(() => writes.at(-1)).toEqual({ method: "POST", path: "/api/v1/support/tickets/t1/actions/a1/undo", body: null })
+  await expect(card).toContainText("Fortrudt")
+  await expect(actions.getByRole("button", { name: /Fortryd automatisk handling/ })).toHaveCount(0)
+})
+
+test("Starter ikke reports show the title-scoped failed-release action", async ({ page }) => {
+  await mockApi(page)
+  const ticket = {
+    id: "t2", viewer: "Liv", profile: "kids", title: "Frost", category: "wont_start", message: "", telemetry: { release: "Frost.2013.ENGLISH.1080p" },
+    status: "open", reply: "Udgaven kunne ikke starte. Næste gang du åbner titlen, viser vi en anden udgave.", created_at: new Date().toISOString(),
+    actions: [{ id: "a2", kind: "fail_release", status: "applied", release: "Frost.2013.ENGLISH.1080p", detail: "Udgaven er markeret som defekt for denne titel i 7 dage.", created_at: new Date().toISOString() }],
+  }
+  await page.route("**/api/v1/support/tickets**", (route) => route.fulfill({ json: { data: [ticket] } }))
+  await page.goto("/fejlrapporter")
+  const card = page.getByRole("article").filter({ hasText: "Frost" })
+  await expect(card).toContainText("Starter ikke")
+  await expect(card).toContainText("Udgaven er markeret som defekt for denne titel i 7 dage")
+  await expect(card.getByRole("button", { name: /Fortryd automatisk handling/ })).toBeVisible()
+})
