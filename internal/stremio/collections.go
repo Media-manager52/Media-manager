@@ -228,7 +228,7 @@ func (a *addon) hubCollection(id, title string, specs []streamingHubSpec) (nuvio
 		if len(folder.Sources) == 0 {
 			continue
 		}
-		if !a.artExists(folder.ID + ".jpg") {
+		if a.cfg.PublicBaseURL == "" || !a.artExists(folder.ID+".jpg") {
 			folder.CoverEmoji = "📺"
 		}
 		collection.Folders = append(collection.Folders, folder)

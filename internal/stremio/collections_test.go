@@ -1,6 +1,7 @@
 package stremio
 
 import (
+	"bytes"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -367,5 +368,123 @@ func TestCollectionsSkipRemoteArtworkWhenLocalArtIsComplete(t *testing.T) {
 	if !strings.Contains(body, `"coverImageUrl":"https://stremio.example.test/`+testToken+`/art/mm-danish-movies.jpg"`) ||
 		!strings.Contains(body, `"heroBackdropUrl":"https://image.tmdb.org/t/p/w1280/ufc.jpg"`) {
 		t.Fatalf("expected local tile and hero art in collections: %s", body)
+	}
+}
+
+func TestHubArtMissingFallsBackToDefaultTile(t *testing.T) {
+	dir := t.TempDir()
+	state := t.TempDir()
+	configPath := filepath.Join(dir, "catalogs.json")
+	if err := os.WriteFile(configPath, []byte(`{"libraries":[{"id":"a","name":"A","type":"series","rows":[{"id":"row-a","name":"A"}]}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	art := filepath.Join(state, "art")
+	if err := os.MkdirAll(art, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(art, "mm-hub-have.jpg"), []byte("jpeg"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a := newAddon(config{AddonToken: testToken, PublicBaseURL: "https://stremio.example.test", UsenetStateDir: state, CatalogConfig: configPath}, nil, cinemeta{})
+	col, ok := a.hubCollection("test-hubs", "Test", []streamingHubSpec{
+		{id: "mm-hub-have", title: "Have", rows: []string{"row-a"}},
+		{id: "mm-hub-missing", title: "Missing", rows: []string{"row-a"}},
+	})
+	if !ok || len(col.Folders) != 2 {
+		t.Fatalf("expected 2 hub folders, got ok=%v col=%+v", ok, col)
+	}
+	a.applyArt([]nuvioCollection{col})
+	if col.Folders[0].CoverImageURL != "https://stremio.example.test/"+testToken+"/art/mm-hub-have.jpg" || col.Folders[0].CoverEmoji != "" || !col.Folders[0].HideTitle {
+		t.Fatalf("hub with art=%+v", col.Folders[0])
+	}
+	if col.Folders[1].CoverImageURL != "" || col.Folders[1].CoverEmoji != "📺" {
+		t.Fatalf("hub without art must keep the default tile: %+v", col.Folders[1])
+	}
+
+	// Without a public base URL the local art cannot be served, so the default
+	// tile must stay.
+	noURL := newAddon(config{AddonToken: testToken, UsenetStateDir: state, CatalogConfig: configPath}, nil, cinemeta{})
+	col, ok = noURL.hubCollection("test-hubs", "Test", []streamingHubSpec{{id: "mm-hub-have", title: "Have", rows: []string{"row-a"}}})
+	if !ok || len(col.Folders) != 1 {
+		t.Fatalf("expected 1 hub folder, got ok=%v col=%+v", ok, col)
+	}
+	noURL.applyArt([]nuvioCollection{col})
+	if col.Folders[0].CoverImageURL != "" || col.Folders[0].CoverEmoji != "📺" {
+		t.Fatalf("hub with unusable art URL must keep the default tile: %+v", col.Folders[0])
+	}
+}
+
+func TestCollectionsSurviveOversizedBrokenAndMissingArt(t *testing.T) {
+	dir := t.TempDir()
+	state := t.TempDir()
+	configPath := filepath.Join(dir, "catalogs.json")
+	snapshotPath := filepath.Join(dir, "snapshot.json")
+	if err := os.WriteFile(configPath, []byte(`{"libraries":[
+		{"id":"streaming","name":"Streaming og kanaler","type":"series","rows":[
+			{"id":"streaming-nyt-pa-drtv","name":"Nyt på DRTV"},
+			{"id":"streaming-dr","name":"DR"},
+			{"id":"streaming-tv-2","name":"TV 2"},
+			{"id":"streaming-nyt-pa-netflix","name":"Nyt på Netflix"},
+			{"id":"streaming-netflix","name":"Netflix"}
+		]}
+	]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(snapshotPath, []byte(`{"source":"test","catalogs":{
+		"streaming-nyt-pa-drtv":[{"id":"tt1","type":"series","name":"Borgen"}],
+		"streaming-dr":[{"id":"tt1","type":"series","name":"Borgen"}],
+		"streaming-tv-2":[{"id":"tt2","type":"series","name":"Badehotellet"}],
+		"streaming-netflix":[{"id":"tt3","type":"series","name":"Stranger Things"}]
+	}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	art := filepath.Join(state, "art")
+	if err := os.MkdirAll(art, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	huge := append([]byte{0xff, 0xd8, 0xff, 0xe0}, bytes.Repeat([]byte{0x42}, 5<<20)...)
+	if err := os.WriteFile(filepath.Join(art, "mm-hub-netflix.jpg"), huge, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(art, "missing-target.jpg"), filepath.Join(art, "mm-hub-dr.jpg")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(art, "mm-hub-tv2.jpg"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(art, "art.json"), []byte(`{"mm-hub-netflix":`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	a := newAddon(config{
+		AddonToken:      testToken,
+		PublicBaseURL:   "https://stremio.example.test",
+		UsenetStateDir:  state,
+		CatalogConfig:   configPath,
+		CatalogSnapshot: snapshotPath,
+	}, nil, cinemeta{})
+	server := httptest.NewServer(a.routes())
+	defer server.Close()
+
+	response, body := get(t, server.URL+"/"+testToken+"/collections.json")
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("collections with broken art: %d %s", response.StatusCode, body)
+	}
+	var collections []nuvioCollection
+	if err := json.Unmarshal([]byte(body), &collections); err != nil {
+		t.Fatalf("unmarshal: %v (%s)", err, body)
+	}
+	if len(collections) != 2 || len(collections[1].Folders) != 3 {
+		t.Fatalf("expected streaming collection with 3 hubs, got %s", body)
+	}
+	streaming := collections[1].Folders
+	if streaming[0].ID != "mm-hub-dr" || streaming[0].CoverImageURL != "" || streaming[0].CoverEmoji != "📺" {
+		t.Fatalf("broken symlink art must fall back to default tile: %+v", streaming[0])
+	}
+	if streaming[1].ID != "mm-hub-tv2" || streaming[1].CoverImageURL != "" || streaming[1].CoverEmoji != "📺" {
+		t.Fatalf("directory art must fall back to default tile: %+v", streaming[1])
+	}
+	if streaming[2].ID != "mm-hub-netflix" || streaming[2].CoverImageURL != "https://stremio.example.test/"+testToken+"/art/mm-hub-netflix.jpg" || streaming[2].CoverEmoji != "" || !streaming[2].HideTitle {
+		t.Fatalf("oversized art tile=%+v", streaming[2])
 	}
 }
