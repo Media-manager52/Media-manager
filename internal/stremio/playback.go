@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"os"
-	"path/filepath"
-	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -109,6 +107,10 @@ type playbackTracker struct {
 	idleWait        chan struct{}
 	loaded          bool
 	dirty           bool
+	// historyVersion is guarded by mu; historyWriter serializes file writes
+	// captured under mu and writes them outside the lock.
+	historyVersion uint64
+	historyWriter  orderedFileWriter
 }
 
 func newPlaybackTracker(path string) *playbackTracker {
@@ -157,10 +159,11 @@ func (tracker *playbackTracker) session(key string) (PlaybackSession, bool) {
 func (tracker *playbackTracker) known(key string) bool {
 	tracker.mu.Lock()
 	tracker.loadLocked()
-	tracker.expireLocked(tracker.now())
+	write := tracker.expireLocked(tracker.now())
 	session, ok := tracker.sessions[key]
 	known := ok && session.Title != ""
 	tracker.mu.Unlock()
+	tracker.writeHistory(write)
 	return known
 }
 
@@ -216,7 +219,7 @@ func (tracker *playbackTracker) admit(key string, viewer requestViewer, info pla
 	tracker.mu.Lock()
 	tracker.loadLocked()
 	prev := tracker.sessions[key]
-	tracker.expireLocked(now)
+	write := tracker.expireLocked(now)
 	status := 0
 	if now.Before(tracker.terminatedUntil[key]) {
 		status = http.StatusGone
@@ -225,6 +228,7 @@ func (tracker *playbackTracker) admit(key string, viewer requestViewer, info pla
 	}
 	if status != 0 {
 		tracker.mu.Unlock()
+		tracker.writeHistory(write)
 		return nil, status
 	}
 	unregister := tracker.registerCancelLocked(key, stop)
@@ -269,6 +273,7 @@ func (tracker *playbackTracker) admit(key string, viewer requestViewer, info pla
 	session.LastActivity = now
 	session.Device, session.Address = deviceName(r.UserAgent()), clientAddress(r)
 	tracker.mu.Unlock()
+	tracker.writeHistory(write)
 	var reported int64
 	var retireCheckedAt time.Time
 	return func(sent int64, done bool) {
@@ -284,6 +289,7 @@ func (tracker *playbackTracker) admit(key string, viewer requestViewer, info pla
 		reported = sent
 		at := tracker.now()
 		session.BytesSent += delta
+		var retired historyWrite
 		if delta > 0 {
 			session.LastActivity = at
 			session.notePosition(rangeStart, sent)
@@ -302,7 +308,7 @@ func (tracker *playbackTracker) admit(key string, viewer requestViewer, info pla
 			}
 			if session.BytesSent >= playbackMinimumBytes && (retireCheckedAt.IsZero() || at.Sub(retireCheckedAt) >= playbackRetireCheckEvery) {
 				retireCheckedAt = at
-				tracker.retireSupersededLocked(key, session)
+				retired = tracker.retireSupersededLocked(key, session)
 			}
 		}
 		if done {
@@ -310,6 +316,7 @@ func (tracker *playbackTracker) admit(key string, viewer requestViewer, info pla
 			tracker.notifyIdleLocked(at)
 		}
 		tracker.mu.Unlock()
+		tracker.writeHistory(retired)
 	}, 0
 }
 
@@ -350,7 +357,7 @@ func (tracker *playbackTracker) noteFileSize(key string, total int64) {
 // read within playbackPlayingGrace is left alone: burst-buffering players
 // close their connection between chunks, so it may still be playing on a
 // second screen of the same household.
-func (tracker *playbackTracker) retireSupersededLocked(key string, current *liveSession) {
+func (tracker *playbackTracker) retireSupersededLocked(key string, current *liveSession) historyWrite {
 	currentWatch := playbackWatchKey(current.PlaybackSession)
 	var retired []PlaybackSession
 	for otherKey, other := range tracker.sessions {
@@ -390,532 +397,7 @@ func (tracker *playbackTracker) retireSupersededLocked(key string, current *live
 			tracker.recordHistoryLocked(finished)
 		}
 		tracker.dirty = true
-		tracker.pruneAndSaveHistoryLocked(current.LastActivity)
+		return tracker.queueHistoryLocked(current.LastActivity)
 	}
-}
-
-// sameShow reports two episodes of one series: the same IMDb (or tmdb:) id,
-// or the same title when neither has one. Films never match: TMDB film and
-// series ids are separate number ranges.
-func sameShow(a, b PlaybackSession) bool {
-	if a.Kind != "series" || b.Kind != "series" {
-		return false
-	}
-	if a.IMDb != "" || b.IMDb != "" {
-		return a.IMDb == b.IMDb
-	}
-	return a.Title != "" && strings.EqualFold(a.Title, b.Title)
-}
-
-// playbackGroupKey identifies one person watching one title (or episode) from
-// one address, independent of which release choice or stream path was opened.
-func (s PlaybackSession) belongsTo(id, name string) bool {
-	if id != "" || s.ViewerID != "" {
-		return id == s.ViewerID
-	}
-	return strings.EqualFold(s.Viewer, name)
-}
-
-type playbackGroupKey struct {
-	viewerID string
-	stream   string
-	viewer   string
-	profile  string
-	address  string
-	kind     string
-	imdb     string
-	title    string
-	season   int
-	episode  int
-}
-
-func playbackWatchKey(session PlaybackSession) playbackGroupKey {
-	key := playbackGroupKey{
-		viewerID: session.ViewerID, viewer: session.Viewer,
-		profile: session.Profile,
-		address: session.Address,
-		kind:    session.Kind,
-		season:  session.Season,
-		episode: session.Episode,
-	}
-	if session.ViewerID != "" {
-		key.viewer = ""
-	}
-	if session.IMDb != "" {
-		key.imdb = session.IMDb
-	} else {
-		key.title = session.Title
-		if key.title == "" {
-			key.stream = session.ID
-		}
-	}
-	return key
-}
-
-func sessionEnd(session PlaybackSession) time.Time {
-	if session.EndedAt != nil {
-		return *session.EndedAt
-	}
-	return session.LastActivity
-}
-
-func sessionsWithinMergeWindow(a, b PlaybackSession, window time.Duration) bool {
-	aEnd, bEnd := sessionEnd(a), sessionEnd(b)
-	return b.StartedAt.Sub(aEnd) < window && a.StartedAt.Sub(bEnd) < window
-}
-
-func sortFinishedSessions(sessions []PlaybackSession) {
-	sort.Slice(sessions, func(i, j int) bool {
-		endI, endJ := sessionEnd(sessions[i]), sessionEnd(sessions[j])
-		if !endI.Equal(endJ) {
-			return endI.Before(endJ)
-		}
-		if !sessions[i].StartedAt.Equal(sessions[j].StartedAt) {
-			return sessions[i].StartedAt.Before(sessions[j].StartedAt)
-		}
-		return sessions[i].ID < sessions[j].ID
-	})
-}
-
-// mergeHistorySessions combines two finished sessions of the same watch into
-// one history row: earliest StartedAt, latest EndedAt/LastActivity, the later
-// session's PositionBytes/Release/Quality (and matching SizeBytes/Source/Device),
-// and summed BytesSent.
-func mergeHistorySessions(existing, incoming PlaybackSession) PlaybackSession {
-	existingEnd, incomingEnd := sessionEnd(existing), sessionEnd(incoming)
-	later, earlier := existing, incoming
-	if incomingEnd.After(existingEnd) ||
-		(incomingEnd.Equal(existingEnd) && !incoming.StartedAt.Before(existing.StartedAt)) {
-		later, earlier = incoming, existing
-	}
-
-	merged := later
-	if !earlier.StartedAt.IsZero() && (merged.StartedAt.IsZero() || earlier.StartedAt.Before(merged.StartedAt)) {
-		merged.StartedAt = earlier.StartedAt
-	}
-	if earlier.LastActivity.After(merged.LastActivity) {
-		merged.LastActivity = earlier.LastActivity
-	}
-	latestEnd := existingEnd
-	if incomingEnd.After(latestEnd) {
-		latestEnd = incomingEnd
-	}
-	endCopy := latestEnd
-	merged.EndedAt = &endCopy
-	merged.BytesSent = existing.BytesSent + incoming.BytesSent
-	merged.State = "stopped"
-	merged.BitsPerSecond = 0
-	if existing.RecordID != "" {
-		merged.RecordID = existing.RecordID
-	} else if incoming.RecordID != "" {
-		merged.RecordID = incoming.RecordID
-	}
-	if earlier.PeakBitsPerSecond > merged.PeakBitsPerSecond {
-		merged.PeakBitsPerSecond = earlier.PeakBitsPerSecond
-	}
-	if merged.TTFBMs == 0 {
-		merged.TTFBMs = earlier.TTFBMs
-	}
-	if merged.Indexer == "" {
-		merged.Indexer = earlier.Indexer
-	}
-	if merged.FailureCode == "" {
-		merged.FailureCode = earlier.FailureCode
-	}
-	if merged.Title == "" {
-		merged.Title = earlier.Title
-	}
-	if merged.Year == 0 {
-		merged.Year = earlier.Year
-	}
-	if merged.Poster == "" {
-		merged.Poster = earlier.Poster
-	}
-	if merged.DurationSeconds == 0 {
-		merged.DurationSeconds = earlier.DurationSeconds
-	}
-	return merged
-}
-
-// recordHistoryLocked appends finished to history, or merges it into the
-// newest existing history row for the same watch when they overlap or are less
-// than playbackHistoryMergeWindow apart.
-func (tracker *playbackTracker) recordHistoryLocked(finished PlaybackSession) {
-	key := playbackWatchKey(finished)
-	bestIdx := -1
-	var bestEnd time.Time
-	for i, existing := range tracker.history {
-		if playbackWatchKey(existing) != key {
-			continue
-		}
-		end := sessionEnd(existing)
-		if bestIdx < 0 || end.After(bestEnd) {
-			bestIdx = i
-			bestEnd = end
-		}
-	}
-	if bestIdx >= 0 && sessionsWithinMergeWindow(tracker.history[bestIdx], finished, playbackHistoryMergeWindow) {
-		merged := mergeHistorySessions(tracker.history[bestIdx], finished)
-		if merged.RecordID == "" && tracker.backend != nil {
-			merged.RecordID = newRecordID()
-		}
-		tracker.history[bestIdx] = merged
-		if tracker.backend != nil {
-			copySession := merged
-			tracker.writer.enqueue(playbackPersistOp{upsert: &copySession})
-		}
-		return
-	}
-	if finished.RecordID == "" && tracker.backend != nil {
-		finished.RecordID = newRecordID()
-	}
-	tracker.history = append([]PlaybackSession{finished}, tracker.history...)
-	if tracker.backend != nil {
-		copySession := finished
-		tracker.writer.enqueue(playbackPersistOp{upsert: &copySession})
-	}
-}
-
-func (tracker *playbackTracker) pruneAndSaveHistoryLocked(now time.Time) {
-	if !tracker.dirty {
-		return
-	}
-	pruned := false
-	keep := tracker.history[:0]
-	for _, session := range tracker.history {
-		if now.Sub(session.StartedAt) <= playbackHistoryKeep && len(keep) < playbackHistoryMax {
-			keep = append(keep, session)
-		} else {
-			pruned = true
-		}
-	}
-	tracker.history = keep
-	if tracker.backend != nil {
-		tracker.dirty = false
-		if pruned {
-			keepAfter := now.Add(-playbackHistoryKeep)
-			tracker.writer.enqueue(playbackPersistOp{pruneAt: &keepAfter})
-		}
-		return
-	}
-	tracker.saveLocked()
-}
-
-// expireLocked moves sessions nobody read for playbackEndAfter (or
-// playbackEOFEndAfter once end credits are reached) to the history; short
-// looks at a file are dropped.
-func (tracker *playbackTracker) expireLocked(now time.Time) {
-	for k, until := range tracker.terminatedUntil {
-		if !now.Before(until) {
-			delete(tracker.terminatedUntil, k)
-		}
-	}
-	var expired []PlaybackSession
-	for key, session := range tracker.sessions {
-		if session.open > 0 {
-			continue
-		}
-		limit := playbackEndAfter
-		if session.SizeBytes >= 16<<20 && session.PositionBytes >= session.SizeBytes*94/100 {
-			limit = playbackEOFEndAfter
-		}
-		if now.Sub(session.LastActivity) < limit {
-			continue
-		}
-		delete(tracker.sessions, key)
-		if session.BytesSent < playbackMinimumBytes {
-			continue
-		}
-		ended := session.LastActivity
-		finished := session.PlaybackSession
-		finished.EndedAt, finished.State, finished.BitsPerSecond = &ended, "stopped", 0
-		expired = append(expired, finished)
-	}
-	if len(expired) > 0 {
-		sortFinishedSessions(expired)
-		for _, finished := range expired {
-			tracker.recordHistoryLocked(finished)
-		}
-		tracker.dirty = true
-	}
-	tracker.notifyIdleLocked(now)
-	tracker.pruneAndSaveHistoryLocked(now)
-}
-
-// renameViewer moves a person's live and finished playback to their new
-// name, so a renamed person keeps one history. It returns how many history
-// rows changed.
-func (tracker *playbackTracker) renameViewer(viewerID, oldName, newName string) int {
-	oldName = strings.TrimSpace(oldName)
-	if tracker == nil || oldName == "" || newName == "" {
-		return 0
-	}
-	now := tracker.now()
-	tracker.mu.Lock()
-	tracker.loadLocked()
-	changed := 0
-	for i := range tracker.history {
-		if tracker.history[i].belongsTo(viewerID, oldName) && tracker.history[i].Viewer != newName {
-			tracker.history[i].Viewer = newName
-			changed++
-		}
-	}
-	for _, session := range tracker.sessions {
-		if session.belongsTo(viewerID, oldName) {
-			session.Viewer = newName
-		}
-	}
-	if changed > 0 {
-		if tracker.backend != nil {
-			tracker.writer.enqueue(playbackPersistOp{viewerID: viewerID, renameOld: oldName, renameNew: newName})
-		} else {
-			tracker.dirty = true
-			tracker.pruneAndSaveHistoryLocked(now)
-		}
-	}
-	tracker.mu.Unlock()
-	return changed
-}
-
-// clearSharedHistory deletes finished history entries recorded on a shared
-// profile link (Viewer == "") and returns the number of removed entries.
-func (tracker *playbackTracker) clearSharedHistory() int {
-	if tracker == nil {
-		return 0
-	}
-	now := tracker.now()
-	tracker.mu.Lock()
-	tracker.loadLocked()
-	kept := make([]PlaybackSession, 0, len(tracker.history))
-	removed := 0
-	for _, session := range tracker.history {
-		if session.Viewer == "" {
-			removed++
-			continue
-		}
-		kept = append(kept, session)
-	}
-	if removed > 0 {
-		tracker.history = kept
-		if tracker.backend != nil {
-			tracker.writer.enqueue(playbackPersistOp{clearShr: true})
-		} else {
-			tracker.dirty = true
-			tracker.pruneAndSaveHistoryLocked(now)
-		}
-	}
-	tracker.mu.Unlock()
-	return removed
-}
-
-func (tracker *playbackTracker) saveLocked() {
-	tracker.dirty = false
-	if tracker.path == "" {
-		return
-	}
-	raw, err := json.Marshal(struct {
-		Sessions []PlaybackSession `json:"sessions"`
-	}{tracker.history})
-	if err != nil {
-		return
-	}
-	_ = os.MkdirAll(filepath.Dir(tracker.path), 0o755)
-	temporary := tracker.path + ".tmp"
-	if os.WriteFile(temporary, raw, 0o600) == nil {
-		_ = os.Rename(temporary, tracker.path)
-	}
-}
-
-// Flush writes any active or recently finished sessions meeting the minimum
-// threshold to durable storage so a graceful restart does not lose them.
-func (tracker *playbackTracker) flush() {
-	if tracker == nil {
-		return
-	}
-	now := tracker.now()
-	tracker.mu.Lock()
-	tracker.loadLocked()
-	var finishedList []PlaybackSession
-	for key, session := range tracker.sessions {
-		delete(tracker.sessions, key)
-		if session.BytesSent < playbackMinimumBytes {
-			continue
-		}
-		ended := session.LastActivity
-		finished := session.PlaybackSession
-		finished.EndedAt, finished.State, finished.BitsPerSecond = &ended, "stopped", 0
-		finishedList = append(finishedList, finished)
-	}
-	if len(finishedList) > 0 {
-		sortFinishedSessions(finishedList)
-		for _, finished := range finishedList {
-			tracker.recordHistoryLocked(finished)
-		}
-		tracker.dirty = true
-	}
-	tracker.pruneAndSaveHistoryLocked(now)
-	tracker.mu.Unlock()
-	if tracker.writer != nil {
-		tracker.writer.close()
-	}
-}
-
-func moreActiveLiveSession(a, b PlaybackSession) bool {
-	if !a.LastActivity.Equal(b.LastActivity) {
-		return a.LastActivity.After(b.LastActivity)
-	}
-	if (a.State == "playing") != (b.State == "playing") {
-		return a.State == "playing"
-	}
-	if !a.StartedAt.Equal(b.StartedAt) {
-		return a.StartedAt.After(b.StartedAt)
-	}
-	return a.ID > b.ID
-}
-
-type liveCandidate struct {
-	PlaybackSession
-	open bool
-}
-
-// mergeLiveGroup collapses concurrent streams for the same watch into one card:
-// the most recently active stream provides ID, Release, Quality, PositionBytes,
-// SizeBytes, Source, Device, and LastActivity; StartedAt is the earliest start
-// across the group so the card reflects when the watch began (matching merged
-// history rows); State is "playing" if any member is playing; BytesSent is
-// summed across all members; BitsPerSecond sums open transfers when any socket
-// is currently open, or uses the smoothed buffer bitrate otherwise.
-func mergeLiveGroup(members []liveCandidate) PlaybackSession {
-	base := members[0].PlaybackSession
-	for _, m := range members[1:] {
-		if moreActiveLiveSession(m.PlaybackSession, base) {
-			base = m.PlaybackSession
-		}
-	}
-	anyOpenPlaying := false
-	for _, m := range members {
-		if m.open && m.State == "playing" {
-			anyOpenPlaying = true
-			break
-		}
-	}
-	merged := base
-	merged.BytesSent = 0
-	merged.BitsPerSecond = 0
-	for _, m := range members {
-		if !m.StartedAt.IsZero() && (merged.StartedAt.IsZero() || m.StartedAt.Before(merged.StartedAt)) {
-			merged.StartedAt = m.StartedAt
-		}
-		if m.State == "playing" {
-			merged.State = "playing"
-		}
-		merged.BytesSent += m.BytesSent
-		if m.State == "playing" && (!anyOpenPlaying || m.open) {
-			merged.BitsPerSecond += m.BitsPerSecond
-		}
-	}
-	return merged
-}
-
-func mergeLiveSessions(views []liveCandidate) []PlaybackSession {
-	if len(views) == 0 {
-		return nil
-	}
-	if len(views) == 1 {
-		return []PlaybackSession{views[0].PlaybackSession}
-	}
-	order := make([]playbackGroupKey, 0, len(views))
-	groups := make(map[playbackGroupKey][]liveCandidate, len(views))
-	for _, view := range views {
-		key := playbackWatchKey(view.PlaybackSession)
-		if _, exists := groups[key]; !exists {
-			order = append(order, key)
-		}
-		groups[key] = append(groups[key], view)
-	}
-	merged := make([]PlaybackSession, 0, len(order))
-	for _, key := range order {
-		merged = append(merged, mergeLiveGroup(groups[key]))
-	}
-	return merged
-}
-
-func sessionBitrate(session *liveSession, now time.Time) int64 {
-	if len(session.samples) == 0 {
-		return 0
-	}
-	last := session.samples[len(session.samples)-1]
-	if session.open > 0 {
-		if len(session.samples) > 1 {
-			first := session.samples[0]
-			if seconds := last.at.Sub(first.at).Seconds(); seconds > 0 && last.bytes > first.bytes {
-				return int64(float64(last.bytes-first.bytes) * 8 / seconds)
-			}
-		}
-		delta := last.bytes - session.burstStartSent
-		seconds := max(last.at.Sub(session.burstStartAt).Seconds(), now.Sub(session.burstStartAt).Seconds())
-		if delta > 0 && seconds > 0 {
-			return int64(float64(delta) * 8 / max(seconds, 1))
-		}
-		return 0
-	}
-	startAt, startBytes := session.burstStartAt, session.burstStartSent
-	if len(session.samples) > 1 && session.samples[0].bytes < last.bytes && (startAt.IsZero() || session.samples[0].at.Before(startAt)) {
-		startAt, startBytes = session.samples[0].at, session.samples[0].bytes
-	}
-	delta := last.bytes - startBytes
-	if delta <= 0 || startAt.IsZero() {
-		return 0
-	}
-	seconds := max(now.Sub(startAt).Seconds(), 1)
-	return int64(float64(delta) * 8 / seconds)
-}
-
-// Playback returns the live sessions, newest first, and the history. Live
-// streams belonging to the same person watching the same title from the same
-// address are merged into one card using the earliest StartedAt of the group.
-func (tracker *playbackTracker) snapshot() (live []PlaybackSession, history []PlaybackSession) {
-	return tracker.snapshotFor(false)
-}
-
-func (tracker *playbackTracker) snapshotFor(liveOnly bool) (live, history []PlaybackSession) {
-	now := tracker.now()
-	tracker.mu.Lock()
-	tracker.loadLocked()
-	tracker.expireLocked(now)
-	var candidates []liveCandidate
-	for _, session := range tracker.sessions {
-		if session.BytesSent == 0 || (session.BytesSent < playbackMinimumBytes && session.open == 0) {
-			continue
-		}
-		view := session.PlaybackSession
-		idle := now.Sub(session.LastActivity)
-		nearEOF := session.SizeBytes >= 16<<20 && session.PositionBytes >= session.SizeBytes*96/100
-		view.State = "paused"
-		if session.open > 0 && idle < playbackPlayingGrace {
-			view.State = "playing"
-		} else if session.open == 0 && idle < playbackPlayingGrace && !(nearEOF && idle >= 20*time.Second) {
-			view.State = "playing"
-		}
-		if view.State == "playing" {
-			view.BitsPerSecond = sessionBitrate(session, now)
-		}
-		candidates = append(candidates, liveCandidate{PlaybackSession: view, open: session.open > 0})
-	}
-	live = mergeLiveSessions(candidates)
-	sort.Slice(live, func(i, j int) bool {
-		if !live[i].StartedAt.Equal(live[j].StartedAt) {
-			return live[i].StartedAt.After(live[j].StartedAt)
-		}
-		return live[i].ID < live[j].ID
-	})
-	var histCopy []PlaybackSession
-	if !liveOnly {
-		histCopy = append([]PlaybackSession(nil), tracker.history...)
-	}
-	tracker.mu.Unlock()
-	if liveOnly {
-		return live, nil
-	}
-	return live, histCopy
+	return historyWrite{}
 }

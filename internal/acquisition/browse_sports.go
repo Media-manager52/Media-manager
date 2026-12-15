@@ -84,3 +84,74 @@ func sportsDateConflicts(releaseTitle string, event time.Time) bool {
 	difference := uploaded.Sub(event)
 	return difference < -24*time.Hour || difference > 24*time.Hour
 }
+
+var sportsEpisodeDate = regexp.MustCompile(`(?:^|[^0-9])((?:19|20)\d{2})[._ -](\d{2})[._ -](\d{2})(?:[^0-9]|$)`)
+
+// sportsEpisodeMatches accepts a date-named wrestling upload of the requested
+// broadcast. Groups spell the show differently (WWE.SmackDown, WWE.Friday.
+// Night.SmackDown), so the words before the date must start with the title's
+// first word and contain all its words in order, with at most two extra.
+// ok is false when the name has no single date and normal matching applies.
+func sportsEpisodeMatches(o releases.Observation, media catalog.MediaItem, in BrowseInput) (match, ok bool) {
+	dates := in.airDates()
+	name := sportsTitle(media, in)
+	if in.Kind != catalog.KindSeries || len(dates) == 0 || name == "" {
+		return false, false
+	}
+	found := sportsEpisodeDate.FindAllStringSubmatchIndex(o.Title, -1)
+	if len(found) != 1 {
+		return false, false
+	}
+	m := found[0]
+	date := o.Title[m[2]:m[3]] + "-" + o.Title[m[4]:m[5]] + "-" + o.Title[m[6]:m[7]]
+	if date != dates[0] && (len(dates) < 2 || date != dates[1]) {
+		return false, true
+	}
+	if sportsExtra(o.Title[m[1]-1:]) {
+		return false, true
+	}
+	if conflictingIMDb(o, in) {
+		return false, true
+	}
+	words := strings.Fields(strings.ToLower(releases.SearchQueryTitle(o.Title[:m[2]])))
+	title := strings.Fields(strings.ToLower(releases.SearchQueryTitle(name)))
+	key := sportsEpisodeKeyWords(strings.Join(title, " "))
+	if len(key) == 0 || len(words) == 0 || words[0] != key[0] || words[len(words)-1] != key[len(key)-1] {
+		return false, true
+	}
+	known := map[string]bool{}
+	for _, word := range title {
+		known[word] = true
+	}
+	extra := 0
+	for _, word := range words {
+		if !known[word] {
+			extra++
+		}
+	}
+	return extra <= 1, true
+}
+
+// sportsTitle is the first name that marks a wrestling or fight-sport title:
+// the viewer's name, then the saved ones. A library item can be saved under a
+// bare name (TMDB calls WWE Raw "Raw") while the viewer sends IMDb's
+// "WWE Monday Night RAW".
+func sportsTitle(media catalog.MediaItem, in BrowseInput) string {
+	for _, title := range append([]string{in.Title, media.Title}, media.SavedTitles()...) {
+		if title = strings.TrimSpace(title); sportsEventTitle.MatchString(title) {
+			return title
+		}
+	}
+	return ""
+}
+
+// sportsEpisodeKeyWords shortens a weekly show's name to its first and last
+// word: TMDB says "WWE Friday Night SmackDown" while most uploads are
+// WWE.SmackDown.<date>, and a full-text search needs every word it is given.
+func sportsEpisodeKeyWords(title string) []string {
+	words := strings.Fields(releases.SearchQueryTitle(title))
+	if len(words) > 2 {
+		words = []string{words[0], words[len(words)-1]}
+	}
+	return words
+}

@@ -136,7 +136,6 @@ func (u *usenetService) markUnhealthyChoice(id, raw string, info choiceInfo) {
 		return
 	}
 	u.mu.Lock()
-	defer u.mu.Unlock()
 	old := u.streams[id]
 	if old == nil {
 		if data, err := os.ReadFile(u.recordPath(id)); err == nil {
@@ -152,9 +151,11 @@ func (u *usenetService) markUnhealthyChoice(id, raw string, info choiceInfo) {
 		select {
 		case <-old.done:
 		default:
+			u.mu.Unlock()
 			return
 		}
 		if old.URL != "" && old.URL != raw {
+			u.mu.Unlock()
 			return
 		}
 	}
@@ -174,9 +175,22 @@ func (u *usenetService) markUnhealthyChoice(id, raw string, info choiceInfo) {
 		next.Choice = storeChoice(info)
 	}
 	close(next.done)
-	if u.save(id, next) == nil {
-		u.streams[id] = next
+	u.streams[id] = next
+	pending := u.queueRecordLocked(id, next)
+	u.mu.Unlock()
+	if u.writeRecord(pending) == nil {
+		return
 	}
+	// Keep the previous in-memory record when the disk write failed.
+	u.mu.Lock()
+	if u.streams[id] == next {
+		if old != nil {
+			u.streams[id] = old
+		} else {
+			delete(u.streams, id)
+		}
+	}
+	u.mu.Unlock()
 }
 
 // A saved pack link has no provider health key. Quarantine the exact file
@@ -201,6 +215,8 @@ func (u *usenetService) evictPreparedByPath(raw string) {
 	}
 	var changed []string
 	var persistBlockedAt time.Time
+	var healthVersion uint64
+	var health healthSnapshot
 	u.mu.Lock()
 	if u.blocked == nil {
 		u.blocked = make(map[string]time.Time)
@@ -210,7 +226,7 @@ func (u *usenetService) evictPreparedByPath(raw string) {
 		persistBlockedAt = time.Now()
 		u.blocked[healthKey] = persistBlockedAt
 		if u.healthPath != "" {
-			u.saveHealthLocked()
+			healthVersion, health = u.queueHealthLocked()
 		}
 	}
 	for id, stream := range u.streams {
@@ -242,6 +258,7 @@ func (u *usenetService) evictPreparedByPath(raw string) {
 		u.persistHealthUpsert(healthKey, "blocked", "", "", persistBlockedAt, blockedReleaseTTL)
 	}
 	u.mu.Unlock()
+	u.writeHealth(healthVersion, health)
 	u.premeasured.mu.Lock()
 	for _, film := range u.premeasured.films {
 		if film.Release != "" && measuredUpload(film.Path, prepared, true) {

@@ -15,92 +15,70 @@ import (
 func (u *usenetService) recordPath(id string) string {
 	return filepath.Join(u.a.cfg.UsenetStateDir, id+".json")
 }
-func (u *usenetService) save(id string, p *preparedStream) error {
-	raw, err := json.Marshal(p)
-	if err != nil {
-		return err
-	}
-	if err = os.MkdirAll(u.a.cfg.UsenetStateDir, 0700); err != nil {
-		return err
-	}
-	filename := u.recordPath(id)
-	if err = os.WriteFile(filename+".tmp", raw, 0600); err != nil {
-		return err
-	}
-	return os.Rename(filename+".tmp", filename)
+
+// recordWrite is a snapshot of one choice record captured under u.mu so the
+// JSON encoding and disk write happen after the lock is released.
+type recordWrite struct {
+	id      string
+	version uint64
+	record  preparedStream
 }
+
+// clonePreparedStream copies the record header; Target and Choice point at
+// immutable values, so moving the pointers to a new record is safe.
+func clonePreparedStream(p preparedStream) preparedStream {
+	record := p
+	if p.Target != nil {
+		targetCopy := *p.Target
+		record.Target = &targetCopy
+	}
+	if p.Choice != nil {
+		choiceCopy := *p.Choice
+		record.Choice = &choiceCopy
+	}
+	return record
+}
+
+// queueRecordLocked snapshots p for writing after u.mu is unlocked.
+func (u *usenetService) queueRecordLocked(id string, p *preparedStream) recordWrite {
+	u.recordFileVersion++
+	return recordWrite{id: id, version: u.recordFileVersion, record: clonePreparedStream(*p)}
+}
+
+func (u *usenetService) writeRecordFile(id string, p *preparedStream) error {
+	if err := os.MkdirAll(u.a.cfg.UsenetStateDir, 0700); err != nil {
+		return err
+	}
+	return writeJSONState(u.recordPath(id), p, 0o600)
+}
+
+// writeRecord persists a captured record. It must be called without u.mu;
+// ordered versions keep an older snapshot from overwriting a newer one.
+func (u *usenetService) writeRecord(w recordWrite) error {
+	if w.version == 0 {
+		return nil
+	}
+	return u.recordFileWriter.write(w.id, w.version, func() error {
+		return u.writeRecordFile(w.id, &w.record)
+	})
+}
+
+func (u *usenetService) save(id string, p *preparedStream) error {
+	return u.recordFileWriter.serialized(func() error {
+		return u.writeRecordFile(id, p)
+	})
+}
+
 func (u *usenetService) prepare(ctx context.Context, id string) (string, error) {
 	// UUIDs are the only accepted identifiers; never use request paths as filenames.
 	if !releaseIDPattern.MatchString(id) {
 		return "", errors.New("invalid release choice")
 	}
 	u.dropStalePrepared(id)
-	u.mu.Lock()
-	for key, cached := range u.streams {
-		if time.Since(cached.At) > 24*time.Hour {
-			select {
-			case <-cached.done:
-				delete(u.streams, key)
-				_ = os.Remove(u.recordPath(key))
-			default:
-			}
-		}
+	p, err := u.startPreparation(id)
+	if err != nil {
+		return "", err
 	}
-	p, ok := u.streams[id]
-	if !ok {
-		p = &preparedStream{At: time.Now(), done: make(chan struct{})}
-		if info := u.choices[id]; info.target.Kind != "" {
-			selected := info.target
-			p.Target = &selected
-			p.Choice = storeChoice(info)
-		}
-		if raw, e := os.ReadFile(u.recordPath(id)); e == nil {
-			if json.Unmarshal(raw, p) != nil {
-				u.mu.Unlock()
-				return "", errors.New("could not read preparation state")
-			}
-			if p.URL == "" && p.Error == "" {
-				p.Error = "Preparation was interrupted. Refresh releases before retrying."
-			}
-			close(p.done)
-		} else {
-			if !os.IsNotExist(e) {
-				u.mu.Unlock()
-				return "", errors.New("could not read preparation state")
-			}
-			if u.trimFinishedLocked(1024); len(u.streams) >= 1024 {
-				u.mu.Unlock()
-				return "", errors.New("For mange klargøringer på én gang. Prøv igen om lidt.")
-			}
-			// Persist intent before any grab/upload: an interrupted attempt is not
-			// blindly repeated after addon restart.
-			if e := u.save(id, p); e != nil {
-				u.mu.Unlock()
-				return "", errors.New("could not persist preparation intent")
-			}
-			go func() {
-				work, cancel := context.WithTimeout(context.Background(), 125*time.Second)
-				defer cancel()
-				play, e := u.prepareUnlessDead(work, id)
-				u.recordPrepareOutcome(id, e)
-				u.mu.Lock()
-				defer u.mu.Unlock()
-				p.URL = play
-				if e != nil {
-					p.Error = e.Error()
-					p.FallbackSafe = safePreparationFailure(e)
-					p.SkipBlock = !blockablePrepareError(e)
-				}
-				if e = u.save(id, p); e != nil {
-					p.URL = ""
-					p.Error = "Could not persist stream state"
-				}
-				close(p.done)
-			}()
-		}
-		u.streams[id] = p
-	}
-	u.mu.Unlock()
 	select {
 	case <-ctx.Done():
 		return "", ctx.Err()
@@ -113,6 +91,94 @@ func (u *usenetService) prepare(ctx context.Context, id string) (string, error) 
 		return "", errors.New("Kilden er udløbet. Åbn listen med kilder igen.")
 	}
 	return p.URL, nil
+}
+
+// startPreparation returns the live record for id, creating and persisting a
+// new preparation intent when none exists. The intent is written outside u.mu
+// after the placeholder is registered, so concurrent requests wait for it.
+func (u *usenetService) startPreparation(id string) (*preparedStream, error) {
+	u.mu.Lock()
+	for key, cached := range u.streams {
+		if time.Since(cached.At) > 24*time.Hour {
+			select {
+			case <-cached.done:
+				delete(u.streams, key)
+				_ = os.Remove(u.recordPath(key))
+			default:
+			}
+		}
+	}
+	if p, ok := u.streams[id]; ok {
+		u.mu.Unlock()
+		return p, nil
+	}
+	p := &preparedStream{At: time.Now(), done: make(chan struct{})}
+	if info := u.choices[id]; info.target.Kind != "" {
+		selected := info.target
+		p.Target = &selected
+		p.Choice = storeChoice(info)
+	}
+	if raw, e := os.ReadFile(u.recordPath(id)); e == nil {
+		if json.Unmarshal(raw, p) != nil {
+			u.mu.Unlock()
+			return nil, errors.New("could not read preparation state")
+		}
+		if p.URL == "" && p.Error == "" {
+			p.Error = "Preparation was interrupted. Refresh releases before retrying."
+		}
+		close(p.done)
+		u.streams[id] = p
+		u.mu.Unlock()
+		return p, nil
+	} else if !os.IsNotExist(e) {
+		u.mu.Unlock()
+		return nil, errors.New("could not read preparation state")
+	}
+	if u.trimFinishedLocked(1024); len(u.streams) >= 1024 {
+		u.mu.Unlock()
+		return nil, errors.New("For mange klargøringer på én gang. Prøv igen om lidt.")
+	}
+	// Persist intent before any grab/upload: an interrupted attempt is not
+	// blindly repeated after addon restart. Register the placeholder first so
+	// another request waits for it, then write the intent outside u.mu.
+	u.streams[id] = p
+	intent := u.queueRecordLocked(id, p)
+	u.mu.Unlock()
+	if e := u.writeRecord(intent); e != nil {
+		u.mu.Lock()
+		if u.streams[id] == p {
+			delete(u.streams, id)
+		}
+		p.Error = "could not persist preparation intent"
+		close(p.done)
+		u.mu.Unlock()
+		return nil, errors.New("could not persist preparation intent")
+	}
+	go u.finishPreparation(id, p)
+	return p, nil
+}
+
+func (u *usenetService) finishPreparation(id string, p *preparedStream) {
+	work, cancel := context.WithTimeout(context.Background(), 125*time.Second)
+	defer cancel()
+	play, e := u.prepareUnlessDead(work, id)
+	u.recordPrepareOutcome(id, e)
+	u.mu.Lock()
+	p.URL = play
+	if e != nil {
+		p.Error = e.Error()
+		p.FallbackSafe = safePreparationFailure(e)
+		p.SkipBlock = !blockablePrepareError(e)
+	}
+	outcome := u.queueRecordLocked(id, p)
+	u.mu.Unlock()
+	if e = u.writeRecord(outcome); e != nil {
+		u.mu.Lock()
+		p.URL = ""
+		p.Error = "Could not persist stream state"
+		u.mu.Unlock()
+	}
+	close(p.done)
 }
 
 // prepareUpstream asks Media Manager to prepare the chosen release. Media

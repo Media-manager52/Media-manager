@@ -74,6 +74,8 @@ type ufcCache struct {
 	eventsUntil time.Time
 	build       sync.Mutex
 	artwork     map[string]ufcArtwork
+	artVersion  uint64
+	artWriter   orderedFileWriter
 	queued      map[string]bool
 	queue       chan ufcEvent
 	path        string // saved artwork; empty keeps it in memory only
@@ -305,20 +307,27 @@ func (c *ufcCache) loadLocked() {
 
 func (c *ufcCache) store(date string, art ufcArtwork) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	c.loadLocked()
 	c.artwork[date] = art
 	if c.path == "" {
+		c.mu.Unlock()
 		return
 	}
-	raw, err := json.Marshal(c.artwork)
-	if err != nil || os.MkdirAll(filepath.Dir(c.path), 0700) != nil {
-		return
+	// Copy the map under the lock; JSON encoding and the file write happen
+	// after the lock is released, in version order.
+	snapshot := make(map[string]ufcArtwork, len(c.artwork))
+	for event, entry := range c.artwork {
+		snapshot[event] = entry
 	}
-	temporary := c.path + ".tmp"
-	if os.WriteFile(temporary, raw, 0600) == nil {
-		_ = os.Rename(temporary, c.path)
-	}
+	c.artVersion++
+	version, path := c.artVersion, c.path
+	c.mu.Unlock()
+	_ = c.artWriter.write(version, func() error {
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			return err
+		}
+		return writeJSONState(path, snapshot, 0o600)
+	})
 }
 
 // artworkNow looks a card up at once unless its artwork is cached.

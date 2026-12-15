@@ -268,11 +268,12 @@ func (tracker *playbackTracker) terminate(sessionID string) (bool, int) {
 	now := tracker.now()
 	tracker.mu.Lock()
 	tracker.loadLocked()
-	tracker.expireLocked(now)
+	write := tracker.expireLocked(now)
 
 	target, ok := tracker.sessions[sessionID]
 	if !ok {
 		tracker.mu.Unlock()
+		tracker.writeHistory(write)
 		return false, 0
 	}
 	targetWatch := playbackWatchKey(target.PlaybackSession)
@@ -311,10 +312,11 @@ func (tracker *playbackTracker) terminate(sessionID string) (bool, int) {
 			tracker.recordHistoryLocked(finished)
 		}
 		tracker.dirty = true
-		tracker.pruneAndSaveHistoryLocked(now)
+		write = tracker.queueHistoryLocked(now)
 	}
 	tracker.notifyIdleLocked(now)
 	tracker.mu.Unlock()
+	tracker.writeHistory(write)
 
 	for _, fn := range toCancel {
 		fn()
