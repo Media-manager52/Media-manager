@@ -4,21 +4,14 @@ import { useState } from "react"
 import { Link } from "react-router"
 
 import {
-  lintCatalogStudio, loadCatalogStudio, previewCatalogRow, restoreBuiltinCatalog, restoreCatalogVersion, saveCatalogStudio,
+  lintCatalogStudio, loadCatalogStudio, loadCatalogs, previewCatalogRow, restoreBuiltinCatalog, restoreCatalogVersion, saveCatalogStudio,
   type CatalogConfigDoc, type CatalogConfigLibrary, type CatalogConfigRow, type CatalogLintReport,
 } from "@/api/client"
 import { useToast } from "@/components/toast"
 import { Badge, Button, Card, CardHeader, cx, Dialog, ErrorBox, ListSkeleton, PageHeader, Segmented } from "@/components/ui"
 import { formatDateTime, formatRelative } from "@/format"
-import { catalogLintRowLabel, catalogLintSummary, catalogLintWarningText, errorMessage } from "@/i18n"
-
-const move = <T,>(items: T[], from: number, to: number): T[] => {
-  if (to < 0 || to >= items.length) return items
-  const next = [...items]
-  const [item] = next.splice(from, 1)
-  next.splice(to, 0, item)
-  return next
-}
+import { catalogLintRowLabel, catalogLintSummary, catalogLintWarningText, catalogMoveLabel, catalogMoveStatus, errorMessage } from "@/i18n"
+import { initialReorderState, moveRow, reorderReducer } from "@/lib/catalog-reorder"
 
 function LintBox({ lint }: { lint: CatalogLintReport }) {
   if (lint.errors.length === 0 && lint.warnings.length === 0) {
@@ -59,8 +52,23 @@ const iconButton = "inline-flex size-10 items-center justify-center rounded-lg t
 const catalogRowID = (library: CatalogConfigLibrary, row: CatalogConfigRow) =>
   row.id?.trim() || `${library.id.trim()}-${row.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")}`
 
-function Editor({ profile, initial, followsBuiltin, versions, lint, setLint }: {
-  profile: string; initial: CatalogConfigDoc; followsBuiltin: boolean; versions: Array<{ id: string; note: string; created_at: string }>
+const catalogRowCount = (doc: CatalogConfigDoc) => (doc.libraries ?? []).reduce((total, library) => total + library.rows.length, 0)
+
+// Stable keys per library row so moving a row keeps keyboard focus on its button.
+function rowKeys(library: CatalogConfigLibrary): string[] {
+  const seen = new Map<string, number>()
+  return library.rows.map((row) => {
+    const base = catalogRowID(library, row)
+    const count = seen.get(base) ?? 0
+    seen.set(base, count + 1)
+    return count === 0 ? base : `${base}-${count}`
+  })
+}
+
+const ZERO_ROWS_ERROR = "Kataloget skal have mindst én række."
+
+function Editor({ profile, initial, followsBuiltin, running, versions, lint, setLint }: {
+  profile: string; initial: CatalogConfigDoc; followsBuiltin: boolean; running: boolean; versions: Array<{ id: string; note: string; created_at: string }>
   lint: CatalogLintReport | null; setLint: (lint: CatalogLintReport | null) => void
 }) {
   const toast = useToast()
@@ -100,8 +108,12 @@ function Editor({ profile, initial, followsBuiltin, versions, lint, setLint }: {
   const save = useMutation({
     mutationFn: async (config: CatalogConfigDoc) => {
       // Automatically lint before saving. Warnings never block the save;
-      // only blocking errors (bad JSON, missing names, duplicate ids) do.
-      const { lint } = await lintCatalogStudio(profile, config)
+      // only blocking errors (bad JSON, missing names, duplicate ids, zero
+      // rows) do.
+      const { lint: checked } = await lintCatalogStudio(profile, config)
+      const lint = catalogRowCount(config) === 0 && checked.errors.length === 0
+        ? { ...checked, errors: [ZERO_ROWS_ERROR] }
+        : checked
       setLint(lint)
       if (lint.errors.length) throw new Error("Ret fejlene først. Intet er gemt.")
       return await saveCatalogStudio(profile, config, note.trim())
@@ -126,6 +138,17 @@ function Editor({ profile, initial, followsBuiltin, versions, lint, setLint }: {
 
   const setLibrary = (index: number, change: (library: CatalogConfigDoc["libraries"][number]) => CatalogConfigDoc["libraries"][number]) =>
     setDoc({ ...doc, libraries: doc.libraries.map((library, i) => (i === index ? change(library) : library)) })
+
+  const locked = running || save.isPending || restore.isPending
+  const moveLibrary = (from: number, to: number) => setDoc({ ...doc, libraries: moveRow(doc.libraries, from, to) })
+  const moveLibraryRow = (index: number, direction: "up" | "down", rowIndex: number) => {
+    const library = doc.libraries[index]
+    if (!library) return
+    const next = reorderReducer(initialReorderState(library.rows), { type: direction, index: rowIndex }).rows
+    if (next === library.rows) return
+    setLibrary(index, (lib) => ({ ...lib, rows: next }))
+    toast("good", catalogMoveStatus(direction))
+  }
 
   return (
     <div className="space-y-5">
@@ -156,23 +179,25 @@ function Editor({ profile, initial, followsBuiltin, versions, lint, setLint }: {
         </Card>
       ) : (
         <div className="space-y-4">
-          {doc.libraries.map((library, libraryIndex) => (
-            <Card key={`${library.id}-${libraryIndex}`}>
+          {doc.libraries.map((library, libraryIndex) => {
+            const keys = rowKeys(library)
+            return (
+            <Card key={library.id || libraryIndex}>
               <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-3">
                 <div>
                   <h2 className="font-semibold">{library.name}</h2>
                   <p className="text-xs text-text-3">{library.type === "movie" ? "Film" : "Serier"}{library.teen ? " · Unge-sektion" : ""} · {library.rows.length} rækker</p>
                 </div>
                 <div className="flex gap-1">
-                  <button type="button" className={iconButton} aria-label={`Flyt ${library.name} op`} disabled={libraryIndex === 0} onClick={() => setDoc({ ...doc, libraries: move(doc.libraries, libraryIndex, libraryIndex - 1) })}><ArrowUp className="size-4" /></button>
-                  <button type="button" className={iconButton} aria-label={`Flyt ${library.name} ned`} disabled={libraryIndex === doc.libraries.length - 1} onClick={() => setDoc({ ...doc, libraries: move(doc.libraries, libraryIndex, libraryIndex + 1) })}><ArrowDown className="size-4" /></button>
+                  <button type="button" className={iconButton} aria-label={`Flyt ${library.name} op`} disabled={locked || libraryIndex === 0} onClick={() => moveLibrary(libraryIndex, libraryIndex - 1)}><ArrowUp className="size-4" /></button>
+                  <button type="button" className={iconButton} aria-label={`Flyt ${library.name} ned`} disabled={locked || libraryIndex === doc.libraries.length - 1} onClick={() => moveLibrary(libraryIndex, libraryIndex + 1)}><ArrowDown className="size-4" /></button>
                 </div>
               </div>
               <ul className="divide-y divide-line">
                 {library.rows.map((row, rowIndex) => {
                   const enabled = row.enabled !== false
                   return (
-                    <li key={`${row.id ?? row.name}-${rowIndex}`} className={cx("flex flex-wrap items-center gap-3 px-5 py-2", !enabled && "bg-surface-2/50")}>
+                    <li key={keys[rowIndex]} className={cx("flex flex-wrap items-center gap-3 px-5 py-2", !enabled && "bg-surface-2/50")}>
                       <input
                         aria-label={`Navn på rækken ${row.name}`}
                         value={row.name}
@@ -189,15 +214,16 @@ function Editor({ profile, initial, followsBuiltin, versions, lint, setLint }: {
                       </label>
                       <div className="flex gap-1">
                         <Button variant="ghost" className="h-8 text-xs" onClick={() => setPreviewRow({ id: catalogRowID(library, row), name: row.name })}>Vis eksempel</Button>
-                        <button type="button" className={iconButton} aria-label={`Flyt rækken ${row.name} op`} disabled={rowIndex === 0} onClick={() => setLibrary(libraryIndex, (lib) => ({ ...lib, rows: move(lib.rows, rowIndex, rowIndex - 1) }))}><ArrowUp className="size-4" /></button>
-                        <button type="button" className={iconButton} aria-label={`Flyt rækken ${row.name} ned`} disabled={rowIndex === library.rows.length - 1} onClick={() => setLibrary(libraryIndex, (lib) => ({ ...lib, rows: move(lib.rows, rowIndex, rowIndex + 1) }))}><ArrowDown className="size-4" /></button>
+                        <button type="button" className={iconButton} aria-label={`${catalogMoveLabel("up")}: Flyt rækken ${row.name} op`} title={catalogMoveLabel("up")} disabled={locked || rowIndex === 0} onClick={() => moveLibraryRow(libraryIndex, "up", rowIndex)}><ArrowUp className="size-4" /></button>
+                        <button type="button" className={iconButton} aria-label={`${catalogMoveLabel("down")}: Flyt rækken ${row.name} ned`} title={catalogMoveLabel("down")} disabled={locked || rowIndex === library.rows.length - 1} onClick={() => moveLibraryRow(libraryIndex, "down", rowIndex)}><ArrowDown className="size-4" /></button>
                       </div>
                     </li>
                   )
                 })}
               </ul>
             </Card>
-          ))}
+            )
+          })}
         </div>
       )}
 
@@ -276,6 +302,12 @@ export function CatalogStudioPage() {
   // still see the warnings from the automatic check before the save.
   const [lint, setLint] = useState<CatalogLintReport | null>(null)
   const studio = useQuery({ queryKey: ["catalog-studio", profile], queryFn: ({ signal }) => loadCatalogStudio(profile, signal) })
+  const catalogs = useQuery({
+    queryKey: ["catalogs"],
+    queryFn: ({ signal }) => loadCatalogs(signal),
+    refetchInterval: (query) => (query.state.data?.some((item) => item.running) ? 5000 : 30000),
+  })
+  const running = studio.data?.running === true || catalogs.data?.some((item) => item.profile === profile && item.running) === true
   return (
     <div className="space-y-6">
       <PageHeader
@@ -286,7 +318,7 @@ export function CatalogStudioPage() {
       <Segmented label="Profil" value={profile} onChange={(value) => { setProfile(value); setLint(null) }} options={[{ value: "main", label: "Voksen" }, { value: "kids", label: "Børn og Unge" }]} />
       {studio.error ? <ErrorBox error={studio.error} retry={() => studio.refetch()} /> : null}
       {studio.isPending ? <Card><ListSkeleton rows={6} /></Card> : null}
-      {studio.data ? <Editor key={`${profile}-${studio.dataUpdatedAt}`} profile={profile} initial={studio.data.config} followsBuiltin={studio.data.follows_builtin} versions={studio.data.versions} lint={lint} setLint={setLint} /> : null}
+      {studio.data ? <Editor key={`${profile}-${studio.dataUpdatedAt}`} profile={profile} initial={studio.data.config} followsBuiltin={studio.data.follows_builtin} running={running} versions={studio.data.versions} lint={lint} setLint={setLint} /> : null}
     </div>
   )
 }

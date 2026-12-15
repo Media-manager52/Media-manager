@@ -90,6 +90,13 @@ func lintCatalogReport(raw []byte, snapshot *catalogSnapshot, kids bool) Catalog
 	if len(file.Libraries) == 0 {
 		report.Errors = append(report.Errors, "Der er ingen biblioteker.")
 	}
+	totalRows := 0
+	for _, library := range file.Libraries {
+		totalRows += len(library.Rows)
+	}
+	if len(file.Libraries) > 0 && totalRows == 0 {
+		report.Errors = append(report.Errors, "Kataloget skal have mindst én række.")
+	}
 	ids := map[string]string{}
 	libraryIDs := map[string]bool{}
 	rows := []lintedRow{}

@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright"
 import { expect, test } from "@playwright/test"
 
 import { mockApi } from "./mock-api"
@@ -123,4 +124,67 @@ test("Katalogstudie restores an earlier version after confirmation", async ({ pa
   await expect.poll(() => writes.at(-1)).toEqual({ method: "POST", path: "/api/v1/system/catalogs/main/versions/v1/restore", body: null })
   await expect(page.getByLabel("Navn på rækken Gammel række")).toHaveValue("Gammel række")
   await expect(page.getByText("Ingen tidligere versioner endnu.")).toBeVisible()
+})
+
+test("Katalogstudie reorders rows, saves, reloads and sees the new order", async ({ page }) => {
+  test.skip(test.info().project.name !== "desktop", "the spec sets its own phone viewport")
+  await page.setViewportSize({ width: 390, height: 844 })
+  const writes = await mockApi(page)
+  let config = { libraries: [
+    { id: "film", name: "Film", type: "movie", rows: [{ id: "a", name: "Populære" }, { id: "b", name: "Nye" }] },
+  ] }
+  await page.route("**/api/v1/system/catalogs/main/**", async (route) => {
+    const url = new URL(route.request().url())
+    const method = route.request().method()
+    if (method === "GET") return route.fulfill({ json: { data: { profile: "main", config, follows_builtin: false, running: false, versions: [] } } })
+    const body = route.request().postData() ? route.request().postDataJSON() : null
+    writes.push({ method, path: url.pathname, body })
+    if (url.pathname.endsWith("/lint")) return route.fulfill({ json: { data: { lint: { errors: [], warnings: [], rows: 2 } } } })
+    if (method === "PUT") {
+      config = (body as { config: typeof config }).config
+      return route.fulfill({ json: { data: { lint: { errors: [], warnings: [], rows: 2 } } } })
+    }
+    return route.fulfill({ status: 404, json: { error: { code: "not_found", message: `unexpected ${method} ${url.pathname}` } } })
+  })
+  await page.goto("/kataloger/studie")
+  const rowNames = () => page.locator('input[aria-label^="Navn på rækken"]').evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value))
+  await expect.poll(rowNames).toEqual(["Populære", "Nye"])
+  await expect(page.getByRole("button", { name: "Flyt rækken Populære op" })).toBeDisabled()
+  await expect(page.getByRole("button", { name: "Flyt rækken Nye ned" })).toBeDisabled()
+
+  // Moving changes the draft only; cancelling puts the saved order back.
+  await page.getByRole("button", { name: "Flyt rækken Nye op" }).click()
+  await expect(page.getByRole("status").filter({ hasText: "Flyttet op" })).toBeVisible()
+  await expect.poll(rowNames).toEqual(["Nye", "Populære"])
+  await page.getByRole("button", { name: "Fortryd ændringer" }).click()
+  await expect.poll(rowNames).toEqual(["Populære", "Nye"])
+  expect(writes.some((write) => write.method === "PUT")).toBe(false)
+
+  // Keyboard users can activate the same button and the status message is announced.
+  const moveUp = page.getByRole("button", { name: "Flyt rækken Nye op" })
+  await moveUp.focus()
+  await page.keyboard.press("Enter")
+  await expect(page.getByRole("status").filter({ hasText: "Flyttet op" }).last()).toBeVisible()
+  await expect.poll(rowNames).toEqual(["Nye", "Populære"])
+  await page.getByRole("button", { name: "Gem og byg kataloget" }).click()
+  await expect.poll(() => writes.find((write) => write.method === "PUT")).toBeTruthy()
+  const saved = writes.find((write) => write.method === "PUT")!.body as { config: typeof config }
+  expect(saved.config.libraries[0].rows.map((row) => row.id)).toEqual(["b", "a"])
+
+  await page.reload()
+  await expect.poll(rowNames).toEqual(["Nye", "Populære"])
+  await page.waitForLoadState("networkidle")
+  const results = await new AxeBuilder({ page }).analyze()
+  expect(results.violations.map((violation) => violation.id)).toEqual([])
+})
+
+test("Katalogstudie disables the reorder controls while a build is running", async ({ page }) => {
+  await mockApi(page)
+  const config = { libraries: [{ id: "film", name: "Film", type: "movie", rows: [{ id: "a", name: "Populære" }, { id: "b", name: "Nye" }] }] }
+  await page.route("**/api/v1/system/catalogs/main/config", (route) => route.fulfill({ json: { data: { profile: "main", config, follows_builtin: false, running: true, versions: [] } } }))
+  await page.goto("/kataloger/studie")
+  await expect(page.getByLabel("Navn på rækken Populære")).toBeVisible()
+  for (const name of ["Flyt rækken Populære op", "Flyt rækken Nye op", "Flyt rækken Populære ned", "Flyt rækken Nye ned", "Flyt Film op", "Flyt Film ned"]) {
+    await expect(page.getByRole("button", { name })).toBeDisabled()
+  }
 })

@@ -4123,6 +4123,9 @@
           },
           "profile": {
             "type": "string"
+          },
+          "running": {
+            "type": "boolean"
           }
         },
         "type": "object"

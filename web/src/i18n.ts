@@ -917,6 +917,15 @@ const catalogLabels: Record<string, string> = {
 }
 export const catalogLabel = (code: string) => catalogLabels[code] ?? humanize(code)
 
+/** Button label and status message for moving a row in Katalogstudie. */
+export function catalogMoveLabel(direction: "up" | "down"): string {
+  return direction === "up" ? "Flyt op" : "Flyt ned"
+}
+
+export function catalogMoveStatus(direction: "up" | "down"): string {
+  return direction === "up" ? "Flyttet op" : "Flyttet ned"
+}
+
 /** "Ingen advarsler", "1 advarsel" or "3 advarsler" for Katalogstudie. */
 export function catalogLintSummary(count: number): string {
   if (count <= 0) return "Ingen advarsler"

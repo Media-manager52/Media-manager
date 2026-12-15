@@ -5059,6 +5059,7 @@ export interface components {
             config?: unknown;
             follows_builtin?: boolean;
             profile?: string;
+            running?: boolean;
         };
         Stremio_CatalogLint: {
             errors?: string[];

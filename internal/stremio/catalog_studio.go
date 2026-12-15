@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 )
 
 // CatalogConfig is one profile's curated catalog settings as the owner edits
@@ -19,6 +20,8 @@ type CatalogConfig struct {
 	// FollowsBuiltin is true while the settings equal a built-in version, so
 	// a new Media Manager version updates them; saving own changes stops it.
 	FollowsBuiltin bool `json:"follows_builtin"`
+	// Running is true while a catalog build holds the profile's refresh lock.
+	Running bool `json:"running"`
 }
 
 var (
@@ -56,7 +59,21 @@ func (s *Server) CatalogConfig(profile string) (CatalogConfig, error) {
 		return CatalogConfig{}, err
 	}
 	sum := fmt.Sprintf("%x", sha256.Sum256(raw))
-	return CatalogConfig{Profile: profile, Config: raw, FollowsBuiltin: builtinVersions(builtinCatalogName(a))[sum]}, nil
+	return CatalogConfig{Profile: profile, Config: raw, FollowsBuiltin: builtinVersions(builtinCatalogName(a))[sum], Running: catalogBuildRunning(a)}, nil
+}
+
+// catalogBuildRunning reports whether a build currently holds the profile's
+// refresh lock, the same check CatalogProfiles uses.
+func catalogBuildRunning(a *addon) bool {
+	if a.cfg.CatalogSnapshot == "" {
+		return false
+	}
+	lock, err := os.Open(filepath.Join(filepath.Dir(a.cfg.CatalogSnapshot), ".lock"))
+	if err != nil {
+		return false
+	}
+	defer lock.Close()
+	return errors.Is(syscall.Flock(int(lock.Fd()), syscall.LOCK_SH|syscall.LOCK_NB), syscall.EWOULDBLOCK)
 }
 
 // BuiltinCatalogConfig returns the image's built-in settings for the profile.

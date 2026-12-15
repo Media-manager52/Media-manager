@@ -2,6 +2,7 @@ package stremio
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -143,5 +144,90 @@ func TestSaveCatalogConfigAppliesWithoutRestartAndKeepsBuiltinBytes(t *testing.T
 	}
 	if written, _ := os.ReadFile(path); string(written) != string(builtin) {
 		t.Fatalf("builtin not byte for byte: %s", written)
+	}
+}
+
+func TestSaveCatalogConfigRefusesZeroRowsAndKeepsRowOrder(t *testing.T) {
+	defaults := t.TempDir()
+	t.Setenv("STREMIO_CATALOG_DEFAULTS_DIR", defaults)
+	path := filepath.Join(t.TempDir(), "catalogs.json")
+	previous := []byte(studioConfig)
+	if err := os.WriteFile(path, previous, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a := &addon{cfg: config{CatalogConfig: path}}
+	set, err := loadCatalogSet(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.catalogSet.Store(set)
+	server := &Server{profiles: []*addon{a}, ctx: context.Background()}
+
+	audited := false
+	zeroRows := []byte(`{"libraries":[{"id":"film","name":"Film","type":"movie","rows":[]}]}`)
+	lint, err := server.SaveCatalogConfig("main", zeroRows, func([]byte) error { audited = true; return nil })
+	if !errors.Is(err, ErrCatalogInvalid) || len(lint.Errors) == 0 {
+		t.Fatalf("zero rows save = %+v, %v", lint, err)
+	}
+	if audited {
+		t.Fatal("zero rows save audited a previous version")
+	}
+	if written, _ := os.ReadFile(path); string(written) != string(previous) {
+		t.Fatalf("zero rows save changed the file: %s", written)
+	}
+
+	reordered := []byte(`{"libraries":[{"id":"film","name":"Film","type":"movie","rows":[
+		{"id":"film-b","name":"Nye"},{"id":"film-a","name":"Populære"}]}]}`)
+	if _, err := server.SaveCatalogConfig("main", reordered, func(old []byte) error {
+		if string(old) != string(previous) {
+			t.Fatal("previous settings not handed to audit")
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved catalogConfigFile
+	if err := json.Unmarshal(raw, &saved); err != nil {
+		t.Fatal(err)
+	}
+	got := []string{}
+	for _, row := range saved.Libraries[0].Rows {
+		got = append(got, row.ID)
+	}
+	if strings.Join(got, ",") != "film-b,film-a" {
+		t.Fatalf("saved row order = %v", got)
+	}
+}
+
+func TestCatalogConfigReportsRunningBuild(t *testing.T) {
+	data := t.TempDir()
+	t.Setenv("STREMIO_DATA_DIR", data)
+	t.Setenv("STREMIO_CATALOG_DEFAULTS_DIR", t.TempDir())
+	path := filepath.Join(t.TempDir(), "catalogs.json")
+	if err := os.WriteFile(path, []byte(studioConfig), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a := &addon{cfg: config{CatalogConfig: path, CatalogSnapshot: filepath.Join(data, "main", "snapshot")}}
+	server := &Server{profiles: []*addon{a}, ctx: context.Background()}
+	cfg, err := server.CatalogConfig("main")
+	if err != nil || cfg.Running {
+		t.Fatalf("idle config = %+v, %v", cfg, err)
+	}
+	unlock, err := a.lockRefresh(context.Background(), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err = server.CatalogConfig("main")
+	if err != nil || !cfg.Running {
+		t.Fatalf("running config = %+v, %v", cfg, err)
+	}
+	unlock()
+	cfg, err = server.CatalogConfig("main")
+	if err != nil || cfg.Running {
+		t.Fatalf("finished config = %+v, %v", cfg, err)
 	}
 }

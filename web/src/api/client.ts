@@ -705,7 +705,7 @@ export type CatalogLintWarning = {
   code: string; rows: CatalogLintRow[]; count?: number; limit?: number; percent?: number; age_limit?: number; titles?: string[]
 }
 export type CatalogLintReport = { errors: string[]; warnings: CatalogLintWarning[]; rows: number }
-export type CatalogStudio = { profile: string; config: CatalogConfigDoc; follows_builtin: boolean; versions: Array<{ id: string; note: string; created_at: string }> }
+export type CatalogStudio = { profile: string; config: CatalogConfigDoc; follows_builtin: boolean; running?: boolean; versions: Array<{ id: string; note: string; created_at: string }> }
 export type CatalogConfigRow = { id?: string; name: string; enabled?: boolean; home?: boolean; [key: string]: unknown }
 export type CatalogConfigLibrary = { id: string; name: string; type: "movie" | "series"; teen?: boolean; rows: CatalogConfigRow[]; [key: string]: unknown }
 export type CatalogConfigDoc = { libraries: CatalogConfigLibrary[]; [key: string]: unknown }
