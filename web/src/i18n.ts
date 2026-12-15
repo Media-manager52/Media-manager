@@ -340,6 +340,34 @@ export function nameHintLabel(hint: string): string {
   return nameHintLabels[hint] ?? hint
 }
 
+const indexerROIVerdictLabels: Record<string, string> = {
+  giver_meget: "Giver meget",
+  giver_lidt: "Giver lidt",
+  bruger_kun_forespoergsler: "Bruger kun forespørgsler",
+  ingen_data: "Ingen data endnu",
+}
+
+/** The plain Danish return verdict for one indexer. */
+export function indexerROIVerdictLabel(verdict: string): string {
+  return indexerROIVerdictLabels[verdict] ?? humanize(verdict)
+}
+
+export function indexerROIVerdictTone(verdict: string): Tone {
+  switch (verdict) {
+    case "giver_meget":
+      return "good"
+    case "giver_lidt":
+      return "info"
+    case "bruger_kun_forespoergsler":
+      return "warn"
+    default:
+      return "neutral"
+  }
+}
+
+/** Shown when playback or failure evidence could not be attributed to a shared display name. */
+export const indexerROIAmbiguousNameHint = "Navnet deles med en anden indexer, så seer- og fejltal ikke kan fordeles."
+
 /**
  * Danish versions of the server's most common explanations. Anything not
  * listed is shown as the server wrote it, so no detail is ever lost.

@@ -631,6 +631,19 @@ export type MeasurementInsights = {
 }
 export const loadMeasurementInsights = (signal?: AbortSignal) => requestJSON<MeasurementInsights>("/api/v1/system/streaming/insights", { signal })
 
+export type APIIndexerROIVerdict = "giver_meget" | "giver_lidt" | "bruger_kun_forespoergsler" | "ingen_data"
+export type APIIndexerROIRow = {
+  integration_id: string; name: string; kind: string; enabled: boolean
+  ambiguous_name: boolean
+  verdict: APIIndexerROIVerdict
+  searches_30d: number
+  api_limit: { used: number; limit: number; window_seconds: number; from_indexer: boolean }
+  finished_uploads_30d: number; measured_30d: number; danish_audio_30d: number
+  missing_articles_30d: number; start_failures_30d: number
+}
+export type APIIndexerROI = { window_days: number; indexers: APIIndexerROIRow[] }
+export const loadIndexerROI = (signal?: AbortSignal) => requestJSON<APIIndexerROI>("/api/v1/system/streaming/indexer-roi", { signal })
+
 export type APILogEntry = { time: string; level: "DEBUG" | "INFO" | "WARN" | "ERROR"; message: string }
 export const loadSystemLogs = (level: string, q: string, signal?: AbortSignal) =>
   requestJSON<APILogEntry[]>(`/api/v1/system/logs?${new URLSearchParams({ level, q, limit: "300" })}`, { signal })

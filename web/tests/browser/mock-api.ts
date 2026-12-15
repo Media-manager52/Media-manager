@@ -91,6 +91,15 @@ const routes: Array<[RegExp, (url: URL) => unknown]> = [
       { name: "halfgrp", measured: 2, danish_audio: 1 },
     ],
   })],
+  [/^\/api\/v1\/system\/streaming\/indexer-roi$/, () => ({
+    window_days: 30,
+    indexers: [
+      { integration_id: "newznab-1", name: "NZBgeek", kind: "newznab", enabled: true, ambiguous_name: false, verdict: "giver_meget", searches_30d: 42, api_limit: { used: 57, limit: 1000, window_seconds: 86400, from_indexer: true }, finished_uploads_30d: 5, measured_30d: 10, danish_audio_30d: 7, missing_articles_30d: 1, start_failures_30d: 2 },
+      { integration_id: "oldboys-1", name: "OldBoys", kind: "oldboys", enabled: true, ambiguous_name: false, verdict: "giver_lidt", searches_30d: 8, api_limit: { used: 2, limit: 100, window_seconds: 86400, from_indexer: false }, finished_uploads_30d: 1, measured_30d: 2, danish_audio_30d: 1, missing_articles_30d: 0, start_failures_30d: 0 },
+      { integration_id: "newznab-2", name: "Stille Indexer", kind: "newznab", enabled: true, ambiguous_name: false, verdict: "bruger_kun_forespoergsler", searches_30d: 9, api_limit: { used: 4, limit: 100, window_seconds: 86400, from_indexer: false }, finished_uploads_30d: 0, measured_30d: 0, danish_audio_30d: 0, missing_articles_30d: 0, start_failures_30d: 1 },
+      { integration_id: "newznab-3", name: "Ny Indexer", kind: "newznab", enabled: false, ambiguous_name: false, verdict: "ingen_data", searches_30d: 0, api_limit: { used: 0, limit: 50, window_seconds: 86400, from_indexer: false }, finished_uploads_30d: 0, measured_30d: 0, danish_audio_30d: 0, missing_articles_30d: 0, start_failures_30d: 0 },
+    ],
+  })],
   [/^\/api\/v1\/settings\/modules$/, () => ({ plex_library: true })],
   [/^\/api\/v1\/system\/catalogs$/, () => [{ profile: "kids", mdblist: false, outcome: "held", running: false, last_attempt: now, snapshot_at: now, next_night: now, log: ["unchanged"], shrunk: { films: "40 → 1" }, rows: [{ id: "films", name: "Ugens film", library: "Børnefilm", title_count: 1, titles: [] }] }]],
   [/^\/api\/v1\/system\/catalogs\/kids\/rows\/films$/, () => ({ id: "films", name: "Ugens film", library: "Børnefilm", title_count: 1, titles: [{ name: "Prøvefilmen", year: "2025", poster: "" }] })],

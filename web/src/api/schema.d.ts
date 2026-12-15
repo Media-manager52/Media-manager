@@ -2974,6 +2974,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/streaming/indexer-roi": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The last 30 days of return per indexer: searches, API limit use, uploads viewers played to the end, measured Danish audio and failures
+         * @description Per Newznab and OldBoys indexer. searches_30d, measured_30d and danish_audio_30d are counted per integration, so same-named indexers stay apart. finished_uploads_30d and the failure counts use the display name recorded with playback and release events; they are attributed only when that name belongs to exactly one integration, and ambiguous_name is true on each row when such evidence in the window was therefore omitted. searches_30d counts searches the indexer ran (succeeded or failed; planned and deferred entries are excluded). api_limit is the current rolling-window use (used / limit, window_seconds); from_indexer is true when the indexer's own stated usage counter is included. finished_uploads_30d counts distinct uploads whose playback reached at least 90 % of the file in the last 30 days (the same share Min side calls Set); failed sessions do not count. measured_30d and danish_audio_30d come from ffprobe measurements in the window; danish_audio means programme audio, excluding commentary and audio description. missing_articles_30d counts distinct releases recorded dead because Usenet articles are gone and start_failures_30d distinct releases recorded blocked because they could not start, both from the durable failure history for the window, so a release that later prepares successfully, is deleted from the current health cache or expires still counts. verdict is giver_meget (at least 3 finished uploads), giver_lidt (1-2 finished uploads or measured Danish audio), bruger_kun_forespoergsler (activity without finished uploads or measured Danish audio) or ingen_data. Rows are sorted best return first. Reads only; contacts no provider and spends no query.
+         *
+         *     No state change and no provider contact. Always safe.
+         */
+        get: operations["streamingIndexerROI"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/streaming/insights": {
         parameters: {
             query?: never;
@@ -4193,6 +4215,31 @@ export interface components {
         Postgres_IndexerProviderCounters: {
             grabs?: components["schemas"]["Postgres_IndexerProviderCounter"];
             queries?: components["schemas"]["Postgres_IndexerProviderCounter"];
+        };
+        Postgres_IndexerROI: {
+            indexers?: components["schemas"]["Postgres_IndexerROIRow"][];
+            window_days?: number;
+        };
+        Postgres_IndexerROIAPILimit: {
+            from_indexer?: boolean;
+            limit?: number;
+            used?: number;
+            window_seconds?: number;
+        };
+        Postgres_IndexerROIRow: {
+            ambiguous_name?: boolean;
+            api_limit?: components["schemas"]["Postgres_IndexerROIAPILimit"];
+            danish_audio_30d?: number;
+            enabled?: boolean;
+            finished_uploads_30d?: number;
+            integration_id?: string;
+            kind?: string;
+            measured_30d?: number;
+            missing_articles_30d?: number;
+            name?: string;
+            searches_30d?: number;
+            start_failures_30d?: number;
+            verdict?: string;
         };
         Postgres_IndexerSettingsPatch: {
             enabled?: boolean;
@@ -10567,6 +10614,37 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Envelope"] & {
                         data?: components["schemas"]["Stremio_StreamingReadiness"][];
+                    };
+                };
+            };
+            /** @description Error with a stable code. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    streamingIndexerROI: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. 202 means the work was queued; 204 means an idempotent no-op. */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"] & {
+                        data?: components["schemas"]["Postgres_IndexerROI"];
                     };
                 };
             };

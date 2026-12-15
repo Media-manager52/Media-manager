@@ -50,6 +50,17 @@ const (
 	insightsGroupLimit       = 30
 )
 
+// danishAudioTrackSQL is true when a measurement has programme audio in
+// Danish. Commentary and audio description (extra) are not programme audio.
+// The expression expects the measurement table under the alias measurement.
+const danishAudioTrackSQL = `EXISTS (
+	SELECT 1 FROM jsonb_array_elements(
+		CASE WHEN jsonb_typeof(measurement.media->'audio') = 'array' THEN measurement.media->'audio' ELSE '[]'::jsonb END
+	) AS track
+	WHERE lower(CASE WHEN jsonb_typeof(track) = 'object' THEN track->>'language' ELSE '' END) IN ('da','dan','danish')
+		AND track->>'extra' IS DISTINCT FROM 'true'
+)`
+
 // nameHints is the order a title is classified in: the first matching pattern
 // wins. The patterns follow premeasure's name hints: NORDIC, DANISH and MULTI
 // as words, then DK between separators.
@@ -101,13 +112,7 @@ func (store *Streaming) MeasurementInsights(ctx context.Context) (MeasurementIns
 	insights := MeasurementInsights{Indexers: []IndexerInsight{}, Hints: []NameHintInsight{}, Groups: []ReleaseGroupInsight{}}
 	rows, err := store.Pool.Query(ctx, `
 		SELECT indexer.id::text, indexer.name, measurement.title,
-			EXISTS (
-				SELECT 1 FROM jsonb_array_elements(
-					CASE WHEN jsonb_typeof(measurement.media->'audio') = 'array' THEN measurement.media->'audio' ELSE '[]'::jsonb END
-				) AS track
-				WHERE lower(CASE WHEN jsonb_typeof(track) = 'object' THEN track->>'language' ELSE '' END) IN ('da','dan','danish')
-					AND track->>'extra' IS DISTINCT FROM 'true'
-			),
+			`+danishAudioTrackSQL+`,
 			EXISTS (
 				SELECT 1 FROM jsonb_array_elements(
 					CASE WHEN jsonb_typeof(measurement.media->'subtitles') = 'array' THEN measurement.media->'subtitles' ELSE '[]'::jsonb END
