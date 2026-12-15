@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test"
 
-import { mockApi } from "./mock-api"
+import { mockApi, type MockSupportTicket } from "./mock-api"
 
 test("Fejlrapporter shows a report with its playback details and resolves it with a reply", async ({ page }) => {
   const writes = await mockApi(page)
@@ -60,6 +60,7 @@ test("a reported release can be banned from Nuvio and the ban lifted again", asy
     return route.fulfill({ json: { data: bans } })
   })
   await page.goto("/fejlrapporter")
+  page.once("dialog", (dialog) => { void dialog.accept() })
   await page.getByRole("button", { name: "Spær udgivelsen i Nuvio" }).click()
   await expect.poll(() => writes.at(-1)?.body).toEqual({ release: "Frost.2013.ENGLISH.1080p", reason: "Fejlrapport: Mangler dansk tale" })
   const list = page.getByRole("list", { name: "Spærrede udgivelser" })
@@ -111,4 +112,86 @@ test("Starter ikke reports show the title-scoped failed-release action", async (
   await expect(card).toContainText("Starter ikke")
   await expect(card).toContainText("Udgaven er markeret som defekt for denne titel i 7 dage")
   await expect(card.getByRole("button", { name: /Fortryd automatisk handling/ })).toBeVisible()
+})
+
+const openReport: MockSupportTicket = {
+  id: "0190a1b2-0000-7000-8000-000000000001", viewer: "Liv", profile: "kids", title: "Frost", kind: "movie", category: "danish_audio",
+  message: "Kun engelsk", status: "open", reply: "", created_at: new Date().toISOString(),
+  telemetry: { release: "Frost.2013.1080p.WEB", source: "Usenet", indexer: "NZBgeek", quality: "1080p", size_bytes: 6_000_000_000, duration_seconds: 6000, peak_bits_per_second: 20_000_000, position_bytes: 300_000_000 },
+}
+
+test("Fejlrapporter shows an open report from the shared mock and saves the answer", async ({ page }) => {
+  const writes = await mockApi(page, { supportTickets: [openReport] })
+  await page.goto("/fejlrapporter")
+  const card = page.getByRole("article").filter({ hasText: "Frost" })
+  await expect(card).toContainText("Mangler dansk tale")
+  await expect(card).toContainText("Kun engelsk")
+  await expect(card).toContainText("Frost.2013.1080p.WEB")
+  await expect(card).toContainText("8 Mbit/s")
+  await expect(card).toContainText("5 %")
+  await card.getByLabel(/Svar til Liv/).fill("Nu er der en dansk udgave")
+  await card.getByRole("button", { name: "Marker som løst" }).click()
+  await expect.poll(() => writes.at(-1)).toEqual({
+    method: "POST",
+    path: `/api/v1/support/tickets/${openReport.id}/resolve`,
+    body: { reply: "Nu er der en dansk udgave" },
+  })
+  await expect(page.getByText("Ingen åbne rapporter")).toBeVisible()
+})
+
+test("a report's release is only banned in Nuvio after confirmation", async ({ page }) => {
+  const writes = await mockApi(page, { supportTickets: [openReport] })
+  await page.goto("/fejlrapporter")
+  const card = page.getByRole("article").filter({ hasText: "Frost" })
+  const banButton = card.getByRole("button", { name: "Spær udgivelsen i Nuvio" })
+
+  const dismissed = page.waitForEvent("dialog")
+  await banButton.click()
+  const dismissDialog = await dismissed
+  expect(dismissDialog.type()).toBe("confirm")
+  expect(dismissDialog.message()).toContain("Frost.2013.1080p.WEB")
+  await dismissDialog.dismiss()
+  await expect.poll(() => writes.filter((write) => write.path === "/api/v1/streaming/release-bans")).toEqual([])
+
+  const accepted = page.waitForEvent("dialog")
+  await banButton.click()
+  await (await accepted).accept()
+  await expect.poll(() => writes.find((write) => write.path === "/api/v1/streaming/release-bans")).toEqual({
+    method: "POST",
+    path: "/api/v1/streaming/release-bans",
+    body: { release: "Frost.2013.1080p.WEB", reason: "Fejlrapport: Mangler dansk tale" },
+  })
+  await expect(page.getByRole("list", { name: "Spærrede udgivelser" })).toContainText("Frost.2013.1080p.WEB")
+})
+
+test("an automatic self-healing action on a report can be undone through the shared mock", async ({ page }) => {
+  const writes = await mockApi(page, {
+    supportTickets: [{
+      ...openReport,
+      actions: [{
+        id: "a1", kind: "ban_release", status: "applied", release: "Frost.2013.ENGLISH.1080p",
+        detail: "Udgaven har ingen dansk tale og er skjult for denne titel, indtil du fortryder.",
+        undo_key: "frost2013english1080p|movie:tt2294629", created_at: new Date().toISOString(),
+      }],
+    }],
+  })
+  await page.goto("/fejlrapporter")
+  const card = page.getByRole("article").filter({ hasText: "Frost" })
+  const actions = card.getByLabel("Automatiske handlinger for Frost")
+  await expect(actions).toContainText("Udført")
+  await actions.getByRole("button", { name: /Fortryd automatisk handling/ }).click()
+  await expect.poll(() => writes.at(-1)).toEqual({
+    method: "POST",
+    path: `/api/v1/support/tickets/${openReport.id}/actions/a1/undo`,
+    body: null,
+  })
+  await expect(actions).toContainText("Fortrudt")
+  await expect(actions.getByRole("button", { name: /Fortryd automatisk handling/ })).toHaveCount(0)
+})
+
+test("Fejlrapporter shows the empty state when no reports match", async ({ page }) => {
+  await mockApi(page)
+  await page.goto("/fejlrapporter")
+  await expect(page.getByText("Ingen åbne rapporter")).toBeVisible()
+  await expect(page.getByText(/kommer det her/)).toBeVisible()
 })

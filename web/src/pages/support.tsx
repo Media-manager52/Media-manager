@@ -104,7 +104,14 @@ function TicketCard({ ticket }: { ticket: APISupportTicket }) {
             {ticket.status === "open" ? "Marker som løst" : "Opdatér svar"}
           </Button>
           {release ? (
-            <Button busy={ban.isPending} onClick={() => ban.mutate()} title="Udgivelsen vises ikke mere i Nuvio for nogen, heller ikke fra andre indexere. Kan fjernes igen nederst på siden.">
+            <Button
+              busy={ban.isPending}
+              onClick={() => {
+                if (!window.confirm(`Spær udgivelsen i Nuvio for alle?\n\n${release}\n\nDen vises ikke mere for nogen, heller ikke fra andre indexere. Du kan fjerne spærringen igen nederst på siden.`)) return
+                ban.mutate()
+              }}
+              title="Udgivelsen vises ikke mere i Nuvio for nogen, heller ikke fra andre indexere. Kan fjernes igen nederst på siden."
+            >
               <Ban aria-hidden className="size-4" />Spær udgivelsen i Nuvio
             </Button>
           ) : null}

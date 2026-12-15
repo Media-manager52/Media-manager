@@ -64,11 +64,9 @@ const routes: Array<[RegExp, (url: URL) => unknown]> = [
   [/^\/api\/v1\/system\/health$/, () => ({ database_state: "ready", database_latency_ms: 3, schema_version: 50, expected_schema: 50, outbox: { pending: 2, due: 0, retrying: 0 }, components: [{ id: ids.indexer, kind: "newznab", name: "TestIndexer", enabled: true, is_default: false, config: {}, created_at: now, updated_at: now, configuration_state: "configured", consecutive_failure: 0, last_outcome: "success" }, { id: "77777777-7777-4777-8777-777777777777", kind: "seerr", name: "Seerr - Media Manager Test med et langt navn", enabled: true, is_default: false, config: {}, created_at: now, updated_at: now, configuration_state: "configured", consecutive_failure: 0 }], mounts: [{ integration_id: "a", name: "AltMount", path: "/mnt/altmount", state: "available" }], plex_altmount: [{ plex_id: "plex-1", plex_name: "Plex i stuen", path: "/mnt/altmount", state: "missing", missing: ["media-manager"] }], plex_altmount_checked_at: now, checked_at: now })],
   [/^\/api\/v1\/system\/info$/, () => ({ version: "test", owner_only: true, browser_auth: "cosmos", api_auth: "bearer", seerr_webhook_enabled: true, metadata_providers: {}, recycle_retention_days: 30, checked_at: now })],
   [/^\/api\/v1\/system\/queue$/, () => ({ checked_at: now, due: 0, scheduled: 1, leased: 0, retrying: 0, completed_last_10m: 4, completed_last_hour: 20, by_type: [{ event_type: "workflow.search_requested", due: 0, scheduled: 1, leased: 0, retrying: 0 }] })],
-  [/^\/api\/v1\/support\/tickets$/, () => []],
   [/^\/api\/v1\/settings\/streaming$/, () => ({ playback_shield: true, saved: false, profiles: { main: { measure_on_open: true, premeasure_at: "03:45" } } })],
   [/^\/api\/v1\/settings\/stremio$/, () => ({ enabled: true, shared_links_enabled: true, version: "test", manifest_url: "https://stremio.example.test/t/manifest.json", kids_manifest_url: "https://stremio.example.test/k/manifest.json" })],
   [/^\/api\/v1\/settings\/stremio\/viewers$/, () => []],
-  [/^\/api\/v1\/streaming\/release-bans$/, () => []],
   [/^\/api\/v1\/system\/tasks$/, () => ({ event_types: [{ event_type: "plex.scan_requested", pending: 2, due: 1, retrying: 0, completed: 40, highest_attempts: 1, latest_at: now }] })],
   [/^\/api\/v1\/files$/, () => []],
   [/^\/api\/v1\/wanted$/, () => []],
@@ -292,6 +290,10 @@ const routes: Array<[RegExp, (url: URL) => unknown]> = [
 
 export type Recorded = { method: string; path: string; body: unknown }
 
+export type MockSupportAction = { id: string; kind: string; status: string; release?: string; release_key?: string; scope_key?: string; scope_kind?: string; scope_imdb?: string; scope_title?: string; detail?: string; undo_key?: string; created_at: string; undone_at?: string }
+export type MockSupportTicket = { id: string; viewer: string; profile: string; title: string; imdb?: string; kind?: string; season?: number; episode?: number; category: string; message: string; telemetry: Record<string, unknown>; actions?: MockSupportAction[]; status: "open" | "resolved"; reply: string; created_at: string; resolved_at?: string }
+export type MockReleaseBan = { key: string; release: string; reason: string; created_at: string; scope?: Record<string, unknown> }
+
 const fixtureTitles = new Set(["Testfilmen", "Testserien", "Far skal giftes"])
 
 /** Replaces the long mock media titles with a short, year-less title. */
@@ -312,8 +314,10 @@ function withShortTitles(value: unknown): unknown {
 }
 
 /** Serves the mock API and records every write the page sends. */
-export async function mockApi(page: Page, options: { shortTitles?: boolean } = {}): Promise<Recorded[]> {
+export async function mockApi(page: Page, options: { shortTitles?: boolean; supportTickets?: MockSupportTicket[]; releaseBans?: MockReleaseBan[] } = {}): Promise<Recorded[]> {
   const writes: Recorded[] = []
+  const supportTickets = (options.supportTickets ?? []).map((ticket) => ({ ...ticket, actions: ticket.actions?.map((action) => ({ ...action })) }))
+  let releaseBans = (options.releaseBans ?? []).map((ban) => ({ ...ban }))
   await page.route("**/api/**", async (route) => {
     const request: Request = route.request()
     const url = new URL(request.url())
@@ -327,10 +331,45 @@ export async function mockApi(page: Page, options: { shortTitles?: boolean } = {
       })
       return route.fulfill({ json: { data: matches } })
     }
+    if (request.method() === "GET" && url.pathname === "/api/v1/support/tickets") {
+      const status = url.searchParams.get("status") ?? ""
+      const data = supportTickets.filter((ticket) => !status || ticket.status === status)
+      return route.fulfill({ json: { data: options.shortTitles ? withShortTitles(data) : data } })
+    }
+    if (request.method() === "GET" && url.pathname === "/api/v1/streaming/release-bans") {
+      return route.fulfill({ json: { data: options.shortTitles ? withShortTitles(releaseBans) : releaseBans } })
+    }
     if (request.method() !== "GET") {
-      writes.push({ method: request.method(), path: url.pathname, body: request.postData() ? JSON.parse(request.postData()!) : null })
-      if (/^\/api\/v1\/support\/tickets\/[^/]+\/actions\/[^/]+\/undo$/.test(url.pathname)) {
-        return route.fulfill({ json: { data: { id: "ticket", actions: [] } } })
+      const body = request.postData() ? JSON.parse(request.postData()!) : null
+      writes.push({ method: request.method(), path: url.pathname, body })
+      const resolveTicket = url.pathname.match(/^\/api\/v1\/support\/tickets\/([^/]+)\/resolve$/)
+      if (request.method() === "POST" && resolveTicket) {
+        const ticket = supportTickets.find((item) => item.id === decodeURIComponent(resolveTicket[1] ?? ""))
+        if (!ticket) return route.fulfill({ status: 404, json: { error: { code: "not_found", message: "ticket not found" } } })
+        ticket.status = "resolved"
+        ticket.reply = typeof (body as { reply?: unknown } | null)?.reply === "string" ? (body as { reply: string }).reply : ""
+        return route.fulfill({ json: { data: ticket } })
+      }
+      const undoAction = url.pathname.match(/^\/api\/v1\/support\/tickets\/([^/]+)\/actions\/([^/]+)\/undo$/)
+      if (request.method() === "POST" && undoAction) {
+        const ticket = supportTickets.find((item) => item.id === decodeURIComponent(undoAction[1] ?? ""))
+        const action = ticket?.actions?.find((item) => item.id === decodeURIComponent(undoAction[2] ?? ""))
+        if (!ticket || !action) return route.fulfill({ status: 404, json: { error: { code: "not_found", message: "ticket action not found" } } })
+        action.status = "undone"
+        return route.fulfill({ json: { data: ticket } })
+      }
+      if (request.method() === "POST" && url.pathname === "/api/v1/streaming/release-bans") {
+        const payload = (body ?? {}) as { release?: string; reason?: string }
+        const release = payload.release ?? ""
+        const ban = { key: release.toLowerCase().replace(/[^a-z0-9]+/g, ""), release, reason: payload.reason ?? "", created_at: now }
+        releaseBans = [ban, ...releaseBans.filter((item) => item.key !== ban.key)]
+        return route.fulfill({ status: 201, json: { data: ban } })
+      }
+      const removeBan = url.pathname.match(/^\/api\/v1\/streaming\/release-bans\/([^/]+)$/)
+      if (request.method() === "DELETE" && removeBan) {
+        const key = decodeURIComponent(removeBan[1] ?? "")
+        releaseBans = releaseBans.filter((item) => item.key !== key)
+        return route.fulfill({ status: 204 })
       }
       if (url.pathname === "/api/v1/settings/usenet-servers/test") return route.fulfill({ json: { data: { ok: true, rtt_ms: 23 } } })
       if (/^\/api\/v1\/system\/catalogs\/(main|kids)\/lint$/.test(url.pathname)) return route.fulfill({ json: { data: { lint: { errors: [], warnings: [], rows: 0 } } } })
