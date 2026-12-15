@@ -11,6 +11,7 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 - Benchmarks for catalog building and stream list sorting
 - Stream lists: tests for Danish sorting, bans and stream JSON shape
 - Min side: tests for pages and forms
+- Use percentile helpers in concurrency smoke tests
 - Premeasure what the family will watch tonight first (Min liste and next episodes); gentle notice when one personal link streams from two places
 - Owner guide in Danish for the new streaming features
 - Add read-only production smoke checks with tests and docs
