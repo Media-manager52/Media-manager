@@ -265,6 +265,44 @@ func (a *addon) authorized(next http.HandlerFunc) http.HandlerFunc {
 
 func (a *addon) baseURL() string { return a.cfg.PublicBaseURL + "/" + a.cfg.AddonToken }
 
+// snapshotCatalogHasTitles reports whether the current snapshot has a title
+// this row can serve. A row that ends up with no titles stays out of the
+// manifest until a refresh gives it titles again.
+func (a *addon) snapshotCatalogHasTitles(id string) bool {
+	snapshot := a.currentSnapshot()
+	if snapshot == nil || !snapshot.Has(id) {
+		return false
+	}
+	kind := ""
+	if def, ok := a.cat().Lookup(id); ok {
+		kind = def.Type
+	}
+	for _, item := range snapshot.Catalogs[id] {
+		if item.ID == "" {
+			continue
+		}
+		if kind == "" || item.Type == "" || item.Type == kind {
+			return true
+		}
+	}
+	return false
+}
+
+// snapshotCatalogServed reports whether the catalog request belongs to a
+// snapshot row. A configured row without titles is served as an empty
+// snapshot list instead of falling back to the Media Manager library.
+func (a *addon) snapshotCatalogServed(id string) bool {
+	snapshot := a.currentSnapshot()
+	if snapshot == nil {
+		return false
+	}
+	if snapshot.Has(id) {
+		return true
+	}
+	def, ok := a.cat().Lookup(id)
+	return ok && !def.Search
+}
+
 func (a *addon) manifest(w http.ResponseWriter, r *http.Request) {
 	extra := []map[string]any{{"name": "search"}, {"name": "skip"}}
 	catalogs := []map[string]any{}
@@ -272,7 +310,7 @@ func (a *addon) manifest(w http.ResponseWriter, r *http.Request) {
 	if snapshotMode {
 		for _, entry := range a.cat().Manifest(a.currentSnapshot().Genres()) {
 			id, _ := entry["id"].(string)
-			if a.currentSnapshot().Has(id) || len(a.snapshotSearchRows(id)) > 0 || a.episodeRowServed(id) {
+			if a.snapshotCatalogHasTitles(id) || len(a.snapshotSearchRows(id)) > 0 || a.episodeRowServed(id) {
 				catalogs = append(catalogs, entry)
 			}
 		}
@@ -387,7 +425,7 @@ func (a *addon) catalog(w http.ResponseWriter, r *http.Request) {
 	if a.liveCatalog(w, r, kind, catalogID, extraRaw) {
 		return
 	}
-	if a.currentSnapshot() != nil && a.currentSnapshot().Has(catalogID) {
+	if a.snapshotCatalogServed(catalogID) {
 		mediaType := kind
 		if def, ok := a.cat().Lookup(catalogID); ok {
 			if !def.servesType(kind) {

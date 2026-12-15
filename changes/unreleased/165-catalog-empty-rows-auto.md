@@ -1,0 +1,1 @@
+- Catalog refresh: hide rows that became empty

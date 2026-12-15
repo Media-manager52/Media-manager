@@ -145,7 +145,7 @@ func lintCatalogReport(raw []byte, snapshot *catalogSnapshot, kids bool) Catalog
 				episode: episodes != "",
 			}
 			if valid && !lr.episode && snapshot != nil {
-				lr.items = limitCatalogRowItems(snapshot.Catalogs[id], row.Limit)
+				lr.items = limitCatalogRowItems(snapshotRowItems(snapshot, id, library.Type), row.Limit)
 				lr.ids = catalogItemIDSet(lr.items)
 				lr.checked = true
 			}
@@ -419,7 +419,7 @@ func legacyCatalogWarning(warning CatalogLintWarning) string {
 	case lintCodeRowsOverlap:
 		return fmt.Sprintf("Rækkerne %q og %q viser næsten de samme titler (%d %% fælles).", label(0), label(1), warning.Percent)
 	case lintCodeRowEmpty:
-		return fmt.Sprintf("Rækken %q er tom og viser ingen titler endnu.", label(0))
+		return fmt.Sprintf("Rækken %q er skjult – tom og vises ikke i Nuvio, før den får titler igen.", label(0))
 	case lintCodeRowTooFew:
 		return fmt.Sprintf("Rækken %q viser kun %d titler (færre end %d).", label(0), warning.Count, catalogLintMinTitles)
 	case lintCodeDuplicateName:
