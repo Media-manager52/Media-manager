@@ -20,6 +20,7 @@ type fakeStremioControl struct {
 	device        string
 	maxStreams    int
 	terminatedID  string
+	lintReport    stremio.CatalogLintReport
 }
 
 func (f *fakeStremioControl) Playback(liveOnly bool) ([]stremio.PlaybackSession, []stremio.PlaybackSession) {
@@ -98,6 +99,10 @@ func (f *fakeStremioControl) BuiltinCatalogConfig(string) ([]byte, error) {
 
 func (f *fakeStremioControl) CheckCatalogConfig(string, []byte) (stremio.CatalogLint, error) {
 	return stremio.CatalogLint{}, stremio.ErrCatalogMissing
+}
+
+func (f *fakeStremioControl) LintCatalogConfig(string, []byte) (stremio.CatalogLintReport, error) {
+	return f.lintReport, nil
 }
 
 func (f *fakeStremioControl) SaveCatalogConfig(string, []byte, func([]byte) error) (stremio.CatalogLint, error) {
@@ -302,5 +307,55 @@ func TestGuestPassEndIsBounded(t *testing.T) {
 		if _, ok := guestPassEnd(hours, now); ok {
 			t.Fatalf("%d hours accepted", hours)
 		}
+	}
+}
+
+func TestCatalogLintRouteReturnsStructuredWarnings(t *testing.T) {
+	owner := strings.Repeat("o", 32)
+	addonInfo := &StremioAddon{Enabled: true, Version: "test", ManifestURL: "https://stremio.example.test/t/manifest.json"}
+	server, err := New(Config{OwnerToken: owner, Version: "test", StremioAddon: addonInfo}, &postgres.Store{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctrl := &fakeStremioControl{lintReport: stremio.CatalogLintReport{
+		Errors: []string{},
+		Rows:   2,
+		Warnings: []stremio.CatalogLintWarning{{
+			Code:    "catalog_rows_overlap",
+			Rows:    []stremio.CatalogLintRow{{ID: "a", Name: "Populære", Library: "Film"}, {ID: "b", Name: "Nye", Library: "Film"}},
+			Percent: 75,
+		}},
+	}}
+	server.SetStremio(ctrl)
+	req := httptest.NewRequest("POST", "/api/v1/system/catalogs/main/lint", strings.NewReader(`{"config":{"libraries":[]}}`))
+	req.Header.Set("Authorization", "Bearer "+owner)
+	req.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	server.Handler().ServeHTTP(response, req)
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d body=%s", response.Code, response.Body)
+	}
+	var body struct {
+		Data struct {
+			Lint stremio.CatalogLintReport `json:"lint"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.Data.Lint.Rows != 2 || len(body.Data.Lint.Warnings) != 1 || body.Data.Lint.Warnings[0].Percent != 75 {
+		t.Fatalf("lint = %+v", body.Data.Lint)
+	}
+	if rows := body.Data.Lint.Warnings[0].Rows; len(rows) != 2 || rows[0].Library != "Film" || rows[1].ID != "b" {
+		t.Fatalf("rows = %+v", rows)
+	}
+
+	bad := httptest.NewRequest("POST", "/api/v1/system/catalogs/main/lint", strings.NewReader(`{}`))
+	bad.Header.Set("Authorization", "Bearer "+owner)
+	bad.Header.Set("Content-Type", "application/json")
+	response = httptest.NewRecorder()
+	server.Handler().ServeHTTP(response, bad)
+	if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "invalid_json") {
+		t.Fatalf("missing config status=%d body=%s", response.Code, response.Body)
 	}
 }

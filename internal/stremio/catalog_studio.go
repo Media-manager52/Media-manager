@@ -8,8 +8,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
-	"strings"
 )
 
 // CatalogConfig is one profile's curated catalog settings as the owner edits
@@ -20,13 +18,6 @@ type CatalogConfig struct {
 	// FollowsBuiltin is true while the settings equal a built-in version, so
 	// a new Media Manager version updates them; saving own changes stops it.
 	FollowsBuiltin bool `json:"follows_builtin"`
-}
-
-// CatalogLint is the check of new settings before they are saved.
-type CatalogLint struct {
-	Errors   []string `json:"errors"`
-	Warnings []string `json:"warnings"`
-	Rows     int      `json:"rows"`
 }
 
 var (
@@ -85,6 +76,16 @@ func (s *Server) CheckCatalogConfig(profile string, raw []byte) (CatalogLint, er
 	return lintCatalogConfig(raw, a.currentSnapshot(), a.cfg.KidsMode), nil
 }
 
+// LintCatalogConfig runs the structured catalog linter without saving. The
+// warnings are advisory: only lintCatalogConfig's errors block a save.
+func (s *Server) LintCatalogConfig(profile string, raw []byte) (CatalogLintReport, error) {
+	a, err := s.catalogProfile(profile)
+	if err != nil {
+		return CatalogLintReport{}, err
+	}
+	return lintCatalogReport(raw, a.currentSnapshot(), a.cfg.KidsMode), nil
+}
+
 // SaveCatalogConfig lints, saves and applies new settings at once, then
 // starts a catalog build so new or changed rows get their titles. Settings
 // with errors are not saved. previous is the file as it was before.
@@ -125,106 +126,6 @@ func (s *Server) SaveCatalogConfig(profile string, raw []byte, audit func(previo
 		logf("catalog config: build after save: %v", err)
 	}
 	return lint, nil
-}
-
-// lintCatalogConfig finds errors (which block saving) and warnings in new
-// settings, using the current snapshot to spot empty and overlapping rows.
-func lintCatalogConfig(raw []byte, snapshot *catalogSnapshot, kids bool) CatalogLint {
-	lint := CatalogLint{Errors: []string{}, Warnings: []string{}}
-	var file catalogConfigFile
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	if err := decoder.Decode(&file); err != nil {
-		lint.Errors = append(lint.Errors, "Indstillingerne er ikke gyldig JSON: "+err.Error())
-		return lint
-	}
-	if len(file.Libraries) == 0 {
-		lint.Errors = append(lint.Errors, "Der er ingen biblioteker.")
-	}
-	ids := map[string]string{}
-	libraryIDs := map[string]bool{}
-	titles := map[string]map[string]bool{}
-	for _, library := range file.Libraries {
-		name := strings.TrimSpace(library.Name)
-		if strings.TrimSpace(library.ID) == "" || name == "" {
-			lint.Errors = append(lint.Errors, "Et bibliotek mangler id eller navn.")
-		}
-		if libraryIDs[library.ID] {
-			lint.Errors = append(lint.Errors, fmt.Sprintf("Biblioteket %q findes to gange.", library.ID))
-		}
-		libraryIDs[library.ID] = true
-		if library.Type != "movie" && library.Type != "series" {
-			lint.Errors = append(lint.Errors, fmt.Sprintf("Biblioteket %q skal være film (movie) eller serier (series).", name))
-		}
-		for _, row := range library.Rows {
-			if row.Enabled != nil && !*row.Enabled {
-				continue
-			}
-			rowName := strings.TrimSpace(row.Name)
-			if rowName == "" {
-				lint.Errors = append(lint.Errors, fmt.Sprintf("En række i %q mangler et navn.", name))
-				continue
-			}
-			id := strings.TrimSpace(row.ID)
-			if id == "" {
-				id = strings.TrimSpace(library.ID) + "-" + slug(row.Name)
-			}
-			if other, ok := ids[id]; ok {
-				lint.Errors = append(lint.Errors, fmt.Sprintf("Rækkerne %q og %q har samme id (%s).", other, rowName, id))
-				continue
-			}
-			ids[id] = rowName
-			lint.Rows++
-			if row.Episodes != "" && row.Episodes != "new" && row.Episodes != "upcoming" {
-				lint.Errors = append(lint.Errors, fmt.Sprintf("Rækken %q: episodes skal være new eller upcoming.", rowName))
-			}
-			for _, month := range row.HomeMonths {
-				if month < 1 || month > 12 {
-					lint.Errors = append(lint.Errors, fmt.Sprintf("Rækken %q: home_months skal være 1-12.", rowName))
-					break
-				}
-			}
-			if snapshot == nil {
-				continue
-			}
-			items, built := snapshot.Catalogs[id]
-			if built && len(items) == 0 && row.Episodes == "" {
-				lint.Warnings = append(lint.Warnings, fmt.Sprintf("Rækken %q var tom ved seneste bygning.", rowName))
-			}
-			set := map[string]bool{}
-			for _, item := range items {
-				set[item.ID] = true
-			}
-			if len(set) >= 10 {
-				titles[rowName] = set
-			}
-		}
-	}
-	// Rows that show mostly the same titles look like duplicates in Nuvio.
-	names := make([]string, 0, len(titles))
-	for name := range titles {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	for i, a := range names {
-		for _, b := range names[i+1:] {
-			shared := 0
-			for id := range titles[a] {
-				if titles[b][id] {
-					shared++
-				}
-			}
-			// Shared share of both rows together: a small row inside a big one
-			// (James Bond in Action) is normal; two near-equal rows are not.
-			union := len(titles[a]) + len(titles[b]) - shared
-			if union > 0 && shared*10 >= union*8 {
-				lint.Warnings = append(lint.Warnings, fmt.Sprintf("Rækkerne %q og %q viser næsten de samme titler (%d %% fælles).", a, b, shared*100/union))
-			}
-		}
-	}
-	if kids && lint.Rows > 0 && snapshot == nil {
-		lint.Warnings = append(lint.Warnings, "Børnekataloget er ikke bygget endnu; nye rækker får titler efter næste bygning.")
-	}
-	return lint
 }
 
 // sameJSON reports whether two JSON texts hold the same value.

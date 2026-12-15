@@ -2525,11 +2525,33 @@ export interface paths {
         put?: never;
         /**
          * Check catalog settings without saving them
-         * @description Errors block saving (invalid JSON, missing names, duplicate ids, bad types); warnings point at rows that were empty or mostly the same titles at the last build.
+         * @description Errors block saving (invalid JSON, missing names, duplicate ids, bad types); warnings cover empty or small rows, heavy overlap, duplicate row names and kids content at the last build. POST …/lint returns the same findings with the affected rows.
          *
          *     No state change and no provider contact. Always safe.
          */
         post: operations["checkCatalogConfig"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/catalogs/{profile}/lint": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Lint catalog settings before saving them
+         * @description Advisory warnings with the affected rows: rows that share more than 60 % of their titles, rows that are empty or show fewer than 5 titles, duplicate row names, talk shows or soap operas in kids rows, and kids titles above the age limit. Warnings never block saving; errors do.
+         *
+         *     No state change and no provider contact. Always safe.
+         */
+        post: operations["lintCatalogConfig"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3613,6 +3635,9 @@ export interface components {
             config?: unknown;
             note?: string;
         };
+        CatalogLintResult: {
+            lint?: components["schemas"]["Stremio_CatalogLintReport"];
+        };
         CatalogSaveResult: {
             lint?: components["schemas"]["Stremio_CatalogLint"];
         };
@@ -4677,6 +4702,25 @@ export interface components {
             errors?: string[];
             rows?: number;
             warnings?: string[];
+        };
+        Stremio_CatalogLintReport: {
+            errors?: string[];
+            rows?: number;
+            warnings?: components["schemas"]["Stremio_CatalogLintWarning"][];
+        };
+        Stremio_CatalogLintRow: {
+            id?: string;
+            library?: string;
+            name?: string;
+        };
+        Stremio_CatalogLintWarning: {
+            age_limit?: number;
+            code?: string;
+            count?: number;
+            limit?: number;
+            percent?: number;
+            rows?: components["schemas"]["Stremio_CatalogLintRow"][];
+            titles?: string[];
         };
         Stremio_CatalogProfile: {
             last_attempt?: string;
@@ -9618,6 +9662,43 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Envelope"] & {
                         data?: components["schemas"]["CatalogSaveResult"];
+                    };
+                };
+            };
+            /** @description Error with a stable code. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    lintCatalogConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogConfigInput"];
+            };
+        };
+        responses: {
+            /** @description Success. 202 means the work was queued; 204 means an idempotent no-op. */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"] & {
+                        data?: components["schemas"]["CatalogLintResult"];
                     };
                 };
             };

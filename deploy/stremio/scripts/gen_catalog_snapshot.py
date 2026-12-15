@@ -1286,6 +1286,10 @@ def main() -> int:
             }
             if item.get("background"):
                 entry["background"] = item["background"]
+            # Kept for the catalog linter: the age the filter used, so kids
+            # rows can be checked against their library's max_age.
+            if item.get("age") is not None:
+                entry["age"] = int(item["age"])
             meta.append(entry)
         if meta:
             snapshot[row["id"]] = meta

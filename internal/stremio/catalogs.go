@@ -20,6 +20,10 @@ var catalogNow = time.Now
 // metadata Media Manager already stores for the library.
 type catalogConfigFile struct {
 	Libraries []catalogLibrary `json:"libraries"`
+	// Match is the profile-wide filter the generator applies to every
+	// library. The addon does not evaluate it itself; the catalog linter
+	// reads its max_age to know the profile's age limit.
+	Match catalogFilter `json:"match"`
 	// EpisodesExclude lists IMDb ids kept out of the Nye afsnit and
 	// Kommende afsnit rows (web shows and wrestling with an episode most
 	// days); they stay in their other rows.
@@ -74,6 +78,11 @@ type catalogFilter struct {
 	TitleContainsAny    []string        `json:"title_contains_any,omitempty"`
 	TitleNotContainsAny []string        `json:"title_not_contains_any,omitempty"`
 	Year                *int            `json:"year,omitempty"`
+	// MaxAge and MinAge are enforced by the Python snapshot generator, not
+	// by Matches (which filters Media Manager library items). The catalog
+	// linter reads MaxAge to check kids rows against their age limit.
+	MaxAge *int `json:"max_age,omitempty"`
+	MinAge *int `json:"min_age,omitempty"`
 }
 type catalogDefinition struct {
 	ID     string

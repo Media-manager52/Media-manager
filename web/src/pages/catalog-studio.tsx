@@ -4,13 +4,13 @@ import { useState } from "react"
 import { Link } from "react-router"
 
 import {
-  checkCatalogStudio, loadCatalogStudio, restoreBuiltinCatalog, restoreCatalogVersion, saveCatalogStudio,
-  type CatalogConfigDoc, type CatalogLint,
+  lintCatalogStudio, loadCatalogStudio, restoreBuiltinCatalog, restoreCatalogVersion, saveCatalogStudio,
+  type CatalogConfigDoc, type CatalogLintReport,
 } from "@/api/client"
 import { useToast } from "@/components/toast"
 import { Badge, Button, Card, CardHeader, cx, Dialog, ErrorBox, ListSkeleton, PageHeader, Segmented } from "@/components/ui"
 import { formatDateTime, formatRelative } from "@/format"
-import { errorMessage } from "@/i18n"
+import { catalogLintRowLabel, catalogLintSummary, catalogLintWarningText, errorMessage } from "@/i18n"
 
 const move = <T,>(items: T[], from: number, to: number): T[] => {
   if (to < 0 || to >= items.length) return items
@@ -20,28 +20,51 @@ const move = <T,>(items: T[], from: number, to: number): T[] => {
   return next
 }
 
-function LintBox({ lint }: { lint: CatalogLint }) {
+function LintBox({ lint }: { lint: CatalogLintReport }) {
   if (lint.errors.length === 0 && lint.warnings.length === 0) {
-    return <p className="rounded-lg bg-good-soft px-3 py-2 text-sm text-good" role="status">Ingen fejl fundet · {lint.rows} rækker.</p>
+    return <p className="rounded-lg bg-good-soft px-3 py-2 text-sm text-good" role="status">Ingen advarsler · {lint.rows} rækker.</p>
   }
   return (
-    <div className="space-y-1 rounded-lg border border-line px-3 py-2 text-sm" role="status">
+    <div className="space-y-2 rounded-lg border border-line px-3 py-2 text-sm" role="status">
       {lint.errors.map((error) => <p key={error}><span className="font-medium text-bad">Fejl:</span> {error}</p>)}
-      {lint.warnings.map((warning) => <p key={warning}><span className="font-medium text-warn">Bemærk:</span> {warning}</p>)}
+      {lint.errors.length > 0 ? <p className="text-xs text-text-3">Ret fejlene, før du gemmer.</p> : null}
+      {lint.warnings.length > 0 ? (
+        <div className="space-y-1.5">
+          <p className="font-medium text-warn">{catalogLintSummary(lint.warnings.length)}</p>
+          <ul className="space-y-2">
+            {lint.warnings.map((warning, index) => {
+              const labels = [...new Set(warning.rows.map(catalogLintRowLabel))]
+              return (
+                <li key={`${warning.code}-${index}`} className="space-y-1">
+                  <p>{catalogLintWarningText(warning)}</p>
+                  {labels.length > 0 ? (
+                    <div className="flex flex-wrap gap-1">
+                      {labels.map((label) => <span key={label} className="rounded bg-warn-soft px-1.5 py-0.5 text-xs text-warn">{label}</span>)}
+                    </div>
+                  ) : null}
+                </li>
+              )
+            })}
+          </ul>
+          <p className="text-xs text-text-3">Advarsler stopper ikke, når du gemmer. Tjekket ud fra katalogen fra seneste bygning.</p>
+        </div>
+      ) : null}
     </div>
   )
 }
 
 const iconButton = "rounded-lg p-1.5 text-text-3 hover:bg-surface-2 hover:text-text disabled:opacity-30"
 
-function Editor({ profile, initial, followsBuiltin, versions }: { profile: string; initial: CatalogConfigDoc; followsBuiltin: boolean; versions: Array<{ id: string; note: string; created_at: string }> }) {
+function Editor({ profile, initial, followsBuiltin, versions, lint, setLint }: {
+  profile: string; initial: CatalogConfigDoc; followsBuiltin: boolean; versions: Array<{ id: string; note: string; created_at: string }>
+  lint: CatalogLintReport | null; setLint: (lint: CatalogLintReport | null) => void
+}) {
   const toast = useToast()
   const client = useQueryClient()
   const [doc, setDoc] = useState<CatalogConfigDoc>(initial)
   const [json, setJson] = useState("")
   const [advanced, setAdvanced] = useState(false)
   const [note, setNote] = useState("")
-  const [lint, setLint] = useState<CatalogLint | null>(null)
   const [confirm, setConfirm] = useState<"builtin" | { id: string; label: string } | null>(null)
   const dirty = JSON.stringify(doc) !== JSON.stringify(initial)
 
@@ -59,13 +82,15 @@ function Editor({ profile, initial, followsBuiltin, versions }: { profile: strin
     void client.invalidateQueries({ queryKey: ["catalogs"] })
   }
   const check = useMutation({
-    mutationFn: (config: CatalogConfigDoc) => checkCatalogStudio(profile, config),
+    mutationFn: (config: CatalogConfigDoc) => lintCatalogStudio(profile, config),
     onSuccess: ({ lint }) => setLint(lint),
     onError: (error) => toast("bad", errorMessage(error)),
   })
   const save = useMutation({
     mutationFn: async (config: CatalogConfigDoc) => {
-      const { lint } = await checkCatalogStudio(profile, config)
+      // Automatically lint before saving. Warnings never block the save;
+      // only blocking errors (bad JSON, missing names, duplicate ids) do.
+      const { lint } = await lintCatalogStudio(profile, config)
       setLint(lint)
       if (lint.errors.length) throw new Error("Ret fejlene først. Intet er gemt.")
       return await saveCatalogStudio(profile, config, note.trim())
@@ -81,6 +106,7 @@ function Editor({ profile, initial, followsBuiltin, versions }: { profile: strin
     mutationFn: (target: "builtin" | { id: string }) => (target === "builtin" ? restoreBuiltinCatalog(profile) : restoreCatalogVersion(profile, target.id)),
     onSuccess: (_, target) => {
       setConfirm(null)
+      setLint(null)
       toast("good", target === "builtin" ? "De indbyggede indstillinger bruges igen." : "Den tidligere version er gendannet.")
       refresh()
     },
@@ -209,6 +235,10 @@ function Editor({ profile, initial, followsBuiltin, versions }: { profile: strin
 
 export function CatalogStudioPage() {
   const [profile, setProfile] = useState("main")
+  // Keep the lint result on the page, not inside Editor: a successful save
+  // refreshes the settings query and remounts Editor, and the owner must
+  // still see the warnings from the automatic check before the save.
+  const [lint, setLint] = useState<CatalogLintReport | null>(null)
   const studio = useQuery({ queryKey: ["catalog-studio", profile], queryFn: ({ signal }) => loadCatalogStudio(profile, signal) })
   return (
     <div className="space-y-6">
@@ -217,10 +247,10 @@ export function CatalogStudioPage() {
         description="Ret rækkerne i Nuvio og Stremio: rækkefølge, navne, hvad der vises, og hvad der er på forsiden."
         actions={<Link to="/kataloger" className="text-sm font-medium text-accent-strong hover:underline">Tilbage til Kataloger</Link>}
       />
-      <Segmented label="Profil" value={profile} onChange={setProfile} options={[{ value: "main", label: "Voksen" }, { value: "kids", label: "Børn og Unge" }]} />
+      <Segmented label="Profil" value={profile} onChange={(value) => { setProfile(value); setLint(null) }} options={[{ value: "main", label: "Voksen" }, { value: "kids", label: "Børn og Unge" }]} />
       {studio.error ? <ErrorBox error={studio.error} retry={() => studio.refetch()} /> : null}
       {studio.isPending ? <Card><ListSkeleton rows={6} /></Card> : null}
-      {studio.data ? <Editor key={`${profile}-${studio.dataUpdatedAt}`} profile={profile} initial={studio.data.config} followsBuiltin={studio.data.follows_builtin} versions={studio.data.versions} /> : null}
+      {studio.data ? <Editor key={`${profile}-${studio.dataUpdatedAt}`} profile={profile} initial={studio.data.config} followsBuiltin={studio.data.follows_builtin} versions={studio.data.versions} lint={lint} setLint={setLint} /> : null}
     </div>
   )
 }

@@ -15,7 +15,7 @@ test("Katalogstudie renames, hides and moves rows, checks, saves and restores", 
     if (method === "GET") return route.fulfill({ json: { data: { profile: "main", config, follows_builtin: follows, versions: follows ? [] : [{ id: "v1", note: "Test", created_at: new Date().toISOString() }] } } })
     const body = route.request().postData() ? route.request().postDataJSON() : null
     writes.push({ method, path: url.pathname, body })
-    if (url.pathname.endsWith("/check")) return route.fulfill({ json: { data: { lint: { errors: [], warnings: ["Rækkerne \"Nye\" og \"Populære\" viser næsten de samme titler (85 % fælles)."], rows: 2 } } } })
+    if (url.pathname.endsWith("/lint")) return route.fulfill({ json: { data: { lint: { errors: [], warnings: [{ code: "catalog_rows_overlap", rows: [{ id: "b", name: "Nye", library: "Film" }, { id: "a", name: "Populære", library: "Film" }], percent: 85 }], rows: 2 } } } })
     if (method === "PUT") follows = false
     if (url.pathname.endsWith("/builtin")) follows = true
     return route.fulfill({ json: { data: { lint: { errors: [], warnings: [], rows: 2 } } } })
@@ -40,4 +40,41 @@ test("Katalogstudie renames, hides and moves rows, checks, saves and restores", 
   await page.getByRole("dialog").getByRole("button", { name: "Brug de indbyggede" }).click()
   await expect.poll(() => writes.at(-1)?.path).toBe("/api/v1/system/catalogs/main/config/builtin")
   await expect(page.getByText("Indbyggede indstillinger", { exact: true })).toBeVisible()
+})
+
+test("Katalogstudie checks automatically before saving and shows warnings without blocking the save", async ({ page }) => {
+  const writes = await mockApi(page)
+  const config = { libraries: [
+    { id: "film", name: "Film", type: "movie", rows: [{ id: "a", name: "Populære", home: true }, { id: "b", name: "Nye" }] },
+  ] }
+  const calls: string[] = []
+  await page.route("**/api/v1/system/catalogs/main/**", async (route) => {
+    const url = new URL(route.request().url())
+    const method = route.request().method()
+    if (method === "GET") return route.fulfill({ json: { data: { profile: "main", config, follows_builtin: true, versions: [] } } })
+    const body = route.request().postData() ? route.request().postDataJSON() : null
+    writes.push({ method, path: url.pathname, body })
+    calls.push(`${method} ${url.pathname}`)
+    if (url.pathname.endsWith("/lint")) return route.fulfill({ json: { data: { lint: { errors: [], rows: 2, warnings: [
+      { code: "catalog_rows_overlap", rows: [{ id: "a", name: "Populære", library: "Film" }, { id: "b", name: "Nye", library: "Film" }], percent: 75 },
+      { code: "catalog_row_too_few", rows: [{ id: "b", name: "Nye", library: "Film" }], count: 3, limit: 5 },
+      { code: "catalog_row_duplicate_name", rows: [{ id: "a", name: "Populære", library: "Film" }, { id: "c", name: "Populære", library: "Film" }], count: 2 },
+    ] } } } })
+    if (method === "PUT") return route.fulfill({ json: { data: { lint: { errors: [], warnings: [], rows: 2 } } } })
+    return route.fulfill({ status: 404, json: { error: { code: "not_found", message: `unexpected ${method} ${url.pathname}` } } })
+  })
+  await page.goto("/kataloger/studie")
+  await page.getByLabel("Navn på rækken Nye").fill("Nye film")
+  await page.getByRole("button", { name: "Gem og byg kataloget" }).click()
+  await expect.poll(() => calls).toEqual([
+    "POST /api/v1/system/catalogs/main/lint",
+    "PUT /api/v1/system/catalogs/main/config",
+  ])
+  await expect(page.getByText("3 advarsler", { exact: true })).toBeVisible()
+  await expect(page.getByText('Rækkerne "Film · Populære" og "Film · Nye" viser næsten de samme titler (75 % af titlerne går igen).', { exact: true })).toBeVisible()
+  await expect(page.getByText('Rækken "Film · Nye" viser kun 3 titler (færre end 5).', { exact: true })).toBeVisible()
+  await expect(page.getByText('Biblioteket "Film" har 2 rækker med samme navn: "Populære".', { exact: true })).toBeVisible()
+  await expect(page.getByText("Advarsler stopper ikke, når du gemmer. Tjekket ud fra katalogen fra seneste bygning.", { exact: true })).toBeVisible()
+  const saved = writes.find((write) => write.method === "PUT")
+  expect((saved?.body as { config: typeof config }).config.libraries[0].rows[1].name).toBe("Nye film")
 })
