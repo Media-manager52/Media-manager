@@ -56,8 +56,14 @@ function ProfileReadiness({ status }: { status: APIReadiness }) {
             title="Klar med det samme"
             description={run.running ? "Kører lige nu." : `Seneste nattekørsel ${run.finished ? formatRelative(run.finished) : formatRelative(run.started)}. Film med en målt dansk udgave starter uden ventetid.`}
           />
-          <div className="grid gap-3 px-5 pb-5 sm:grid-cols-3">
+          <div className="grid gap-3 px-5 pb-5 sm:grid-cols-2 xl:grid-cols-4">
             <Coverage label="Forsiden" part={run.first_screen.covered} whole={run.first_screen.films} detail={`${run.first_screen.covered} af ${run.first_screen.films} film på første skærm`} />
+            <Coverage
+              label="Personlige titler"
+              part={run.personal?.covered ?? 0}
+              whole={run.personal?.films ?? 0}
+              detail={run.personal?.films ? `${run.personal.covered} af ${run.personal.films} fra Min liste og serier I ser` : "Ingen personlige titler i nat"}
+            />
             <Coverage label="Hele kataloget" part={run.covered} whole={run.total} detail={`${run.covered} af ${run.total} film · ${run.from_library} fra biblioteket`} />
             <div className="rounded-xl border border-line bg-surface p-4">
               <div className="text-sm text-text-2">Mangler</div>

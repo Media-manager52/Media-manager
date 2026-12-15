@@ -56,6 +56,7 @@ type MeasurementInsights = streamingstore.MeasurementInsights
 type IndexerInsight = streamingstore.IndexerInsight
 type NameHintInsight = streamingstore.NameHintInsight
 type ReleaseGroupInsight = streamingstore.ReleaseGroupInsight
+type ViewerSharingAlert = streamingstore.ViewerSharingAlert
 
 var (
 	ErrStreamingViewerExists   = accountstore.ErrViewerExists

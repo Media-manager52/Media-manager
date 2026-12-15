@@ -312,6 +312,7 @@ func (tracker *playbackTracker) renameViewer(viewerID, oldName, newName string) 
 			session.Viewer = newName
 		}
 	}
+	tracker.renameSharingLocked(viewerID, oldName, newName)
 	if changed > 0 {
 		if tracker.backend != nil {
 			tracker.writer.enqueue(playbackPersistOp{viewerID: viewerID, renameOld: oldName, renameNew: newName})
@@ -390,5 +391,8 @@ func (tracker *playbackTracker) flush() {
 	tracker.writeHistory(write)
 	if tracker.writer != nil {
 		tracker.writer.close()
+	}
+	if tracker.sharing.writer != nil {
+		tracker.sharing.writer.close()
 	}
 }

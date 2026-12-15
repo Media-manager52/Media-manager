@@ -172,6 +172,13 @@ func (a *addon) premeasureFavorites(snapshot *catalogSnapshot) []catalogSnapshot
 	for _, title := range saved {
 		if item, ok := a.snapshotTitle(title.IMDb); ok {
 			items = append(items, item)
+			continue
+		}
+		// A main-profile saved title is still the family's request when the
+		// nightly catalog refresh no longer contains it. A child's profile
+		// only prepares titles in its own snapshot, never anything else.
+		if !a.cfg.KidsMode && (title.Kind == "movie" || title.Kind == "series") && imdbIDPattern.MatchString(title.IMDb) && strings.TrimSpace(title.Title) != "" {
+			items = append(items, catalogSnapshotItem{ID: title.IMDb, Type: title.Kind, Name: title.Title})
 		}
 	}
 	return items

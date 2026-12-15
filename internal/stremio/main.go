@@ -267,6 +267,9 @@ type Options struct {
 	SupportBackend SupportBackend
 	// WatchlistBackend stores Min liste per person.
 	WatchlistBackend WatchlistBackend
+	// SharingBackend persists personal-link sharing alerts in PostgreSQL;
+	// when nil they are kept in sharing-alerts.json.
+	SharingBackend SharingBackend
 	// ReleaseBanBackend stores releases the owner banned from Nuvio/Stremio.
 	ReleaseBanBackend ReleaseBanBackend
 	// ReleaseFailureBackend stores releases that did not start for one title.
@@ -441,12 +444,40 @@ func (server *Server) RotateViewer(name string) (ViewerLink, error) {
 	if err != nil {
 		return ViewerLink{}, err
 	}
+	if server.tracker != nil {
+		server.tracker.resolveSharing(viewer.ID, viewer.Name)
+	}
 	return viewerLink(server.bases[addonProfile(viewer.Profile)], viewer), nil
 }
 
 // RemoveViewer stops a person's address from working.
 func (server *Server) RemoveViewer(name string) error {
-	return server.viewers.remove(name)
+	viewerID := ""
+	viewerName := strings.TrimSpace(name)
+	if server.viewers != nil {
+		for _, viewer := range server.viewers.list() {
+			if strings.EqualFold(viewer.Name, strings.TrimSpace(name)) {
+				viewerID = viewer.ID
+				break
+			}
+		}
+	}
+	if err := server.viewers.remove(name); err != nil {
+		return err
+	}
+	if server.tracker != nil {
+		server.tracker.resolveSharing(viewerID, viewerName)
+	}
+	return nil
+}
+
+// SharingAlerts lists personal links that streamed at the same time from two
+// different public addresses. Only the owner routes expose this.
+func (server *Server) SharingAlerts() []ViewerSharingAlert {
+	if server == nil || server.tracker == nil {
+		return nil
+	}
+	return server.tracker.SharingAlerts()
 }
 
 // SharedLinksEnabled reports whether the profile-wide shared links are allowed.
@@ -509,6 +540,9 @@ func NewServer(ctx context.Context, options Options) (*Server, error) {
 	tracker, err := newPlaybackTrackerWithBackend(ctx, dataPath("playback-history.json"), options.PlaybackBackend)
 	if err != nil {
 		return nil, err
+	}
+	if err := tracker.configureSharing(ctx, options.SharingBackend); err != nil {
+		logf("sharing alerts: %v", err)
 	}
 	handler, err := newProfileHandler(viewers, tracker, profiles...)
 	if err != nil {

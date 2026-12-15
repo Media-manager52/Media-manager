@@ -265,7 +265,7 @@ func TestPlaybackShieldPausesPremeasureUntilStreamsStop(t *testing.T) {
 	}
 	a := newPremeasureAddon(t, m, "en")
 	shield := newFakePlaybackShield()
-	a.playback = &playbackTracker{shield: shield}
+	a.playback = &playbackTracker{shield: shield, now: time.Now}
 	films := a.premeasureFilms()
 	if len(films) != 1 {
 		t.Fatalf("films = %+v", films)
@@ -308,7 +308,7 @@ func TestPlaybackShieldPausesExploreMeasuringUntilStreamsStop(t *testing.T) {
 	a := newPremeasureAddon(t, m, "en")
 	a.usenet.exploreLeft.Store(1)
 	shield := newFakePlaybackShield()
-	a.playback = &playbackTracker{shield: shield}
+	a.playback = &playbackTracker{shield: shield, now: time.Now}
 	shield.pause(1)
 	done := make(chan premeasureResult, 1)
 	go func() {
@@ -351,7 +351,7 @@ func TestPlaybackShieldPausesScheduledCatalogRebuildUntilStreamsStop(t *testing.
 	}
 	a := &addon{cfg: cfg}
 	shield := newFakePlaybackShield()
-	a.playback = &playbackTracker{shield: shield}
+	a.playback = &playbackTracker{shield: shield, now: time.Now}
 	if err := os.WriteFile(next, []byte(snapshotJSON(map[string]int{"a": 30, "b": 30})), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -395,7 +395,7 @@ func TestPlaybackShieldPausesScheduledCatalogRebuildUntilStreamsStop(t *testing.
 func TestReadinessIncludesThePlaybackShieldState(t *testing.T) {
 	shield := newFakePlaybackShield()
 	shield.set(PlaybackShieldStatus{Enabled: true, Active: true, LiveStreams: 2})
-	server := &Server{profiles: []*addon{{cfg: config{}}}, tracker: &playbackTracker{shield: shield}}
+	server := &Server{profiles: []*addon{{cfg: config{}}}, tracker: &playbackTracker{shield: shield, now: time.Now}}
 	got := server.Readiness()
 	if len(got) != 1 || got[0].Shield == nil {
 		t.Fatalf("readiness = %+v", got)
@@ -486,12 +486,14 @@ func TestTerminatePlaybackCancelsActiveStreamAndBlocksImmediateReconnect(t *test
 	now := time.Now().UTC()
 	tracker.now = func() time.Time { return now }
 
-	key := "kids|Liv|play/file-emhe"
 	ctx, cancel := context.WithCancel(context.Background())
 
 	req := httptest.NewRequest(http.MethodGet, "/play/file-emhe/episode.mkv", nil)
 	req.RemoteAddr = "198.51.100.50:55555"
-	report, status := tracker.admit(key, requestViewer{Name: "Liv", Profile: "kids", MaxConcurrentStreams: 1}, playbackInfo{Kind: "series", Title: "Show", IMDb: "tt111"}, req, 0, cancel)
+	req.Header.Set("X-Forwarded-For", "198.51.100.50")
+	viewer := requestViewer{Name: "Liv", Profile: "kids", MaxConcurrentStreams: 1}
+	key := playbackRequestKey(viewer, "play/file-emhe", req)
+	report, status := tracker.admit(key, viewer, playbackInfo{Kind: "series", Title: "Show", IMDb: "tt111"}, req, 0, cancel)
 	if status != 0 {
 		t.Fatal(status)
 	}
@@ -519,14 +521,14 @@ func TestTerminatePlaybackCancelsActiveStreamAndBlocksImmediateReconnect(t *test
 	}
 	srv := httptest.NewServer(handler)
 	defer srv.Close()
-	resp, _ := get(t, srv.URL+"/"+liv.Token+"/play/file-emhe/episode.mkv", "Range", "bytes=0-2")
+	resp, _ := get(t, srv.URL+"/"+liv.Token+"/play/file-emhe/episode.mkv", "Range", "bytes=0-2", "X-Forwarded-For", "198.51.100.50")
 	if resp.StatusCode != http.StatusGone {
 		t.Fatalf("immediate reconnect after terminate = %d, want 410", resp.StatusCode)
 	}
 
 	// After cooldown expires, playback works again normally.
 	now = now.Add(terminatedCooldown + time.Second)
-	resp, _ = get(t, srv.URL+"/"+liv.Token+"/play/file-emhe/episode.mkv", "Range", "bytes=0-2")
+	resp, _ = get(t, srv.URL+"/"+liv.Token+"/play/file-emhe/episode.mkv", "Range", "bytes=0-2", "X-Forwarded-For", "198.51.100.50")
 	if resp.StatusCode != http.StatusPartialContent {
 		t.Fatalf("reconnect after cooldown = %d, want 206", resp.StatusCode)
 	}

@@ -30,6 +30,7 @@ type PremeasureSummary struct {
 	Missing        int             `json:"missing"`
 	CoveredTonight int             `json:"covered_tonight"`
 	FirstScreen    premeasureCount `json:"first_screen"`
+	Personal       premeasureCount `json:"personal"`
 	Reasons        []ReasonCount   `json:"missing_reasons"`
 	MissingTitles  []MissingTitle  `json:"missing_titles"`
 }
@@ -110,7 +111,7 @@ func readPremeasureSummary(path string) *PremeasureSummary {
 	}
 	summary := &PremeasureSummary{
 		Started: report.Started, Running: report.Running, Total: report.Total, Covered: report.Covered, Missing: report.Missing,
-		CoveredTonight: report.CoveredThisRun, FirstScreen: report.FirstScreen, Reasons: []ReasonCount{}, MissingTitles: []MissingTitle{},
+		CoveredTonight: report.CoveredThisRun, FirstScreen: report.FirstScreen, Personal: report.Personal, Reasons: []ReasonCount{}, MissingTitles: []MissingTitle{},
 	}
 	if !report.Finished.IsZero() {
 		finished := report.Finished

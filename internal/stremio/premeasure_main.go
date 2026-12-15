@@ -18,7 +18,7 @@ func (a *addon) premeasureOneMain(ctx context.Context, film premeasureFilm) (res
 	t := film.target()
 	ctx = context.WithValue(ctx, backgroundSearch{}, true)
 	u.refreshReserve(ctx)
-	result = premeasureResult{IMDb: film.ID, Name: film.Name, Places: film.Places, Phase: film.Phase}
+	result = premeasureResultFor(film)
 	if earlier, ok := u.premeasureShortcut(film, time.Now()); ok {
 		return earlier
 	}

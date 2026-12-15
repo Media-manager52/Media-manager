@@ -54,6 +54,7 @@ type StremioControl interface {
 	LintCatalogConfig(profile string, raw []byte) (stremio.CatalogLintReport, error)
 	SaveCatalogConfig(profile string, raw []byte, audit func(previous []byte) error) (stremio.CatalogLint, error)
 	Playback(liveOnly bool) (live, history []stremio.PlaybackSession)
+	SharingAlerts() []stremio.ViewerSharingAlert
 	PlaybackShield() stremio.PlaybackShieldStatus
 	TerminatePlayback(sessionID string) (found bool, cancelled int)
 	ClearSharedPlaybackHistory() int
@@ -85,9 +86,10 @@ func (server *Server) SetStremio(control StremioControl) {
 }
 
 type playbackView struct {
-	Live    []stremio.PlaybackSession     `json:"live"`
-	History []stremio.PlaybackSession     `json:"history"`
-	Shield  *stremio.PlaybackShieldStatus `json:"shield,omitempty"`
+	Live          []stremio.PlaybackSession     `json:"live"`
+	History       []stremio.PlaybackSession     `json:"history"`
+	Shield        *stremio.PlaybackShieldStatus `json:"shield,omitempty"`
+	SharingAlerts []stremio.ViewerSharingAlert  `json:"sharing_alerts"`
 }
 
 type stremioViewerInput struct {
@@ -122,7 +124,7 @@ func (server *Server) requireStremio(writer http.ResponseWriter) bool {
 
 func (server *Server) stremioPlayback(writer http.ResponseWriter, request *http.Request) {
 	if server.stremio == nil {
-		writeJSON(writer, http.StatusOK, dataEnvelope{Data: playbackView{Live: []stremio.PlaybackSession{}, History: []stremio.PlaybackSession{}}})
+		writeJSON(writer, http.StatusOK, dataEnvelope{Data: playbackView{Live: []stremio.PlaybackSession{}, History: []stremio.PlaybackSession{}, SharingAlerts: []stremio.ViewerSharingAlert{}}})
 		return
 	}
 	days := 30
@@ -144,7 +146,11 @@ func (server *Server) stremioPlayback(writer http.ResponseWriter, request *http.
 	if live == nil {
 		live = []stremio.PlaybackSession{}
 	}
-	view := playbackView{Live: live, History: recent}
+	sharing := server.stremio.SharingAlerts()
+	if sharing == nil {
+		sharing = []stremio.ViewerSharingAlert{}
+	}
+	view := playbackView{Live: live, History: recent, SharingAlerts: sharing}
 	if !liveOnly {
 		shield := server.stremio.PlaybackShield()
 		view.Shield = &shield

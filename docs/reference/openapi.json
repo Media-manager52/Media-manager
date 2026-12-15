@@ -1475,6 +1475,12 @@
             },
             "type": "array"
           },
+          "sharing_alerts": {
+            "items": {
+              "$ref": "#/components/schemas/Stremio_ViewerSharingAlert"
+            },
+            "type": "array"
+          },
           "shield": {
             "$ref": "#/components/schemas/Stremio_PlaybackShieldStatus"
           }
@@ -4462,6 +4468,9 @@
             },
             "type": "array"
           },
+          "personal": {
+            "$ref": "#/components/schemas/Stremio_premeasureCount"
+          },
           "running": {
             "type": "boolean"
           },
@@ -4619,6 +4628,40 @@
             "type": "string"
           },
           "profile": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Stremio_ViewerSharingAlert": {
+        "properties": {
+          "addresses": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "first_seen": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "last_seen": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "profile": {
+            "type": "string"
+          },
+          "titles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "viewer": {
+            "type": "string"
+          },
+          "viewer_id": {
             "type": "string"
           }
         },
@@ -13343,7 +13386,7 @@
     },
     "/api/v1/system/playback": {
       "get": {
-        "description": "live lists active and paused sessions (state playing or paused, smoothed bits_per_second while playing); history lists finished sessions, newest first, at most 1000. viewer is empty for the profile's shared link. shield reports the live Playback Shield state when live_only is false. Empty lists when the addon is off.\n\nNo state change and no provider contact. Always safe.",
+        "description": "live lists active and paused sessions (state playing or paused, smoothed bits_per_second while playing); history lists finished sessions, newest first, at most 1000. viewer is empty for the profile's shared link. shield reports the live Playback Shield QoS state when live_only is false. sharing_alerts lists personal links that streamed at the same time from two different public IP addresses; it is a gentle owner-only hint and never stops playback. Empty lists when the addon is off.\n\nNo state change and no provider contact. Always safe.",
         "operationId": "stremioPlayback",
         "parameters": [
           {
@@ -13564,7 +13607,7 @@
     },
     "/api/v1/system/streaming": {
       "get": {
-        "description": "Per profile: the live Playback Shield state (the same global snapshot on every profile), the latest night premeasure run (titles with a measured Danish choice, from the library, missing and why, up to 100 missing titles) and the last 50 searches per indexer. Reads only; starts no search.\n\nNo state change and no provider contact. Always safe.",
+        "description": "Per profile: the live Playback Shield state (the same global snapshot on every profile), the latest night premeasure run (titles with a measured Danish choice, personal Min liste and next-episode titles ready, from the library, missing and why, up to 100 missing titles) and the last 50 searches per indexer. Reads only; starts no search.\n\nNo state change and no provider contact. Always safe.",
         "operationId": "streamingReadiness",
         "responses": {
           "2XX": {

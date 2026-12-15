@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -23,6 +24,59 @@ type premeasuredFilm struct {
 	Release   string     `json:"release"`
 	Path      string     `json:"path"`
 	CoveredAt time.Time  `json:"covered_at"`
+	// Season and Episode identify a prepared episode of a series. Missing
+	// values in an older file mean its first episode.
+	Season  int `json:"season,omitempty"`
+	Episode int `json:"episode,omitempty"`
+}
+
+func effectiveEpisode(season, episode int) (int, int) {
+	if season < 1 {
+		season = 1
+	}
+	if episode < 1 {
+		episode = 1
+	}
+	return season, episode
+}
+
+func (film premeasuredFilm) matchesTarget(t target) bool {
+	if t.Kind != "series" {
+		return true
+	}
+	if film.Pack != nil {
+		// A saved pack covers its whole season, or every season when it is
+		// a complete-series pack.
+		return film.Pack.CompleteSeries || film.Pack.Season == t.Season
+	}
+	season, episode := effectiveEpisode(film.Season, film.Episode)
+	wantSeason, wantEpisode := effectiveEpisode(t.Season, t.Episode)
+	return season == wantSeason && episode == wantEpisode
+}
+
+// premeasureCheckKey keeps the historical IMDb key for a series' first
+// episode and gives every other episode its own history key.
+func premeasureCheckKey(t target) string {
+	if t.Kind == "series" {
+		season, episode := effectiveEpisode(t.Season, t.Episode)
+		if season != 1 || episode != 1 {
+			return fmt.Sprintf("%s:%d:%d", t.IMDb, season, episode)
+		}
+	}
+	return t.IMDb
+}
+
+func premeasureResultKey(result premeasureResult) string {
+	return premeasureCheckKey(target{Kind: "series", IMDb: result.IMDb, Season: result.Season, Episode: result.Episode})
+}
+
+func premeasureResultFor(film premeasureFilm) premeasureResult {
+	t := film.target()
+	result := premeasureResult{IMDb: film.ID, Name: film.Name, Places: film.Places, Phase: film.Phase}
+	if t.Kind == "series" {
+		result.Season, result.Episode = t.Season, t.Episode
+	}
+	return result
 }
 
 type premeasureStore struct {
@@ -110,7 +164,7 @@ func (u *usenetService) coveredPack(t target) (savedPack, bool) {
 	u.premeasured.mu.Unlock()
 	p := film.Pack
 	if p == nil || p.Kind != t.Kind || p.IMDb != t.IMDb || (!p.CompleteSeries && p.Season != t.Season) || p.Release != film.Release ||
-		p.URL != p.Path || p.Path != film.Path || !p.Measured || !measuredUpload(p.MeasuredPath, p.Path, true) ||
+		p.URL != p.Path || p.Path != film.Path || !film.matchesTarget(t) || !p.Measured || !measuredUpload(p.MeasuredPath, p.Path, true) ||
 		time.Since(p.PreparedAt) > 30*24*time.Hour {
 		return savedPack{}, false
 	}
@@ -152,6 +206,9 @@ func (u *usenetService) rememberPremeasured(t target, release string) {
 		return
 	}
 	film := premeasuredFilm{Release: release, Path: raw, CoveredAt: time.Now().UTC()}
+	if t.Kind == "series" {
+		film.Season, film.Episode = effectiveEpisode(t.Season, t.Episode)
+	}
 	if t.Kind == "series" {
 		if p, ok := u.packFor(t, release); ok && p.Measured && measuredUpload(p.Path, raw, true) && normalizeReleaseTitle(p.Release) == normalizeReleaseTitle(release) {
 			p.URL, p.Path, p.Episode, p.Release = raw, raw, t.Episode, release
@@ -285,13 +342,16 @@ type premeasureCheck struct {
 // screen only a covered film checked in the last 12 hours, so a restart does
 // not search the whole first screen again.
 func (u *usenetService) premeasureShortcut(film premeasureFilm, now time.Time) (premeasureResult, bool) {
-	result := premeasureResult{IMDb: film.ID, Name: film.Name, Places: film.Places, Phase: film.Phase}
+	result := premeasureResultFor(film)
 	u.premeasured.mu.Lock()
 	covered, isCovered := u.premeasured.films[film.ID]
-	check, isChecked := u.premeasured.checked[film.ID]
+	if isCovered && !covered.matchesTarget(film.target()) {
+		isCovered = false
+	}
+	check, isChecked := u.premeasured.checked[premeasureCheckKey(film.target())]
 	u.premeasured.mu.Unlock()
 	age := now.Sub(check.At)
-	if film.Phase == phaseFirstScreen && (!isChecked || age >= premeasureFirstScreenRecheck || !coveredOutcome(check.Outcome)) {
+	if premeasurePriorityPhase(film.Phase) && (!isChecked || age >= premeasureFirstScreenRecheck || !coveredOutcome(check.Outcome)) {
 		return result, false
 	}
 	if isCovered {
@@ -323,7 +383,7 @@ func (u *usenetService) rememberChecked(result premeasureResult) {
 	if u.premeasured.checked == nil {
 		u.premeasured.checked = map[string]premeasureCheck{}
 	}
-	u.premeasured.checked[result.IMDb] = premeasureCheck{At: time.Now().UTC(), Outcome: result.Outcome, Reason: result.Reason, Release: result.Release, Limited: result.Limited}
+	u.premeasured.checked[premeasureResultKey(result)] = premeasureCheck{At: time.Now().UTC(), Outcome: result.Outcome, Reason: result.Reason, Release: result.Release, Limited: result.Limited}
 	u.premeasured.mu.Unlock()
 	u.saveChecked()
 }
