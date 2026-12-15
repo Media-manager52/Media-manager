@@ -142,7 +142,10 @@ func (a *addon) completeStreams(ctx context.Context, t target, cacheKey string, 
 			return streams, nil
 		}
 		var claimed string
-		if a.playbackShieldStreams() < 2 {
+		if !a.playbackShieldActive() {
+			// Speculative preparation of the top card is background work;
+			// under the Playback Shield only the viewer-facing measurement
+			// below runs, capped at one choice (measureChoices).
 			claimed = a.usenet.prewarmList(t, streams)
 		}
 		a.usenet.measureList(t, streams, claimed)

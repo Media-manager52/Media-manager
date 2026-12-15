@@ -11,9 +11,12 @@ import (
 // StreamingReadiness is the owner's view of how ready one profile's catalog
 // is to play at once, and how its latest searches went.
 type StreamingReadiness struct {
-	Profile    string             `json:"profile"`
-	Premeasure *PremeasureSummary `json:"premeasure,omitempty"`
-	Searches   []SearchReport     `json:"searches"`
+	Profile string `json:"profile"`
+	// Shield is the live Playback Shield state. It is global, so every
+	// profile carries the same snapshot.
+	Shield     *PlaybackShieldStatus `json:"shield,omitempty"`
+	Premeasure *PremeasureSummary    `json:"premeasure,omitempty"`
+	Searches   []SearchReport        `json:"searches"`
 }
 
 // PremeasureSummary is the latest night run of measuring catalog titles.
@@ -65,11 +68,16 @@ var releaseCount = regexp.MustCompile(`\b\d+\b`)
 // Readiness returns each profile's latest premeasure run and searches.
 func (server *Server) Readiness() []StreamingReadiness {
 	var out []StreamingReadiness
+	var shield *PlaybackShieldStatus
+	if server.tracker != nil {
+		status := server.PlaybackShield()
+		shield = &status
+	}
 	for _, profile := range server.profiles {
 		if profile == nil {
 			continue
 		}
-		status := StreamingReadiness{Profile: profile.profileID(), Searches: []SearchReport{}}
+		status := StreamingReadiness{Profile: profile.profileID(), Shield: shield, Searches: []SearchReport{}}
 		if u := profile.usenet; u != nil {
 			status.Premeasure = readPremeasureSummary(u.premeasurePath("report.json"))
 			u.mu.Lock()

@@ -1809,7 +1809,7 @@ export interface paths {
         };
         /**
          * Addon settings the owner can change on the website (Playback Shield, measuring, night run)
-         * @description saved=false while the server's .env values are in use.
+         * @description saved=false while the server's .env values are in use. The Playback Shield is on by default and pauses premeasure, explore measuring and scheduled catalog rebuilds while anyone watches.
          *
          *     No state change and no provider contact. Always safe.
          */
@@ -2785,7 +2785,7 @@ export interface paths {
         };
         /**
          * Who watches what through the Stremio/Nuvio addon, live and recently
-         * @description live lists active and paused sessions (state playing or paused, smoothed bits_per_second while playing); history lists finished sessions, newest first, at most 1000. viewer is empty for the profile's shared link. shield reports the live Playback Shield QoS state when live_only is false. Empty lists when the addon is off.
+         * @description live lists active and paused sessions (state playing or paused, smoothed bits_per_second while playing); history lists finished sessions, newest first, at most 1000. viewer is empty for the profile's shared link. shield reports the live Playback Shield state when live_only is false. Empty lists when the addon is off.
          *
          *     No state change and no provider contact. Always safe.
          */
@@ -2873,7 +2873,7 @@ export interface paths {
         };
         /**
          * How ready each Nuvio/Stremio profile's catalog is to play at once, and its latest searches
-         * @description Per profile: the latest night premeasure run (titles with a measured Danish choice, from the library, missing and why, up to 100 missing titles) and the last 50 searches per indexer. Reads only; starts no search.
+         * @description Per profile: the live Playback Shield state (the same global snapshot on every profile), the latest night premeasure run (titles with a measured Danish choice, from the library, missing and why, up to 100 missing titles) and the last 50 searches per indexer. Reads only; starts no search.
          *
          *     No state change and no provider contact. Always safe.
          */
@@ -4839,6 +4839,7 @@ export interface components {
             premeasure?: components["schemas"]["Stremio_PremeasureSummary"];
             profile?: string;
             searches?: components["schemas"]["Stremio_SearchReport"][];
+            shield?: components["schemas"]["Stremio_PlaybackShieldStatus"];
         };
         Stremio_ViewerLink: {
             /** Format: date-time */

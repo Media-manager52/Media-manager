@@ -36,3 +36,27 @@ test("Klargøring shows coverage, why films are missing and the latest searches 
   await expect(page.getByText(/NZBgeek: 12 fundet, 3 valgbare/)).toBeVisible()
   await expect(page.getByText(/OldBoys: 0 fundet, 0 valgbare · Udbyderens kvote er opbrugt/)).toBeVisible()
 })
+
+test("Klargøring shows the live Playback Shield state", async ({ page }) => {
+  await mockApi(page)
+  const now = new Date().toISOString()
+  const entry = (shield: { enabled: boolean; active: boolean; live_streams: number }) => ({
+    profile: "main",
+    shield,
+    premeasure: { started: now, finished: now, running: false, total: 10, covered: 8, from_library: 1, missing: 2, covered_tonight: 0, first_screen: { films: 20, covered: 15 }, missing_reasons: [], missing_titles: [] },
+    searches: [],
+  })
+  await page.route("**/api/v1/system/streaming", (route) => route.fulfill({ json: { data: [entry({ enabled: true, active: true, live_streams: 2 })] } }))
+  await page.goto("/klargoering")
+  await expect(page.getByText("Afspilningsskjold: aktivt, 2 ser lige nu – klargøring venter")).toBeVisible()
+
+  await page.unroute("**/api/v1/system/streaming")
+  await page.route("**/api/v1/system/streaming", (route) => route.fulfill({ json: { data: [entry({ enabled: true, active: false, live_streams: 0 })] } }))
+  await page.reload()
+  await expect(page.getByText("Afspilningsskjold: klar – ingen ser noget lige nu")).toBeVisible()
+
+  await page.unroute("**/api/v1/system/streaming")
+  await page.route("**/api/v1/system/streaming", (route) => route.fulfill({ json: { data: [entry({ enabled: false, active: false, live_streams: 0 })] } }))
+  await page.reload()
+  await expect(page.getByText("Afspilningsskjold: slået fra")).toBeVisible()
+})

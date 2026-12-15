@@ -98,6 +98,7 @@ type playbackTracker struct {
 	backend        PlaybackBackend
 	writer         *playbackPersistQueue
 	shieldDisabled atomic.Bool
+	shield         playbackShieldGate
 
 	mu              sync.Mutex
 	sessions        map[string]*liveSession
@@ -117,6 +118,7 @@ func newPlaybackTracker(path string) *playbackTracker {
 		sessions: map[string]*liveSession{},
 	}
 	tracker.shieldDisabled.Store(strings.EqualFold(getenv("PLAYBACK_SHIELD"), "off"))
+	tracker.shield = newTrackerShield(tracker)
 	return tracker
 }
 

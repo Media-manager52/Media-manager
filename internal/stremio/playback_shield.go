@@ -7,9 +7,10 @@ import (
 	"time"
 )
 
-// PlaybackShieldStatus describes the live QoS Playback Shield state: when
-// enabled and at least one viewer is actively watching, background premeasure
-// sweeps yield and speculative per-list ffprobe/preparation bursts throttle.
+// PlaybackShieldStatus describes the live Playback Shield state: when enabled
+// and at least one viewer is actively watching, background work that competes
+// for AltMount, disk or CPU (premeasure, explore measuring and catalog
+// rebuilds) waits, and speculative per-list measurements slow down.
 type PlaybackShieldStatus struct {
 	Enabled     bool `json:"enabled"`
 	Active      bool `json:"active"`
@@ -22,9 +23,15 @@ const (
 	MaxViewerConcurrentStreams = 20
 
 	terminatedCooldown = 2 * time.Minute
-)
 
-var playbackShieldPoll = 5 * time.Second
+	// playbackShieldGrace keeps background work paused briefly after the last
+	// stream stops, so switching episodes or a short reconnect does not make
+	// background work start and stop repeatedly.
+	playbackShieldGrace = 15 * time.Second
+	// playbackShieldPoll is how often waiting background work checks whether
+	// playback has stopped or the shield was turned off.
+	playbackShieldPoll = 5 * time.Second
+)
 
 // ValidMaxConcurrentStreams reports whether limit is valid (0 = unlimited, or 1..20).
 func ValidMaxConcurrentStreams(limit int) bool {
@@ -73,9 +80,123 @@ func (tracker *playbackTracker) notifyIdleLocked(now time.Time) {
 	}
 }
 
+// playbackShieldGate is what background work asks before touching the mount,
+// disk or CPU. The running addon uses trackerShield; tests use a fake.
+type playbackShieldGate interface {
+	// wait pauses while anyone is streaming and until grace has passed since
+	// the last stream stopped. It returns false when ctx ends or until expires
+	// first.
+	wait(ctx context.Context, until time.Time) bool
+	status() PlaybackShieldStatus
+}
+
+// trackerShield is the production playbackShieldGate. Its dependencies are
+// functions and a clock so the gating rules can be unit-tested with fakes.
+type trackerShield struct {
+	liveStreams func() int
+	enabled     func() bool
+	now         func() time.Time
+	sleep       func(context.Context, time.Duration) bool
+	grace       time.Duration
+	poll        time.Duration
+}
+
+func newTrackerShield(tracker *playbackTracker) *trackerShield {
+	return &trackerShield{
+		liveStreams: tracker.liveCount,
+		enabled:     func() bool { return !tracker.shieldDisabled.Load() },
+		now:         func() time.Time { return tracker.now() },
+		sleep:       tracker.waitForShieldChange,
+		grace:       playbackShieldGrace,
+		poll:        playbackShieldPoll,
+	}
+}
+
+func (s *trackerShield) status() PlaybackShieldStatus {
+	enabled := s.enabled()
+	live := s.liveStreams()
+	return PlaybackShieldStatus{Enabled: enabled, Active: enabled && live > 0, LiveStreams: live}
+}
+
+func (s *trackerShield) wait(ctx context.Context, until time.Time) bool {
+	paused := false
+	var quietSince time.Time
+	for {
+		if ctx.Err() != nil {
+			return false
+		}
+		now := s.now()
+		if !until.IsZero() && now.After(until) {
+			return false
+		}
+		if !s.enabled() {
+			return true
+		}
+		live := s.liveStreams()
+		if live == 0 {
+			if !paused {
+				return true
+			}
+			if quietSince.IsZero() {
+				quietSince = now
+			}
+			if now.Sub(quietSince) >= s.grace {
+				return true
+			}
+		} else {
+			paused = true
+			quietSince = time.Time{}
+		}
+		pauseFor := s.poll
+		if pauseFor <= 0 {
+			pauseFor = time.Second
+		}
+		if !until.IsZero() {
+			if left := until.Sub(now); left < pauseFor {
+				pauseFor = left
+			}
+		}
+		if paused && live == 0 {
+			if left := s.grace - now.Sub(quietSince); left < pauseFor {
+				pauseFor = left
+			}
+		}
+		if pauseFor <= 0 {
+			return false
+		}
+		if !s.sleep(ctx, pauseFor) {
+			return false
+		}
+	}
+}
+
+// waitForShieldChange waits up to d, waking early when the live stream count
+// reaches zero or owners turn the shield off.
+func (tracker *playbackTracker) waitForShieldChange(ctx context.Context, d time.Duration) bool {
+	tracker.mu.Lock()
+	if tracker.idleWait == nil {
+		tracker.idleWait = make(chan struct{})
+	}
+	wake := tracker.idleWait
+	tracker.mu.Unlock()
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-wake:
+		return true
+	case <-timer.C:
+		return true
+	}
+}
+
 func (tracker *playbackTracker) shieldStatus() PlaybackShieldStatus {
 	if tracker == nil {
 		return PlaybackShieldStatus{Enabled: !strings.EqualFold(getenv("PLAYBACK_SHIELD"), "off")}
+	}
+	if tracker.shield != nil {
+		return tracker.shield.status()
 	}
 	enabled := !tracker.shieldDisabled.Load()
 	live := tracker.liveCount()
@@ -86,59 +207,30 @@ func (tracker *playbackTracker) shieldStatus() PlaybackShieldStatus {
 	}
 }
 
-func (a *addon) playbackShieldStreams() int {
-	if a == nil || a.playback == nil || a.playback.shieldDisabled.Load() {
-		return 0
+func (a *addon) playbackShieldGate() playbackShieldGate {
+	if a == nil || a.playback == nil {
+		return nil
 	}
-	return a.playback.liveCount()
+	if a.playback.shield != nil {
+		return a.playback.shield
+	}
+	return newTrackerShield(a.playback)
 }
 
 func (a *addon) playbackShieldActive() bool {
-	return a.playbackShieldStreams() > 0
+	gate := a.playbackShieldGate()
+	return gate != nil && gate.status().Active
 }
 
-// waitForPlaybackShield pauses background premeasure work while at least
-// threshold live streams are active, waking immediately once playback ends or
-// when ctx / until expires. Returns false if work should stop.
-func (a *addon) waitForPlaybackShield(ctx context.Context, until time.Time, threshold int) bool {
-	if a == nil || a.playback == nil || a.playback.shieldDisabled.Load() || threshold <= 0 {
+// waitForPlaybackShield pauses background work while anyone is streaming and
+// for a short grace period after the last stream stops. It resumes
+// automatically, and returns false only if ctx or until ends first.
+func (a *addon) waitForPlaybackShield(ctx context.Context, until time.Time) bool {
+	gate := a.playbackShieldGate()
+	if gate == nil {
 		return ctx.Err() == nil && (until.IsZero() || !time.Now().After(until))
 	}
-	for {
-		if ctx.Err() != nil {
-			return false
-		}
-		if !until.IsZero() && time.Now().After(until) {
-			return false
-		}
-		a.playback.mu.Lock()
-		live := a.playback.liveCountLocked(a.playback.now())
-		if live < threshold {
-			a.playback.mu.Unlock()
-			return true
-		}
-		if a.playback.idleWait == nil {
-			a.playback.idleWait = make(chan struct{})
-		}
-		waitCh := a.playback.idleWait
-		a.playback.mu.Unlock()
-
-		wait := playbackShieldPoll
-		if !until.IsZero() {
-			if left := time.Until(until); left < wait {
-				wait = max(left, time.Millisecond)
-			}
-		}
-		timer := time.NewTimer(wait)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return false
-		case <-waitCh:
-			timer.Stop()
-		case <-timer.C:
-		}
-	}
+	return gate.wait(ctx, until)
 }
 
 // registerCancelLocked binds an active HTTP request's cancel func to session key so

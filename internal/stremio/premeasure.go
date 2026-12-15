@@ -266,6 +266,12 @@ func (a *addon) premeasureOne(ctx context.Context, film premeasureFilm) (result 
 		if !ok && !explored && len(result.Attempts) == 0 {
 			// No upload hints at Danish speech: measure one of the uploads
 			// that most often have it anyway, within tonight's budget.
+			// Exploring is the most speculative background measurement, so it
+			// waits for the Playback Shield before spending any budget.
+			if !a.waitForPlaybackShield(ctx, time.Time{}) {
+				result.Outcome, result.Reason = premeasureMissing, "Natjobbet blev afbrudt"
+				return result
+			}
 			if candidate, found := u.pickExploreCandidate(t, entries, tried); found && u.takeExplore() {
 				next, ok, explored = candidate, true, true
 			}
@@ -304,6 +310,10 @@ func (a *addon) premeasureOne(ctx context.Context, film premeasureFilm) (result 
 			// Ready but never measured (Media Manager's measuring was busy):
 			// asking Media Manager to prepare it again measures it; the
 			// file and the NZB are usually reused.
+			if !a.waitForPlaybackShield(ctx, time.Time{}) {
+				result.Outcome, result.Reason = premeasureMissing, "Natjobbet blev afbrudt"
+				return result
+			}
 			if raw, err = u.prepareUpstream(ctx, next.id); err == nil {
 				u.rememberReady(info, raw)
 			}
@@ -747,6 +757,12 @@ func premeasureMissingReason(entries []streamEntry, attempts []premeasureAttempt
 // premeasurePrepare prepares exactly this choice, like measuring a list does
 // (measureOne): never another release instead.
 func (u *usenetService) premeasurePrepare(ctx context.Context, id string) (string, error) {
+	if u.a != nil && !u.a.waitForPlaybackShield(ctx, time.Time{}) {
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
+		return "", context.Canceled
+	}
 	work, cancel := context.WithTimeout(ctx, prewarmTimeout)
 	defer cancel()
 	info := u.choice(id)
