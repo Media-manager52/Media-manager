@@ -190,7 +190,9 @@ func lintDuplicateRowNames(rows []lintedRow) []CatalogLintWarning {
 	for _, row := range rows {
 		// Use the name Nuvio shows inside the shelf: a row already named
 		// "Børnefilm · Populære" and one named "Populære" collide there.
-		name := strings.ToLower(strings.TrimSpace(effectiveCatalogRowName(row.library, row.row)))
+		// Internal whitespace runs collapse so names differing only in spacing
+		// ("Nye Film" vs "Nye  Film") are still one collision.
+		name := strings.ToLower(strings.Join(strings.Fields(effectiveCatalogRowName(row.library, row.row)), " "))
 		if name == "" {
 			continue
 		}

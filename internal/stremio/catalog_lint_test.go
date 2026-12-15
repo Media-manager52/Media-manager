@@ -276,3 +276,222 @@ func TestSaveCatalogConfigDoesNotBlockOnWarnings(t *testing.T) {
 		t.Fatalf("expected advisory overlap warning, got %+v", lint)
 	}
 }
+
+func TestCatalogLintZeroTitleRows(t *testing.T) {
+	config := `{"libraries":[{"id":"film","name":"Film","type":"movie","rows":[
+		{"id":"built-empty","name":"Bygget tom"},
+		{"id":"not-built","name":"Ikke i snapshot"},
+		{"id":"episodes","name":"Nye afsnit","episodes":"new"}]}]}`
+	snapshot := &catalogSnapshot{Catalogs: map[string][]catalogSnapshotItem{"built-empty": {}}}
+	report := lintCatalogReport([]byte(config), snapshot, false)
+	if len(report.Errors) != 0 || report.Rows != 3 {
+		t.Fatalf("errors = %v rows = %d", report.Errors, report.Rows)
+	}
+	empty := warningsByCode(report, lintCodeRowEmpty)
+	if len(empty) != 2 || empty[0].Rows[0].ID != "built-empty" || empty[1].Rows[0].ID != "not-built" {
+		t.Fatalf("empty = %+v", empty)
+	}
+	if tooFew := warningsByCode(report, lintCodeRowTooFew); len(tooFew) != 0 {
+		t.Fatalf("empty rows also warned too few: %+v", tooFew)
+	}
+	for _, warning := range empty {
+		if warning.Rows[0].ID == "episodes" {
+			t.Fatal("an episodes row with no items yet was called empty")
+		}
+	}
+}
+
+func TestCatalogLintMinimumRowSizeBoundary(t *testing.T) {
+	config := `{"libraries":[{"id":"film","name":"Film","type":"movie","rows":[
+		{"id":"exact","name":"Præcis fem"},
+		{"id":"one-less","name":"Fire"},
+		{"id":"limit-exact","name":"Fem vist","limit":5},
+		{"id":"limit-less","name":"Fire vist","limit":4}]}]}`
+	snapshot := &catalogSnapshot{Catalogs: map[string][]catalogSnapshotItem{
+		"exact":       itemsWith("exact", catalogLintMinTitles),
+		"one-less":    itemsWith("one", catalogLintMinTitles-1),
+		"limit-exact": itemsWith("limitexact", catalogLintMinTitles+5),
+		"limit-less":  itemsWith("limitless", catalogLintMinTitles+5),
+	}}
+	report := lintCatalogReport([]byte(config), snapshot, false)
+	if len(report.Errors) != 0 {
+		t.Fatalf("errors = %v", report.Errors)
+	}
+	tooFew := warningsByCode(report, lintCodeRowTooFew)
+	if len(tooFew) != 2 {
+		t.Fatalf("too-few warnings = %+v", tooFew)
+	}
+	if got := tooFew[0]; got.Rows[0].ID != "one-less" || got.Count != catalogLintMinTitles-1 || got.Limit != catalogLintMinTitles {
+		t.Fatalf("warning = %+v", got)
+	}
+	if got := tooFew[1]; got.Rows[0].ID != "limit-less" || got.Count != 4 || got.Limit != catalogLintMinTitles {
+		t.Fatalf("warning = %+v", got)
+	}
+	for _, warning := range tooFew {
+		if warning.Rows[0].ID == "exact" || warning.Rows[0].ID == "limit-exact" {
+			t.Fatalf("a row showing exactly the minimum was warned: %+v", warning)
+		}
+	}
+}
+
+func TestCatalogLintOverlapThresholdBoundary(t *testing.T) {
+	config := `{"libraries":[{"id":"film","name":"Film","type":"movie","rows":[
+		{"id":"a","name":"A"},{"id":"b","name":"B"}]}]}`
+	shared := itemsWith("tt", 6)
+	// 6 shared plus 2 unique in each row: union 10, exactly 60 %.
+	atThresholdA := append(append([]catalogSnapshotItem{}, shared...), itemsWith("a-unique", 2)...)
+	atThresholdB := append(append([]catalogSnapshotItem{}, shared...), itemsWith("b-unique", 2)...)
+	snapshot := &catalogSnapshot{Catalogs: map[string][]catalogSnapshotItem{"a": atThresholdA, "b": atThresholdB}}
+	report := lintCatalogReport([]byte(config), snapshot, false)
+	if overlaps := warningsByCode(report, lintCodeRowsOverlap); len(overlaps) != 0 {
+		t.Fatalf("60 %% overlap warned: %+v", overlaps)
+	}
+	// One fewer unique title in one row: 6 of 9 = 66 %.
+	overB := append(append([]catalogSnapshotItem{}, shared...), itemsWith("b-unique", 1)...)
+	snapshot = &catalogSnapshot{Catalogs: map[string][]catalogSnapshotItem{"a": atThresholdA, "b": overB}}
+	report = lintCatalogReport([]byte(config), snapshot, false)
+	overlaps := warningsByCode(report, lintCodeRowsOverlap)
+	if len(overlaps) != 1 || overlaps[0].Percent != 66 {
+		t.Fatalf("overlaps = %+v", overlaps)
+	}
+	if got := overlaps[0].Rows; len(got) != 2 || got[0].ID != "a" || got[1].ID != "b" {
+		t.Fatalf("affected rows = %+v", got)
+	}
+}
+
+func TestCatalogLintFlagsDuplicateRowNamesDifferingInCaseOrSpacing(t *testing.T) {
+	config := `{"libraries":[{"id":"film","name":"Film","type":"movie","rows":[
+		{"id":"a","name":"Nye film"},
+		{"id":"b","name":"NYE FILM"},
+		{"id":"c","name":" Nye  film "},
+		{"id":"d","name":"Nye\tfilm"},
+		{"id":"e","name":"Film · Nye film"},
+		{"id":"f","name":"Klassikere"}]}]}`
+	snapshot := &catalogSnapshot{Catalogs: map[string][]catalogSnapshotItem{
+		"a": itemsWith("a", 5), "b": itemsWith("b", 5), "c": itemsWith("c", 5),
+		"d": itemsWith("d", 5), "e": itemsWith("e", 5), "f": itemsWith("f", 5),
+	}}
+	report := lintCatalogReport([]byte(config), snapshot, false)
+	if len(report.Errors) != 0 {
+		t.Fatalf("errors = %v", report.Errors)
+	}
+	duplicates := warningsByCode(report, lintCodeDuplicateName)
+	if len(duplicates) != 1 || duplicates[0].Count != 5 || len(duplicates[0].Rows) != 5 {
+		t.Fatalf("duplicates = %+v", duplicates)
+	}
+	for i, wantID := range []string{"a", "b", "c", "d", "e"} {
+		if duplicates[0].Rows[i].ID != wantID {
+			t.Fatalf("duplicate rows = %+v", duplicates[0].Rows)
+		}
+	}
+}
+
+func TestCatalogLintDuplicateNamesAreScopedPerLibrary(t *testing.T) {
+	config := `{"libraries":[
+		{"id":"a","name":"Film","type":"movie","rows":[{"id":"a1","name":"Populære"},{"id":"a2","name":"Populære"}]},
+		{"id":"b","name":"Serier","type":"series","rows":[{"id":"b1","name":"Populære"},{"id":"b2","name":"Populære"}]},
+		{"id":"c","name":"Børnefilm","type":"movie","rows":[{"id":"c1","name":"Populære"}]}]}`
+	snapshot := &catalogSnapshot{Catalogs: map[string][]catalogSnapshotItem{
+		"a1": itemsWith("a1", 5), "a2": itemsWith("a2", 5), "b1": itemsWith("b1", 5),
+		"b2": itemsWith("b2", 5), "c1": itemsWith("c1", 5),
+	}}
+	report := lintCatalogReport([]byte(config), snapshot, false)
+	duplicates := warningsByCode(report, lintCodeDuplicateName)
+	if len(duplicates) != 2 {
+		t.Fatalf("duplicates = %+v", duplicates)
+	}
+	if duplicates[0].Rows[0].Library != "Film" || duplicates[1].Rows[0].Library != "Serier" {
+		t.Fatalf("duplicate libraries = %+v", duplicates)
+	}
+}
+
+func TestCatalogLintKidsAgeBoundaryAndUnknownAges(t *testing.T) {
+	config := `{"libraries":[{"id":"kids-film","name":"Børnefilm","type":"movie","match":{"max_age":6},"rows":[
+		{"id":"pop","name":"Populære"}]}]}`
+	snapshot := &catalogSnapshot{Catalogs: map[string][]catalogSnapshotItem{"pop": {
+		{ID: "tt1", Name: "Seks", Age: testAge(6)},
+		{ID: "tt2", Name: "Fem", Age: testAge(5)},
+		{ID: "tt3", Name: "Uden alder"},
+		{ID: "tt4", Name: "Syv", Age: testAge(7)},
+		{ID: "tt5", Name: "Otte", Age: testAge(8)},
+	}}}
+	report := lintCatalogReport([]byte(config), snapshot, true)
+	age := warningsByCode(report, lintCodeKidsAgeAbove)
+	if len(age) != 1 {
+		t.Fatalf("age warnings = %+v", age)
+	}
+	if got := age[0]; got.AgeLimit != 6 || got.Count != 2 || strings.Join(got.Titles, "|") != "Syv|Otte" {
+		t.Fatalf("age warning = %+v", got)
+	}
+	// Unknown ages alone are never treated as above the limit.
+	unknown := &catalogSnapshot{Catalogs: map[string][]catalogSnapshotItem{"pop": {
+		{ID: "tt1", Name: "En"}, {ID: "tt2", Name: "To"}, {ID: "tt3", Name: "Tre"},
+		{ID: "tt4", Name: "Fire"}, {ID: "tt5", Name: "Fem"},
+	}}}
+	if got := lintCatalogReport([]byte(config), unknown, true); len(warningsByCode(got, lintCodeKidsAgeAbove)) != 0 {
+		t.Fatalf("unknown ages flagged: %+v", got.Warnings)
+	}
+}
+
+func TestCatalogLintTalkSoapSignals(t *testing.T) {
+	config := `{"libraries":[{"id":"kids-serier","name":"Børneserier","type":"series","match":{"max_age":9},"rows":[{"id":"pop","name":"Populære"}]}]}`
+	snapshot := &catalogSnapshot{Catalogs: map[string][]catalogSnapshotItem{"pop": {
+		{ID: "tt1", Name: "MorgenTV", Genres: []string{" TALK-SHOW "}},
+		{ID: "tt2", Name: "Genvej", Genres: []string{"Soap Opera"}},
+		{ID: "tt3", Name: "Naboen", Genres: []string{"sæbeopera", "Drama"}},
+		// A talk-ish title without a talk/soap genre is not evidence of a talk show.
+		{ID: "tt4", Name: "The Tonight Show", Genres: []string{"Drama"}},
+		{ID: "tt5", Name: "En sæbeopera i provinsen"},
+		{ID: "tt6", Name: "Frost", Genres: []string{"Animation"}},
+	}}}
+	report := lintCatalogReport([]byte(config), snapshot, true)
+	leaks := warningsByCode(report, lintCodeKidsTalkSoap)
+	if len(leaks) != 1 || leaks[0].Count != 3 {
+		t.Fatalf("leaks = %+v", leaks)
+	}
+	if strings.Join(leaks[0].Titles, "|") != "MorgenTV|Genvej|Naboen" {
+		t.Fatalf("titles = %v", leaks[0].Titles)
+	}
+}
+
+func TestCatalogLintKidsTalkSoapSamplesAtMostThreeTitles(t *testing.T) {
+	config := `{"libraries":[{"id":"kids-serier","name":"Børneserier","type":"series","match":{"max_age":9},"rows":[{"id":"pop","name":"Populære"}]}]}`
+	items := make([]catalogSnapshotItem, 0, 5)
+	for i, name := range []string{"Et", "To", "Tre", "Fire"} {
+		items = append(items, catalogSnapshotItem{ID: fmt.Sprintf("tt%d", i), Name: name, Genres: []string{"Talk"}})
+	}
+	items = append(items, catalogSnapshotItem{ID: "tt9", Name: "Fem", Genres: []string{"Animation"}})
+	snapshot := &catalogSnapshot{Catalogs: map[string][]catalogSnapshotItem{"pop": items}}
+	report := lintCatalogReport([]byte(config), snapshot, true)
+	leaks := warningsByCode(report, lintCodeKidsTalkSoap)
+	if len(leaks) != 1 || leaks[0].Count != 4 || len(leaks[0].Titles) != catalogLintTitleSamples {
+		t.Fatalf("leaks = %+v", leaks)
+	}
+}
+
+func TestCatalogLintManyLibraries(t *testing.T) {
+	libraryConfigs := make([]string, 0, 12)
+	catalogs := map[string][]catalogSnapshotItem{}
+	for i := 0; i < 12; i++ {
+		kind := "movie"
+		if i%2 == 1 {
+			kind = "series"
+		}
+		libraryID := fmt.Sprintf("lib%d", i)
+		rowA := fmt.Sprintf("%s-a", libraryID)
+		rowB := fmt.Sprintf("%s-b", libraryID)
+		libraryConfigs = append(libraryConfigs, fmt.Sprintf(
+			`{"id":%q,"name":"Bibliotek %d","type":%q,"rows":[{"id":%q,"name":"Populære"},{"id":%q,"name":"Nye"}]}`,
+			libraryID, i, kind, rowA, rowB))
+		catalogs[rowA] = itemsWith(rowA, 6)
+		catalogs[rowB] = itemsWith(rowB, 6)
+	}
+	config := `{"libraries":[` + strings.Join(libraryConfigs, ",") + `]}`
+	report := lintCatalogReport([]byte(config), &catalogSnapshot{Catalogs: catalogs}, false)
+	if len(report.Errors) != 0 || report.Rows != 24 {
+		t.Fatalf("errors = %v rows = %d", report.Errors, report.Rows)
+	}
+	if len(report.Warnings) != 0 {
+		t.Fatalf("warnings = %+v", report.Warnings)
+	}
+}
