@@ -5,6 +5,7 @@ import (
 	"os"
 	"regexp"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -41,12 +42,85 @@ type ReasonCount struct {
 }
 
 type MissingTitle struct {
-	IMDb    string `json:"imdb"`
-	Name    string `json:"name"`
-	Kind    string `json:"kind"`
-	Season  int    `json:"season,omitempty"`
-	Episode int    `json:"episode,omitempty"`
-	Reason  string `json:"reason"`
+	IMDb        string               `json:"imdb"`
+	Name        string               `json:"name"`
+	Kind        string               `json:"kind"`
+	Season      int                  `json:"season,omitempty"`
+	Episode     int                  `json:"episode,omitempty"`
+	Reason      string               `json:"reason"`
+	Explanation ReadinessExplanation `json:"explanation"`
+}
+
+// ReadinessExplanation is the owner-facing answer to "why is this title not
+// ready yet?". It is derived from recorded data only and never changes what is
+// measured or when.
+type ReadinessExplanation struct {
+	State    string `json:"state"`
+	Sentence string `json:"sentence"`
+	Severity string `json:"severity"`
+}
+
+// ReadinessState names one reason a title is not ready yet.
+type ReadinessState string
+
+const (
+	ReadinessReady             ReadinessState = "ready"
+	ReadinessNotMeasured       ReadinessState = "not_measured"
+	ReadinessNoDanishAudio     ReadinessState = "no_danish_audio"
+	ReadinessNoDanishSubtitles ReadinessState = "no_danish_subtitles"
+	ReadinessIndexerLimit      ReadinessState = "indexer_limit"
+	ReadinessReleaseFailed     ReadinessState = "release_failed"
+	ReadinessWaitingNightRun   ReadinessState = "waiting_for_night_run"
+	ReadinessShieldPaused      ReadinessState = "shield_paused"
+)
+
+const readinessUnknownState = "unknown"
+
+var readinessExplanations = map[ReadinessState]ReadinessExplanation{
+	ReadinessReady:             {State: string(ReadinessReady), Sentence: "Klar til afspilning med det samme.", Severity: "good"},
+	ReadinessNotMeasured:       {State: string(ReadinessNotMeasured), Sentence: "Titlen er ikke målt endnu.", Severity: "neutral"},
+	ReadinessNoDanishAudio:     {State: string(ReadinessNoDanishAudio), Sentence: "Ingen udgave har dansk tale ifølge målingen.", Severity: "warn"},
+	ReadinessNoDanishSubtitles: {State: string(ReadinessNoDanishSubtitles), Sentence: "Ingen udgave har danske undertekster ifølge målingen.", Severity: "warn"},
+	ReadinessIndexerLimit:      {State: string(ReadinessIndexerLimit), Sentence: "Indexerens kvote er opbrugt lige nu.", Severity: "warn"},
+	ReadinessReleaseFailed:     {State: string(ReadinessReleaseFailed), Sentence: "Udgivelsen kunne ikke starte.", Severity: "bad"},
+	ReadinessWaitingNightRun:   {State: string(ReadinessWaitingNightRun), Sentence: "Venter på nattens kørsel.", Severity: "neutral"},
+	ReadinessShieldPaused:      {State: string(ReadinessShieldPaused), Sentence: "Afspilningsskjoldet holder klargøringen tilbage, fordi nogen ser noget lige nu.", Severity: "info"},
+}
+
+var readinessUnknownExplanation = ReadinessExplanation{State: readinessUnknownState, Sentence: "Klargøres.", Severity: "neutral"}
+
+// ExplainReadiness maps a readiness state to exactly one plain Danish sentence
+// and a severity. Unknown states get the neutral "Klargøres." sentence; the
+// result never has an empty sentence or the raw state as its text.
+func ExplainReadiness(state ReadinessState) ReadinessExplanation {
+	if explanation, ok := readinessExplanations[state]; ok {
+		return explanation
+	}
+	return readinessUnknownExplanation
+}
+
+// missingTitleState reads the premeasure report's own reason text to pick a
+// readiness state. It only reads; scheduling and job logic are untouched.
+func missingTitleState(reason string) ReadinessState {
+	normalized := strings.ToLower(strings.TrimSpace(reason))
+	switch {
+	case normalized == "" || strings.Contains(normalized, "ikke målt"):
+		return ReadinessNotMeasured
+	case strings.Contains(normalized, "dansk tale"):
+		return ReadinessNoDanishAudio
+	case strings.Contains(normalized, "danske undertekster") || strings.Contains(normalized, "dansk undertekst"):
+		return ReadinessNoDanishSubtitles
+	case strings.Contains(normalized, "kvote") || strings.Contains(normalized, "grænse"):
+		return ReadinessIndexerLimit
+	case strings.Contains(normalized, "kunne ikke starte"):
+		return ReadinessReleaseFailed
+	case strings.Contains(normalized, "nattens kørsel"):
+		return ReadinessWaitingNightRun
+	case strings.Contains(normalized, "ser noget") || strings.Contains(normalized, "klargøringen venter"):
+		return ReadinessShieldPaused
+	default:
+		return ReadinessState(readinessUnknownState)
+	}
 }
 
 // SearchReport is one recent search for a title, per indexer.
@@ -137,7 +211,10 @@ func readPremeasureSummary(path string) *PremeasureSummary {
 						kind = "series"
 					}
 				}
-				summary.MissingTitles = append(summary.MissingTitles, MissingTitle{IMDb: film.IMDb, Name: film.Name, Kind: kind, Season: film.Season, Episode: film.Episode, Reason: film.Reason})
+				summary.MissingTitles = append(summary.MissingTitles, MissingTitle{
+					IMDb: film.IMDb, Name: film.Name, Kind: kind, Season: film.Season, Episode: film.Episode, Reason: film.Reason,
+					Explanation: ExplainReadiness(missingTitleState(film.Reason)),
+				})
 			}
 		}
 	}

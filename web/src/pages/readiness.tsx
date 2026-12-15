@@ -2,10 +2,11 @@ import { useMutation, useQuery } from "@tanstack/react-query"
 import { Gauge, Shield } from "lucide-react"
 import { useState } from "react"
 
-import { loadIndexerROI, loadMeasurementInsights, loadReadiness, retryPremeasure, type APIIndexerROIRow, type APIMissingTitle, type APIReadiness } from "@/api/client"
-import { Badge, Button, Card, CardHeader, Empty, ErrorBox, ListSkeleton, PageHeader, Segmented } from "@/components/ui"
+import { loadIndexerROI, loadMeasurementInsights, loadReadiness, retryPremeasure, type APIIndexerROIRow, type APIReadiness } from "@/api/client"
+import { Badge, Button, Card, CardHeader, Dot, Empty, ErrorBox, ListSkeleton, PageHeader, Segmented } from "@/components/ui"
 import { formatDateTime, formatNumber, formatRelative } from "@/format"
 import { errorMessage, indexerROIAmbiguousNameHint, indexerROIVerdictLabel, indexerROIVerdictTone, nameHintLabel, premeasureRetryResultText } from "@/i18n"
+import type { ExplainedMissingTitle } from "@/lib/readiness"
 
 const profileNames: Record<string, string> = { main: "Voksen", kids: "Børn og Unge" }
 
@@ -46,7 +47,7 @@ function Coverage({ label, part, whole, detail }: { label: string; part: number;
   )
 }
 
-function MissingTitleRow({ profile, title }: { profile: string; title: APIMissingTitle }) {
+function MissingTitleRow({ profile, title }: { profile: string; title: ExplainedMissingTitle }) {
   const retry = useMutation({
     mutationFn: () => retryPremeasure({ profile, imdb: title.imdb, kind: title.kind ?? "movie", season: title.season, episode: title.episode }),
   })
@@ -56,6 +57,12 @@ function MissingTitleRow({ profile, title }: { profile: string; title: APIMissin
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="font-medium">{title.name}</div>
+          {title.explanation ? (
+            <p className="mt-0.5 flex items-start gap-1.5 text-text-2">
+              <Dot tone={title.explanation.severity} />
+              <span>{title.explanation.sentence}</span>
+            </p>
+          ) : null}
           <div className="text-text-3">{title.reason}</div>
         </div>
         <Button variant="secondary" busy={retry.isPending} onClick={() => retry.mutate()}>Prøv igen</Button>

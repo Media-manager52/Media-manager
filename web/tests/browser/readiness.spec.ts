@@ -167,3 +167,25 @@ test("Klargøring retries one missing title and shows the result in Danish", asy
   await movieRow.getByRole("button", { name: "Prøv igen" }).click()
   await expect(movieRow).toContainText("En klargøring kører allerede. Vent lidt, og prøv igen.")
 })
+
+test("Klargøring shows the backend readiness sentence inside a missing title row", async ({ page }) => {
+  await mockApi(page)
+  const now = new Date().toISOString()
+  await page.route("**/api/v1/system/streaming", (route) => route.fulfill({ json: { data: [
+    { profile: "main", premeasure: {
+      started: now, finished: now, running: false, total: 4, covered: 2, from_library: 0, missing: 1, covered_tonight: 0,
+      first_screen: { films: 2, covered: 2 },
+      missing_reasons: [{ reason: "Ingen af de N udgaver tyder på dansk tale (hverken navn eller indexer)", count: 1 }],
+      missing_titles: [{
+        imdb: "tt1", name: "Sjælden film", kind: "movie",
+        reason: "Ingen af de 4 udgaver tyder på dansk tale (hverken navn eller indexer)",
+        explanation: { state: "no_danish_audio", sentence: "Ingen udgave har dansk tale ifølge målingen.", severity: "warn" },
+      }],
+    }, searches: [] },
+  ] } }))
+  await page.goto("/klargoering")
+  await page.getByText(/Se manglende film/).click()
+  const row = page.locator("li").filter({ hasText: "Sjælden film" })
+  await expect(row).toBeVisible()
+  await expect(row).toContainText("Ingen udgave har dansk tale ifølge målingen.")
+})

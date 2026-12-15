@@ -4346,6 +4346,9 @@
           "episode": {
             "type": "integer"
           },
+          "explanation": {
+            "$ref": "#/components/schemas/Stremio_ReadinessExplanation"
+          },
           "imdb": {
             "type": "string"
           },
@@ -4617,6 +4620,20 @@
             "type": "boolean"
           },
           "premeasure_at": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Stremio_ReadinessExplanation": {
+        "properties": {
+          "sentence": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "state": {
             "type": "string"
           }
         },

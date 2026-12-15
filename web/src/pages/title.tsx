@@ -3,7 +3,7 @@ import { ChevronDown, RefreshCw } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
 import { Link, useParams } from "react-router"
 
-import { isNotFound, loadMediaDetail, refreshMediaMetadata, type APIManagedFile, type APIMediaDetail, type APIMediaSeason, type APIWorkflow } from "@/api/client"
+import { isNotFound, loadMediaDetail, loadReadiness, refreshMediaMetadata, type APIManagedFile, type APIMediaDetail, type APIMediaSeason, type APIWorkflow } from "@/api/client"
 import { ReplaceFile } from "@/components/replace-file"
 import { useToast } from "@/components/toast"
 import { Badge, Button, Card, CardHeader, cx, Dot, Empty, ErrorBox, Progress, ShowMore, Skeleton } from "@/components/ui"
@@ -15,6 +15,7 @@ import { attentionLabel, errorMessage, stateLabel, stateTone, translateDetail, w
 import { fileLabel, shortLanguages } from "@/lib/file-label"
 import { fileQuality } from "@/lib/file-quality"
 import { describeVariant, workflowHref } from "@/lib/links"
+import { readinessExplanationForTitle } from "@/lib/readiness"
 import { episodeStatus, rollupSeriesSeasons, type EpisodeStatus, type SeriesSeasonRollup } from "@/lib/series-variants"
 import { useShowMore } from "@/lib/show-more"
 import type { Tone } from "@/lib/tone"
@@ -43,6 +44,7 @@ function TitleView({ detail }: { detail: APIMediaDetail }) {
       </div>
       <TitleAbout media={media} overview={meta?.overview ? <Overview text={meta.overview} /> : undefined} />
       <CastRow credits={meta?.credits} />
+      <ReadinessNote media={media} files={files} />
       {media.kind === "movie" ? <MovieStatus workflows={workflows} files={files} /> : <SeriesSeasons seasons={seasons} workflows={workflows} files={files} />}
       <FilesCard files={files} />
     </>
@@ -73,6 +75,27 @@ function RefreshMetadata({ mediaId }: { mediaId: string }) {
     onError: (error) => toast("bad", errorMessage(error)),
   })
   return <Button variant="secondary" busy={mutation.isPending} onClick={() => mutation.mutate()} className="h-10 text-xs sm:h-8"><RefreshCw aria-hidden className="size-3.5" />Opdatér oplysninger</Button>
+}
+
+/** The backend's one-sentence explanation of why this title has no ready file yet. */
+function ReadinessNote({ media, files }: { media: APIMediaDetail["media"]; files: APIManagedFile[] }) {
+  const hasCurrent = files.some((file) => file.state === "current" && file.plex_confirmed)
+  const readiness = useQuery({ queryKey: ["readiness"], queryFn: ({ signal }) => loadReadiness(signal), enabled: !hasCurrent, staleTime: 60_000 })
+  if (hasCurrent) return null
+  const imdb = media.identities?.find((identity) => identity.namespace === "imdb")?.value
+  const explanation = readinessExplanationForTitle(readiness.data, { kind: media.kind, title: media.title, imdb })
+  if (!explanation) return null
+  return (
+    <Card className="mb-6">
+      <div className="flex items-start gap-3 px-5 py-4">
+        <Dot tone={explanation.severity} />
+        <div>
+          <div className="text-sm font-semibold">Hvorfor der ikke er en klar fil endnu</div>
+          <p className="mt-0.5 text-sm text-text-2">{explanation.sentence}</p>
+        </div>
+      </div>
+    </Card>
+  )
 }
 
 function MovieStatus({ workflows, files }: { workflows: APIWorkflow[]; files: APIManagedFile[] }) {

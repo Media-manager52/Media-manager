@@ -5086,6 +5086,7 @@ export interface components {
         };
         Stremio_MissingTitle: {
             episode?: number;
+            explanation?: components["schemas"]["Stremio_ReadinessExplanation"];
             imdb?: string;
             kind?: string;
             name?: string;
@@ -5182,6 +5183,11 @@ export interface components {
         Stremio_ProfileLiveSettings: {
             measure_on_open?: boolean;
             premeasure_at?: string;
+        };
+        Stremio_ReadinessExplanation: {
+            sentence?: string;
+            severity?: string;
+            state?: string;
         };
         Stremio_ReasonCount: {
             count?: number;
