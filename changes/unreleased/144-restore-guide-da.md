@@ -1,0 +1,1 @@
+- Guide in Danish: how to go back to the previous version or restore a backup

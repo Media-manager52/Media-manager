@@ -145,4 +145,6 @@ udgivelser**.
 
 ## Se også
 
+- Skal du tilbage til den forrige version eller gendanne databasen? Se [Tilbage til forrige version og gendan database](operations/rollback-da.md).
+
 Den samlede dokumentation findes i [dokumentationsoversigten](README.md).
