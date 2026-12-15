@@ -1,4 +1,4 @@
-import { createElement, Fragment, type ReactElement } from "react"
+import { createElement, Fragment, type ReactElement, type ReactNode } from "react"
 import { MemoryRouter } from "react-router"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
@@ -13,6 +13,28 @@ function mountBoundary(children: unknown, resetKey?: string) {
     boundary.state = { ...boundary.state, ...(next as Partial<typeof boundary.state>) }
   }) as typeof boundary.setState
   return boundary
+}
+
+function renderInRouter(element: ReactNode): string {
+  return renderToStaticMarkup(createElement(MemoryRouter, null, element))
+}
+
+/**
+ * Stands in for React's error boundary lifecycle while rendering to a string:
+ * when a child throws during render the boundary records the failure and is
+ * rendered again, exactly as React does after catching.
+ */
+function renderBoundary(boundary: PageBoundary): { html: string; crashed: unknown } {
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {})
+  try {
+    return { html: renderInRouter(boundary.render() as ReactNode), crashed: undefined }
+  } catch (error) {
+    boundary.state = { ...boundary.state, ...PageBoundary.getDerivedStateFromError() }
+    boundary.componentDidCatch(error)
+    return { html: renderInRouter(boundary.render() as ReactNode), crashed: error }
+  } finally {
+    logged.mockRestore()
+  }
 }
 
 describe("PageBoundary", () => {
@@ -65,6 +87,112 @@ describe("PageBoundary", () => {
       expect(line).not.toContain(secret)
     }
     expect(line).toContain("[redacted]")
+  })
+})
+
+describe("PageBoundary around a crashing page", () => {
+  function CrashingPage(): ReactElement {
+    throw new Error("render failed")
+  }
+
+  it("shows the Danish fallback instead of a blank page when a page throws while rendering", () => {
+    const boundary = mountBoundary(createElement(CrashingPage))
+    const { html, crashed } = renderBoundary(boundary)
+    expect(crashed).toBeInstanceOf(Error)
+    expect(html).not.toBe("")
+    expect(html).toContain("Noget gik galt")
+  })
+
+  it("re-renders the page on retry and succeeds once the page stops throwing", () => {
+    let broken = true
+    function FlakyPage(): ReactElement {
+      if (broken) throw new Error("render failed")
+      return createElement("h1", null, "Bibliotek")
+    }
+    const boundary = mountBoundary(createElement(FlakyPage))
+    const first = renderBoundary(boundary)
+    expect(first.crashed).toBeInstanceOf(Error)
+    expect(first.html).not.toContain("Bibliotek")
+
+    broken = false
+    const fallback = boundary.render() as ReactElement<{ onRetry: () => void }>
+    fallback.props.onRetry()
+
+    const second = renderBoundary(boundary)
+    expect(second.crashed).toBeUndefined()
+    expect(second.html).toContain("Bibliotek")
+    expect(second.html).not.toContain("Noget gik galt")
+  })
+
+  it("keeps the page crash inside the page area so the navigation around it stays usable", () => {
+    const boundary = mountBoundary(createElement(CrashingPage))
+    renderBoundary(boundary)
+    const html = renderInRouter(
+      createElement(
+        "div",
+        null,
+        createElement(
+          "nav",
+          { "aria-label": "Hovedmenu" },
+          createElement("a", { href: "/system" }, "System"),
+        ),
+        createElement("main", null, boundary.render() as ReactNode),
+      ),
+    )
+    expect(html).toContain('href="/system"')
+    expect(html).toContain("Hovedmenu")
+    expect(html).toContain("Noget gik galt")
+    expect(html.indexOf("Hovedmenu")).toBeLessThan(html.indexOf("Noget gik galt"))
+  })
+
+  it("never shows the raw error message or stack trace to the owner", () => {
+    const withStack = Object.assign(new Error("Cannot read properties of undefined (reading 'entries')"), {
+      stack: "Error: Cannot read properties of undefined (reading 'entries')\n    at FejlPage (web/src/pages/errors.tsx:42:17)",
+    })
+    const thrownValues: unknown[] = [
+      withStack,
+      "TypeError: boom at https://alice:hunter2@media.example.test/api?token=secret-value",
+    ]
+    const leaks = [
+      "Cannot read properties",
+      "reading 'entries'",
+      "errors.tsx",
+      "at FejlPage",
+      "hunter2",
+      "secret-value",
+      "TypeError: boom",
+    ]
+    for (const thrown of thrownValues) {
+      const boundary = mountBoundary(createElement(() => { throw thrown }))
+      const { html, crashed } = renderBoundary(boundary)
+      expect(crashed).toBeDefined()
+      expect(html).toContain("Noget gik galt")
+      for (const leak of leaks) expect(html).not.toContain(leak)
+      expect(html).not.toMatch(/\bat \S+:\d+:\d+/)
+    }
+  })
+
+  it("announces the fallback to screen readers and offers a keyboard-focusable retry button", () => {
+    const boundary = mountBoundary(createElement(CrashingPage))
+    const { html } = renderBoundary(boundary)
+
+    // Announced: the card is either an alert or a live region.
+    const announced = html.includes('role="alert"')
+      || html.includes('aria-live="assertive"')
+      || html.includes('aria-live="polite"')
+    expect(announced).toBe(true)
+
+    const start = html.indexOf("<button")
+    const button = html.slice(start, html.indexOf("</button>") + "</button>".length)
+    const openingTag = button.slice(0, button.indexOf(">") + 1)
+    // Split the opening tag on spaces: real attributes stay whole, and the
+    // Tailwind class value contributes tokens like `disabled:cursor-not-allowed`.
+    const attributes = openingTag.slice("<button".length, -1).split(" ").filter((token) => token.trim() !== "")
+    expect(button).toContain("Prøv igen")
+    // A real `disabled` attribute, not the `disabled:` Tailwind variant in class.
+    expect(attributes.some((token) => token === "disabled" || token.startsWith("disabled="))).toBe(false)
+    expect(attributes).not.toContain('tabindex="-1"')
+    expect(attributes).not.toContain('aria-hidden="true"')
   })
 })
 
