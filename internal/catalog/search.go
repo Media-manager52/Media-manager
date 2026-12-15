@@ -23,6 +23,20 @@ type SearchCandidate struct {
 	Names []string
 }
 
+// MatchesSearch reports whether query finds the candidate's title, original
+// title, alias or exact year. Case, accents and punctuation are ignored, so
+// "Spider Man" finds "Spider-Man" and a filename's words find its library
+// title. Unlike RankSearch it accepts a one-character query and keeps the
+// caller's own sort order.
+func MatchesSearch(candidate SearchCandidate, query string) bool {
+	needle := foldTitle(strings.TrimSpace(query))
+	if needle == "" {
+		return false
+	}
+	matched, _ := matchCandidate(candidate, needle)
+	return matched
+}
+
 // RankSearch returns up to limit titles matching query, the way the website's
 // search field always matched: a name contains the query (case and accents
 // ignored) or the year equals it. Titles with a name that starts with the
@@ -38,19 +52,7 @@ func RankSearch(candidates []SearchCandidate, query string, limit int) []uuid.UU
 	}
 	hits := []hit{}
 	for _, candidate := range candidates {
-		matched, starts := false, false
-		for _, name := range append([]string{candidate.Title}, candidate.Names...) {
-			folded := foldTitle(name)
-			if strings.Contains(folded, needle) {
-				matched = true
-				if strings.HasPrefix(folded, needle) {
-					starts = true
-				}
-			}
-		}
-		if !matched && candidate.Year != nil && strconv.Itoa(int(*candidate.Year)) == needle {
-			matched = true
-		}
+		matched, starts := matchCandidate(candidate, needle)
 		if matched {
 			hits = append(hits, hit{candidate: candidate, starts: starts})
 		}
@@ -72,12 +74,44 @@ func RankSearch(candidates []SearchCandidate, query string, limit int) []uuid.UU
 	return ids
 }
 
-// foldTitle lowercases and removes accents ("Amélie" -> "amelie"); Danish
-// letters such as æ, ø and å stay as they are.
+func matchCandidate(candidate SearchCandidate, needle string) (matched, starts bool) {
+	for _, name := range append([]string{candidate.Title}, candidate.Names...) {
+		folded := foldTitle(name)
+		if strings.Contains(folded, needle) {
+			matched = true
+			if strings.HasPrefix(folded, needle) {
+				starts = true
+			}
+		}
+	}
+	if !matched && candidate.Year != nil && strconv.Itoa(int(*candidate.Year)) == needle {
+		matched = true
+	}
+	return matched, starts
+}
+
+// foldTitle lowercases, removes accents ("Amélie" -> "amelie") and turns
+// punctuation and runs of whitespace into single spaces, so words are
+// compared without their punctuation. Danish letters such as æ, ø and å stay
+// as they are.
 func foldTitle(value string) string {
 	folded, _, err := transform.String(transform.Chain(norm.NFD, runes.Remove(runes.In(unicode.Mn)), norm.NFC), strings.ToLower(value))
 	if err != nil {
-		return strings.ToLower(value)
+		folded = strings.ToLower(value)
 	}
-	return folded
+	var result strings.Builder
+	result.Grow(len(folded))
+	pendingSpace := false
+	for _, letter := range folded {
+		if unicode.IsLetter(letter) || unicode.IsDigit(letter) {
+			if pendingSpace && result.Len() > 0 {
+				result.WriteByte(' ')
+			}
+			result.WriteRune(letter)
+			pendingSpace = false
+			continue
+		}
+		pendingSpace = true
+	}
+	return result.String()
 }

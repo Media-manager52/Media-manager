@@ -76,7 +76,7 @@ var apiTags = [][2]string{
 	{"workflows", "One acquisition unit (movie, season or episode): state, search and recovery actions."},
 	{"requests", "Seerr requests and their Media Manager lifecycle."},
 	{"releases", "Observed release candidates, verification results and the blocklist."},
-	{"library", "Published files, collections and the recycle bin."},
+	{"library", "Library titles and their status, published files, collections and the recycle bin."},
 	{"adoption", "Importing files that already exist on disk."},
 	{"discovery", "Metadata search for new titles, request sources and import lists."},
 	{"settings", "Integrations, indexer credentials and budgets, library roots, quality profiles, notifications."},

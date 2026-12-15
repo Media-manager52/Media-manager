@@ -20,7 +20,10 @@ test("a saved connection test stays visible and says when", async ({ page }) => 
 test("the library says when status was checked and can check again", async ({ page }) => {
   await mockApi(page)
   let requests = 0
-  await page.route("**/api/v1/media/status*", (route) => { requests++; return route.fulfill({ json: { data: [] } }) })
+  await page.route("**/api/v1/library*", (route) => {
+    requests++
+    return route.fulfill({ json: { data: { items: [], total: 0, limit: 120, offset: 0, unknown: 0, folders: [], kind_counts: { all: 0, movies: 0, series: 0 }, status_counts: { all: 0, missing: 0, attention: 0, not_fetched: 0 } } } })
+  })
   await page.goto("/bibliotek")
   await expect(page.getByText(/^Status kontrolleret /)).toBeVisible()
   const before = requests

@@ -49,3 +49,26 @@ func TestRankSearchMatchesLikeTheWebsiteAndPutsPrefixesFirst(t *testing.T) {
 		t.Fatal("limit")
 	}
 }
+
+func TestSearchIgnoresPunctuationAndMatchesOneCharacter(t *testing.T) {
+	id := uuid.NewV7()
+	candidates := []SearchCandidate{
+		{ID: id, Title: "Spider-Man"},
+		{ID: uuid.NewV7(), Title: "Flammen & Citronen"},
+	}
+	if got := RankSearch(candidates, "spider man", 10); len(got) != 1 || got[0] != id {
+		t.Fatalf("punctuation between words: %v", got)
+	}
+	if got := RankSearch(candidates, "flammen citronen", 10); len(got) != 1 || got[0] != candidates[1].ID {
+		t.Fatalf("words without & must find the title: %v", got)
+	}
+	if got := RankSearch(candidates, "...", 10); got != nil {
+		t.Fatalf("punctuation-only query matched: %v", got)
+	}
+	if !MatchesSearch(candidates[0], "s") {
+		t.Fatal("one-character search must match")
+	}
+	if MatchesSearch(candidates[0], "   ") {
+		t.Fatal("blank search must not match")
+	}
+}

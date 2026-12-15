@@ -77,10 +77,6 @@ test("a search with no match offers to add it as a new title", async ({ page }) 
 
 test("the library sorts by newest file and filters by folder", async ({ page }) => {
   await mockApi(page)
-  await page.route("**/api/v1/media/status", (route) => route.fulfill({ json: { data: [
-    { media_id: ids.movie, in_plex: true, missing: 0, attention: false, root_ids: [ids.root], added_at: "2026-11-01T10:00:00Z" },
-    { media_id: ids.series, in_plex: true, missing: 0, attention: false, root_ids: [], added_at: "2026-11-02T10:00:00Z" },
-  ] } }))
   await page.goto("/bibliotek")
   const titles = page.locator(`main a[href^="/bibliotek/"]:not([href="/bibliotek/mangler"])`)
   await expect(titles).toHaveCount(2)
@@ -97,10 +93,44 @@ test("the library sorts by newest file and filters by folder", async ({ page }) 
 
 test("a folder filter never shows titles when the status is unknown", async ({ page }) => {
   await mockApi(page)
-  await page.route("**/api/v1/media/status", (route) => route.fulfill({ status: 500, json: { error: { code: "internal", message: "down" } } }))
+  await page.route("**/api/v1/library*", (route) => route.fulfill({ status: 500, json: { error: { code: "internal", message: "down" } } }))
   await page.goto(`/bibliotek?mappe=${ids.root}`)
   await expect(page.getByText("kræver titlernes status")).toBeVisible()
   await expect(page.locator(`main a[href^="/bibliotek/"]:not([href="/bibliotek/mangler"])`)).toHaveCount(0)
+})
+
+test("the library asks the server for one page and a search at a time", async ({ page }) => {
+  await mockApi(page)
+  const libraryQueries: URLSearchParams[] = []
+  const catalogPages: string[] = []
+  page.on("request", (request) => {
+    const url = new URL(request.url())
+    if (url.pathname === "/api/v1/media" && url.searchParams.get("limit") === "200") catalogPages.push(url.search)
+  })
+  await page.route("**/api/v1/library*", (route) => {
+    const params = new URL(route.request().url()).searchParams
+    libraryQueries.push(params)
+    const entity = (index: number) => ({ id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`, kind: "movie", title: `Testfilm ${index}`, year: 2024, identities: [], status: { media_id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`, in_plex: true, missing: 0, attention: false, root_ids: [] } })
+    const q = params.get("q")
+    const items = q === "særlig" ? [{ ...entity(999), title: "Særlig film" }] : params.get("offset") === "120" ? [entity(121)] : Array.from({ length: 120 }, (_, index) => entity(index + 1))
+    const total = q === "særlig" ? 1 : 121
+    return route.fulfill({ json: { data: { items, total, limit: 120, offset: Number(params.get("offset") ?? 0), unknown: 0, folders: [], kind_counts: { all: total, movies: total, series: 0 }, status_counts: { all: total, missing: 0, attention: 0, not_fetched: 0 } } } })
+  })
+  await page.goto("/bibliotek")
+  await expect(page.getByRole("link", { name: /Testfilm 1\b/ })).toBeVisible()
+  expect(catalogPages).toEqual([])
+  expect(libraryQueries[0].get("limit")).toBe("120")
+  expect(libraryQueries[0].get("sort")).toBe("title")
+  expect(libraryQueries[0].get("offset")).toBeNull()
+  await page.getByRole("button", { name: /Vis flere \(1 tilbage\)/ }).click()
+  await expect(page.getByRole("link", { name: /Testfilm 121\b/ })).toBeVisible()
+  expect(libraryQueries.at(-1)?.get("offset")).toBe("120")
+  await page.getByRole("searchbox", { name: "Søg i biblioteket" }).fill("særlig")
+  await expect(page.getByRole("link", { name: /Særlig film/ })).toBeVisible()
+  expect(libraryQueries.at(-1)?.get("q")).toBe("særlig")
+  expect(libraryQueries.at(-1)?.get("offset")).toBeNull()
+  await page.getByRole("radiogroup", { name: "Status" }).getByRole("radio", { name: /Kræver handling/ }).click()
+  await expect.poll(() => libraryQueries.at(-1)?.get("status")).toBe("attention")
 })
 
 const second = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"

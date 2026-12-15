@@ -102,7 +102,7 @@ export type APIDiscoverySearchPage = { page: number; totalPages: number; totalRe
 export type APIDiscoverySeason = { number: number; episodes: Array<{ number: number; provider_id: string; title: string; air_date: string }> }
 export type APIDiscoveryDetail = { kind: "movie" | "series"; title: string; year?: number; identities: APIIdentity[]; tmdb_id: number; metadata?: APIMediaMetadata; enrichment_state: "tmdb_via_seerr" | "direct_provider_enriched"; provider_states: Record<string, string>; season?: APIDiscoverySeason }
 export type APIReleaseBlock = { id: string; scope: "native_release" | "pack_release"; indexer_instance_id?: string; indexer_name?: string; media_id?: string; media_title?: string; variant?: string; native_key?: string; release_title: string; reason: string; expires_at?: string; created_at: string; created_by: string }
-export type APIAdoptionItem = { id: string; batch_id: string; original_relative: string; proposed_relative?: string; media_id?: string; root_id?: string; quality_profile_id?: string; variant?: string; monitoring_enabled?: boolean; search_immediately?: boolean; recognized_companions: string[]; unknown_companions: string[]; review_state: "pending" | "approved" | "rejected" | "needs_attention"; execution_state: string }
+export type APIAdoptionItem = { id: string; batch_id: string; original_relative: string; proposed_relative?: string; media_id?: string; media_title?: string; media_year?: number; root_id?: string; quality_profile_id?: string; variant?: string; monitoring_enabled?: boolean; search_immediately?: boolean; recognized_companions: string[]; unknown_companions: string[]; review_state: "pending" | "approved" | "rejected" | "needs_attention"; execution_state: string }
 export type APIAdoptionBatch = { id: string; source_root: string; media_kind: "movie" | "series"; default_root_id: string; default_quality_profile_id: string; monitoring_enabled: boolean; search_immediately: boolean; replacement_search_authorized: boolean; state: string; created_at: string; approved_at?: string; completed_at?: string; pending_items: number; approved_items: number; rejected_items: number; attention_items: number; items?: APIAdoptionItem[] }
 export type APICollection = { id: string; name: string; description: string; created_at: string; updated_at: string; members: APIMedia[] }
 export type APICalendarEntry = { media_id: string; media_kind: "movie" | "series"; media_title: string; poster_url?: string; backdrop_url?: string; workflow_id: string; variant: string; season: number; episode: number; episode_title?: string; air_date: string; monitored: boolean; workflow_state: string }
@@ -180,37 +180,65 @@ async function requestPage<T>(path: string, limit: number, offset: number, signa
   return { items, limit, offset, hasMore: items.length >= limit }
 }
 
-const catalogPageSize = 200
-const catalogMaxPages = 50
-
-async function loadCatalogMediaPage(signal?: AbortSignal): Promise<{ items: APIMedia[]; truncated: boolean }> {
-  const catalog: APIMedia[] = []
-  for (let page = 0; page < catalogMaxPages; page += 1) {
-    const offset = page * catalogPageSize
-    const batch = await requestJSON<APIMedia[] | null>(`/api/v1/media?limit=${catalogPageSize}&offset=${offset}`, { signal }) ?? []
-    catalog.push(...batch)
-    if (batch.length < catalogPageSize) return { items: catalog, truncated: false }
-  }
-  return { items: catalog, truncated: true }
-}
-
-/** Bounded library variant: render the safe window and state that it is partial. */
-export async function loadCatalogMediaBounded(signal?: AbortSignal): Promise<{ items: APIMedia[]; truncated: boolean }> {
-  return loadCatalogMediaPage(signal)
-}
-
-/** Server-side library search (titles, original titles, aliases, exact year). */
-export const searchCatalogMedia = async (query: string, limit = 6, signal?: AbortSignal): Promise<APIMedia[]> =>
-  await requestJSON<APIMedia[] | null>(`/api/v1/media?q=${encodeURIComponent(query)}&limit=${limit}`, { signal }) ?? []
-
-/** Looks up active library items matching a batch of numeric TMDB IDs (up to 50). */
-export const loadMediaByTMDBIDs = async (tmdbIDs: number[], signal?: AbortSignal): Promise<APIMedia[]> => {
-  const unique = [...new Set(tmdbIDs.filter((id) => Number.isInteger(id) && id > 0))].slice(0, 50)
-  if (unique.length === 0) return []
-  return await requestJSON<APIMedia[] | null>(`/api/v1/media?tmdb_ids=${unique.join(",")}`, { signal }) ?? []
-}
 /** `root_ids` are the library folders holding a file of the title; `added_at` is when its newest file was verified. */
 export type APIMediaStatus = { media_id: string; in_plex: boolean; missing: number; attention: boolean; root_ids?: string[]; added_at?: string }
+
+/** Server-side library search (titles, original titles, aliases, exact year), optionally one media kind. */
+export const searchCatalogMedia = async (query: string, limit = 6, signal?: AbortSignal, kind?: "movie" | "series"): Promise<APIMedia[]> =>
+  await requestJSON<APIMedia[] | null>(`/api/v1/media?q=${encodeURIComponent(query)}&limit=${limit}${kind ? `&kind=${kind}` : ""}`, { signal }) ?? []
+
+const identityBatchLimit = 50
+
+const cleanTMDBIDs = (ids: number[]) => [...new Set(ids.filter((id) => Number.isInteger(id) && id > 0))].slice(0, identityBatchLimit)
+const cleanIMDbIDs = (ids: string[]) => [...new Set(ids.map((id) => id.trim().toLowerCase()).filter((id) => /^tt\d{7,12}$/.test(id)))].slice(0, identityBatchLimit)
+
+/** Looks up active library items matching verified TMDB and/or IMDb IDs in one bounded call (up to 50 of each). */
+export const loadMediaByIdentities = async ({ tmdbIDs = [], imdbIDs = [] }: { tmdbIDs?: number[]; imdbIDs?: string[] }, signal?: AbortSignal): Promise<APIMedia[]> => {
+  const tmdb = cleanTMDBIDs(tmdbIDs)
+  const imdb = cleanIMDbIDs(imdbIDs)
+  const parts: string[] = []
+  if (tmdb.length > 0) parts.push(`tmdb_ids=${tmdb.join(",")}`)
+  if (imdb.length > 0) parts.push(`imdb_ids=${imdb.join(",")}`)
+  if (parts.length === 0) return []
+  return await requestJSON<APIMedia[] | null>(`/api/v1/media?${parts.join("&")}`, { signal }) ?? []
+}
+
+/** Looks up active library items matching a batch of numeric TMDB IDs (up to 50). */
+export const loadMediaByTMDBIDs = (tmdbIDs: number[], signal?: AbortSignal): Promise<APIMedia[]> => loadMediaByIdentities({ tmdbIDs }, signal)
+
+/** Looks up active library items matching a batch of IMDb IDs (up to 50). */
+export const loadMediaByIMDbIDs = (imdbIDs: string[], signal?: AbortSignal): Promise<APIMedia[]> => loadMediaByIdentities({ imdbIDs }, signal)
+
+export type APILibraryEntry = APIMedia & { status?: APIMediaStatus }
+export type APILibraryKindCounts = { all: number; movies: number; series: number }
+export type APILibraryStatusCounts = { all: number; missing: number; attention: number; not_fetched: number }
+export type APILibraryFolderCount = { root_id: string; count: number }
+export type APILibraryPage = {
+  items: APILibraryEntry[]; total: number; limit: number; offset: number
+  kind_counts: APILibraryKindCounts; status_counts: APILibraryStatusCounts
+  folders: APILibraryFolderCount[]; unknown: number
+}
+export type APILibraryKind = "movie" | "series"
+export type APILibraryStatus = "missing" | "attention" | "not_fetched"
+export type APILibrarySort = "title" | "added" | "year_desc" | "year_asc"
+export type APILibraryParams = {
+  q?: string; kind?: APILibraryKind; status?: APILibraryStatus; folder?: string
+  sort?: APILibrarySort; limit?: number; offset?: number
+}
+
+/** One server-side page of the library with status, counts and folder counts. */
+export const loadLibraryPage = async (params: APILibraryParams, signal?: AbortSignal): Promise<APILibraryPage> => {
+  const query = new URLSearchParams()
+  if (params.q) query.set("q", params.q)
+  if (params.kind) query.set("kind", params.kind)
+  if (params.status) query.set("status", params.status)
+  if (params.folder) query.set("folder", params.folder)
+  if (params.sort) query.set("sort", params.sort)
+  if (params.limit) query.set("limit", String(params.limit))
+  if (params.offset) query.set("offset", String(params.offset))
+  return await requestJSON<APILibraryPage>(`/api/v1/library?${query}`, { signal })
+}
+
 export type APIRecentAddition = { media_id: string; media_kind: "movie" | "series"; title: string; year?: number; poster_url?: string; backdrop_url?: string; variant: string; edition?: "standard" | "4k"; added_at: string }
 export const loadRecentAdditions = async (signal?: AbortSignal) => await requestJSON<APIRecentAddition[] | null>("/api/v1/media/recent?limit=12", { signal }) ?? []
 export type APIGapTitle = { media_id: string; title: string; year?: number; tmdb_id?: string; poster_url?: string; root_id?: string; quality_profile_id?: string; metadata_at?: string }

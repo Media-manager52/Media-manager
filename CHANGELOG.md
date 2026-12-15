@@ -43,6 +43,7 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ### Changed
 
+- **Bibliotek** and **Overtag bibliotek** now ask the server for one page or search at a time (`GET /api/v1/library`) instead of paging through the whole catalogue (up to 10,000 titles in 50 serial requests): the library filters, sorts, pages and counts on the server, the adoption review searches one kind at a time and gets its title suggestion from that search, and `GET /api/v1/media?imdb_ids=…` answers batch IMDb lookups beside `tmdb_ids` (up to 50 of each in one call).
 - The night premeasure run now also measures, for a film with no upload hinting at Danish speech, the one upload most likely to have it anyway (1080p before 720p, retail/DK-subtitled and Blu-ray before web; never 2160p or Dolby Vision), up to 40 per run. Measured on production, 24 % of uploads without a Danish name tag had Danish speech (37 % at 1080p, 5 % at 2160p): Danish films and Nordic Blu-rays of animated films. The measurement decides as for every upload; no language rule changes.
 - A restart or update no longer starts a full premeasure run when one finished in the last 20 hours; the next run waits for the night. On 14 December each restart had cost 400–900 indexer queries for no new ready title.
 - The night premeasure run prepares the titles people saved on **Min liste** first (most saved first, per profile, up to 60, only titles in the profile's catalogs), so they start at once.

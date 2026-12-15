@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import type { APIMedia } from "@/api/client"
-import { guessMedia, proposedName, seasonVariant, validSeasonVariant } from "@/lib/adoption"
+import { guessMedia, matchGuess, mediaGuess, proposedName, seasonVariant, validSeasonVariant } from "@/lib/adoption"
 
 const media = (id: string, title: string, year?: number) => ({ id, kind: "movie", title, year, identities: [] }) as APIMedia
 const all = [media("a", "Flammen & Citronen", 2008), media("b", "Dune", 1984), media("c", "Dune", 2021), media("d", "Heat", 1995)]
@@ -19,6 +19,19 @@ describe("guessMedia", () => {
   it("does not offer a wrong year or a near title", () => {
     expect(guessMedia("Dune (2000)/Dune.mkv", all)).toBeUndefined()
     expect(guessMedia("Heat 2 (1995)/x.mkv", all)).toBeUndefined()
+  })
+})
+
+describe("mediaGuess for server-side search", () => {
+  it("normalizes punctuation so the library search finds the title", () => {
+    expect(mediaGuess("Spider.Man.2002.1080p.mkv")).toEqual({ title: "spider man", year: 2002 })
+    expect(mediaGuess("Spider.Man.2002.1080p.mkv")?.title).toBe("spider man")
+    expect(matchGuess({ title: "spider man", year: 2002 }, [...all, media("e", "Spider-Man", 2002)])?.id).toBe("e")
+  })
+  it("still requires an exact title and year match", () => {
+    expect(matchGuess({ title: "dune", year: 2021 }, all)?.id).toBe("c")
+    expect(matchGuess({ title: "dune" }, all)).toBeUndefined()
+    expect(matchGuess({ title: "dune", year: 2000 }, all)).toBeUndefined()
   })
 })
 

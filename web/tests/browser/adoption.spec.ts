@@ -47,13 +47,33 @@ test("each file is reviewed with a suggested title and its companions are shown"
   const sent = await open(page, () => batch({}))
   await expect(page.getByText("Følger med: Testfilmen.2024.da.srt")).toBeVisible()
   await expect(page.getByText("Ukendte filer, som bliver liggende uændret: noter.txt")).toBeVisible()
-  const select = page.getByLabel("Titel for Testfilmen (2024)/Testfilmen.2024.mkv")
-  await expect(select).toHaveValue(ids.movie)
+  await expect(page.getByText("Testfilmen (2024)", { exact: true })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Skift titel for Testfilmen (2024)/Testfilmen.2024.mkv" })).toBeVisible()
   expect(sent).toEqual([])
   await page.getByLabel("Nyt navn for Testfilmen (2024)/Testfilmen.2024.mkv").fill("Testfilmen (2024)/Testfilmen.mkv")
   await page.getByRole("button", { name: "Godkend" }).click()
   await expect.poll(() => sent.length).toBe(1)
   expect(sent[0]).toEqual({ path: "/api/v1/adoption/b1/items/i1", body: { review_state: "approved", media_id: ids.movie, root_id: "root1", quality_profile_id: "p1", proposed_relative: "Testfilmen (2024)/Testfilmen.mkv", variant: "default", monitoring_enabled: false, search_immediately: false } })
+})
+
+test("the title picker searches one kind on the server instead of loading the whole library", async ({ page }) => {
+  const searches: string[] = []
+  page.on("request", (request) => {
+    const url = new URL(request.url())
+    if (url.pathname === "/api/v1/media") searches.push(url.search)
+  })
+  const sent = await open(page, () => batch({ attention_items: 1, items: [{ ...item, original_relative: "Ukendt film (2020)/Ukendt.mkv" }] }))
+  await expect(page.getByText("Mangler titlen? Tilføj den først under Tilføj titel, uden at søge.")).toBeVisible()
+  expect(searches.some((query) => query.includes("offset="))).toBe(false)
+  await page.getByRole("searchbox", { name: "Titel for Ukendt film (2020)/Ukendt.mkv" }).fill("test")
+  await page.getByRole("button", { name: "Testfilmen (2024)" }).click()
+  await expect(page.getByRole("button", { name: "Skift titel for Ukendt film (2020)/Ukendt.mkv" })).toBeVisible()
+  expect(searches.at(-1)).toContain("q=test")
+  expect(searches.at(-1)).toContain("limit=8")
+  expect(searches.at(-1)).toContain("kind=movie")
+  await page.getByRole("button", { name: "Godkend" }).click()
+  await expect.poll(() => sent.length).toBe(1)
+  expect(sent[0]).toEqual({ path: "/api/v1/adoption/b1/items/i1", body: { review_state: "approved", media_id: ids.movie, root_id: "root1", quality_profile_id: "p1", proposed_relative: "Ukendt film (2020)/Ukendt.mkv", variant: "default", monitoring_enabled: false, search_immediately: false } })
 })
 
 test("the plan cannot be locked while files are unreviewed", async ({ page }) => {

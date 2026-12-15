@@ -9,14 +9,17 @@ test.beforeEach(async ({ page }) => {
 test("library status failure keeps the filter, never claims success, and can be retried", async ({ page }) => {
   const writes = await mockApi(page)
   let failed = true
-  await page.route("**/api/v1/media/status", (route) => failed
+  await page.route("**/api/v1/library*", (route) => failed
     ? route.fulfill({ status: 503, json: { error: { code: "database_error", message: "status unavailable" } } })
-    : route.fulfill({ json: { data: [{ media_id: ids.movie, in_plex: false, missing: 1, attention: true }, { media_id: ids.series, in_plex: true, missing: 0, attention: false }] } }))
+    : route.fulfill({ json: { data: {
+      items: [{ id: ids.movie, kind: "movie", title: "Testfilmen", year: 2024, identities: [], status: { media_id: ids.movie, in_plex: false, missing: 1, attention: false } }],
+      total: 1, limit: 120, offset: 0, unknown: 0, folders: [],
+      kind_counts: { all: 2, movies: 1, series: 1 }, status_counts: { all: 2, missing: 1, attention: 0, not_fetched: 0 },
+    } } }))
   await page.goto("/bibliotek?status=mangler")
   await expect(page.getByRole("radiogroup", { name: "Status" })).toBeVisible()
   await expect(page.getByRole("alert")).toContainText("Kunne ikke hente data")
   await expect(page.getByText("Intet mangler. Alt, der ventes på, ligger i Plex.")).toHaveCount(0)
-  await expect(page.getByText("Ingen mangler i den indlæste status.")).toHaveCount(0)
   failed = false
   await page.getByRole("button", { name: "Prøv igen" }).click()
   await expect(page.getByRole("link", { name: /Testfilmen/ })).toBeVisible()
@@ -28,17 +31,19 @@ test("pending and incomplete status are unknown rather than an empty successful 
   await mockApi(page)
   let release!: () => void
   const pending = new Promise<void>((resolve) => { release = resolve })
-  await page.route("**/api/v1/media/status", async (route) => {
+  await page.route("**/api/v1/library*", async (route) => {
     await pending
-    await route.fulfill({ json: { data: [] } })
+    await route.fulfill({ json: { data: {
+      items: [], total: 0, limit: 120, offset: 0, unknown: 2, folders: [],
+      kind_counts: { all: 2, movies: 1, series: 1 }, status_counts: { all: 2, missing: 0, attention: 0, not_fetched: 0 },
+    } } })
   })
   await page.goto("/bibliotek?status=mangler")
   await expect(page.getByRole("radiogroup", { name: "Status" })).toBeVisible()
-  await expect(page.getByText("Henter status…", { exact: true })).toBeVisible()
-  await expect(page.getByText(/Alt, der ventes på|Ingen mangler i den indlæste/)).toHaveCount(0)
+  await expect(page.getByText(/Alt, der ventes på/)).toHaveCount(0)
   release()
   await expect(page.getByText(/Status mangler for 2 titler/)).toBeVisible()
-  await expect(page.getByText(/Alt, der ventes på|Ingen mangler i den indlæste/)).toHaveCount(0)
+  await expect(page.getByText(/Alt, der ventes på/)).toHaveCount(0)
 })
 
 test("saved setup does not claim tested connections or a completed acquisition", async ({ page }) => {

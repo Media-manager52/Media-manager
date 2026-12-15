@@ -137,18 +137,26 @@ func (store *Store) ListMedia(ctx context.Context, limit, offset int) ([]catalog
 	return store.attachMediaDetails(ctx, items, idStrings)
 }
 
-// ListMediaByTMDBIDs returns active media items matching any of the given TMDB
-// identity values, so search pages can mark existing titles without paging the
-// entire library.
-func (store *Store) ListMediaByTMDBIDs(ctx context.Context, tmdbIDs []string) ([]catalog.MediaItem, error) {
-	if len(tmdbIDs) == 0 {
+// ListMediaByIdentities returns active media items matching any of the given
+// verified TMDB or IMDb identity values, in one bounded query. Search and
+// review pages use it to mark titles already in the library without paging
+// the entire library.
+func (store *Store) ListMediaByIdentities(ctx context.Context, tmdbIDs, imdbIDs []string) ([]catalog.MediaItem, error) {
+	if tmdbIDs == nil {
+		tmdbIDs = []string{}
+	}
+	if imdbIDs == nil {
+		imdbIDs = []string{}
+	}
+	if len(tmdbIDs) == 0 && len(imdbIDs) == 0 {
 		return []catalog.MediaItem{}, nil
 	}
 	rows, err := store.Pool.Query(ctx, `SELECT DISTINCT media.id::text,media.kind,media.title,media.year,media.revision,media.created_at,media.updated_at
 		FROM media_items media
 		JOIN external_identities identity ON identity.media_id=media.id
-		WHERE media.deleted_at IS NULL AND identity.namespace='tmdb' AND identity.value=ANY($1::text[])
-		ORDER BY media.title,media.id::text`, tmdbIDs)
+		WHERE media.deleted_at IS NULL AND identity.state='verified'
+			AND ((identity.namespace='tmdb' AND identity.value=ANY($1::text[])) OR (identity.namespace='imdb' AND identity.value=ANY($2::text[])))
+		ORDER BY media.title,media.id::text`, tmdbIDs, imdbIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -157,6 +165,18 @@ func (store *Store) ListMediaByTMDBIDs(ctx context.Context, tmdbIDs []string) ([
 		return nil, err
 	}
 	return store.attachMediaDetails(ctx, items, idStrings)
+}
+
+// ListMediaByTMDBIDs returns active media items matching any of the given
+// verified TMDB identity values.
+func (store *Store) ListMediaByTMDBIDs(ctx context.Context, tmdbIDs []string) ([]catalog.MediaItem, error) {
+	return store.ListMediaByIdentities(ctx, tmdbIDs, nil)
+}
+
+// ListMediaByIMDbIDs returns active media items matching any of the given
+// verified IMDb identity values.
+func (store *Store) ListMediaByIMDbIDs(ctx context.Context, imdbIDs []string) ([]catalog.MediaItem, error) {
+	return store.ListMediaByIdentities(ctx, nil, imdbIDs)
 }
 
 // ListAllMediaForStreaming returns every active media item with identities,

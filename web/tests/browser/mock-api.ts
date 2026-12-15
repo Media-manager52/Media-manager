@@ -102,15 +102,78 @@ const routes: Array<[RegExp, (url: URL) => unknown]> = [
       const wanted = new Set(tmdbIDs)
       return media.filter((item) => item.identities.some((identity) => identity.namespace === "tmdb" && wanted.has(identity.value)))
     }
+    const imdbIDs = url.searchParams.get("imdb_ids")?.split(",").map((id) => id.trim().toLowerCase()).filter(Boolean)
+    if (imdbIDs && imdbIDs.length > 0) {
+      const wanted = new Set(imdbIDs)
+      return media.filter((item) => item.identities.some((identity) => identity.namespace === "imdb" && wanted.has(identity.value.toLowerCase())))
+    }
     const q = url.searchParams.get("q")?.trim().toLowerCase()
     if (q !== undefined && q !== "") {
       if (q.length < 2) return []
       const limit = Math.max(1, Math.min(50, Number(url.searchParams.get("limit")) || 6))
+      const kind = url.searchParams.get("kind")
       return media
+        .filter((item) => !kind || item.kind === kind)
         .filter((item) => item.title.toLowerCase().includes(q) || String(item.year ?? "") === q)
         .slice(0, limit)
     }
     return url.searchParams.get("offset") === "0" || !url.searchParams.get("offset") ? media : []
+  }],
+  [/^\/api\/v1\/library$/, (url) => {
+    // Mirrors the server's paged library read: search, kind, status, folder,
+    // sort, counts and the per-title status the poster badge shows.
+    const statuses: Record<string, { media_id: string; in_plex: boolean; missing: number; attention: boolean; root_ids: string[]; added_at?: string }> = {
+      [ids.movie]: { media_id: ids.movie, in_plex: true, missing: 0, attention: true, root_ids: [ids.root], added_at: "2026-11-01T10:00:00Z" },
+      [ids.series]: { media_id: ids.series, in_plex: true, missing: 0, attention: false, root_ids: [], added_at: "2026-11-02T10:00:00Z" },
+    }
+    const q = (url.searchParams.get("q") ?? "").trim().toLowerCase()
+    const kind = url.searchParams.get("kind") ?? ""
+    const statusFilter = url.searchParams.get("status") ?? ""
+    const folder = url.searchParams.get("folder") ?? ""
+    const sort = url.searchParams.get("sort") ?? "title"
+    const limit = Math.min(200, Math.max(1, Number(url.searchParams.get("limit")) || 100))
+    const offset = Math.max(0, Number(url.searchParams.get("offset")) || 0)
+    const matchesStatus = (entry: { in_plex: boolean; missing: number; attention: boolean }) =>
+      statusFilter === "missing" ? entry.missing > 0
+        : statusFilter === "attention" ? entry.attention
+          : statusFilter === "not_fetched" ? !entry.in_plex && entry.missing === 0
+            : true
+    const kindItems = media.filter((item) => !kind || item.kind === kind)
+    const kindStatuses = kindItems.map((item) => statuses[item.id]).filter(Boolean)
+    const folderCounts = new Map<string, number>()
+    for (const entry of kindStatuses) for (const root of entry.root_ids ?? []) folderCounts.set(root, (folderCounts.get(root) ?? 0) + 1)
+    const filtered = kindItems.filter((item) => {
+      const entry = statuses[item.id]
+      const metadata = (item.metadata ?? {}) as { original_title?: string; aliases?: Array<{ name?: string }> }
+      const names = [item.title, metadata.original_title ?? "", ...(metadata.aliases ?? []).map((alias) => alias.name ?? "")].join(" ").toLowerCase()
+      if (q && !names.includes(q) && String(item.year ?? "") !== q) return false
+      if (statusFilter && (!entry || !matchesStatus(entry))) return false
+      if (folder && !(entry?.root_ids ?? []).includes(folder)) return false
+      return true
+    })
+    const sorted = [...filtered].sort((a, b) => {
+      if (sort === "added") {
+        const aAt = statuses[a.id]?.added_at ?? ""
+        const bAt = statuses[b.id]?.added_at ?? ""
+        if (aAt !== bAt) return aAt < bAt ? 1 : -1
+      }
+      if (sort === "year_desc" && (a.year ?? 0) !== (b.year ?? 0)) return (b.year ?? 0) - (a.year ?? 0)
+      if (sort === "year_asc" && (a.year ?? 9999) !== (b.year ?? 9999)) return (a.year ?? 9999) - (b.year ?? 9999)
+      return a.title.localeCompare(b.title, "da")
+    })
+    return {
+      items: sorted.slice(offset, offset + limit).map((item) => ({ ...item, status: statuses[item.id] })),
+      total: sorted.length, limit, offset,
+      kind_counts: { all: media.length, movies: media.filter((item) => item.kind === "movie").length, series: media.filter((item) => item.kind === "series").length },
+      status_counts: {
+        all: kindItems.length,
+        missing: kindStatuses.filter((entry) => entry.missing > 0).length,
+        attention: kindStatuses.filter((entry) => entry.attention).length,
+        not_fetched: kindStatuses.filter((entry) => !entry.in_plex && entry.missing === 0).length,
+      },
+      folders: [...folderCounts.entries()].map(([root_id, count]) => ({ root_id, count })),
+      unknown: 0,
+    }
   }],
   [/^\/api\/v1\/media\/gaps$/, () => ({
     series: [

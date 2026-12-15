@@ -36,11 +36,15 @@ type AdoptionBatch struct {
 }
 
 type AdoptionItem struct {
-	ID                   uuid.UUID       `json:"id"`
-	BatchID              uuid.UUID       `json:"batch_id"`
-	OriginalRelative     string          `json:"original_relative"`
-	ProposedRelative     string          `json:"proposed_relative,omitempty"`
-	MediaID              *uuid.UUID      `json:"media_id,omitempty"`
+	ID               uuid.UUID  `json:"id"`
+	BatchID          uuid.UUID  `json:"batch_id"`
+	OriginalRelative string     `json:"original_relative"`
+	ProposedRelative string     `json:"proposed_relative,omitempty"`
+	MediaID          *uuid.UUID `json:"media_id,omitempty"`
+	// MediaTitle and MediaYear name the chosen library title, so the review
+	// page can show it without loading the whole library.
+	MediaTitle           string          `json:"media_title,omitempty"`
+	MediaYear            *uint16         `json:"media_year,omitempty"`
 	RootID               *uuid.UUID      `json:"root_id,omitempty"`
 	QualityProfileID     *uuid.UUID      `json:"quality_profile_id,omitempty"`
 	Variant              string          `json:"variant,omitempty"`
@@ -158,7 +162,9 @@ func (store *Store) AdoptionBatch(ctx context.Context, id uuid.UUID) (AdoptionBa
 	if err != nil {
 		return AdoptionBatch{}, err
 	}
-	rows, err := store.Pool.Query(ctx, `SELECT id::text,batch_id::text,original_relative,COALESCE(proposed_relative,''),media_id::text,root_id::text,quality_profile_id::text,COALESCE(variant,''),monitoring_enabled,search_immediately,recognized_companions,unknown_companions,review_state,execution_state FROM adoption_items WHERE batch_id=$1 ORDER BY original_relative`, id.String())
+	rows, err := store.Pool.Query(ctx, `SELECT item.id::text,item.batch_id::text,item.original_relative,COALESCE(item.proposed_relative,''),item.media_id::text,item.root_id::text,item.quality_profile_id::text,COALESCE(item.variant,''),item.monitoring_enabled,item.search_immediately,item.recognized_companions,item.unknown_companions,item.review_state,item.execution_state,COALESCE(media.title,''),media.year
+		FROM adoption_items item LEFT JOIN media_items media ON media.id=item.media_id
+		WHERE item.batch_id=$1 ORDER BY item.original_relative`, id.String())
 	if err != nil {
 		return AdoptionBatch{}, err
 	}
@@ -168,8 +174,9 @@ func (store *Store) AdoptionBatch(ctx context.Context, id uuid.UUID) (AdoptionBa
 		var item AdoptionItem
 		var idText, batchText string
 		var mediaText, rootText, profileText *string
+		var mediaYear *int16
 		var recognized, unknown []byte
-		if err := rows.Scan(&idText, &batchText, &item.OriginalRelative, &item.ProposedRelative, &mediaText, &rootText, &profileText, &item.Variant, &item.MonitoringEnabled, &item.SearchImmediately, &recognized, &unknown, &item.ReviewState, &item.ExecutionState); err != nil {
+		if err := rows.Scan(&idText, &batchText, &item.OriginalRelative, &item.ProposedRelative, &mediaText, &rootText, &profileText, &item.Variant, &item.MonitoringEnabled, &item.SearchImmediately, &recognized, &unknown, &item.ReviewState, &item.ExecutionState, &item.MediaTitle, &mediaYear); err != nil {
 			return AdoptionBatch{}, err
 		}
 		item.ID, _ = uuid.Parse(idText)
@@ -177,6 +184,10 @@ func (store *Store) AdoptionBatch(ctx context.Context, id uuid.UUID) (AdoptionBa
 		if mediaText != nil {
 			parsed, _ := uuid.Parse(*mediaText)
 			item.MediaID = &parsed
+		}
+		if mediaYear != nil {
+			converted := uint16(*mediaYear)
+			item.MediaYear = &converted
 		}
 		if rootText != nil {
 			parsed, _ := uuid.Parse(*rootText)

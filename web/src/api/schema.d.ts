@@ -728,6 +728,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/library": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One server-side page of the library with search, status, folder and sort filters
+         * @description Returns only the requested page of titles (limit 1-200, default 100) together with their status, the total matching the filters, per-kind and per-status counts for the selectors, and the library folders that hold a title of the chosen kind. Titles whose status could not be read are counted in unknown and never match a status filter.
+         *
+         *     No state change and no provider contact. Always safe.
+         */
+        get: operations["listLibrary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/media": {
         parameters: {
             query?: never;
@@ -3656,6 +3678,21 @@ export interface components {
             state?: string;
             value?: string;
         };
+        Catalog_MediaItem: {
+            /** Format: date-time */
+            created_at?: string;
+            /** Format: uuid */
+            id?: string;
+            identities?: components["schemas"]["Catalog_ExternalIdentity"][];
+            kind?: string;
+            metadata?: components["schemas"]["Catalog_MediaMetadata"];
+            playable_files?: number;
+            revision?: number;
+            title?: string;
+            /** Format: date-time */
+            updated_at?: string;
+            year?: number;
+        };
         Catalog_MediaMetadata: {
             aliases?: components["schemas"]["Catalog_MetadataAlias"][];
             backdrop_url?: string;
@@ -4163,6 +4200,29 @@ export interface components {
             local_read_only_root?: string;
             name?: string;
         };
+        Postgres_LibraryEntry: components["schemas"]["Catalog_MediaItem"] & {
+            status?: components["schemas"]["Postgres_MediaStatus"];
+        };
+        Postgres_LibraryFolderCount: {
+            count?: number;
+            /** Format: uuid */
+            root_id?: string;
+        };
+        Postgres_LibraryKindCounts: {
+            all?: number;
+            movies?: number;
+            series?: number;
+        };
+        Postgres_LibraryPage: {
+            folders?: components["schemas"]["Postgres_LibraryFolderCount"][];
+            items?: components["schemas"]["Postgres_LibraryEntry"][];
+            kind_counts?: components["schemas"]["Postgres_LibraryKindCounts"];
+            limit?: number;
+            offset?: number;
+            status_counts?: components["schemas"]["Postgres_LibraryStatusCounts"];
+            total?: number;
+            unknown?: number;
+        };
         Postgres_LibraryRoot: {
             destination_root?: string;
             edition?: string;
@@ -4182,6 +4242,12 @@ export interface components {
             enabled?: boolean;
             is_default?: boolean;
             name?: string;
+        };
+        Postgres_LibraryStatusCounts: {
+            all?: number;
+            attention?: number;
+            missing?: number;
+            not_fetched?: number;
         };
         Postgres_ManagedFile: {
             /** Format: uuid */
@@ -6327,6 +6393,52 @@ export interface operations {
             };
         };
     };
+    listLibrary: {
+        parameters: {
+            query?: {
+                /** @description Filter titles, original titles, aliases and exact year (case, accents and punctuation ignored); at most 200 characters. */
+                q?: string;
+                /** @description movie or series; omit for all. */
+                kind?: string;
+                /** @description missing (wanted scopes without a file), attention (open work needs the owner) or not_fetched (nothing in Plex or in flight); omit for all. */
+                status?: string;
+                /** @description Only titles with a current file in this library folder. */
+                folder?: string;
+                /** @description title (default, Danish order), added (newest verified file first), year_desc or year_asc. */
+                sort?: string;
+                /** @description Maximum number of rows to return. */
+                limit?: number;
+                /** @description Number of rows to skip, for paging. */
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. 202 means the work was queued; 204 means an idempotent no-op. */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"] & {
+                        data?: components["schemas"]["Postgres_LibraryPage"];
+                    };
+                };
+            };
+            /** @description Error with a stable code. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     listMedia: {
         parameters: {
             query?: {
@@ -6336,11 +6448,13 @@ export interface operations {
                 offset?: number;
                 /** @description Look up one verified IMDb identity; requires kind and returns at most one item. */
                 imdb_id?: string;
-                /** @description movie or series, required with imdb_id. */
+                /** @description movie or series. Required with imdb_id; filters a title search to one kind. */
                 kind?: string;
-                /** @description Look up active library items matching up to 50 comma-separated numeric TMDB IDs. */
+                /** @description Look up active library items matching up to 50 comma-separated positive TMDB IDs with a verified identity; combine with imdb_ids in one call. */
                 tmdb_ids?: string;
-                /** @description Search titles, original titles and aliases (case and accents ignored, or the exact year); at least 2 characters, best matches first, limit 1-50 (default 6), no offset. */
+                /** @description Look up active library items matching up to 50 comma-separated IMDb IDs (tt followed by 7 to 12 digits) with a verified identity; combine with tmdb_ids in one call. */
+                imdb_ids?: string;
+                /** @description Search titles, original titles and aliases (case, accents and punctuation ignored, or the exact year); at least 2 characters, best matches first, limit 1-50 (default 6), no offset. */
                 q?: string;
             };
             header?: never;

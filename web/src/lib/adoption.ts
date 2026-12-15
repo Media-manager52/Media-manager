@@ -8,20 +8,36 @@ function normalized(value: string): string {
   return value.toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9æøå]+/g, " ").trim()
 }
 
+export type MediaGuess = { title: string; year?: number }
+
+/**
+ * Reads "Title (Year)" from the first folder (or the file name) and returns
+ * the title in the same normalized form as the library titles it is compared
+ * with. A suggestion only: the owner confirms every item.
+ */
+export function mediaGuess(relative: string): MediaGuess | undefined {
+  const first = relative.split("/")[0].replace(/\.[a-z0-9]{2,4}$/i, "")
+  const match = first.match(/^(.*?)[\s._-]*[([{]?((?:19|20)\d{2})[)\]}]?/)
+  const title = normalized(match?.[1] || first)
+  if (!title) return undefined
+  return { title, year: match?.[2] ? Number(match[2]) : undefined }
+}
+
+/** Picks the exact title (and year, when the name has one) from search results. */
+export function matchGuess(guess: MediaGuess, media: APIMedia[]): APIMedia | undefined {
+  const sameTitle = media.filter((item) => normalized(item.title) === guess.title)
+  if (guess.year) return sameTitle.find((item) => item.year === guess.year)
+  return sameTitle.length === 1 ? sameTitle[0] : undefined
+}
+
 /**
  * A suggestion only: the owner confirms every item. Reads "Title (Year)" from
  * the first folder (or the file name) and requires an exact title match, so a
  * near match is never offered as if it were right.
  */
 export function guessMedia(relative: string, media: APIMedia[]): APIMedia | undefined {
-  const first = relative.split("/")[0].replace(/\.[a-z0-9]{2,4}$/i, "")
-  const match = first.match(/^(.*?)[\s._-]*[([{]?((?:19|20)\d{2})[)\]}]?/)
-  const title = normalized(match?.[1] || first)
-  const year = match?.[2] ? Number(match[2]) : undefined
-  if (!title) return undefined
-  const sameTitle = media.filter((item) => normalized(item.title) === title)
-  if (year) return sameTitle.find((item) => item.year === year)
-  return sameTitle.length === 1 ? sameTitle[0] : undefined
+  const guess = mediaGuess(relative)
+  return guess ? matchGuess(guess, media) : undefined
 }
 
 /** The season a file belongs to, read from "Season 01" or S01E02; empty if unclear. */
