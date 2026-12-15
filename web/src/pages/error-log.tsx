@@ -105,24 +105,24 @@ export function ErrorLogPage() {
             const scope = scopeOf(entry)
             const href = linkOf(entry)
             return (
-              <li key={`${entry.area}:${entry.id}`} className={cx("px-5 py-3.5", entry.open && "border-l-2 border-l-bad bg-bad-soft/20")}>
+              <li key={`${entry.area}:${entry.id}`} className={cx("px-5 py-4 transition-colors hover:bg-surface-2/40", entry.open && "border-l-2 border-l-bad bg-bad-soft/20 hover:bg-bad-soft/30")}>
                 <div className="flex flex-wrap items-center gap-2 text-xs text-text-3">
-                  <span title={formatRelative(entry.occurred_at)}>{formatDateTime(entry.occurred_at)}</span>
+                  <span className="tabular" title={formatRelative(entry.occurred_at)}>{formatDateTime(entry.occurred_at)}</span>
                   <Badge>{errorAreaLabel(entry.area)}</Badge>
                   {entry.open ? <Badge tone="bad">Kræver dig</Badge> : null}
                   {entry.count > 1 ? <Badge tone="warn">{entry.count} gange</Badge> : null}
-                  <button type="button" className="ml-auto inline-flex min-h-10 items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-text-2 hover:bg-surface-2 hover:text-text" onClick={() => void copy(errorEntryText(entry, scope), "Fejlen er kopieret")}>
+                  <button type="button" className="ml-auto inline-flex min-h-10 items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium text-text-2 hover:bg-surface-2 hover:text-text" onClick={() => void copy(errorEntryText(entry, scope), "Fejlen er kopieret")}>
                     <Copy aria-hidden className="size-3" />
                     Kopiér
                   </button>
                 </div>
-                <div className="mt-1 font-medium">{what}</div>
+                <div className="mt-1.5 text-sm font-medium text-text">{what}</div>
                 {entry.title ? <div className="text-sm">{href ? <Link to={href} className="inline-flex min-h-10 min-w-10 items-center font-medium text-accent-strong hover:underline">{entry.title}</Link> : entry.title}{scope ? <span className="text-text-3"> · {scope}</span> : null}</div> : null}
                 {entry.subject ? <div className="break-all font-mono text-xs text-text-2">{entry.subject}</div> : null}
                 <div className="mt-1 text-sm text-text-2">Det sker nu: {next}{!entry.title && href ? <> <Link to={href} className="inline-flex min-h-10 min-w-10 items-center justify-center font-medium text-accent-strong hover:underline">Åbn</Link></> : null}</div>
-                <details className="mt-1.5 text-xs text-text-3">
-                  <summary className="min-h-10 cursor-pointer py-2.5 font-medium hover:text-text">Teknisk detalje</summary>
-                  <div className="mt-1.5 rounded-xl bg-surface-2 p-3 text-xs text-text-2">
+                <details className="mt-2 text-xs text-text-3">
+                  <summary className="min-h-10 cursor-pointer py-2 font-medium hover:text-text">Teknisk detalje</summary>
+                  <div className="mt-1 rounded-xl bg-surface-2 p-3 text-xs text-text-2">
                     <div className="break-words">Kode: <span className="font-mono">{entry.code}</span></div>
                     {entry.detail ? <div className="mt-1 whitespace-pre-wrap break-words">{errorDetail(entry)}</div> : null}
                     <button type="button" className="mt-2 inline-flex min-h-10 items-center font-medium text-accent-strong hover:underline" onClick={() => void copy(errorEntryText(entry, scope), "Fejlen er kopieret")}>Kopiér denne fejl</button>

@@ -200,3 +200,20 @@ test("Fejlrapporter shows the empty state when no reports match", async ({ page 
   await expect(page.getByText("Ingen åbne rapporter")).toBeVisible()
   await expect(page.getByText(/kommer det her/)).toBeVisible()
 })
+
+test("Fejlrapporter counts each filter and shows the matching reports", async ({ page }) => {
+  await mockApi(page, {
+    supportTickets: [
+      openReport,
+      { ...openReport, id: "0190a1b2-0000-7000-8000-000000000002", title: "Testserien", status: "resolved", reply: "Rettet", resolved_at: new Date().toISOString(), telemetry: { release: "Testserien.S01E01.WEB" } },
+    ],
+  })
+  await page.goto("/fejlrapporter")
+  await expect(page.getByRole("radio", { name: /Åbne/ })).toContainText("1")
+  await expect(page.getByRole("radio", { name: /Løste/ })).toContainText("1")
+  await expect(page.getByRole("radio", { name: /Alle/ })).toContainText("2")
+  await expect(page.getByRole("article").filter({ hasText: "Frost" })).toBeVisible()
+  await page.getByRole("radio", { name: /Løste/ }).click()
+  await expect(page.getByRole("article").filter({ hasText: "Testserien" })).toBeVisible()
+  await expect(page.getByRole("article").filter({ hasText: "Frost" })).toHaveCount(0)
+})

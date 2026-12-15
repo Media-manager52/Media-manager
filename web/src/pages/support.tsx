@@ -4,12 +4,21 @@ import { useState } from "react"
 
 import { banRelease, loadReleaseBans, loadSupportTickets, resolveSupportTicket, unbanRelease, undoSupportAction, type APISupportTicket } from "@/api/client"
 import { useToast } from "@/components/toast"
-import { Badge, Button, Card, Dialog, Empty, ErrorBox, ListSkeleton, PageHeader, Segmented } from "@/components/ui"
+import { Badge, Button, Card, cx, Dialog, Empty, ErrorBox, ListSkeleton, PageHeader, Segmented } from "@/components/ui"
 import { formatDateTime, formatRelative } from "@/format"
 import { errorMessage, supportActionStatusLabel, supportActionStatusTone } from "@/i18n"
 import { supportActionUndoable, supportAdvice, supportCategoryLabels, supportFacts } from "@/lib/support"
 
 type Filter = "open" | "resolved" | ""
+
+function Avatar({ name }: { name: string }) {
+  const initials = name.replace(/[^\p{L}\s]/gu, " ").split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word[0]).join("").toUpperCase() || "?"
+  return (
+    <span aria-hidden className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[10px] font-bold tracking-wide text-accent-strong">
+      {initials}
+    </span>
+  )
+}
 
 function TicketCard({ ticket }: { ticket: APISupportTicket }) {
   const toast = useToast()
@@ -43,32 +52,52 @@ function TicketCard({ ticket }: { ticket: APISupportTicket }) {
     },
     onError: (error) => toast("bad", errorMessage(error)),
   })
+  const viewer = ticket.viewer || "Fælles link"
   const episode = ticket.season || ticket.episode ? ` · S${ticket.season ?? 0}E${ticket.episode ?? 0}` : ""
-  const facts = supportFacts(ticket)
+  const facts = supportFacts(ticket).filter(([label]) => label !== "Udgivelse")
   return (
     <Card as="article">
-      <div className="space-y-3 p-5" aria-label={`${ticket.viewer}: ${ticket.title}`}>
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div>
-            <h2 className="text-base font-semibold">{ticket.title}{episode}</h2>
-            <p className="text-sm text-text-2">{ticket.viewer || "Fælles link"} · {ticket.profile === "kids" ? "Børn/Unge" : "Voksen"} · <span title={formatDateTime(ticket.created_at)}>{formatRelative(ticket.created_at)}</span></p>
+      <div className="flex flex-col gap-3.5 p-5 sm:px-[22px]" aria-label={`${ticket.viewer}: ${ticket.title}`}>
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-text-2">
+            <Avatar name={viewer} />
+            <strong className="font-semibold text-text">{viewer}</strong>
+            <span>· {ticket.profile === "kids" ? "Børn/Unge" : "Voksen"}</span>
+            <span>· <span title={formatDateTime(ticket.created_at)}>{formatRelative(ticket.created_at)}</span></span>
           </div>
           {ticket.status === "open" ? <Badge tone="warn">Åben</Badge> : <Badge tone="good">Løst</Badge>}
         </div>
-        <p className="font-medium">{supportCategoryLabels[ticket.category]}{ticket.message ? <span className="font-normal text-text-2"> — “{ticket.message}”</span> : null}</p>
-        <p className="rounded-lg bg-surface-2 px-3 py-2 text-sm text-text-2">{supportAdvice[ticket.category]}</p>
+        <div>
+          <h2 className="text-2xl font-normal leading-tight tracking-tight" style={{ fontFamily: "var(--serif, 'Instrument Serif', Georgia, serif)" }}>
+            {ticket.title}{episode ? <span className="ml-1 align-middle font-sans text-base text-text-2">{episode}</span> : null}
+          </h2>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <Badge tone="info"><MessageSquareWarning aria-hidden className="size-3" />{supportCategoryLabels[ticket.category]}</Badge>
+          </div>
+        </div>
+        {ticket.message ? <p className="border-l-2 border-line pl-3 text-sm italic text-text-2">“{ticket.message}”</p> : null}
+        {facts.length > 0 ? (
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3">
+            {facts.map(([label, value]) => (
+              <div key={label} className="min-w-0">
+                <dt className="text-[10.5px] font-semibold uppercase tracking-wider text-text-3">{label}</dt>
+                <dd className="mt-0.5 break-words text-xs font-medium sm:text-[12.5px]">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : null}
         {(ticket.actions ?? []).length > 0 ? (
-          <div className="rounded-lg border border-line p-3" aria-label={`Automatiske handlinger for ${ticket.title}`}>
-            <h3 className="text-sm font-semibold">Automatiske handlinger</h3>
-            <ul className="mt-2 space-y-2">
+          <div className="flex flex-col gap-2.5 rounded-xl border border-line px-3.5 py-3" aria-label={`Automatiske handlinger for ${ticket.title}`}>
+            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-text-3">Automatiske handlinger</h3>
+            <ul className="space-y-2.5">
               {(ticket.actions ?? []).map((action) => (
-                <li key={action.id} className="flex flex-wrap items-start justify-between gap-2 text-sm">
+                <li key={action.id} className="flex flex-wrap items-start justify-between gap-2.5 text-[12.5px]">
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <Badge tone={supportActionStatusTone(action.status)}>{supportActionStatusLabel(action.status)}</Badge>
-                      {action.release ? <span className="break-all font-mono text-xs text-text-2">{action.release}</span> : null}
+                      {action.release ? <span className="break-all font-mono text-[11px] text-text-2">{action.release}</span> : null}
                     </div>
-                    {action.detail ? <p className="text-text-2">{action.detail}</p> : null}
+                    {action.detail ? <p className="text-xs text-text-2">{action.detail}</p> : null}
                   </div>
                   {supportActionUndoable(action) ? (
                     <Button
@@ -86,34 +115,30 @@ function TicketCard({ ticket }: { ticket: APISupportTicket }) {
             </ul>
           </div>
         ) : null}
-        {facts.length > 0 ? (
-          <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[max-content_1fr]">
-            {facts.map(([label, value]) => (
-              <div key={label} className="contents">
-                <dt className="text-text-3">{label}</dt>
-                <dd className="break-all">{value}</dd>
-              </div>
-            ))}
-          </dl>
-        ) : null}
-        <label className="block text-sm font-medium">
+        <p className={cx("rounded-xl px-3.5 py-3 text-[12.5px] leading-relaxed", ticket.status === "open" ? "bg-surface-2 text-text-2" : "bg-good-soft text-good")}>
+          {supportAdvice[ticket.category]}
+        </p>
+        <label className="flex flex-col gap-1.5 text-xs font-semibold text-text-2">
           Svar til {ticket.viewer || "personen"} (vises på deres egen side)
-          <textarea value={reply} onChange={(event) => setReply(event.target.value)} maxLength={500} rows={2} className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm" placeholder="Fx: Rettet, prøv igen – nu er der en dansk udgave." />
+          <textarea value={reply} onChange={(event) => setReply(event.target.value)} maxLength={500} rows={2} className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm font-normal text-text placeholder:text-text-3" placeholder="Fx: Rettet, prøv igen – nu er der en dansk udgave." />
         </label>
-        <div className="flex flex-wrap gap-2">
+        {release ? <p className="break-words font-mono text-[11px] text-text-2">Udgivelse: {release}</p> : null}
+        <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
           <Button variant="primary" busy={resolve.isPending} onClick={() => resolve.mutate()}>
             <CheckCircle2 aria-hidden className="size-4" />
             {ticket.status === "open" ? "Marker som løst" : "Opdatér svar"}
           </Button>
           {release ? (
             <Button
-              className="text-bad"
+              variant="secondary"
+              className="border-bad/30 text-bad hover:bg-bad-soft"
               onClick={() => setBanOpen(true)}
               title="Udgivelsen vises ikke mere i Nuvio for nogen, heller ikke fra andre indexere. Kan fjernes igen nederst på siden."
             >
               <Ban aria-hidden className="size-4" />Spær udgivelsen i Nuvio
             </Button>
           ) : null}
+          <span className="ml-auto text-xs text-text-3">Oprettet {formatDateTime(ticket.created_at)}</span>
         </div>
         {release ? (
           <Dialog
@@ -141,10 +166,25 @@ function TicketCard({ ticket }: { ticket: APISupportTicket }) {
 export function SupportPage() {
   const [filter, setFilter] = useState<Filter>("open")
   const tickets = useQuery({ queryKey: ["support", filter], queryFn: ({ signal }) => loadSupportTickets(filter, signal), refetchInterval: 60_000 })
+  const allTickets = useQuery({ queryKey: ["support", "all"], queryFn: ({ signal }) => loadSupportTickets("", signal), refetchInterval: 60_000 })
+  const counts = {
+    open: (allTickets.data ?? []).filter((ticket) => ticket.status === "open").length,
+    resolved: (allTickets.data ?? []).filter((ticket) => ticket.status === "resolved").length,
+    all: (allTickets.data ?? []).length,
+  }
   return (
     <div className="space-y-6">
-      <PageHeader title="Fejlrapporter" description="Problemer, som folk har sendt fra deres egen side (Min side). Hver rapport har detaljerne fra afspilningen med." />
-      <Segmented label="Vis" value={filter} onChange={setFilter} options={[{ value: "open", label: "Åbne" }, { value: "resolved", label: "Løste" }, { value: "", label: "Alle" }]} />
+      <PageHeader eyebrow="Fra seerne" title="Fejlrapporter" description="Problemer, som folk har sendt fra deres egen side (Min side). Hver rapport har detaljerne fra afspilningen med." />
+      <Segmented
+        label="Vis"
+        value={filter}
+        onChange={setFilter}
+        options={[
+          { value: "open", label: "Åbne", count: counts.open },
+          { value: "resolved", label: "Løste", count: counts.resolved },
+          { value: "", label: "Alle", count: counts.all },
+        ]}
+      />
       {tickets.error ? <ErrorBox error={tickets.error} retry={() => tickets.refetch()} /> : null}
       {tickets.isPending ? <Card><ListSkeleton rows={3} /></Card> : null}
       {tickets.data && tickets.data.length === 0 ? (
@@ -154,7 +194,7 @@ export function SupportPage() {
           </Empty>
         </Card>
       ) : null}
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className="grid items-start gap-4 xl:grid-cols-2 xl:gap-[18px]">
         {(tickets.data ?? []).map((ticket) => <TicketCard key={ticket.id} ticket={ticket} />)}
       </div>
       <ReleaseBans />
@@ -175,21 +215,31 @@ function ReleaseBans() {
     },
     onError: (error) => toast("bad", errorMessage(error)),
   })
-  if (!bans.data || bans.data.length === 0) return null
   return (
     <Card>
-      <div className="p-5 pb-2">
-        <h2 className="font-semibold">Spærrede udgivelser</h2>
-        <p className="text-sm text-text-2">Vises ikke i Nuvio for nogen, uanset indexer. En spærring fra en fejlrapport gælder kun den titel, rapporten gjaldt.</p>
+      <div className="border-b border-line px-5 py-4">
+        <h2 className="flex items-center gap-2 text-base font-semibold"><Ban aria-hidden className="size-4" />Spærrede udgivelser</h2>
+        <p className="mt-0.5 text-sm text-text-2">Vises ikke i Nuvio for nogen, uanset indexer. En spærring fra en fejlrapport gælder kun den titel, rapporten gjaldt.</p>
       </div>
-      <ul className="divide-y divide-line" aria-label="Spærrede udgivelser">
-        {bans.data.map((ban) => (
-          <li key={ban.key} className="flex flex-wrap items-center justify-between gap-3 px-5 py-2 text-sm">
-            <span className="min-w-0"><span className="block break-all font-mono text-xs">{ban.release}</span><span className="text-xs text-text-3">{ban.reason || "Spærret"}{ban.scope ? ` · Kun for ${ban.scope.title || ban.scope.imdb || ban.scope.kind}` : ""} · {formatRelative(ban.created_at)}</span></span>
-            <Button variant="ghost" className="h-8 text-xs" busy={lift.isPending && lift.variables === ban.key} onClick={() => lift.mutate(ban.key)} aria-label={`Fjern spærring af ${ban.release}`}><Undo2 aria-hidden className="size-3.5" />Fjern spærring</Button>
-          </li>
-        ))}
-      </ul>
+      {bans.isPending ? <ListSkeleton rows={2} /> : null}
+      {bans.data && bans.data.length > 0 ? (
+        <ul className="divide-y divide-line" aria-label="Spærrede udgivelser">
+          {bans.data.map((ban) => (
+            <li key={ban.key} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-sm">
+              <span className="min-w-0">
+                <span className="block break-all font-mono text-xs text-text">{ban.release}</span>
+                <span className="mt-0.5 block text-xs text-text-3">{ban.reason || "Spærret"}{ban.scope ? ` · Kun for ${ban.scope.title || ban.scope.imdb || ban.scope.kind}` : ""} · {formatRelative(ban.created_at)}</span>
+              </span>
+              <Button variant="ghost" className="h-8 text-xs" busy={lift.isPending && lift.variables === ban.key} onClick={() => lift.mutate(ban.key)} aria-label={`Fjern spærring af ${ban.release}`}><Undo2 aria-hidden className="size-3.5" />Fjern spærring</Button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {bans.data && bans.data.length === 0 ? (
+        <Empty title="Ingen spærrede udgivelser" icon={<CheckCircle2 className="size-8 text-good" />}>
+          Spær en udgivelse fra en fejlrapport, så skjules den for alle.
+        </Empty>
+      ) : null}
     </Card>
   )
 }

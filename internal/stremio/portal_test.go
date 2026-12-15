@@ -360,7 +360,7 @@ func TestPortalHistoryShowsTenOwnPlaysFiveCollapsedWithProgressAndReport(t *test
 	}
 	tracker := newPlaybackTracker("")
 	tracker.history = []PlaybackSession{
-		{RecordID: "rec-1", ViewerID: liv.ID, Viewer: "Liv", Title: "Frost", Year: 2013, IMDb: "tt1", SizeBytes: 100, PositionBytes: 36, DurationSeconds: 7080, LastActivity: now.Add(-time.Hour)},
+		{RecordID: "rec-1", ViewerID: liv.ID, Viewer: "Liv", Title: "Frost", Year: 2013, IMDb: "tt1", SizeBytes: 100, PositionBytes: 36, DurationSeconds: 7080, LastActivity: now},
 		{RecordID: "rec-other", ViewerID: other.ID, Viewer: "Far", Title: "Hemmelig", IMDb: "tt9", SizeBytes: 100, PositionBytes: 50, DurationSeconds: 600, LastActivity: now.Add(-time.Hour)},
 		{RecordID: "rec-old", ViewerID: liv.ID, Viewer: "Liv", Title: "Gammel", IMDb: "tt8", LastActivity: now.AddDate(0, 0, -40)},
 	}
