@@ -184,7 +184,7 @@ function GapRow({ gap, seasons, state, onAdd, ready, roots, profiles }: { gap: A
         <Poster src={sizedArtwork(gap.poster_url, "w185")} title={gap.title} kind={isSeries ? "series" : "movie"} compact className="rounded-md" />
       </Link>
       <div className="min-w-0 flex-1">
-        <Link to={`/bibliotek/${gap.media_id}`} className="inline-flex min-h-10 flex-wrap items-center gap-x-1 font-medium hover:underline">
+        <Link to={`/bibliotek/${gap.media_id}`} className="inline-flex min-h-10 min-w-10 flex-wrap items-center gap-x-1 font-medium hover:underline">
           {gap.title}
           {gap.year ? <span className="font-normal text-text-3">({gap.year})</span> : null}
         </Link>

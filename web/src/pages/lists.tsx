@@ -205,7 +205,7 @@ function ListTitles({ list }: { list: APIImportList }) {
         {shown.map((entry) => (
           <li key={`${entry.media_kind}-${entry.tmdb_id}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-2 transition-colors hover:bg-surface-2">
             <span className="min-w-0 flex-1 break-words">
-              {entry.media_id ? <Link to={titleHref(entry.media_id)} className="font-medium hover:underline">{entry.title}</Link> : <span className="font-medium">{entry.title}</span>}
+              {entry.media_id ? <Link to={titleHref(entry.media_id)} className="inline-flex min-h-10 min-w-10 items-center font-medium hover:underline">{entry.title}</Link> : <span className="font-medium">{entry.title}</span>}
               <span className="text-text-3">{entry.year ? ` (${entry.year})` : ""} · {entry.media_kind === "movie" ? "Film" : "Serie"}</span>
               {(entry.state === "failed" || entry.detail === "in_plex") && entry.detail ? <span className="block text-xs text-text-3">{listEntryDetail(entry.detail)}</span> : null}
             </span>

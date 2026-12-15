@@ -247,7 +247,7 @@ function ReleaseBlocklistCard() {
               <div className="mt-1 text-xs text-text-3">
                 {block.media_title && block.media_id ? (
                   <>
-                    <Link to={titleHref(block.media_id)} className="font-medium text-text-2 hover:underline">{block.media_title}</Link>
+                    <Link to={titleHref(block.media_id)} className="inline-flex min-h-10 min-w-10 items-center font-medium text-text-2 hover:underline">{block.media_title}</Link>
                     {" · "}
                   </>
                 ) : block.media_title ? `${block.media_title} · ` : ""}

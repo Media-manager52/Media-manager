@@ -77,7 +77,7 @@ function WorkflowHero({ workflow }: { workflow: APIWorkflow }) {
       <nav aria-label="Brødkrumme" className="mb-3 flex items-center gap-1 text-sm text-text-3">
         <Link to="/arbejde" className="inline-flex min-h-10 items-center hover:text-text hover:underline">Arbejde</Link>
         <ChevronRight aria-hidden className="size-3.5" />
-        <Link to={titleHref(workflow.media_id)} className="inline-flex min-h-10 min-w-0 items-center truncate hover:text-text hover:underline">{workflow.title}{workflow.year ? ` (${workflow.year})` : ""}</Link>
+        <Link to={titleHref(workflow.media_id)} className="inline-flex min-h-10 min-w-10 items-center truncate hover:text-text hover:underline">{workflow.title}{workflow.year ? ` (${workflow.year})` : ""}</Link>
       </nav>
       <section aria-label={heading} className="relative mb-6 flex min-h-40 items-end overflow-hidden rounded-2xl bg-[#1d1d1f] shadow-card sm:min-h-52">
         {wide ? <img src={wide} alt="" className="absolute inset-0 size-full object-cover" /> : tall ? <img src={tall} alt="" className="absolute inset-0 size-full scale-110 object-cover opacity-60 blur-2xl" /> : null}

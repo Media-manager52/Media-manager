@@ -102,7 +102,8 @@ function RequestRow({ item }: { item: APIRequest }) {
     <MediaCard
       backdrop={item.backdrop_url}
       poster={item.poster_url}
-      title={item.media_id ? <Link to={titleHref(item.media_id)} className="py-2.5 hover:underline">{title}</Link> : title}
+      title={title}
+      titleTo={item.media_id ? titleHref(item.media_id) : undefined}
       subtitle={kindLabel(item.media_kind || undefined)}
       corner={<span className={cornerClass}><Dot tone={tone} />{stateLabel(item.lifecycle)}</span>}
     >

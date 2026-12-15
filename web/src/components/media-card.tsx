@@ -1,4 +1,5 @@
 import type { ReactNode } from "react"
+import { Link } from "react-router"
 
 import { sizedArtwork } from "@/components/poster"
 import { cx } from "@/components/ui"
@@ -8,10 +9,11 @@ import { cx } from "@/components/ui"
  * HolyArrs' request page. Without wide artwork the poster, blurred, fills the
  * picture; without any artwork a calm dark surface does.
  */
-export function MediaCard({ backdrop, poster, title, subtitle, corner, children, className, as: Tag = "li" }: {
+export function MediaCard({ backdrop, poster, title, titleTo, subtitle, corner, children, className, as: Tag = "li" }: {
   backdrop?: string
   poster?: string
   title: ReactNode
+  titleTo?: string
   subtitle?: ReactNode
   corner?: ReactNode
   children?: ReactNode
@@ -27,7 +29,13 @@ export function MediaCard({ backdrop, poster, title, subtitle, corner, children,
         <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-black/0" />
         {corner ? <div className="absolute right-3 top-3">{corner}</div> : null}
         <div className="absolute inset-x-4 bottom-3 text-white">
-          <div className="line-clamp-2 text-lg font-bold leading-tight tracking-tight">{title}</div>
+          {titleTo ? (
+            <Link to={titleTo} className="inline-flex min-h-10 min-w-10 max-w-full items-end hover:underline">
+              <span className="line-clamp-2 min-w-0 text-lg font-bold leading-tight tracking-tight">{title}</span>
+            </Link>
+          ) : (
+            <div className="line-clamp-2 text-lg font-bold leading-tight tracking-tight">{title}</div>
+          )}
           {subtitle ? <div className="mt-0.5 truncate text-xs text-white/85">{subtitle}</div> : null}
         </div>
       </div>

@@ -102,7 +102,7 @@ function StreamRow({ stream }: { stream: APIAltMountStream }) {
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className="min-w-0 flex-1 basis-40 font-medium [overflow-wrap:anywhere]">
           {stream.title ? (
-            <Link to={titleHref(stream.title.media_id)} className="inline-flex min-h-10 items-center text-left hover:underline">
+            <Link to={titleHref(stream.title.media_id)} className="inline-flex min-h-10 min-w-10 items-center text-left hover:underline">
               {stream.title.title}{stream.title.year ? ` (${stream.title.year})` : ""}{scope ? <span className="font-normal text-text-3"> · {scope}</span> : null}
             </Link>
           ) : stream.file}

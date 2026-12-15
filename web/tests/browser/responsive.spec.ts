@@ -145,6 +145,59 @@ for (const [path, heading] of pages) {
   })
 }
 
+test("short, year-less media titles keep usable tap targets on every title link", async ({ page }) => {
+  await mockApi(page, { shortTitles: true })
+  await page.route("**/api/v1/blocklist**", (route) => route.fulfill({ json: { data: [{
+    id: "block-1", scope: "native_release", media_id: ids.movie, media_title: "Up", release_title: "Up.1080p.WEB-DL",
+    reason: "Mangler dansk tale", created_at: now.toISOString(), created_by: "owner",
+  }] } }))
+  await page.route("**/api/v1/files**", (route) => route.fulfill({ json: { data: [{
+    id: "file-1", media_id: ids.movie, media_kind: "movie", title: "Up", root_name: "Film", root_id: ids.root,
+    edition: "standard", destination_relative: "Up/Up.mkv", source_relative: "Up/Up.mkv", plex_visible_target: "/media/Movies/Up/Up.mkv",
+    state: "current", generation: 1, plex_confirmed: true, variant: "default", origin: "altmount", quality_profile: "Movie Danish Subs",
+    quality_evidence_state: "media_info", quality_evidence: {},
+  }] } }))
+  await page.route("**/api/v1/repairs**", (route) => route.fulfill({ json: { data: [{
+    id: "repair-1", altmount_file_path: "/mnt/altmount/Up/Up.mkv", media_id: ids.movie, title: "Up", variant: "default",
+    broken_release_title: "Up.1080p.WEB-DL", reason: "missing_danish_audio", state: "open", detail: "", created_at: now.toISOString(),
+  }] } }))
+  await page.route("**/api/v1/activity**", (route) => route.fulfill({ json: { data: [{
+    id: "activity-1", kind: "audit", actor: "owner", action: "workflow.search_requested", aggregate_type: "media", aggregate_id: ids.movie,
+    detail: {}, occurred_at: now.toISOString(), media_id: ids.movie, title: "Up", variant: "default",
+  }] } }))
+  await page.route("**/api/v1/collections**", (route) => route.fulfill({ json: { data: [{
+    id: "collection-1", name: "Favoritter", description: "", created_at: now.toISOString(), updated_at: now.toISOString(),
+    members: [{ id: ids.movie, kind: "movie", title: "Up", identities: [], metadata: {} }],
+  }] } }))
+
+  const shortTitlePages: Array<{ path: string; prepare?: () => Promise<void> }> = [
+    { path: "/anmodninger" },
+    { path: "/handling" },
+    { path: "/bibliotek/mangler?vis=film" },
+    { path: "/system/altmount" },
+    { path: "/fejl" },
+    { path: `/arbejde/${ids.attention}` },
+    { path: "/lister", prepare: async () => { await page.getByRole("button", { name: "Vis titler" }).click() } },
+    { path: "/kilder" },
+    { path: "/bibliotek/filer" },
+    { path: "/system/reparationer" },
+    { path: "/system/aktivitet" },
+    { path: "/bibliotek/samlinger" },
+  ]
+  for (const entry of shortTitlePages) {
+    await page.goto(entry.path)
+    await page.waitForLoadState("networkidle")
+    await entry.prepare?.()
+    const link = page.getByRole("link", { name: "Up", exact: true }).first()
+    await expect(link, `${entry.path} shows a short-title link`).toBeVisible()
+    const box = await link.boundingBox()
+    expect(box, `${entry.path} title link is measurable`).not.toBeNull()
+    expect(box!.width, `${entry.path} title target width`).toBeGreaterThanOrEqual(39.5)
+    expect(box!.height, `${entry.path} title target height`).toBeGreaterThanOrEqual(39.5)
+    await expectLayout(page)
+  }
+})
+
 test("the mobile menu fits, scrolls, navigates and is readable in the dark theme", async ({ page }) => {
   await mockApi(page)
   await page.route("**/api/v1/system/playback**", (route) => route.fulfill({ json: { data: { live: [liveSession], history: [] } } }))

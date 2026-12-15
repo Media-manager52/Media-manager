@@ -344,7 +344,7 @@ function Repairs() {
             <div className="flex flex-wrap items-center gap-2">
               <span className="min-w-0 font-medium [overflow-wrap:anywhere]">
                 {repair.media_id ? (
-                  <Link to={titleHref(repair.media_id)} className="hover:underline">{repair.title || repair.altmount_file_path.split("/").pop()}</Link>
+                  <Link to={titleHref(repair.media_id)} className="inline-flex min-h-10 min-w-10 items-center hover:underline">{repair.title || repair.altmount_file_path.split("/").pop()}</Link>
                 ) : (
                   repair.title || repair.altmount_file_path.split("/").pop()
                 )}
@@ -480,7 +480,7 @@ function ActivityLog() {
                 {entry.title ? (
                   <>
                     <span className="text-text-3"> · </span>
-                    {entry.media_id ? <Link to={titleHref(entry.media_id)} className="font-medium hover:underline">{entry.title}</Link> : <span className="font-medium">{entry.title}</span>}
+                    {entry.media_id ? <Link to={titleHref(entry.media_id)} className="inline-flex min-h-10 min-w-10 items-center font-medium hover:underline">{entry.title}</Link> : <span className="font-medium">{entry.title}</span>}
                     {scopeLabel(entry.variant) ? <span className="text-text-3"> · {scopeLabel(entry.variant)}</span> : null}
                   </>
                 ) : null}
