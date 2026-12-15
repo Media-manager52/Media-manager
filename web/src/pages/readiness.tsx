@@ -189,7 +189,7 @@ function Insights() {
             <h3 className="text-sm font-semibold">Udgivergrupper uden dansk mærke</h3>
             <p className="mt-0.5 text-xs text-text-3">Udgivergrupper uden et dansk mærke i navnet med mindst to målinger, sorteret efter hvor ofte målingen fandt dansk tale.</p>
             <div className="mt-2 overflow-x-auto" tabIndex={0} role="region" aria-label="Udgivergrupper uden dansk mærke">
-              <table className="w-full text-sm sm:min-w-[32rem]" aria-label="Udgivergrupper uden dansk mærke">
+              <table className="w-full text-sm sm:min-w-[44rem]" aria-label="Udgivergrupper uden dansk mærke">
                 <thead className="text-left text-text-3">
                   <tr className="border-b border-line">
                     <th className="py-1.5 pr-3 font-medium">Gruppe</th>

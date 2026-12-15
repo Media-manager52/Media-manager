@@ -145,17 +145,20 @@ test("a report's release is only banned in Nuvio after confirmation", async ({ p
   const card = page.getByRole("article").filter({ hasText: "Frost" })
   const banButton = card.getByRole("button", { name: "Spær udgivelsen i Nuvio" })
 
-  const dismissed = page.waitForEvent("dialog")
+  let dismissType = ""
+  let dismissMessage = ""
+  page.once("dialog", (dialog) => {
+    dismissType = dialog.type()
+    dismissMessage = dialog.message()
+    void dialog.dismiss()
+  })
   await banButton.click()
-  const dismissDialog = await dismissed
-  expect(dismissDialog.type()).toBe("confirm")
-  expect(dismissDialog.message()).toContain("Frost.2013.1080p.WEB")
-  await dismissDialog.dismiss()
+  expect(dismissType).toBe("confirm")
+  expect(dismissMessage).toContain("Frost.2013.1080p.WEB")
   await expect.poll(() => writes.filter((write) => write.path === "/api/v1/streaming/release-bans")).toEqual([])
 
-  const accepted = page.waitForEvent("dialog")
+  page.once("dialog", (dialog) => { void dialog.accept() })
   await banButton.click()
-  await (await accepted).accept()
   await expect.poll(() => writes.find((write) => write.path === "/api/v1/streaming/release-bans")).toEqual({
     method: "POST",
     path: "/api/v1/streaming/release-bans",

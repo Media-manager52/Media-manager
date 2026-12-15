@@ -9,7 +9,8 @@ test("Oversigt viser den seneste uges afspilninger og fejl", async ({ page }) =>
   const card = page.getByRole("region", { name: "Den seneste uge" })
   await expect(card).toBeVisible()
 
-  await expect(card.locator("dl > div", { hasText: "Afspilninger" })).toContainText("12")
+  const plays = card.locator("dl > div").filter({ has: page.locator("dt", { hasText: /^Afspilninger$/ }) })
+  await expect(plays).toContainText("12")
   await expect(card.locator("dl > div", { hasText: "Timer set" })).toContainText("7 t")
 
   const failures = card.locator("dl > div", { hasText: "Fejlede afspilninger" })
