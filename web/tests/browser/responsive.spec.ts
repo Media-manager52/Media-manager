@@ -125,9 +125,16 @@ async function expectVisibleDarkContrast(page: Page, include?: string) {
   expect(problems, "dark theme contrast passes axe").toEqual([])
 }
 
+async function finishTransitions(page: Page) {
+  await page.evaluate(async () => {
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+    await Promise.all(document.getAnimations().filter((animation) => animation instanceof CSSTransition).map((animation) => animation.finished.catch(() => undefined)))
+  })
+}
+
 async function switchToDark(page: Page) {
   await page.emulateMedia({ colorScheme: "dark" })
-  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+  await finishTransitions(page)
 }
 
 for (const [path, heading] of pages) {
@@ -220,6 +227,7 @@ test("the mobile menu fits, scrolls, navigates and is readable in the dark theme
   await dialog.getByRole("radio", { name: "Mørkt tema" }).click()
   await expect(dialog.getByRole("radio", { name: "Mørkt tema" })).toHaveAttribute("aria-checked", "true")
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark")
+  await finishTransitions(page)
   await expectVisibleDarkContrast(page, '[role="dialog"]')
   await expectVisibleDarkContrast(page)
 
@@ -316,7 +324,7 @@ test("Klargøring at phone size shows tables that scroll in place", async ({ pag
   await page.goto("/klargoering")
   await expect(page.getByRole("heading", { level: 1, name: "Klargøring" })).toBeVisible()
   await expect(page.getByText("Se manglende film")).toBeVisible()
-  await expect(page.getByRole("table")).toHaveCount(3)
+  await expect(page.getByRole("table")).toHaveCount(4)
   await page.waitForLoadState("networkidle")
   await expectLayout(page)
   await page.getByText(/Se manglende film/).click()
