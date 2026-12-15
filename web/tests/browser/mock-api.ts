@@ -273,6 +273,21 @@ const routes: Array<[RegExp, (url: URL) => unknown]> = [
   ]],
   [/^\/api\/v1\/discovery\/search$/, () => ({ page: 1, totalPages: 1, totalResults: 1, results: [{ id: 99, mediaType: "movie", title: "Nyfilmen", releaseDate: "2025-05-01" }] })],
   [/^\/api\/v1\/discovery\/movie\/99$/, () => ({ kind: "movie", title: "Nyfilmen", year: 2025, tmdb_id: 99, identities: [{ namespace: "tmdb", value: "99", source: "seerr_metadata" }], metadata: { overview: "En ny film." }, enrichment_state: "tmdb_via_seerr", provider_states: {} })],
+  [/^\/api\/v1\/sources$/, () => []],
+  [/^\/api\/v1\/collections$/, () => []],
+  [/^\/api\/v1\/recycle$/, () => []],
+  [/^\/api\/v1\/adoption$/, () => []],
+  [/^\/api\/v1\/acquisition-verifications$/, () => []],
+  [/^\/api\/v1\/settings\/quality-profile-presets$/, () => []],
+  [/^\/api\/v1\/settings\/stremio$/, () => ({ enabled: true, shared_links_enabled: false, version: "test", manifest_url: "http://127.0.0.1:4174/stremio/manifest.json", configure_url: "http://127.0.0.1:4174/stremio/configure" })],
+  [/^\/api\/v1\/settings\/stremio\/viewers$/, () => []],
+  [/^\/api\/v1\/settings\/integrations\/[0-9a-f-]+\/seerr-webhook$/, () => ({ intake_running: true, webhook: { webhook_url: "http://127.0.0.1:4174/api/v1/seerr/webhook", enabled: true, managed: false }, suggested_url: "http://127.0.0.1:4174/api/v1/seerr/webhook" })],
+  [/^\/api\/v1\/import-lists\/[^/]+$/, () => ({
+    id: "44444444-4444-4444-8444-444444444444", name: "Danske favoritter", provider: "mdblist", enabled: true,
+    source_owner: "someone", source_slug: "danske-favoritter", source_url: "https://mdblist.com/lists/someone/danske-favoritter",
+    series_root_id: "r2", series_root_name: "Serier", last_synced_at: now, next_sync_at: now, last_sync_state: "ok",
+    entries: { total: 3, pending: 0, added: 1, in_library: 1, removed_earlier: 0, failed: 1 }, created_at: now, updated_at: now,
+  })],
 ]
 
 export type Recorded = { method: string; path: string; body: unknown }
