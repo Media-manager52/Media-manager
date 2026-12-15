@@ -64,9 +64,18 @@ installation. Keep these separately from the `.mmbackup` file:
 
 - media, AltMount output, Plex libraries and the symlinks that publish media,
   download/staging files and the recycle bin;
-- `.env`, `.env.integrations` and `*_FILE` secret files, including the backup
-  key and `SECRET_ENCRYPTION_KEY`. Database ciphertext cannot be used without
-  those keys;
+- `.env`, `.env.integrations`, `.env.stremio` and `*_FILE` secret files,
+  including the backup key and `SECRET_ENCRYPTION_KEY`. Database ciphertext
+  cannot be used without those keys. `.env.stremio` holds addon settings and
+  secrets such as `STREMIO_ADDON_TOKEN`, `STREMIO_KIDS_ADDON_TOKEN`,
+  `STREMIO_PUBLIC_BASE_URL`, `STREMIO_MDBLIST_API_KEY` and the Plex-share
+  settings;
+- the generated Stremio/Nuvio addon token files `addon-token` and
+  `kids-addon-token` directly under `/var/lib/media-manager/stremio` (or
+  `STREMIO_DATA_DIR`) when `STREMIO_ADDON_TOKEN` and
+  `STREMIO_KIDS_ADDON_TOKEN` are not supplied through `.env.stremio`. A new
+  generated token changes the addon address and breaks existing Stremio/Nuvio
+  install links;
 - the active curated catalog configuration in
   `/var/lib/media-manager/stremio/config/catalogs.json` and
   `catalogs-kids.json`. Earlier versions are in the database, but the active

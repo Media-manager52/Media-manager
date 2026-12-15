@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -71,14 +72,21 @@ func TestEncryptedBackupWorkerRoundTripIntoFreshPostgres(t *testing.T) {
 	writePostgresToolShims(t, dockerPath, toolDirectory, sourceContainer)
 
 	workerEnvironment := backupRoundTripEnvironment(toolDirectory, sourceURL, backupDirectory, backupKey)
-	worker, workerOutput, workerDone := startBackupRoundTripWorker(t, workerEnvironment)
+	worker := startBackupRoundTripWorker(t, workerEnvironment)
 	record, err := source.CreateBackup(ctx, time.Now().UTC())
 	if err != nil {
 		t.Fatalf("queue owner backup: %v", err)
 	}
-	waitForBackupWorkerResult(t, ctx, source, record.ID, workerOutput, workerDone, worker)
+	waitForBackupWorkerResult(t, ctx, source, record.ID, worker)
 	waitForBackupOutboxAck(t, ctx, source, record.ID)
-	stopBackupRoundTripProcess(t, worker, workerDone, workerOutput)
+	if err := worker.stop(); err != nil {
+		t.Fatalf("%v\n%s", err, worker.output.String())
+	}
+	if acknowledged, err := backupOutboxAcknowledged(ctx, source.Pool, uuid.New()); err != nil {
+		t.Fatal(err)
+	} else if acknowledged {
+		t.Fatal("missing backup outbox event was reported as acknowledged")
+	}
 
 	verified, err := source.Backup(ctx, record.ID)
 	if err != nil {
@@ -134,6 +142,17 @@ func TestEncryptedBackupWorkerRoundTripIntoFreshPostgres(t *testing.T) {
 	compareBackupRoundTripTables(t, sourceTables, targetTables)
 }
 
+func TestBackupRoundTripProcessStopIsIdempotent(t *testing.T) {
+	environment := replaceEnvironment(os.Environ(), "MM_BACKUP_ROUNDTRIP_HELPER", "wait")
+	process := startBackupRoundTripWorker(t, environment)
+	if err := process.stop(); err != nil {
+		t.Fatal(err)
+	}
+	if err := process.stop(); err != nil {
+		t.Fatalf("stop a second time: %v", err)
+	}
+}
+
 // TestBackupRoundTripHelperProcess is both subprocess entry point used by the
 // integration test. A normal unit-test run reaches the switch and returns.
 func TestBackupRoundTripHelperProcess(t *testing.T) {
@@ -142,6 +161,8 @@ func TestBackupRoundTripHelperProcess(t *testing.T) {
 		if err := runBackupWorker(); err != nil {
 			t.Fatal(err)
 		}
+	case "wait":
+		select {}
 	case "decrypt":
 		if err := decryptBackup([]string{os.Getenv("MM_BACKUP_INPUT"), os.Getenv("MM_BACKUP_OUTPUT")}); err != nil {
 			t.Fatal(err)
@@ -293,32 +314,50 @@ func shellQuote(value string) string {
 	return "'" + strings.ReplaceAll(value, "'", "'\"'\"'") + "'"
 }
 
-func startBackupRoundTripWorker(t *testing.T, environment []string) (*exec.Cmd, *bytes.Buffer, <-chan error) {
+type backupRoundTripProcess struct {
+	command *exec.Cmd
+	output  *bytes.Buffer
+	done    chan struct{}
+	waitErr error
+
+	stopOnce sync.Once
+	stopErr  error
+}
+
+func startBackupRoundTripWorker(t *testing.T, environment []string) *backupRoundTripProcess {
 	t.Helper()
 	command := exec.Command(os.Args[0], "-test.run=^TestBackupRoundTripHelperProcess$")
 	command.Env = environment
 	output := &bytes.Buffer{}
 	command.Stdout = output
 	command.Stderr = output
+	process := &backupRoundTripProcess{command: command, output: output, done: make(chan struct{})}
 	if err := command.Start(); err != nil {
 		t.Fatalf("start backup worker helper: %v", err)
 	}
-	done := make(chan error, 1)
-	go func() { done <- command.Wait() }()
-	return command, output, done
+	t.Cleanup(func() {
+		if err := process.stop(); err != nil {
+			t.Errorf("%v\n%s", err, process.output.String())
+		}
+	})
+	go func() {
+		process.waitErr = command.Wait()
+		close(process.done)
+	}()
+	return process
 }
 
-func waitForBackupWorkerResult(t *testing.T, ctx context.Context, store *postgres.Store, id uuid.UUID, output *bytes.Buffer, done <-chan error, command *exec.Cmd) {
+func waitForBackupWorkerResult(t *testing.T, ctx context.Context, store *postgres.Store, id uuid.UUID, process *backupRoundTripProcess) {
 	t.Helper()
 	ticker := time.NewTicker(100 * time.Millisecond)
 	defer ticker.Stop()
 	for {
 		select {
-		case err := <-done:
-			t.Fatalf("backup worker exited before the backup completed: %v\n%s", err, output.String())
+		case <-process.done:
+			t.Fatalf("backup worker exited before the backup completed: %v\n%s", process.waitErr, process.output.String())
 		case <-ctx.Done():
-			stopBackupRoundTripProcess(t, command, done, output)
-			t.Fatalf("backup worker did not finish: %v\n%s", ctx.Err(), output.String())
+			_ = process.stop()
+			t.Fatalf("backup worker did not finish: %v\n%s", ctx.Err(), process.output.String())
 		case <-ticker.C:
 			record, err := store.Backup(ctx, id)
 			if err != nil {
@@ -328,19 +367,25 @@ func waitForBackupWorkerResult(t *testing.T, ctx context.Context, store *postgre
 			case "verified":
 				return
 			case "failed":
-				stopBackupRoundTripProcess(t, command, done, output)
-				t.Fatalf("backup failed: %s\n%s", record.LastError, output.String())
+				_ = process.stop()
+				t.Fatalf("backup failed: %s\n%s", record.LastError, process.output.String())
 			}
 		}
 	}
+}
+
+func backupOutboxAcknowledged(ctx context.Context, pool *pgxpool.Pool, id uuid.UUID) (bool, error) {
+	var matching, acknowledged int64
+	err := pool.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE completed_at IS NOT NULL) FROM outbox_events WHERE aggregate_type='backup' AND aggregate_id=$1 AND event_type='backup.create_requested'`, id.String()).Scan(&matching, &acknowledged)
+	return matching > 0 && acknowledged == matching, err
 }
 
 func waitForBackupOutboxAck(t *testing.T, ctx context.Context, store *postgres.Store, id uuid.UUID) {
 	t.Helper()
 	deadline := time.Now().Add(30 * time.Second)
 	for time.Now().Before(deadline) {
-		var completed bool
-		if err := store.Pool.QueryRow(ctx, `SELECT COALESCE(bool_or(completed_at IS NOT NULL), true) FROM outbox_events WHERE aggregate_type='backup' AND aggregate_id=$1`, id.String()).Scan(&completed); err != nil {
+		completed, err := backupOutboxAcknowledged(ctx, store.Pool, id)
+		if err != nil {
 			t.Fatal(err)
 		}
 		if completed {
@@ -351,20 +396,26 @@ func waitForBackupOutboxAck(t *testing.T, ctx context.Context, store *postgres.S
 	t.Fatal("backup worker did not acknowledge its completed event")
 }
 
-func stopBackupRoundTripProcess(t *testing.T, command *exec.Cmd, done <-chan error, output *bytes.Buffer) {
-	t.Helper()
-	if command.ProcessState != nil {
-		return
-	}
-	_ = command.Process.Signal(syscall.SIGTERM)
-	select {
-	case <-done:
-		return
-	case <-time.After(30 * time.Second):
-		_ = command.Process.Kill()
-		<-done
-		t.Fatalf("backup worker did not stop after SIGTERM\n%s", output.String())
-	}
+func (process *backupRoundTripProcess) stop() error {
+	process.stopOnce.Do(func() {
+		select {
+		case <-process.done:
+			return
+		default:
+		}
+		signalErr := process.command.Process.Signal(syscall.SIGTERM)
+		select {
+		case <-process.done:
+			if signalErr != nil && !errors.Is(signalErr, os.ErrProcessDone) {
+				process.stopErr = fmt.Errorf("signal backup worker: %w", signalErr)
+			}
+		case <-time.After(30 * time.Second):
+			_ = process.command.Process.Kill()
+			<-process.done
+			process.stopErr = errors.New("backup worker did not stop after SIGTERM")
+		}
+	})
+	return process.stopErr
 }
 
 func runBackupRoundTripDecrypt(t *testing.T, key, input, output string) {

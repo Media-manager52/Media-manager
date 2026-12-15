@@ -273,7 +273,7 @@ function Backups() {
         </BackupFact>
       </div>
       <div className="mx-5 mb-4 space-y-1 rounded-xl bg-surface-2 px-4 py-3 text-xs text-text-2">
-        <p>Backup indeholder kun databasen. Medier, filer, <code>.env</code> og <code>.env.integrations</code> er ikke med. Den aktive katalogopsætning (<code>config/catalogs.json</code> og <code>config/catalogs-kids.json</code>) og egne billeder til samlinger (<code>state/art</code> og <code>state-kids/art</code>) ligger også i filer under <code>/var/lib/media-manager/stremio</code>. Gem dem særskilt.</p>
+        <p>Backup indeholder kun databasen. Medier, filer, <code>.env</code>, <code>.env.integrations</code> og <code>.env.stremio</code> er ikke med. Under <code>/var/lib/media-manager/stremio</code> ligger også den aktive katalogopsætning (<code>config/catalogs.json</code> og <code>config/catalogs-kids.json</code>), egne billeder til samlinger (<code>state/art</code> og <code>state-kids/art</code>) og de automatisk lavede adgangsnøgler til Stremio og Nuvio (<code>addon-token</code> og <code>kids-addon-token</code>). Har du selv sat <code>STREMIO_ADDON_TOKEN</code> eller <code>STREMIO_KIDS_ADDON_TOKEN</code>, står de i <code>.env.stremio</code>. Gem dem særskilt. Uden de samme nøgler får Stremio og Nuvio nye adresser, og de installerede links virker ikke længere.</p>
         <p>Gem backup-nøglen og nøglen til gemte forbindelser sikkert uden for serveren. Backup-nøglen åbner backupfilen; forbindelsernes nøgle åbner de gemte adgangsoplysninger.</p>
       </div>
       {b.configured ? <p className="px-5 pb-3 text-sm text-text-2">{backupScheduleText(b.schedule)}</p> : null}

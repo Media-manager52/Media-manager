@@ -222,11 +222,17 @@ Two independent backup mechanisms:
    ```
 
 The encrypted backup contains PostgreSQL data only. It does not contain
-`.env`, `.env.integrations`, the backup or database encryption keys, media,
-AltMount output or the Stremio/Nuvio data directory. In particular, the active
-`config/catalogs*.json` files and owner-uploaded collection images in
-`state*/art` are file-only data and need a separate copy. The full list and an
-automated two-container backup/restore check are in
+`.env`, `.env.integrations`, `.env.stremio`, the backup or database encryption
+keys, media, AltMount output or the Stremio/Nuvio data directory. `.env.stremio`
+holds addon settings and secrets including `STREMIO_ADDON_TOKEN`,
+`STREMIO_KIDS_ADDON_TOKEN`, `STREMIO_PUBLIC_BASE_URL` and
+`STREMIO_MDBLIST_API_KEY`. Media Manager also generates `addon-token` and
+`kids-addon-token` in `/var/lib/media-manager/stremio` (or `STREMIO_DATA_DIR`)
+unless those token settings are supplied; keep the files or settings, because a
+new token changes the addon address and breaks existing Stremio/Nuvio links. The
+active `config/catalogs*.json` files and owner-uploaded collection images in
+`state*/art` are also file-only data and need a separate copy. The full list and
+an automated two-container backup/restore check are in
 [backup-roundtrip-test.md](backup-roundtrip-test.md).
 
 Restore procedure (manual):
