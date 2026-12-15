@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
-import { Gauge } from "lucide-react"
+import { Gauge, Shield } from "lucide-react"
 import { useState } from "react"
 
 import { loadMeasurementInsights, loadReadiness, type APIReadiness } from "@/api/client"
@@ -10,6 +10,27 @@ import { nameHintLabel } from "@/i18n"
 const profileNames: Record<string, string> = { main: "Voksen", kids: "Børn og Unge" }
 
 const percent = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 100) : 0)
+
+function PlaybackShieldState({ shield }: { shield: NonNullable<APIReadiness["shield"]> }) {
+  const state = !shield.enabled
+    ? "Afspilningsskjold: slået fra"
+    : shield.active
+      ? `Afspilningsskjold: aktivt, ${shield.live_streams} ser lige nu – klargøring venter`
+      : "Afspilningsskjold: klar – ingen ser noget lige nu"
+  return (
+    <Card>
+      <div className="flex items-start gap-3 px-5 py-4" role="status">
+        <Shield aria-hidden className={`mt-0.5 size-5 shrink-0 ${shield.active ? "text-accent" : "text-text-3"}`} />
+        <div>
+          <div className="text-sm font-semibold">{state}</div>
+          <p className="mt-1 text-xs text-text-2">
+            Når nogen ser noget, holder klargøring, målinger og katalogbygning pause, så afspilningen får forbindelsen og disken for sig selv. Du kan slå det til eller fra under Indstillinger → Stremio og Nuvio.
+          </p>
+        </div>
+      </div>
+    </Card>
+  )
+}
 
 function Coverage({ label, part, whole, detail }: { label: string; part: number; whole: number; detail: string }) {
   const value = percent(part, whole)
@@ -190,15 +211,21 @@ function Insights() {
 }
 
 export function ReadinessPage() {
-  const readiness = useQuery({ queryKey: ["readiness"], queryFn: ({ signal }) => loadReadiness(signal), refetchInterval: 60_000 })
+  const readiness = useQuery({
+    queryKey: ["readiness"],
+    queryFn: ({ signal }) => loadReadiness(signal),
+    refetchInterval: (query) => (query.state.data?.[0]?.shield?.active ? 5_000 : 30_000),
+  })
   const [profile, setProfile] = useState("main")
   const profiles = readiness.data ?? []
   const current = profiles.find((entry) => entry.profile === profile) ?? profiles[0]
+  const shield = profiles[0]?.shield
   return (
     <div className="space-y-6">
       <PageHeader title="Klargøring" description="Hvor meget af kataloget der kan starte med det samme, og hvordan de seneste søgninger gik." />
       {readiness.error ? <ErrorBox error={readiness.error} retry={() => readiness.refetch()} /> : null}
       {readiness.isPending ? <Card><ListSkeleton rows={4} /></Card> : null}
+      {shield ? <PlaybackShieldState shield={shield} /> : null}
       {profiles.length > 1 ? (
         <Segmented label="Profil" value={current?.profile ?? "main"} onChange={setProfile} options={profiles.map((entry) => ({ value: entry.profile, label: profileNames[entry.profile] ?? entry.profile }))} />
       ) : null}

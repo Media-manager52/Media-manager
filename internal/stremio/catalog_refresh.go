@@ -171,10 +171,24 @@ func (a *addon) runCatalogRefresh(ctx context.Context, secrets Secrets) {
 		if !sleepContext(ctx, wait) {
 			return
 		}
-		a.refreshCatalog(ctx, script, secrets)
-		tried = time.Now()
+		if a.refreshScheduledCatalog(ctx, script, secrets, due) {
+			tried = time.Now()
+		} else if ctx.Err() != nil {
+			return
+		}
 		wait = catalogRetry
 	}
+}
+
+// refreshScheduledCatalog runs one scheduled rebuild after the Playback
+// Shield allows background work. due is checked again after waiting because
+// an owner-requested build may have finished meanwhile.
+func (a *addon) refreshScheduledCatalog(ctx context.Context, script string, secrets Secrets, due func() bool) bool {
+	if !a.waitForPlaybackShield(ctx, time.Time{}) || !due() {
+		return false
+	}
+	a.refreshCatalog(ctx, script, secrets)
+	return true
 }
 
 func sleepContext(ctx context.Context, d time.Duration) bool {

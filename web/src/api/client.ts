@@ -539,6 +539,8 @@ export const saveModules = (modules: APIModules) => requestJSON<APIModules>("/ap
 
 export type APIReadiness = {
   profile: string
+  /** The global Playback Shield state (same on every profile). */
+  shield?: { enabled: boolean; active: boolean; live_streams: number }
   premeasure?: {
     started: string; finished?: string; running: boolean; total: number; covered: number; from_library: number; missing: number; covered_tonight: number
     first_screen: { films: number; covered: number }

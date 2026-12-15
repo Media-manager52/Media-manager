@@ -41,7 +41,7 @@ function Editor({ initial }: { initial: APIStreamingSettings }) {
   return (
     <div className="px-5 pb-5">
       <div className="divide-y divide-line">
-        <Switch id="shield" label="Afspilningsskjold" help="Måling og klargøring i baggrunden holder pause, mens nogen ser noget, så afspilningen får hele forbindelsen." checked={draft.playback_shield} onChange={(value) => setDraft({ ...draft, playback_shield: value })} />
+        <Switch id="shield" label="Afspilningsskjold" help="Klargøring, målinger og katalogbygning i baggrunden holder pause, mens nogen ser noget, så afspilningen får forbindelsen og disken for sig selv." checked={draft.playback_shield} onChange={(value) => setDraft({ ...draft, playback_shield: value })} />
         {Object.entries(draft.profiles).map(([id, profile]) => (
           <div key={id} className="py-2">
             <h3 className="pt-2 text-sm font-semibold">{profileNames[id] ?? id}</h3>

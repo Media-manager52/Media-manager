@@ -67,7 +67,7 @@ const routes: Array<[RegExp, (url: URL) => unknown]> = [
   [/^\/api\/v1\/system\/catalogs\/(main|kids)\/config$/, () => ({ profile: "main", config: { libraries: [{ id: "film", name: "Film", type: "movie", rows: [{ id: "a", name: "Populære" }] }] }, follows_builtin: true, versions: [] })],
   [/^\/api\/v1\/system\/logs$/, () => [{ time: now, level: "WARN", message: "indexer slow apikey=…" }, { time: now, level: "INFO", message: "started" }]],
   [/^\/api\/v1\/system\/host$/, () => ({ at: now, cpus: 12, cpu_percent: 23, load1: 1.2, load5: 0.9, mem_total_bytes: 32e9, mem_available_bytes: 24e9, disks: [{ label: "Media Managers data", path: "/var/lib/media-manager", total_bytes: 1e12, free_bytes: 4e11 }], net_rx_bytes: 1000, net_tx_bytes: 2000, uptime_hours: 600 })],
-  [/^\/api\/v1\/system\/streaming$/, () => []],
+  [/^\/api\/v1\/system\/streaming$/, () => [{ profile: "main", shield: { enabled: true, active: false, live_streams: 0 }, searches: [] }]],
   [/^\/api\/v1\/system\/streaming\/insights$/, () => ({
     indexers: [
       { integration_id: "newznab-1", name: "NZBgeek", measured: 40, danish_audio: 10, danish_subtitles: 25 },

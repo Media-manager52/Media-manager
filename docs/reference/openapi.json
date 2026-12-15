@@ -4254,6 +4254,9 @@
               "$ref": "#/components/schemas/Stremio_SearchReport"
             },
             "type": "array"
+          },
+          "shield": {
+            "$ref": "#/components/schemas/Stremio_PlaybackShieldStatus"
           }
         },
         "type": "object"
@@ -9712,7 +9715,7 @@
     },
     "/api/v1/settings/streaming": {
       "get": {
-        "description": "saved=false while the server's .env values are in use.\n\nNo state change and no provider contact. Always safe.",
+        "description": "saved=false while the server's .env values are in use. The Playback Shield is on by default and pauses premeasure, explore measuring and scheduled catalog rebuilds while anyone watches.\n\nNo state change and no provider contact. Always safe.",
         "operationId": "getStreamingSettings",
         "responses": {
           "2XX": {
@@ -12753,7 +12756,7 @@
     },
     "/api/v1/system/playback": {
       "get": {
-        "description": "live lists active and paused sessions (state playing or paused, smoothed bits_per_second while playing); history lists finished sessions, newest first, at most 1000. viewer is empty for the profile's shared link. shield reports the live Playback Shield QoS state when live_only is false. Empty lists when the addon is off.\n\nNo state change and no provider contact. Always safe.",
+        "description": "live lists active and paused sessions (state playing or paused, smoothed bits_per_second while playing); history lists finished sessions, newest first, at most 1000. viewer is empty for the profile's shared link. shield reports the live Playback Shield state when live_only is false. Empty lists when the addon is off.\n\nNo state change and no provider contact. Always safe.",
         "operationId": "stremioPlayback",
         "parameters": [
           {
@@ -12974,7 +12977,7 @@
     },
     "/api/v1/system/streaming": {
       "get": {
-        "description": "Per profile: the latest night premeasure run (titles with a measured Danish choice, from the library, missing and why, up to 100 missing titles) and the last 50 searches per indexer. Reads only; starts no search.\n\nNo state change and no provider contact. Always safe.",
+        "description": "Per profile: the live Playback Shield state (the same global snapshot on every profile), the latest night premeasure run (titles with a measured Danish choice, from the library, missing and why, up to 100 missing titles) and the last 50 searches per indexer. Reads only; starts no search.\n\nNo state change and no provider contact. Always safe.",
         "operationId": "streamingReadiness",
         "responses": {
           "2XX": {

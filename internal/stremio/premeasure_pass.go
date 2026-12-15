@@ -451,16 +451,13 @@ func (a *addon) premeasureRun(ctx context.Context, films []premeasureFilm, index
 			done(i, earlier)
 			continue
 		}
-		// The first screen (no end) yields only under multi-stream pressure;
-		// background catalog sweeps yield whenever any live stream is active.
 		if !until.IsZero() && !a.usenet.waitForQueries(ctx, until) {
 			break
 		}
-		shieldThreshold := 1
-		if until.IsZero() {
-			shieldThreshold = 2
-		}
-		if !a.waitForPlaybackShield(ctx, until, shieldThreshold) {
+		// Playback Shield: while anyone is streaming, nightly premeasure
+		// (including its ffprobe preparation) pauses and resumes after the
+		// last stream stops and the short grace period has passed.
+		if !a.waitForPlaybackShield(ctx, until) {
 			break
 		}
 		for int(active.Load()) >= premeasureParallelNow(time.Now()) {
