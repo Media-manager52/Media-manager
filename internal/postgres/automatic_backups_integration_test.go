@@ -99,3 +99,42 @@ func completeTestBackup(t *testing.T, store *Store, id uuid.UUID, at time.Time) 
 		t.Fatal(err)
 	}
 }
+
+// A failed or still unverified automatic backup must not take a retention slot
+// and push a verified backup out of the newest seven.
+func TestAutomaticBackupsToPruneIgnoresFailedAndUnverifiedBackups(t *testing.T) {
+	store, ctx := isolatedCommissioningStore(t)
+	now := time.Date(2026, 12, 20, 3, 0, 0, 0, time.UTC)
+	failed, err := store.QueueAutomaticBackup(ctx, now, 20*time.Hour, 6*time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.StartBackup(ctx, failed.ID, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.FailBackup(ctx, failed.ID, "database dump failed", now); err != nil {
+		t.Fatal(err)
+	}
+	day := now.Add(24 * time.Hour)
+	var verified []uuid.UUID
+	for i := 0; i < 8; i++ {
+		item, err := store.QueueAutomaticBackup(ctx, day, 20*time.Hour, 6*time.Hour)
+		if err != nil {
+			t.Fatalf("day %d err=%v", i, err)
+		}
+		completeTestBackup(t, store, item.ID, day)
+		verified = append(verified, item.ID)
+		day = day.Add(24 * time.Hour)
+	}
+	pending, err := store.QueueAutomaticBackup(ctx, day, 20*time.Hour, 6*time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prune, err := store.AutomaticBackupsToPrune(ctx, 7, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(prune) != 1 || prune[0].ID != verified[0] || prune[0].ID == failed.ID || prune[0].ID == pending.ID {
+		t.Fatalf("prune=%+v want only oldest verified %s", prune, verified[0])
+	}
+}

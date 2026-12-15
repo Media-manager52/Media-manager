@@ -36,3 +36,20 @@ func TestOutsideRetentionKeepsDailyThenOnePerWeek(t *testing.T) {
 		t.Fatalf("fewer than the daily count must keep all, pruned %d", len(got))
 	}
 }
+
+func TestOutsideRetentionKeepsOnlyNewestSeven(t *testing.T) {
+	end := time.Date(2026, 12, 6, 3, 0, 0, 0, time.UTC)
+	var records []BackupRecord
+	for i := 0; i < 10; i++ {
+		records = append(records, BackupRecord{CreatedAt: end.AddDate(0, 0, -i)})
+	}
+	prune := outsideRetention(records, 7, 0)
+	if len(prune) != 3 {
+		t.Fatalf("pruned %d, want 3", len(prune))
+	}
+	for index, record := range prune {
+		if !record.CreatedAt.Equal(records[7+index].CreatedAt) {
+			t.Fatalf("prune[%d]=%v, want %v", index, record.CreatedAt, records[7+index].CreatedAt)
+		}
+	}
+}

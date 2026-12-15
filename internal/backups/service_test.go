@@ -16,6 +16,16 @@ import (
 
 type fakeCommandRunner struct{ commands []string }
 
+type failingVerifyRunner struct{ fakeCommandRunner }
+
+func (runner *failingVerifyRunner) Run(ctx context.Context, name string, arguments ...string) ([]byte, error) {
+	if name == "psql" {
+		runner.commands = append(runner.commands, name)
+		return nil, fmt.Errorf("restore verification failed")
+	}
+	return runner.fakeCommandRunner.Run(ctx, name, arguments...)
+}
+
 func (runner *fakeCommandRunner) Run(_ context.Context, name string, arguments ...string) ([]byte, error) {
 	runner.commands = append(runner.commands, name)
 	if name == "pg_dump" {
@@ -94,5 +104,25 @@ func TestCreateAndVerifyRecoversFromKilledAttempt(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(directory, name)); err != nil {
 			t.Fatalf("%s must be kept: %v", name, err)
 		}
+	}
+}
+
+// A failed or unverified new backup must never remove an existing verified
+// backup file from the directory.
+func TestFailedVerificationKeepsExistingVerifiedBackupFile(t *testing.T) {
+	directory := t.TempDir()
+	existing := uuid.NewV7().String() + ".mmbackup"
+	contents := []byte("existing verified backup")
+	if err := os.WriteFile(filepath.Join(directory, existing), contents, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	key := base64.StdEncoding.EncodeToString(make([]byte, 32))
+	service := &Service{Directory: directory, ResolveSecret: func(string) (string, error) { return key, nil }, Runner: &failingVerifyRunner{}}
+	if _, _, _, _, err := service.createAndVerify(context.Background(), uuid.NewV7()); err == nil {
+		t.Fatal("restore verification failure must fail the backup")
+	}
+	got, err := os.ReadFile(filepath.Join(directory, existing))
+	if err != nil || string(got) != string(contents) {
+		t.Fatalf("existing verified backup got=%q err=%v", got, err)
 	}
 }
