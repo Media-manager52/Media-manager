@@ -19,7 +19,7 @@ func TestManifestContractMainProfile(t *testing.T) {
 
 	manifest, _ := fetchManifest(t, server.URL+"/"+testToken+"/manifest.json")
 	validateManifestContract(t, manifest)
-	ids := manifestCatalogIDs(t, manifest)
+	ids := contractCatalogIDs(t, manifest)
 	for _, want := range []string{"mm-movies", "mm-series"} {
 		if !ids[want] {
 			t.Errorf("main manifest catalogs missing %q: %v", want, ids)
@@ -54,8 +54,8 @@ func TestManifestContractKidsTeenAndPersonalViewerProfiles(t *testing.T) {
 	personalManifest, _ := fetchManifest(t, server.URL+"/"+personalViewer.Token+"/manifest.json")
 	validateManifestContract(t, personalManifest)
 
-	kidsIDs := manifestCatalogIDs(t, kidsManifest)
-	teenIDs := manifestCatalogIDs(t, teenManifest)
+	kidsIDs := contractCatalogIDs(t, kidsManifest)
+	teenIDs := contractCatalogIDs(t, teenManifest)
 	for id := range kidsIDs {
 		if !teenIDs[id] {
 			t.Errorf("kids catalog %q is not listed for the teen profile; kids=%v teen=%v", id, kidsIDs, teenIDs)
@@ -227,7 +227,7 @@ func validateManifestContract(t *testing.T, manifest map[string]any) {
 
 func assertManifestOmitsCatalogs(t *testing.T, manifest map[string]any, forbidden ...string) {
 	t.Helper()
-	ids := manifestCatalogIDs(t, manifest)
+	ids := contractCatalogIDs(t, manifest)
 	for _, id := range forbidden {
 		if ids[id] {
 			t.Errorf("manifest lists adult catalog %q: %v", id, ids)
@@ -235,7 +235,7 @@ func assertManifestOmitsCatalogs(t *testing.T, manifest map[string]any, forbidde
 	}
 }
 
-func manifestCatalogIDs(t *testing.T, manifest map[string]any) map[string]bool {
+func contractCatalogIDs(t *testing.T, manifest map[string]any) map[string]bool {
 	t.Helper()
 	ids := map[string]bool{}
 	for _, raw := range contractArray(t, manifest, "", "catalogs") {
