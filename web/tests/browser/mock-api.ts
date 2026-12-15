@@ -1,10 +1,16 @@
 import type { Page, Request } from "@playwright/test"
 
 /** A day relative to today, so calendar fixtures never fall out of the visible week. */
-function recentDay(offset: number): string {
+export function recentDay(offset: number): string {
   const day = new Date()
   day.setDate(day.getDate() + offset)
   return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`
+}
+
+export type MockCalendarEntry = {
+  media_id: string; media_kind: "movie" | "series"; media_title: string; workflow_id: string; variant: string
+  season: number; episode: number; episode_title?: string; air_date?: string; monitored: boolean; workflow_state: string
+  poster_url?: string; backdrop_url?: string
 }
 
 export const ids = {
@@ -321,7 +327,7 @@ function withShortTitles(value: unknown): unknown {
 }
 
 /** Serves the mock API and records every write the page sends. */
-export async function mockApi(page: Page, options: { shortTitles?: boolean; supportTickets?: MockSupportTicket[]; releaseBans?: MockReleaseBan[]; stremioViewers?: MockStremioViewer[] } = {}): Promise<Recorded[]> {
+export async function mockApi(page: Page, options: { shortTitles?: boolean; supportTickets?: MockSupportTicket[]; releaseBans?: MockReleaseBan[]; stremioViewers?: MockStremioViewer[]; calendar?: MockCalendarEntry[] } = {}): Promise<Recorded[]> {
   const writes: Recorded[] = []
   const supportTickets = (options.supportTickets ?? []).map((ticket) => ({ ...ticket, actions: ticket.actions?.map((action) => ({ ...action })) }))
   let releaseBans = (options.releaseBans ?? []).map((ban) => ({ ...ban }))
@@ -464,7 +470,7 @@ export async function mockApi(page: Page, options: { shortTitles?: boolean; supp
     }
     const match = routes.find(([pattern]) => pattern.test(url.pathname))
     if (!match) return route.fulfill({ status: 404, json: { error: { code: "not_found", message: `mock has no ${url.pathname}` } } })
-    const data = match[1](url)
+    const data = url.pathname === "/api/v1/calendar" && options.calendar ? options.calendar : match[1](url)
     return route.fulfill({ json: { data: options.shortTitles ? withShortTitles(data) : data } })
   })
   return writes

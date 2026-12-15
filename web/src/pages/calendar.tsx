@@ -12,8 +12,8 @@ import { stateLabel, stateTone } from "@/i18n"
 import { groupCalendarDay, type CalendarGroup } from "@/lib/calendar-groups"
 import { titleHref } from "@/lib/links"
 
-function localDay(value: string): string {
-  return value.slice(0, 10)
+function localDay(value: string | undefined): string {
+  return (value ?? "").slice(0, 10)
 }
 
 type CalendarView = "alle" | "kommer" | "seneste"
