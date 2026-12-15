@@ -328,6 +328,51 @@ func TestChangingNightTimeMovesNextRunWithoutExtraRun(t *testing.T) {
 	clk.waitTimerAt(t, nextPremeasure(want, "11:00"))
 }
 
+// TestMovingNightTimeAfterARunMovesNextRunWithoutExtraPass proves that after
+// one completed run, saving a new night time keeps the run count unchanged
+// until the moved run actually fires, and then keeps it at one run per night.
+func TestMovingNightTimeAfterARunMovesNextRunWithoutExtraPass(t *testing.T) {
+	start := time.Date(2026, 12, 15, 3, 44, 0, 0, copenhagen)
+	clk := newFakePremeasureClock(start)
+	a := newSchedulerTestAddon(t, clk, "03:45", true)
+	startNightScheduler(t, a)
+	clk.waitTimers(t, 1)
+	clk.Advance(premeasureStartDelay)
+	clk.waitTimerAt(t, time.Date(2026, 12, 15, 3, 45, 0, 0, copenhagen))
+	clk.Advance(time.Minute)
+	waitPremeasureHistory(t, a, 1)
+	clk.waitTimerAt(t, nextPremeasure(clk.Now(), "03:45"))
+	if got := premeasureHistoryCount(t, a); got != 1 {
+		t.Fatalf("runs after the first night run = %d, want 1", got)
+	}
+
+	server := &Server{profiles: []*addon{a}, tracker: newPlaybackTracker("")}
+	if err := server.ApplyLiveSettings(LiveSettings{PlaybackShield: true, Profiles: map[string]ProfileLiveSettings{
+		"main": {MeasureOnOpen: true, PremeasureAt: "11:00"},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	want := time.Date(2026, 12, 15, 11, 0, 0, 0, copenhagen)
+	moved := clk.waitTimerAt(t, want)
+	if got := premeasureHistoryCount(t, a); got != 1 {
+		t.Fatalf("runs after moving the night time = %d, want 1 (no extra pass)", got)
+	}
+	clk.Advance(time.Minute)
+	if got := premeasureHistoryCount(t, a); got != 1 {
+		t.Fatalf("runs a minute after moving the night time = %d, want 1", got)
+	}
+	clk.Advance(want.Add(-time.Minute).Sub(clk.Now()))
+	if got := premeasureHistoryCount(t, a); got != 1 {
+		t.Fatalf("runs before the moved time = %d, want 1", got)
+	}
+	clk.Advance(2 * time.Minute)
+	waitPremeasureHistory(t, a, 2)
+	clk.waitTimerAt(t, nextPremeasure(moved.at, "11:00"))
+	if got := premeasureHistoryCount(t, a); got != 2 {
+		t.Fatalf("runs after the moved time fired = %d, want 2", got)
+	}
+}
+
 // TestSavingTheSameNightTimeTwiceIsNoOp proves a repeated save of the same
 // time neither wakes the scheduler nor starts another run.
 func TestSavingTheSameNightTimeTwiceIsNoOp(t *testing.T) {
