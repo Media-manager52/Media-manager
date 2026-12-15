@@ -1,0 +1,1 @@
+- Request log: tests for redaction and rotation

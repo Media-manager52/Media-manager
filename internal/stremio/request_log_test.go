@@ -7,7 +7,9 @@ import (
 	"log"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -58,3 +60,65 @@ func TestPlaybackLogsDescribeCompletedAndInterruptedTransfers(t *testing.T) {
 type failingResponseWriter struct{ http.ResponseWriter }
 
 func (failingResponseWriter) Write([]byte) (int, error) { return 0, errors.New("test write failure") }
+
+func TestRequestLogsHideTokensAndAPIKeys(t *testing.T) {
+	output := captureLogs(t)
+	apiKey := "sk-live-api-key-0123456789abcdefghijkl"
+	handler := logProfileRequests(func() []string { return []string{testToken, apiKey, ""} }, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/"+testToken+"/"+apiKey+"/rest?apikey=query-secret-key&token=query-secret-token", nil))
+	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/healthz", nil))
+	got := output.String()
+	for _, secret := range []string{testToken, apiKey, "query-secret-key", "query-secret-token"} {
+		if strings.Contains(got, secret) {
+			t.Fatalf("secret %q leaked into request logs:\n%s", secret, got)
+		}
+	}
+	if !strings.Contains(got, "GET /<token>/<token>/rest 204") {
+		t.Fatalf("request line missing redacted path or status: %s", got)
+	}
+	if strings.Contains(got, "/healthz") {
+		t.Fatalf("health check was logged: %s", got)
+	}
+}
+
+func TestRequestLogsStayBoundedInSize(t *testing.T) {
+	output := captureLogs(t)
+	handler := logProfileRequests(func() []string { return []string{testToken} }, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("BODY-" + strings.Repeat("x", 1<<20)))
+	}))
+	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/"+testToken+"/"+strings.Repeat("word/", 5000), nil))
+	got := strings.TrimSpace(output.String())
+	if lines := strings.Split(got, "\n"); len(lines) != 1 {
+		t.Fatalf("got %d request log lines, want 1", len(lines))
+	}
+	if len(got) > maxLogMessageBytes+256 || strings.Contains(got, "BODY-") {
+		t.Fatalf("request log line is not bounded or contains the body (%d bytes)", len(got))
+	}
+}
+
+func TestRequestLogsConcurrentWritesAreRaceFree(t *testing.T) {
+	output := captureLogs(t)
+	handler := logProfileRequests(func() []string { return []string{testToken} }, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("ok"))
+	}))
+	const requests = 40
+	var wg sync.WaitGroup
+	for i := 0; i < requests; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/"+testToken+"/stream/movie/tt"+strconv.Itoa(i)+"?apikey=concurrent-secret", nil))
+		}(i)
+	}
+	wg.Wait()
+	got := output.String()
+	if strings.Contains(got, testToken) || strings.Contains(got, "concurrent-secret") {
+		t.Fatalf("secret leaked under concurrent requests:\n%s", got)
+	}
+	if lines := strings.Split(strings.TrimSpace(got), "\n"); len(lines) != requests {
+		t.Fatalf("got %d request log lines, want %d", len(lines), requests)
+	}
+}
