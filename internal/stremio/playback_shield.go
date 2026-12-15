@@ -77,7 +77,7 @@ func (tracker *playbackTracker) shieldStatus() PlaybackShieldStatus {
 	if tracker == nil {
 		return PlaybackShieldStatus{Enabled: !strings.EqualFold(getenv("PLAYBACK_SHIELD"), "off")}
 	}
-	enabled := !tracker.shieldDisabled
+	enabled := !tracker.shieldDisabled.Load()
 	live := tracker.liveCount()
 	return PlaybackShieldStatus{
 		Enabled:     enabled,
@@ -87,7 +87,7 @@ func (tracker *playbackTracker) shieldStatus() PlaybackShieldStatus {
 }
 
 func (a *addon) playbackShieldStreams() int {
-	if a == nil || a.playback == nil || a.playback.shieldDisabled {
+	if a == nil || a.playback == nil || a.playback.shieldDisabled.Load() {
 		return 0
 	}
 	return a.playback.liveCount()
@@ -101,7 +101,7 @@ func (a *addon) playbackShieldActive() bool {
 // threshold live streams are active, waking immediately once playback ends or
 // when ctx / until expires. Returns false if work should stop.
 func (a *addon) waitForPlaybackShield(ctx context.Context, until time.Time, threshold int) bool {
-	if a == nil || a.playback == nil || a.playback.shieldDisabled || threshold <= 0 {
+	if a == nil || a.playback == nil || a.playback.shieldDisabled.Load() || threshold <= 0 {
 		return ctx.Err() == nil && (until.IsZero() || !time.Now().After(until))
 	}
 	for {

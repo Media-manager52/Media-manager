@@ -57,3 +57,21 @@ describe("diagnose", () => {
     expect(found[4].findings[0]).toMatchObject({ level: "warn", title: "Stoppet af ejeren" })
   })
 })
+
+describe("kidsScreenTime", () => {
+  it("adds up each child's watch time per day and leaves adults out", async () => {
+    const { kidsScreenTime } = await import("./playback-stats")
+    const now = new Date("2026-12-14T20:00:00")
+    const result = kidsScreenTime([
+      session({ viewer: "Liv", profile: "kids", started_at: "2026-12-14T10:00:00", last_activity: "2026-12-14T11:00:00" }),
+      session({ viewer: "Liv", profile: "kids", started_at: "2026-12-13T10:00:00", last_activity: "2026-12-13T10:30:00" }),
+      session({ viewer: "Unge", profile: "kids", started_at: "2026-12-14T18:00:00", last_activity: "2026-12-14T18:20:00" }),
+      session({ viewer: "Far", profile: "main", started_at: "2026-12-14T10:00:00", last_activity: "2026-12-14T12:00:00" }),
+      session({ viewer: "", profile: "kids", started_at: "2026-12-14T10:00:00", last_activity: "2026-12-14T12:00:00" }),
+    ], 2, now)
+    expect(result.labels).toHaveLength(2)
+    expect(result.children.map((c) => c.name)).toEqual(["Liv", "Unge"])
+    expect(result.children[0].days).toEqual([1800, 3600])
+    expect(result.children[1].total).toBe(1200)
+  })
+})

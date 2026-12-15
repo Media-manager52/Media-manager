@@ -2,7 +2,9 @@ package stremio
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"os"
 	"sort"
 	"strconv"
 	"sync"
@@ -77,23 +79,77 @@ func nextPremeasure(now time.Time, at string) time.Time {
 
 // runPremeasure keeps the covered films ready, runs once at start and then
 // every day at the configured time.
+// premeasureStartDelay is the wait before the first run after a start.
+var premeasureStartDelay = 30 * time.Second
+
+// premeasureCatchUpAfter is how old the last finished run must be before a
+// start runs one at once.
+const premeasureCatchUpAfter = 20 * time.Hour
+
+// premeasuredRecently reports whether a run finished within
+// premeasureCatchUpAfter, from the saved report.
+func (a *addon) premeasuredRecently(now time.Time) bool {
+	raw, err := os.ReadFile(a.usenet.premeasurePath("report.json"))
+	if err != nil {
+		return false
+	}
+	var report premeasureReport
+	if json.Unmarshal(raw, &report) != nil || report.Running || report.Finished.IsZero() {
+		return false
+	}
+	return now.Sub(report.Finished) < premeasureCatchUpAfter
+}
+
 func (a *addon) runPremeasure(ctx context.Context) {
 	if a.usenet == nil || a.cfg.AltMountRoot == "" || a.cfg.MMBaseURL == "" {
 		return
 	}
 	a.usenet.loadPremeasured()
-	if a.cfg.PremeasureAt == "" {
+	var wake <-chan struct{}
+	if a.live != nil {
+		wake = a.live.wake
+	}
+	// After a start a run catches up only when none finished recently: an
+	// update or restart must not search every first-screen film again (each
+	// restart used to cost hundreds of indexer queries for no new result).
+	// Then a run starts at the chosen time each night. A changed time only
+	// moves the next run; it never starts an extra one. The short wait lets
+	// the owner's saved settings (which may turn the night run off) apply.
+	select {
+	case <-ctx.Done():
 		return
+	case <-time.After(premeasureStartDelay):
+	}
+	runNow := !a.premeasuredRecently(time.Now())
+	if !runNow {
+		logf("premeasure: a run finished less than %s ago; waiting for the next night", premeasureCatchUpAfter)
 	}
 	for {
-		next := nextPremeasure(time.Now(), a.cfg.PremeasureAt)
-		a.premeasurePass(ctx, next)
+		at := a.premeasureAt()
+		if at == "" {
+			// Off: wait until the owner sets a time on the website.
+			select {
+			case <-ctx.Done():
+				return
+			case <-wake:
+				runNow = false
+				continue
+			}
+		}
+		next := nextPremeasure(time.Now(), at)
+		if runNow {
+			a.premeasurePass(ctx, next)
+		}
 		timer := time.NewTimer(time.Until(next))
 		select {
 		case <-ctx.Done():
 			timer.Stop()
 			return
+		case <-wake:
+			timer.Stop()
+			runNow = false
 		case <-timer.C:
+			runNow = true
 		}
 	}
 }
@@ -290,6 +346,9 @@ type premeasureAttempt struct {
 	Indexer string   `json:"indexer"`
 	Result  string   `json:"result"`
 	Audio   []string `json:"audio,omitempty"`
+	// Explored marks an upload measured although its name gave no hint of
+	// Danish speech (premeasure_explore.go).
+	Explored bool `json:"explored,omitempty"`
 }
 
 func coveredOutcome(outcome string) bool {
@@ -300,6 +359,7 @@ func coveredOutcome(outcome string) bool {
 // further films until the next run is due.
 func (a *addon) premeasurePass(ctx context.Context, until time.Time) {
 	u := a.usenet
+	u.exploreLeft.Store(premeasureExplorePerRun)
 	films := a.premeasureFilms()
 	report := premeasureReport{Started: time.Now().UTC(), Running: true, Catalog: a.cfg.PremeasureCatalog, Rows: a.premeasureRows(),
 		Depth: a.cfg.PremeasureDepth, Total: len(films), PreparationsByIndexer: map[string]int{}}

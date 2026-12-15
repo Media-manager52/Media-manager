@@ -1,0 +1,25 @@
+[Unit]
+Description=Media Manager stream relay (keeps Nuvio/Stremio playing through Media Manager restarts)
+After=network-online.target docker.service
+
+[Service]
+Type=simple
+User=vps
+Group=vps
+# A copy of the media-manager binary, updated only when the relay itself
+# changes, so normal Media Manager updates never restart it.
+ExecStart=/usr/local/lib/media-manager-relay/media-manager stream-relay
+Environment=RELAY_LISTEN=127.0.0.1:28096
+Environment=RELAY_UPSTREAM=http://127.0.0.1:28095
+Environment=RELAY_WINDOW=5m
+Restart=always
+RestartSec=1
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+CapabilityBoundingSet=
+MemoryMax=256M
+
+[Install]
+WantedBy=multi-user.target

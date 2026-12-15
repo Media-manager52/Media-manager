@@ -3521,6 +3521,21 @@
         },
         "type": "object"
       },
+      "StreamingSettingsView": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Stremio_LiveSettings"
+          },
+          {
+            "properties": {
+              "saved": {
+                "type": "boolean"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
       "StremioAddon": {
         "properties": {
           "configure_url": {
@@ -3760,6 +3775,20 @@
         },
         "type": "object"
       },
+      "Stremio_LiveSettings": {
+        "properties": {
+          "playback_shield": {
+            "type": "boolean"
+          },
+          "profiles": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Stremio_ProfileLiveSettings"
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
       "Stremio_MissingTitle": {
         "properties": {
           "imdb": {
@@ -3982,6 +4011,17 @@
           },
           "total": {
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "Stremio_ProfileLiveSettings": {
+        "properties": {
+          "measure_on_open": {
+            "type": "boolean"
+          },
+          "premeasure_at": {
+            "type": "string"
           }
         },
         "type": "object"
@@ -9515,6 +9555,106 @@
           }
         },
         "summary": "Apply a soft quality preset to a profile",
+        "tags": [
+          "settings"
+        ],
+        "x-mm-auth": "owner",
+        "x-mm-effect": "write"
+      }
+    },
+    "/api/v1/settings/streaming": {
+      "get": {
+        "description": "saved=false while the server's .env values are in use.\n\nNo state change and no provider contact. Always safe.",
+        "operationId": "getStreamingSettings",
+        "responses": {
+          "2XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/StreamingSettingsView"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success. 202 means the work was queued; 204 means an idempotent no-op."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error with a stable code."
+          }
+        },
+        "summary": "Addon settings the owner can change on the website (Playback Shield, measuring, night run)",
+        "tags": [
+          "settings"
+        ],
+        "x-mm-auth": "owner",
+        "x-mm-effect": "read"
+      },
+      "put": {
+        "description": "premeasure_at is HH:MM Danish time or empty (off). Changing the time only moves the next night run; it never starts an extra one.\n\nChanges Media Manager state or queues local work. Audited.",
+        "operationId": "putStreamingSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Stremio_LiveSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "2XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/StreamingSettingsView"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success. 202 means the work was queued; 204 means an idempotent no-op."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error with a stable code."
+          }
+        },
+        "summary": "Change addon settings; they apply at once and are kept for the next start",
         "tags": [
           "settings"
         ],

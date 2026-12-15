@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { Stethoscope, TrendingUp } from "lucide-react"
 import type { APIPlaybackSession } from "@/api/client"
-import { dailyStats, diagnose, qualityMix, sourceMix, topTitles, type DayStat, type ShareStat } from "@/lib/playback-stats"
+import { dailyStats, diagnose, kidsScreenTime, qualityMix, sourceMix, topTitles, type DayStat, type ShareStat } from "@/lib/playback-stats"
 import { formatPlayTime, viewerLabel } from "@/lib/playback"
 import { Card, CardHeader, Segmented } from "@/components/ui"
 
@@ -117,6 +117,7 @@ export function PlaybackStats({ history, days, windowLabel }: { history: APIPlay
           <DailyChart days={daily} metric={metric} />
         </Card>
       ) : null}
+      {days >= 7 ? <ScreenTimeCard history={history} /> : null}
       <div className="grid gap-4 lg:grid-cols-2">
         <ShareBars title="Kilder" items={sourceMix(history)} />
         <ShareBars title="Kvalitet" items={qualityMix(history)} />
@@ -163,5 +164,33 @@ export function PlaybackStats({ history, days, windowLabel }: { history: APIPlay
         )}
       </Card>
     </div>
+  )
+}
+
+/** Skærmtid: each child's watch time per day for the last week. */
+function ScreenTimeCard({ history }: { history: APIPlaybackSession[] }) {
+  const { labels, children } = kidsScreenTime(history, 7)
+  if (children.length === 0) return null
+  const minutes = (seconds: number) => (seconds < 60 ? (seconds > 0 ? "< 1 min" : "–") : formatPlayTime(seconds))
+  return (
+    <Card>
+      <CardHeader title="Skærmtid" description="Hvor længe børnene (Unge og Børn) har set noget hver dag den sidste uge. Tæller den dag, de startede." />
+      <div className="overflow-x-auto px-5 pb-5" tabIndex={0} role="region" aria-label="Skærmtid pr. barn">
+        <table className="w-full min-w-[36rem] text-left text-sm">
+          <thead className="text-xs text-text-3">
+            <tr><th className="py-1.5 font-medium">Barn</th>{labels.map((label) => <th key={label} className="py-1.5 font-medium">{label}</th>)}<th className="py-1.5 font-medium">I alt</th></tr>
+          </thead>
+          <tbody>
+            {children.map((child) => (
+              <tr key={child.name} className="border-t border-line">
+                <td className="py-1.5 font-medium">{child.name}</td>
+                {child.days.map((seconds, i) => <td key={labels[i]} className="py-1.5 tabular-nums text-text-2">{minutes(seconds)}</td>)}
+                <td className="py-1.5 font-medium tabular-nums">{minutes(child.total)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Card>
   )
 }

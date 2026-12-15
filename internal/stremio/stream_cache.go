@@ -138,7 +138,7 @@ func (a *addon) completeStreams(ctx context.Context, t target, cacheKey string, 
 	if !load.searchFailed && a.usenet != nil && ctx.Value(noListPrewarm{}) == nil && !a.usenet.wasIncomplete(key) {
 		// Ready-first lists use the owner's measurement setting. No speculative
 		// grab is needed if the viewer already has a playable file.
-		if a.cfg.ReadyFirst && (!a.cfg.MeasureOnOpen || hadReady) {
+		if a.cfg.ReadyFirst && (!a.measureOnOpen() || hadReady) {
 			return streams, nil
 		}
 		var claimed string

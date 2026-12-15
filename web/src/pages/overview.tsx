@@ -14,6 +14,7 @@ import { describeVariant, titleHref, workflowHref } from "@/lib/links"
 import { greeting } from "@/lib/overview-tiles"
 import { NowPlayingCard } from "@/components/playback"
 import { StreamingOverview } from "@/components/streaming-overview"
+import { WhatsNewCard } from "@/components/whats-new"
 import { usePlexModule } from "@/lib/modules"
 import { displaySetupSteps } from "@/lib/setup"
 
@@ -41,6 +42,7 @@ function LibraryOverview() {
       />
       {dashboard.error ? <ErrorBox error={dashboard.error} retry={() => dashboard.refetch()} /> : null}
       <SetupBanner />
+      <WhatsNewCard />
       <OverviewHero counts={counts} paused={paused} />
       <NowPlayingCard />
       <RecentlyAdded />

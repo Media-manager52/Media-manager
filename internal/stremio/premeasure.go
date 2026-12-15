@@ -240,6 +240,7 @@ func (a *addon) premeasureOne(ctx context.Context, film premeasureFilm) (result 
 	danishOriginal := strings.EqualFold(film.Language, "da")
 	tried := map[string]bool{}
 	rejected := 0
+	explored := false
 	for {
 		if ctx.Err() != nil {
 			result.Outcome, result.Reason = premeasureMissing, "Natjobbet blev afbrudt"
@@ -262,6 +263,13 @@ func (a *addon) premeasureOne(ctx context.Context, film premeasureFilm) (result 
 			return result
 		}
 		next, ok := u.pickPremeasureCandidate(t, entries, tried, danishOriginal)
+		if !ok && !explored && len(result.Attempts) == 0 {
+			// No upload hints at Danish speech: measure one of the uploads
+			// that most often have it anyway, within tonight's budget.
+			if candidate, found := u.pickExploreCandidate(t, entries, tried); found && u.takeExplore() {
+				next, ok, explored = candidate, true, true
+			}
+		}
 		if !ok && u.pickCandidate(t, entries, tried, danishOriginal, false) {
 			// The promising uploads are on indexers whose grabs are kept
 			// for viewers today.
@@ -277,7 +285,7 @@ func (a *addon) premeasureOne(ctx context.Context, film premeasureFilm) (result 
 			return result
 		}
 		info := u.choice(next.id)
-		attempt := premeasureAttempt{Release: next.entry.release.Title, Indexer: info.indexer}
+		attempt := premeasureAttempt{Release: next.entry.release.Title, Indexer: info.indexer, Explored: explored}
 		if !u.takeGrab(info.indexer) {
 			// Down to the viewers' reserve since it was chosen: the next
 			// choice takes another indexer's copy, or the film comes back
@@ -729,6 +737,9 @@ func premeasureMissingReason(entries []streamEntry, attempts []premeasureAttempt
 	}
 	if other > 0 {
 		parts = append(parts, fmt.Sprintf("%d med dansk tale blev ikke klar", other))
+	}
+	if len(attempts) == 1 && attempts[0].Explored {
+		return fmt.Sprintf("Ingen af de %d udgaver tyder på dansk tale; den mest sandsynlige blev målt: %s", len(entries), strings.Join(parts, ", "))
 	}
 	return fmt.Sprintf("Alle %d lovende udgaver prøvet: %s", len(attempts), strings.Join(parts, ", "))
 }

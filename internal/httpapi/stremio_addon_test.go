@@ -46,6 +46,12 @@ func (f *fakeStremioControl) SetSharedLinksEnabled(v bool) error      { f.shared
 func (f *fakeStremioControl) RemoveViewer(string) error               { return nil }
 func (f *fakeStremioControl) Readiness() []stremio.StreamingReadiness { return nil }
 
+func (f *fakeStremioControl) LiveSettings() stremio.LiveSettings {
+	return stremio.LiveSettings{Profiles: map[string]stremio.ProfileLiveSettings{}}
+}
+
+func (f *fakeStremioControl) ApplyLiveSettings(stremio.LiveSettings) error { return nil }
+
 func (f *fakeStremioControl) ReleaseBans(context.Context) ([]stremio.ReleaseBan, error) {
 	return nil, nil
 }

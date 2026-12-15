@@ -102,6 +102,24 @@ Compose install.
    seconds; the log is `refresh.log` beside the snapshot. `STREMIO_CATALOG_REFRESH=off` leaves
    the snapshots to an outside job such as `deploy/stremio/scripts/refresh-catalog-snapshot.sh`.
 
+## Keep playing through updates: the stream relay (optional)
+
+An update restarts Media Manager, and with it the addon: every video playing at that moment stops.
+`media-manager stream-relay` is a small proxy, run outside the update (for example as
+[`deploy/systemd/media-manager-stream-relay.service`](../systemd/media-manager-stream-relay.service)
+from a copy of the binary that is only replaced when the relay itself changes). Point the public
+addon addresses at it (`RELAY_LISTEN`, default `127.0.0.1:28096`) instead of at the addon port
+(`RELAY_UPSTREAM`, default `http://127.0.0.1:28095`).
+
+While Media Manager is away the relay holds the viewer's connection: requests wait (up to
+`RELAY_WINDOW`, default 2 minutes) instead of failing, and a video that was cut off continues from
+the exact byte it reached with a Range request for the rest. It only continues when the new answer
+is provably the same file (a 206 at the next byte with the same total size, ETag and
+Last-Modified); otherwise the stream ends as before. GET and HEAD are retried; other requests only
+while the connection is refused, so a form is never sent twice. The relay needs no database and no
+secrets, keeps no state, and forwards `X-Forwarded-For`, so personal limits and the sharing hint keep
+seeing the viewer's address.
+
 ## Updating Nuvio profiles from the website (optional)
 
 If Nuvio profiles are managed with a profile tool on the host (for example the owner's

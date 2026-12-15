@@ -268,3 +268,19 @@ test("a person can get a new address, and a shared-looking address is flagged", 
   await page.getByRole("button", { name: "Vis Thors adresse" }).click()
   await expect(page.getByLabel("Thors personlige adresse")).toHaveValue("https://stremio.example.test/new/manifest.json")
 })
+
+test("Skærmtid shows each child's watch time per day", async ({ page }) => {
+  await mockApi(page)
+  const start = new Date()
+  start.setHours(10, 0, 0, 0)
+  const history = [
+    { ...finished, id: "k1", viewer: "Liv", profile: "kids", started_at: start.toISOString(), last_activity: new Date(start.getTime() + 3_600_000).toISOString(), ended_at: undefined },
+    { ...finished, id: "a1", viewer: "Far", profile: "main", started_at: start.toISOString(), last_activity: new Date(start.getTime() + 3_600_000).toISOString(), ended_at: undefined },
+  ]
+  await page.route("**/api/v1/system/playback**", (route) => route.fulfill({ json: { data: { live: [], history } } }))
+  await page.goto("/afspilning")
+  const table = page.getByRole("region", { name: "Skærmtid pr. barn" })
+  await expect(table).toContainText("Liv")
+  await expect(table).not.toContainText("Far")
+  await expect(table.getByRole("row").filter({ hasText: "Liv" }).getByRole("cell").last()).toHaveText("1 t 0 min")
+})

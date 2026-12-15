@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -105,7 +106,10 @@ type usenetService struct {
 	lastPrune  time.Time
 	rawMu      sync.Mutex
 	rawCache   map[string]rawSearchEntry
-	rawLoads   map[string]*rawSearchLoad
+	// exploreLeft is how many uploads without a Danish hint tonight's
+	// premeasure run may still measure (premeasure_explore.go).
+	exploreLeft atomic.Int32
+	rawLoads    map[string]*rawSearchLoad
 }
 type streamEntry struct {
 	release        usenetRelease
