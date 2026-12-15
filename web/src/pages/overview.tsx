@@ -14,6 +14,7 @@ import { describeVariant, titleHref, workflowHref } from "@/lib/links"
 import { greeting } from "@/lib/overview-tiles"
 import { NowPlayingCard } from "@/components/playback"
 import { StreamingOverview } from "@/components/streaming-overview"
+import { StreamingSummaryCard } from "@/components/streaming-summary"
 import { WhatsNewCard } from "@/components/whats-new"
 import { usePlexModule } from "@/lib/modules"
 import { displaySetupSteps } from "@/lib/setup"
@@ -45,6 +46,7 @@ function LibraryOverview() {
       <WhatsNewCard />
       <OverviewHero counts={counts} paused={paused} />
       <NowPlayingCard />
+      <StreamingSummaryCard />
       <RecentlyAdded />
       <div className="mt-6 grid gap-6 xl:grid-cols-[1.4fr_1fr]">
         <div className="flex min-w-0 flex-col gap-6">

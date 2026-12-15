@@ -230,7 +230,8 @@ export type APIPlaybackSession = {
   bits_per_second: number; peak_bits_per_second?: number; ttfb_ms?: number; failure_code?: string; indexer?: string
   state: "playing" | "paused" | "stopped"; device?: string; address?: string; started_at: string; last_activity: string; ended_at?: string
 }
-export type APIPlayback = { live: APIPlaybackSession[]; history: APIPlaybackSession[] }
+export type APIPlaybackShield = { enabled: boolean; active: boolean; live_streams: number }
+export type APIPlayback = { live: APIPlaybackSession[]; history: APIPlaybackSession[]; shield?: APIPlaybackShield }
 export const loadLivePlayback = (signal?: AbortSignal) => requestJSON<APIPlayback>("/api/v1/system/playback?live_only=true", { signal })
 export const loadPlayback = (days = 30, signal?: AbortSignal) => requestJSON<APIPlayback>(`/api/v1/system/playback?days=${days}`, { signal })
 export const terminatePlayback = (sessionID: string) => requestJSON<{ terminated: boolean; cancelled_requests: number }>("/api/v1/system/playback/terminate", { method: "POST", body: JSON.stringify({ session_id: sessionID }) })
