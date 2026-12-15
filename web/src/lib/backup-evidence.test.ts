@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import type { APIBackupRecord } from "@/api/client"
-import { backupScheduleText, confirmedExternalCopy, externalCopyState, latestExternalCopy, latestRestoreTest } from "./backup-evidence"
+import { backupDownloadable, backupScheduleText, confirmedExternalCopy, externalCopyState, latestExternalCopy, latestRestoreTest } from "./backup-evidence"
 
 const local: APIBackupRecord = { id: "backup", state: "verified", format: "mmbackup", attempts: 1, created_at: "2026-01-01T00:00:00Z" }
 
@@ -34,6 +34,14 @@ it("does not report a restore test for a backup whose file was deleted", () => {
   expect(latestRestoreTest([old])).toBeUndefined()
   const copied = { ...old, offsite_state: "uploaded" as const, offsite_uploaded_at: "2026-02-01T00:00:00Z" }
   expect(latestRestoreTest([copied, kept])).toBe(copied.completed_at)
+})
+
+it("offers downloads only for verified backups with a file name and an available copy", () => {
+  expect(backupDownloadable({ ...local, filename: "mm-backup.mmbackup" })).toBe(true)
+  expect(backupDownloadable(local)).toBe(false)
+  expect(backupDownloadable({ ...local, filename: "mm-backup.mmbackup", state: "failed" })).toBe(false)
+  expect(backupDownloadable({ ...local, filename: "mm-backup.mmbackup", local_file_deleted: true })).toBe(false)
+  expect(backupDownloadable({ ...local, filename: "mm-backup.mmbackup", local_file_deleted: true, offsite_state: "uploaded", offsite_uploaded_at: "2026-01-02T00:00:00Z" })).toBe(true)
 })
 
 describe("backupScheduleText", () => {

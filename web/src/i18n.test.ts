@@ -1,7 +1,7 @@
 import { ApiError } from "@/api/client"
 import { describe, expect, it } from "vitest"
 
-import { actionLabel, activityActorLabel, activityLabel, attentionLabel, componentOutcomeLabel, errorMessage, humanize, queueEventLabel, repairReasonLabel, stateLabel, stateTone, translateDetail, workflowDisplayState } from "@/i18n"
+import { actionLabel, activityActorLabel, activityLabel, attentionLabel, componentOutcomeLabel, errorMessage, humanize, notificationDeliveryLabel, notificationDeliveryTone, queueEventLabel, releaseBlockScopeLabel, repairReasonLabel, stateLabel, stateTone, translateDetail, workflowDisplayState } from "@/i18n"
 
 describe("labels", () => {
   it("translates known workflow states and keeps unknown codes readable", () => {
@@ -117,5 +117,23 @@ describe("the texts a full walk of the site found in English", () => {
     expect(componentOutcomeLabel("success")).toBe("OK")
     expect(repairReasonLabel("missing_required_audio")).toBe("Mangler dansk tale")
     expect(repairReasonLabel("something_new")).toBe("Something new")
+  })
+
+  it("labels notification deliveries, activity events and release blocks in Danish", () => {
+    expect(notificationDeliveryLabel("pending")).toBe("Afventer")
+    expect(notificationDeliveryLabel("delivered")).toBe("Leveret")
+    expect(notificationDeliveryLabel("failed")).toBe("Fejlede")
+    expect(notificationDeliveryLabel("future_state")).toBe("Future state")
+    expect(notificationDeliveryTone("delivered")).toBe("good")
+    expect(notificationDeliveryTone("failed")).toBe("bad")
+    expect(notificationDeliveryTone("pending")).toBe("info")
+    expect(releaseBlockScopeLabel("native_release")).toBe("Én udgivelse")
+    expect(releaseBlockScopeLabel("pack_release")).toBe("Sæsonpakke")
+    expect(releaseBlockScopeLabel("something_new")).toBe("Something new")
+    expect(activityLabel("backup.failed")).toBe("Backup fejlede")
+    expect(activityLabel("adoption.execution_failed")).toBe("Overtagelse fejlede")
+    expect(activityLabel("subtitle.output_reverification_failed")).toBe("Sprogkontrol fejlede")
+    expect(activityLabel("release.unblocked")).toBe("Blokering fjernet")
+    expect(activityLabel("workflow.published_release_rejected")).toBe("Udgivelse kasseret")
   })
 })
