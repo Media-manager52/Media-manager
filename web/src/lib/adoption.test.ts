@@ -1,37 +1,34 @@
 import { describe, expect, it } from "vitest"
 
-import type { APIMedia } from "@/api/client"
-import { guessMedia, matchGuess, mediaGuess, proposedName, seasonVariant, validSeasonVariant } from "@/lib/adoption"
+import type { APIAdoptionItem } from "@/api/client"
+import { mediaGuess, mediaGuessKey, proposedName, reviewTitleGuesses, seasonVariant, validSeasonVariant } from "@/lib/adoption"
 
-const media = (id: string, title: string, year?: number) => ({ id, kind: "movie", title, year, identities: [] }) as APIMedia
-const all = [media("a", "Flammen & Citronen", 2008), media("b", "Dune", 1984), media("c", "Dune", 2021), media("d", "Heat", 1995)]
-
-describe("guessMedia", () => {
-  it("matches title and year from the folder", () => {
-    expect(guessMedia("Dune (2021)/Dune.2021.mkv", all)?.id).toBe("c")
-  })
-  it("matches a dotted file name", () => {
-    expect(guessMedia("Heat.1995.1080p.mkv", all)?.id).toBe("d")
-  })
-  it("does not guess between equal titles without a year", () => {
-    expect(guessMedia("Dune/Dune.mkv", all)).toBeUndefined()
-  })
-  it("does not offer a wrong year or a near title", () => {
-    expect(guessMedia("Dune (2000)/Dune.mkv", all)).toBeUndefined()
-    expect(guessMedia("Heat 2 (1995)/x.mkv", all)).toBeUndefined()
-  })
-})
+const item = (id: string, relative: string, mediaID?: string) => ({
+  id, batch_id: "b", original_relative: relative, media_id: mediaID,
+  recognized_companions: [], unknown_companions: [], review_state: "needs_attention", execution_state: "pending",
+}) as APIAdoptionItem
 
 describe("mediaGuess for server-side search", () => {
   it("normalizes punctuation so the library search finds the title", () => {
     expect(mediaGuess("Spider.Man.2002.1080p.mkv")).toEqual({ title: "spider man", year: 2002 })
-    expect(mediaGuess("Spider.Man.2002.1080p.mkv")?.title).toBe("spider man")
-    expect(matchGuess({ title: "spider man", year: 2002 }, [...all, media("e", "Spider-Man", 2002)])?.id).toBe("e")
+    expect(mediaGuess("Dune (2021)/Dune.2021.mkv")).toEqual({ title: "dune", year: 2021 })
   })
-  it("still requires an exact title and year match", () => {
-    expect(matchGuess({ title: "dune", year: 2021 }, all)?.id).toBe("c")
-    expect(matchGuess({ title: "dune" }, all)).toBeUndefined()
-    expect(matchGuess({ title: "dune", year: 2000 }, all)).toBeUndefined()
+  it("keeps a year out of the title key in different guesses", () => {
+    expect(mediaGuessKey({ title: "dune", year: 2021 })).not.toBe(mediaGuessKey({ title: "dune", year: 1984 }))
+    expect(mediaGuessKey({ title: "Dune", year: 2021 })).toBe(mediaGuessKey({ title: "dune", year: 2021 }))
+  })
+})
+
+describe("reviewTitleGuesses", () => {
+  it("deduplicates guesses across review rows and skips rows that already have a title", () => {
+    const guesses = reviewTitleGuesses([
+      item("1", "Dune (2021)/a.mkv"),
+      item("2", "Dune (2021)/b.mkv"),
+      item("3", "Heat (1995)/c.mkv", "media-1"),
+      item("4", "Dune (1984)/d.mkv"),
+      item("5", "a.mkv"),
+    ])
+    expect(guesses).toEqual([{ title: "dune", year: 2021 }, { title: "dune", year: 1984 }])
   })
 })
 

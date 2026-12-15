@@ -1,17 +1,18 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useMemo, useState } from "react"
 import { useSearchParams } from "react-router"
 
 import {
   approveAdoptionBatch, createAdoptionBatch, executeAdoptionBatch, loadAdoptionBatch, loadAdoptionBatches, loadLibraryRoots, loadQualityProfiles,
-  reviewAdoptionItem, searchCatalogMedia, type APIAdoptionBatch, type APIAdoptionItem, type APIMedia,
+  matchMediaTitles, maxSearchText, reviewAdoptionItem, searchCatalogMedia, titleMatchBatchLimit,
+  type APIAdoptionBatch, type APIAdoptionItem, type APIMedia, type APIMediaTitleCandidate,
 } from "@/api/client"
 import { OptionPicker } from "@/components/option-picker"
 import { fieldClass } from "@/components/setup-forms"
 import { useToast } from "@/components/toast"
 import { Badge, Button, Card, CardHeader, Empty, ErrorBox, ListSkeleton, SearchField } from "@/components/ui"
 import { errorMessage, humanize } from "@/i18n"
-import { adoptionBatchLimit, adoptionPhrase, matchGuess, mediaGuess, proposedName, seasonVariant, validSeasonVariant } from "@/lib/adoption"
+import { adoptionBatchLimit, adoptionPhrase, mediaGuess, mediaGuessKey, proposedName, reviewTitleGuesses, seasonVariant, validSeasonVariant, type MediaGuess } from "@/lib/adoption"
 import { profileOptions, rootOptions } from "@/lib/pickers"
 import { useDebounced } from "@/lib/use-debounced"
 
@@ -129,8 +130,40 @@ function Review({ batch, reopened, onDecided }: { batch: APIAdoptionBatch; reope
   const roots = useQuery({ queryKey: ["settings", "roots"], queryFn: ({ signal }) => loadLibraryRoots(signal) })
   const libraryRoot = roots.data?.find((root) => root.id === batch.default_root_id)?.destination_root
   const [visible, setVisible] = useState(pageSize)
-  const pending = (batch.items ?? []).filter((item) => undecided(item) || reopened.has(item.id))
+  const pending = useMemo(() => (batch.items ?? []).filter((item) => undecided(item) || reopened.has(item.id)), [batch.items, reopened])
   const remaining = pending.filter(undecided)
+  // One bounded batch answers every visible filename guess; preloading the
+  // first 50 keeps a second request away while the owner pages through them.
+  const guessWindow = Math.max(visible, titleMatchBatchLimit)
+  const guessBatches = useMemo(() => {
+    const guesses = reviewTitleGuesses(pending.slice(0, guessWindow))
+    const chunks: MediaGuess[][] = []
+    for (let index = 0; index < guesses.length; index += titleMatchBatchLimit) chunks.push(guesses.slice(index, index + titleMatchBatchLimit))
+    return chunks
+  }, [pending, guessWindow])
+  const suggestionQueries = useQueries({
+    queries: guessBatches.map((guesses) => ({
+      queryKey: ["media", "adoption-matches", batch.media_kind, guesses],
+      queryFn: ({ signal }) => matchMediaTitles(batch.media_kind, guesses, signal),
+      staleTime: 60_000,
+      retry: false,
+    })),
+  })
+  const suggestions = new Map<string, APIMediaTitleCandidate>()
+  for (const query of suggestionQueries) {
+    for (const match of query.data ?? []) {
+      if (match.media) suggestions.set(mediaGuessKey({ title: match.title, year: match.year }), match.media)
+    }
+  }
+  const shown = pending.slice(0, visible)
+  const suggested = new Map<string, PickedTitle>()
+  for (const item of shown) {
+    if (item.media_id) continue
+    const guess = mediaGuess(item.original_relative)
+    const candidate = guess && guess.title.length >= 2 ? suggestions.get(mediaGuessKey(guess)) : undefined
+    if (candidate) suggested.set(item.id, { id: candidate.id, title: candidate.title, year: candidate.year })
+  }
+  const suggestionFailed = suggestionQueries.some((query) => query.isError)
   const skipRest = useMutation({
     mutationFn: async () => { for (const item of remaining) await reviewAdoptionItem(batch.id, item.id, { review_state: "rejected" }) },
     onSettled: refresh,
@@ -141,10 +174,11 @@ function Review({ batch, reopened, onDecided }: { batch: APIAdoptionBatch; reope
     <Card>
       <CardHeader title="2. Gennemgå filerne" description={`Vælg titel og nyt navn for hver fil. Højst ${adoptionBatchLimit} filer ad gangen: ${batch.approved_items} godkendt indtil nu.`} action={remaining.length > 1 ? <Button className="h-8 text-xs" busy={skipRest.isPending} onClick={() => skipRest.mutate()}>Spring resten over</Button> : undefined} />
       {roots.error ? <div className="p-4"><ErrorBox error={roots.error} retry={() => roots.refetch()} /></div> : null}
+      {suggestionFailed ? <p role="status" className="px-5 pt-3 text-sm text-warn">Kunne ikke slå titler op fra filnavnene. Søg efter titlen i feltet.</p> : null}
       {roots.isPending ? <div className="p-4"><ListSkeleton rows={3} /></div> : null}
       {pending.length === 0 ? <Empty title="Alle filer er gennemgået" /> : null}
       <ul className="divide-y divide-line">
-        {libraryRoot === undefined ? null : pending.slice(0, visible).map((item) => <ReviewItem key={item.id} batch={batch} item={item} full={full} libraryRoot={libraryRoot} onDecided={onDecided} />)}
+        {libraryRoot === undefined ? null : shown.map((item) => <ReviewItem key={item.id} batch={batch} item={item} full={full} libraryRoot={libraryRoot} suggestion={suggested.get(item.id)} onDecided={onDecided} />)}
       </ul>
       {pending.length > visible ? <div className="flex justify-center p-4"><Button onClick={() => setVisible((count) => count + pageSize)}>Vis flere ({pending.length - visible} tilbage)</Button></div> : null}
     </Card>
@@ -153,24 +187,14 @@ function Review({ batch, reopened, onDecided }: { batch: APIAdoptionBatch; reope
 
 type PickedTitle = { id: string; title: string; year?: number }
 
-function ReviewItem({ batch, item, full, libraryRoot, onDecided }: { batch: APIAdoptionBatch; item: APIAdoptionItem; full: boolean; libraryRoot: string; onDecided: (itemId: string) => void }) {
+function ReviewItem({ batch, item, full, libraryRoot, suggestion, onDecided }: { batch: APIAdoptionBatch; item: APIAdoptionItem; full: boolean; libraryRoot: string; suggestion?: PickedTitle; onDecided: (itemId: string) => void }) {
   const toast = useToast()
   const refresh = useRefreshAdoption(batch.id)
-  // A suggestion only: the server searches one kind for the words in the
-  // filename, and the owner confirms or changes it before anything happens.
-  const outlined = useMemo(() => mediaGuess(item.original_relative), [item.original_relative])
-  const guessResults = useQuery({
-    queryKey: ["media", "adoption-guess", batch.media_kind, outlined?.title ?? ""],
-    queryFn: ({ signal }) => searchCatalogMedia(outlined?.title ?? "", 50, signal, batch.media_kind),
-    enabled: !item.media_id && (outlined?.title.length ?? 0) >= 2,
-    staleTime: 60_000,
-  })
-  const suggested = useMemo(() => (outlined && guessResults.data ? matchGuess(outlined, guessResults.data) : undefined), [outlined, guessResults.data])
   const [chosen, setChosen] = useState<PickedTitle>()
   const [searching, setSearching] = useState(false)
   const initial: PickedTitle | undefined = item.media_id ? { id: item.media_id, title: item.media_title ?? "", year: item.media_year } : undefined
-  const suggestedTitle: PickedTitle | undefined = suggested ? { id: suggested.id, title: suggested.title, year: suggested.year } : undefined
-  const title = chosen ?? initial ?? suggestedTitle
+  // A suggestion only: the owner confirms or changes it before anything happens.
+  const title = chosen ?? initial ?? suggestion
   const mediaId = searching ? "" : title?.id ?? ""
   const [name, setName] = useState(item.proposed_relative ?? proposedName(batch.source_root, libraryRoot, item.original_relative))
   const [season, setSeason] = useState(item.variant ?? seasonVariant(item.original_relative))
@@ -231,7 +255,7 @@ function MediaSearch({ kind, label, onPick, onEdit }: { kind: "movie" | "series"
   })
   return (
     <div className="space-y-1.5">
-      <SearchField value={text} onChange={(value) => { setText(value); onEdit() }} label={label} placeholder="Søg efter titel" />
+      <SearchField value={text} onChange={(value) => { setText(value); onEdit() }} label={label} placeholder="Søg efter titel" maxLength={maxSearchText} />
       {query.length >= 2 ? (
         <ul aria-label="Titler i biblioteket" className="divide-y divide-line rounded-lg border border-line bg-surface">
           {(results.data ?? []).map((media) => (

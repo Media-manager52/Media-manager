@@ -264,6 +264,16 @@ export async function mockApi(page: Page): Promise<Recorded[]> {
   await page.route("**/api/**", async (route) => {
     const request: Request = route.request()
     const url = new URL(request.url())
+    if (request.method() === "POST" && url.pathname === "/api/v1/media/title-matches") {
+      const body = (request.postData() ? JSON.parse(request.postData()!) : {}) as { kind?: string; guesses?: Array<{ title: string; year?: number }> }
+      const fold = (value: string) => value.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9æøå]+/g, " ").trim()
+      const matches = (body.guesses ?? []).map((guess) => {
+        const candidates = media.filter((item) => (!body.kind || item.kind === body.kind) && fold(item.title) === fold(guess.title))
+        const found = guess.year ? candidates.find((item) => item.year === guess.year) : candidates.length === 1 ? candidates[0] : undefined
+        return { title: guess.title, ...(guess.year ? { year: guess.year } : {}), ...(found ? { media: { id: found.id, kind: found.kind, title: found.title, year: found.year } } : {}) }
+      })
+      return route.fulfill({ json: { data: matches } })
+    }
     if (request.method() !== "GET") {
       writes.push({ method: request.method(), path: url.pathname, body: request.postData() ? JSON.parse(request.postData()!) : null })
       if (url.pathname === "/api/v1/settings/usenet-servers/test") return route.fulfill({ json: { data: { ok: true, rtt_ms: 23 } } })

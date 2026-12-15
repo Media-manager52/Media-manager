@@ -65,7 +65,9 @@ test("the title picker searches one kind on the server instead of loading the wh
   const sent = await open(page, () => batch({ attention_items: 1, items: [{ ...item, original_relative: "Ukendt film (2020)/Ukendt.mkv" }] }))
   await expect(page.getByText("Mangler titlen? Tilføj den først under Tilføj titel, uden at søge.")).toBeVisible()
   expect(searches.some((query) => query.includes("offset="))).toBe(false)
-  await page.getByRole("searchbox", { name: "Titel for Ukendt film (2020)/Ukendt.mkv" }).fill("test")
+  const picker = page.getByRole("searchbox", { name: "Titel for Ukendt film (2020)/Ukendt.mkv" })
+  await expect(picker).toHaveAttribute("maxlength", "200")
+  await picker.fill("test")
   await page.getByRole("button", { name: "Testfilmen (2024)" }).click()
   await expect(page.getByRole("button", { name: "Skift titel for Ukendt film (2020)/Ukendt.mkv" })).toBeVisible()
   expect(searches.at(-1)).toContain("q=test")
@@ -74,6 +76,34 @@ test("the title picker searches one kind on the server instead of loading the wh
   await page.getByRole("button", { name: "Godkend" }).click()
   await expect.poll(() => sent.length).toBe(1)
   expect(sent[0]).toEqual({ path: "/api/v1/adoption/b1/items/i1", body: { review_state: "approved", media_id: ids.movie, root_id: "root1", quality_profile_id: "p1", proposed_relative: "Ukendt film (2020)/Ukendt.mkv", variant: "default", monitoring_enabled: false, search_immediately: false } })
+})
+
+test("title suggestions for a longer review page come in bounded batches, not one search per row", async ({ page }) => {
+  const titleMatches: Array<{ kind: string; guesses: Array<{ title: string; year?: number }> }> = []
+  const searches: string[] = []
+  page.on("request", (request) => {
+    const url = new URL(request.url())
+    if (url.pathname === "/api/v1/media/title-matches") titleMatches.push(request.postDataJSON() as { kind: string; guesses: Array<{ title: string; year?: number }> })
+    if (url.pathname === "/api/v1/media" && url.searchParams.get("q")) searches.push(url.search)
+  })
+  const items = Array.from({ length: 55 }, (_, index) => ({
+    ...item,
+    id: `i${index}`,
+    original_relative: index === 0 ? "Testfilmen (2024)/Testfilmen.2024.mkv" : `Ukendt film ${index} (2020)/f${index}.mkv`,
+  }))
+  await open(page, () => batch({ attention_items: 55, pending_items: 55, items }))
+  await expect(page.getByRole("button", { name: "Skift titel for Testfilmen (2024)/Testfilmen.2024.mkv" })).toBeVisible()
+  await expect.poll(() => titleMatches.length).toBe(1)
+  expect(titleMatches[0].kind).toBe("movie")
+  expect(titleMatches[0].guesses).toHaveLength(50)
+  expect(titleMatches[0].guesses[0]).toEqual({ title: "testfilmen", year: 2024 })
+  expect(searches).toEqual([])
+  await page.getByRole("button", { name: "Vis flere (30 tilbage)" }).click()
+  await page.getByRole("button", { name: "Vis flere (5 tilbage)" }).click()
+  await expect.poll(() => titleMatches.length).toBe(2)
+  expect(titleMatches.every((entry) => entry.guesses.length <= 50)).toBe(true)
+  expect(titleMatches.flatMap((entry) => entry.guesses)).toHaveLength(55)
+  expect(searches).toEqual([])
 })
 
 test("the plan cannot be locked while files are unreviewed", async ({ page }) => {

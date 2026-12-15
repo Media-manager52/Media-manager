@@ -1324,6 +1324,31 @@
         },
         "type": "object"
       },
+      "MediaTitleGuessInput": {
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "year": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "MediaTitleMatchInput": {
+        "properties": {
+          "guesses": {
+            "items": {
+              "$ref": "#/components/schemas/MediaTitleGuessInput"
+            },
+            "type": "array"
+          },
+          "kind": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ModulesInput": {
         "properties": {
           "plex_library": {
@@ -2593,6 +2618,19 @@
             "type": "string"
           },
           "measured": {
+      "Postgres_MediaTitleCandidate": {
+          "id": {
+            "format": "uuid",
+          "kind": {
+          "title": {
+          "year": {
+          }
+        "type": "object"
+      "Postgres_MediaTitleMatch": {
+          "media": {
+            "$ref": "#/components/schemas/Postgres_MediaTitleCandidate"
+          "title": {
+          "year": {
             "type": "integer"
           }
         },
@@ -7180,6 +7218,73 @@
         "summary": "Library status of every active title: in Plex, missing scopes, owner attention, library folders and when it was last added to",
         "tags": [
           "media"
+        ],
+        "x-mm-auth": "owner",
+        "x-mm-effect": "read"
+      }
+    },
+    "/api/v1/media/title-matches": {
+      "post": {
+        "description": "Read-only. Accepts at most 50 guesses for one kind (movie or series), each with a title of 1-200 characters and an optional year. Returns one result per guess in the same order, with only the matching title's id, kind, title and year. Exact title matching ignores case, accents and punctuation; a guess with a year matches that year, and a guess without a year matches only when the title is unambiguous. Archived titles are never matched.\n\nNo state change and no provider contact. Always safe.",
+        "operationId": "matchMediaTitles",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/MediaTitleMatchInput"
+                  }
+                ],
+                "required": [
+                  "kind",
+                  "guesses"
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "2XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "items": {
+                            "$ref": "#/components/schemas/Postgres_MediaTitleMatch"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success. 202 means the work was queued; 204 means an idempotent no-op."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error with a stable code."
+          }
+        },
+        "summary": "Match a bounded batch of filename title guesses to exact active library titles",
+        "tags": [
+          "library"
         ],
         "x-mm-auth": "owner",
         "x-mm-effect": "read"

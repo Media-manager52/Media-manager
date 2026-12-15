@@ -183,9 +183,46 @@ async function requestPage<T>(path: string, limit: number, offset: number, signa
 /** `root_ids` are the library folders holding a file of the title; `added_at` is when its newest file was verified. */
 export type APIMediaStatus = { media_id: string; in_plex: boolean; missing: number; attention: boolean; root_ids?: string[]; added_at?: string }
 
+/** The server accepts at most this many characters in a library search or title guess. */
+export const maxSearchText = 200
+
+/** Bounds a search string by Unicode code point, matching the server's rune limit. */
+export const clampSearchText = (value: string): string => Array.from(value).slice(0, maxSearchText).join("")
+
 /** Server-side library search (titles, original titles, aliases, exact year), optionally one media kind. */
 export const searchCatalogMedia = async (query: string, limit = 6, signal?: AbortSignal, kind?: "movie" | "series"): Promise<APIMedia[]> =>
-  await requestJSON<APIMedia[] | null>(`/api/v1/media?q=${encodeURIComponent(query)}&limit=${limit}${kind ? `&kind=${kind}` : ""}`, { signal }) ?? []
+  await requestJSON<APIMedia[] | null>(`/api/v1/media?q=${encodeURIComponent(clampSearchText(query))}&limit=${limit}${kind ? `&kind=${kind}` : ""}`, { signal }) ?? []
+
+/** One title guess parsed from a filename, sent in a bounded batch for exact matching. */
+export type APIMediaTitleGuess = { title: string; year?: number }
+/** The small identity returned when a filename guess exactly matches an active library title. */
+export type APIMediaTitleCandidate = { id: string; kind: "movie" | "series"; title: string; year?: number }
+export type APIMediaTitleMatch = { title: string; year?: number; media?: APIMediaTitleCandidate }
+export const titleMatchBatchLimit = 50
+
+/**
+ * Matches up to 50 deduplicated filename title guesses against one kind of the
+ * active library in one request. Only exact title matches come back.
+ */
+export const matchMediaTitles = async (kind: "movie" | "series", guesses: APIMediaTitleGuess[], signal?: AbortSignal): Promise<APIMediaTitleMatch[]> => {
+  const unique: APIMediaTitleGuess[] = []
+  const seen = new Set<string>()
+  for (const guess of guesses) {
+    const title = clampSearchText(guess.title.trim())
+    if (!title) continue
+    const key = `${title.toLowerCase()}\u0000${guess.year ?? ""}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    unique.push(guess.year ? { title, year: guess.year } : { title })
+    if (unique.length >= titleMatchBatchLimit) break
+  }
+  if (unique.length === 0) return []
+  return await requestJSON<APIMediaTitleMatch[] | null>("/api/v1/media/title-matches", {
+    method: "POST",
+    body: JSON.stringify({ kind, guesses: unique }),
+    signal,
+  }) ?? []
+}
 
 const identityBatchLimit = 50
 
@@ -229,7 +266,8 @@ export type APILibraryParams = {
 /** One server-side page of the library with status, counts and folder counts. */
 export const loadLibraryPage = async (params: APILibraryParams, signal?: AbortSignal): Promise<APILibraryPage> => {
   const query = new URLSearchParams()
-  if (params.q) query.set("q", params.q)
+  const text = params.q ? clampSearchText(params.q) : ""
+  if (text) query.set("q", text)
   if (params.kind) query.set("kind", params.kind)
   if (params.status) query.set("status", params.status)
   if (params.folder) query.set("folder", params.folder)

@@ -29,7 +29,7 @@ type SearchCandidate struct {
 // title. Unlike RankSearch it accepts a one-character query and keeps the
 // caller's own sort order.
 func MatchesSearch(candidate SearchCandidate, query string) bool {
-	needle := foldTitle(strings.TrimSpace(query))
+	needle := FoldTitle(strings.TrimSpace(query))
 	if needle == "" {
 		return false
 	}
@@ -42,7 +42,7 @@ func MatchesSearch(candidate SearchCandidate, query string) bool {
 // ignored) or the year equals it. Titles with a name that starts with the
 // query come first, then by title in Danish order.
 func RankSearch(candidates []SearchCandidate, query string, limit int) []uuid.UUID {
-	needle := foldTitle(strings.TrimSpace(query))
+	needle := FoldTitle(strings.TrimSpace(query))
 	if len([]rune(needle)) < 2 || limit < 1 {
 		return nil
 	}
@@ -76,7 +76,7 @@ func RankSearch(candidates []SearchCandidate, query string, limit int) []uuid.UU
 
 func matchCandidate(candidate SearchCandidate, needle string) (matched, starts bool) {
 	for _, name := range append([]string{candidate.Title}, candidate.Names...) {
-		folded := foldTitle(name)
+		folded := FoldTitle(name)
 		if strings.Contains(folded, needle) {
 			matched = true
 			if strings.HasPrefix(folded, needle) {
@@ -90,11 +90,12 @@ func matchCandidate(candidate SearchCandidate, needle string) (matched, starts b
 	return matched, starts
 }
 
-// foldTitle lowercases, removes accents ("Amélie" -> "amelie") and turns
+// FoldTitle lowercases, removes accents ("Amélie" -> "amelie") and turns
 // punctuation and runs of whitespace into single spaces, so words are
-// compared without their punctuation. Danish letters such as æ, ø and å stay
-// as they are.
-func foldTitle(value string) string {
+// compared without their punctuation. Danish æ and ø stay as they are (å
+// folds with the other accents). Search and exact title matching share it so
+// both treat names alike.
+func FoldTitle(value string) string {
 	folded, _, err := transform.String(transform.Chain(norm.NFD, runes.Remove(runes.In(unicode.Mn)), norm.NFC), strings.ToLower(value))
 	if err != nil {
 		folded = strings.ToLower(value)

@@ -3,7 +3,7 @@ import { ChevronRight, Plus, SearchCheck } from "lucide-react"
 import { useMemo, useState } from "react"
 import { Link, useSearchParams } from "react-router"
 
-import { loadLibraryGaps, loadLibraryPage, loadLibraryRoots, type APILibraryEntry, type APIMediaStatus } from "@/api/client"
+import { clampSearchText, loadLibraryGaps, loadLibraryPage, loadLibraryRoots, maxSearchText, type APILibraryEntry, type APIMediaStatus } from "@/api/client"
 import { Poster, sizedArtwork } from "@/components/poster"
 import { Button, Card, Dot, Empty, ErrorBox, PageHeader, SearchField, Segmented, Skeleton } from "@/components/ui"
 import { formatDateTime, formatNumber } from "@/format"
@@ -26,8 +26,8 @@ function LibraryView() {
   const sort = (librarySorts.includes(params.get("sort") as Sort) ? params.get("sort") : "titel") as Sort
   const folder = params.get("mappe") ?? ""
   const status = (isLibraryStatus(params.get("status") ?? "") ? params.get("status") : "alle") as Status
-  const [search, setSearch] = useState(params.get("q") ?? "")
-  const needle = search.trim()
+  const [search, setSearch] = useState(() => clampSearchText(params.get("q") ?? ""))
+  const needle = clampSearchText(search.trim())
   const debouncedSearch = useDebounced(needle, 200)
   const roots = useQuery({ queryKey: ["settings", "roots"], queryFn: ({ signal }) => loadLibraryRoots(signal), staleTime: 60_000 })
   // One server-side page at a time: the browser never loads the whole library.
@@ -56,7 +56,9 @@ function LibraryView() {
   const unknown = page?.unknown ?? 0
   const total = page?.total ?? 0
   const headerTotal = kind === "film" ? kindCounts.movies : kind === "serier" ? kindCounts.series : kindCounts.all
-  const loaded = library.data !== undefined
+  const hasUsableData = library.data !== undefined && !library.isPlaceholderData
+  const showFullError = library.isError && !hasUsableData
+  const showLoaded = !showFullError && library.data !== undefined
   const hasFilters = status !== "alle" || Boolean(folder) || needle.length > 0
 
   const update = (key: string, value: string, fallback: string) => {
@@ -72,6 +74,10 @@ function LibraryView() {
     next.delete("q")
     setParams(next, { replace: true })
     setSearch("")
+  }
+  const retryLibrary = () => {
+    if (library.isFetchNextPageError) void library.fetchNextPage()
+    else void library.refetch()
   }
 
   const heading = kind === "film" ? "Film" : kind === "serier" ? "Serier" : "Bibliotek"
@@ -108,7 +114,7 @@ function LibraryView() {
           ]}
         />
         <div className="flex w-full flex-wrap items-center gap-2.5 xl:ml-auto xl:w-auto">
-          <SearchField value={search} onChange={setSearch} placeholder="Søg i titler og originaltitler" label="Søg i biblioteket" />
+          <SearchField value={search} onChange={setSearch} placeholder="Søg i titler og originaltitler" label="Søg i biblioteket" maxLength={maxSearchText} />
           {folders.length > 0 || folder ? (
             <label className="flex items-center gap-2 text-sm text-text-2">
               Mappe
@@ -133,12 +139,16 @@ function LibraryView() {
       <GapsNote kind={kind} />
       {library.error ? (
         <div className="mb-4 space-y-2">
-          <p className="text-sm text-warn">Titlernes status er ukendt. Prøv igen for at se, hvad der mangler.</p>
-          <ErrorBox error={library.error} retry={() => void library.refetch()} />
+          <p className="text-sm text-warn">
+            {hasUsableData
+              ? "Kunne ikke opdatere biblioteket. De titler, der allerede er hentet, bliver vist."
+              : "Titlernes status er ukendt. Prøv igen for at se, hvad der mangler."}
+          </p>
+          <ErrorBox error={library.error} retry={retryLibrary} />
         </div>
       ) : null}
-      {library.error && (folder || sort === "senest-tilfoejet" || status !== "alle") ? <p role="status" className="mb-4 text-sm text-warn">Mappe, status og "Senest tilføjet" kræver titlernes status, som ikke kunne hentes.</p> : null}
-      {!library.isError && loaded ? (
+      {showFullError && (folder || sort === "senest-tilfoejet" || status !== "alle") ? <p role="status" className="mb-4 text-sm text-warn">Mappe, status og "Senest tilføjet" kræver titlernes status, som ikke kunne hentes.</p> : null}
+      {showLoaded ? (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-xs text-text-3">
           <div className="flex flex-wrap items-center gap-2">
             {hasFilters ? <span className="font-medium text-text-2">Viser {formatNumber(total)} af {formatNumber(headerTotal)}</span> : null}
@@ -152,10 +162,10 @@ function LibraryView() {
           ) : null}
         </div>
       ) : null}
-      {!library.isError && unknown > 0 ? <p role="status" className="mb-4 text-sm text-warn">Status mangler for {formatNumber(unknown)} titler. Filteret viser kun titler med kendt status.</p> : null}
-      {!library.isError && loaded && sort === "senest-tilfoejet" ? <p className="mb-4 text-xs text-text-3">Titler med en fil står først, den nyeste øverst. Titler uden fil står til sidst.</p> : null}
+      {showLoaded && unknown > 0 ? <p role="status" className="mb-4 text-sm text-warn">Status mangler for {formatNumber(unknown)} titler. Filteret viser kun titler med kendt status.</p> : null}
+      {showLoaded && sort === "senest-tilfoejet" ? <p className="mb-4 text-xs text-text-3">Titler med en fil står først, den nyeste øverst. Titler uden fil står til sidst.</p> : null}
       {library.isPending ? <PosterGridSkeleton /> : null}
-      {!library.isError && loaded && items.length === 0 && folder ? (
+      {showLoaded && items.length === 0 && folder ? (
         <Card>
           <Empty title="Ingen titler i den mappe passer">
             <p>Vælg en anden mappe, eller ryd de andre filtre.</p>
@@ -163,7 +173,7 @@ function LibraryView() {
           </Empty>
         </Card>
       ) : null}
-      {!library.isError && loaded && items.length === 0 && !folder && (status === "alle" || unknown === 0) ? (
+      {showLoaded && items.length === 0 && !folder && (status === "alle" || unknown === 0) ? (
         <Card>
           <Empty title={status !== "alle" && !needle ? statusEmpty[status] : needle ? "Ingen titler passer til søgningen" : kindCounts.all > 0 ? (kind === "film" ? "Ingen film endnu" : "Ingen serier endnu") : "Biblioteket er tomt"}>
             <p>{needle ? "Prøv et andet ord, eller tilføj titlen." : kindCounts.all > 0 ? "Tilføj en titel, eller vælg en anden type." : "Tilføj din første film eller serie."}</p>
@@ -171,12 +181,12 @@ function LibraryView() {
           </Empty>
         </Card>
       ) : null}
-      {!library.isError ? (
+      {showLoaded ? (
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-x-4 gap-y-7 sm:grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] sm:gap-x-5">
           {items.map((item) => <PosterTile key={item.id} item={item} status={item.status} />)}
         </ul>
       ) : null}
-      {!library.isError && library.hasNextPage ? (
+      {showLoaded && library.hasNextPage ? (
         <div className="mt-8 flex justify-center">
           <Button busy={library.isFetchingNextPage} onClick={() => void library.fetchNextPage()}>Vis flere ({formatNumber(total - items.length)} tilbage)</Button>
         </div>

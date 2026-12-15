@@ -842,6 +842,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/media/title-matches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Match a bounded batch of filename title guesses to exact active library titles
+         * @description Read-only. Accepts at most 50 guesses for one kind (movie or series), each with a title of 1-200 characters and an optional year. Returns one result per guess in the same order, with only the matching title's id, kind, title and year. Exact title matching ignores case, accents and punctuation; a guess with a year matches that year, and a guess without a year matches only when the title is unambiguous. Archived titles are never matched.
+         *
+         *     No state change and no provider contact. Always safe.
+         */
+        post: operations["matchMediaTitles"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/media/{id}": {
         parameters: {
             query?: never;
@@ -3867,6 +3889,14 @@ export interface components {
             adopted_replacement_confirmation?: string;
             confirmation?: string;
         };
+        MediaTitleGuessInput: {
+            title?: string;
+            year?: number;
+        };
+        MediaTitleMatchInput: {
+            guesses?: components["schemas"]["MediaTitleGuessInput"][];
+            kind?: string;
+        };
         ModulesInput: {
             plex_library?: boolean;
         };
@@ -4321,6 +4351,17 @@ export interface components {
             danish_subtitles?: number;
             hint?: string;
             measured?: number;
+        Postgres_MediaTitleCandidate: {
+            /** Format: uuid */
+            id?: string;
+            kind?: string;
+            title?: string;
+            year?: number;
+        };
+        Postgres_MediaTitleMatch: {
+            media?: components["schemas"]["Postgres_MediaTitleCandidate"];
+            title?: string;
+            year?: number;
         };
         Postgres_OutboxTiming: {
             active_p50_ms?: number;
@@ -6596,6 +6637,41 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Envelope"] & {
                         data?: components["schemas"]["Postgres_MediaStatus"][];
+                    };
+                };
+            };
+            /** @description Error with a stable code. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    matchMediaTitles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": WithRequired<components["schemas"]["MediaTitleMatchInput"], "kind" | "guesses">;
+            };
+        };
+        responses: {
+            /** @description Success. 202 means the work was queued; 204 means an idempotent no-op. */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"] & {
+                        data?: components["schemas"]["Postgres_MediaTitleMatch"][];
                     };
                 };
             };

@@ -1,4 +1,4 @@
-import type { APIMedia } from "@/api/client"
+import type { APIAdoptionItem } from "@/api/client"
 
 export const adoptionPhrase = "EXECUTE REVIEWED ADOPTION"
 /** The server executes at most this many approved items in one batch. */
@@ -9,6 +9,9 @@ function normalized(value: string): string {
 }
 
 export type MediaGuess = { title: string; year?: number }
+
+/** Stable key for correlating a filename guess with the server's batch answer. */
+export const mediaGuessKey = (guess: MediaGuess): string => `${guess.title.toLowerCase()}\u0000${guess.year ?? ""}`
 
 /**
  * Reads "Title (Year)" from the first folder (or the file name) and returns
@@ -23,21 +26,20 @@ export function mediaGuess(relative: string): MediaGuess | undefined {
   return { title, year: match?.[2] ? Number(match[2]) : undefined }
 }
 
-/** Picks the exact title (and year, when the name has one) from search results. */
-export function matchGuess(guess: MediaGuess, media: APIMedia[]): APIMedia | undefined {
-  const sameTitle = media.filter((item) => normalized(item.title) === guess.title)
-  if (guess.year) return sameTitle.find((item) => item.year === guess.year)
-  return sameTitle.length === 1 ? sameTitle[0] : undefined
-}
-
-/**
- * A suggestion only: the owner confirms every item. Reads "Title (Year)" from
- * the first folder (or the file name) and requires an exact title match, so a
- * near match is never offered as if it were right.
- */
-export function guessMedia(relative: string, media: APIMedia[]): APIMedia | undefined {
-  const guess = mediaGuess(relative)
-  return guess ? matchGuess(guess, media) : undefined
+/** Distinct title guesses for review items that still need a title, in display order. */
+export function reviewTitleGuesses(items: APIAdoptionItem[]): MediaGuess[] {
+  const seen = new Set<string>()
+  const guesses: MediaGuess[] = []
+  for (const item of items) {
+    if (item.media_id) continue
+    const guess = mediaGuess(item.original_relative)
+    if (!guess || guess.title.length < 2) continue
+    const key = mediaGuessKey(guess)
+    if (seen.has(key)) continue
+    seen.add(key)
+    guesses.push(guess)
+  }
+  return guesses
 }
 
 /** The season a file belongs to, read from "Season 01" or S01E02; empty if unclear. */
