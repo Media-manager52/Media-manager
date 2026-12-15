@@ -2,13 +2,31 @@ import { useMutation, useQuery } from "@tanstack/react-query"
 import { Gauge, Shield } from "lucide-react"
 import { useState } from "react"
 
-import { loadIndexerROI, loadMeasurementInsights, loadReadiness, retryPremeasure, type APIIndexerROIRow, type APIReadiness } from "@/api/client"
+import { loadIndexerROI, loadMeasurementInsights, loadReadiness, retryPremeasure, type APIIndexerROIRow, type APINextPremeasure, type APIReadiness } from "@/api/client"
 import { Badge, Button, Card, CardHeader, Dot, Empty, ErrorBox, ListSkeleton, PageHeader, Segmented } from "@/components/ui"
 import { formatDateTime, formatNumber, formatRelative } from "@/format"
 import { errorMessage, indexerROIAmbiguousNameHint, indexerROIVerdictLabel, indexerROIVerdictTone, nameHintLabel, premeasureRetryResultText } from "@/i18n"
 import type { ExplainedMissingTitle } from "@/lib/readiness"
 
 const profileNames: Record<string, string> = { main: "Voksen", kids: "Børn og Unge" }
+
+const nextRunDays: Record<string, string> = { tonight: "i nat", today: "i dag", tomorrow: "i morgen" }
+
+/** The owner's answer: when the next night run is, and how much is queued for it. */
+export function nextPremeasureText(next: APINextPremeasure): string {
+  const day = next.day ? nextRunDays[next.day] : undefined
+  const parts = [`Næste klargøring: kl. ${(next.time ?? "").replace(":", ".")}${day ? ` ${day}` : ""}.`]
+  if (typeof next.waiting === "number") {
+    const personal = next.waiting_personal ?? 0
+    if (next.waiting === 0) parts.push("Ingen titler venter.")
+    else parts.push(`${next.waiting} ${next.waiting === 1 ? "titel" : "titler"} venter${personal > 0 ? `, heraf ${personal} fra Min liste` : ""}.`)
+  }
+  if (next.deferred_by_shield) {
+    const streams = next.deferred_streams ?? 0
+    parts.push(streams === 1 ? "Udsat fordi 1 ser lige nu." : `Udsat fordi ${streams} ser lige nu.`)
+  }
+  return parts.join(" ")
+}
 
 const percent = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 100) : 0)
 
@@ -81,8 +99,10 @@ function MissingTitleRow({ profile, title }: { profile: string; title: Explained
 
 function ProfileReadiness({ status }: { status: APIReadiness }) {
   const run = status.premeasure
+  const next = status.next_premeasure
   return (
     <div className="space-y-5">
+      {next ? <p className="text-sm text-text-2">{nextPremeasureText(next)}</p> : null}
       {run ? (
         <Card>
           <CardHeader

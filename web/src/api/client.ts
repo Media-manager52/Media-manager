@@ -628,6 +628,23 @@ export const loadModules = (signal?: AbortSignal) => requestJSON<APIModules>("/a
 export const saveModules = (modules: APIModules) => requestJSON<APIModules>("/api/v1/settings/modules", { method: "PATCH", body: JSON.stringify(modules) })
 
 export type APIMissingTitle = { imdb: string; name: string; kind?: "movie" | "series"; season?: number; episode?: number; reason: string }
+/** When a profile's next night run happens and how much it has to do; read-only, it never moves the schedule. */
+export type APINextPremeasure = {
+  /** Next run in Europe/Copenhagen, RFC3339. */
+  at: string
+  /** Wall-clock time in Denmark, e.g. "02:30". */
+  time: string
+  /** The coming night, later the same Danish day, or tomorrow. */
+  day: "tonight" | "today" | "tomorrow"
+  /** Titles still without a ready upload; absent until a night run has counted the catalog. */
+  waiting?: number
+  /** How many of those are on Min liste or in a series someone is watching. */
+  waiting_personal?: number
+  /** True while the Playback Shield holds a run that is already due. */
+  deferred_by_shield: boolean
+  /** How many are watching while the run is held. */
+  deferred_streams?: number
+}
 export type APIReadiness = {
   profile: string
   /** The global Playback Shield state (same on every profile). */
@@ -640,6 +657,8 @@ export type APIReadiness = {
     missing_titles: APIMissingTitle[]
   }
   searches: Array<{ title: string; episode?: string; at: string; providers: Array<{ name: string; status: string; found: number; listed: number }> }>
+  /** The profile's own configured night time as the next run, read-only. Absent when it has none. */
+  next_premeasure?: APINextPremeasure
 }
 export const loadReadiness = (signal?: AbortSignal) => requestJSON<APIReadiness[]>("/api/v1/system/streaming", { signal })
 

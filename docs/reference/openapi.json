@@ -3987,6 +3987,21 @@
         },
         "type": "object"
       },
+      "StreamingReadinessView": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Stremio_StreamingReadiness"
+          },
+          {
+            "properties": {
+              "next_premeasure": {
+                "$ref": "#/components/schemas/Stremio_PremeasureSchedule"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
       "StreamingSettingsView": {
         "allOf": [
           {
@@ -4560,6 +4575,33 @@
             "type": "string"
           },
           "season": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "Stremio_PremeasureSchedule": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "day": {
+            "type": "string"
+          },
+          "deferred_by_shield": {
+            "type": "boolean"
+          },
+          "deferred_streams": {
+            "type": "integer"
+          },
+          "time": {
+            "type": "string"
+          },
+          "waiting": {
+            "type": "integer"
+          },
+          "waiting_personal": {
             "type": "integer"
           }
         },
@@ -13963,7 +14005,7 @@
     },
     "/api/v1/system/streaming": {
       "get": {
-        "description": "Per profile: the live Playback Shield state (the same global snapshot on every profile), the latest night premeasure run (titles with a measured Danish choice, personal Min liste and next-episode titles ready, from the library, missing and why, up to 100 missing titles) and the last 50 searches per indexer. Reads only; starts no search.\n\nNo state change and no provider contact. Always safe.",
+        "description": "Per profile: the live Playback Shield state (the same global snapshot on every profile), the latest night premeasure run (titles with a measured Danish choice, personal Min liste and next-episode titles ready, from the library, missing and why, up to 100 missing titles) and the last 50 searches per indexer. next_premeasure adds, per profile, the profile's own configured night time as the next run in Danish time (Europe/Copenhagen) with the day word tonight, today or tomorrow, how many titles are still waiting and how many of those are on Min liste, and whether the Playback Shield is holding a run that is already due because viewers are streaming. It is read-only: no run is started and the schedule is never moved. Reads only; starts no search.\n\nNo state change and no provider contact. Always safe.",
         "operationId": "streamingReadiness",
         "responses": {
           "2XX": {
@@ -13978,7 +14020,7 @@
                       "properties": {
                         "data": {
                           "items": {
-                            "$ref": "#/components/schemas/Stremio_StreamingReadiness"
+                            "$ref": "#/components/schemas/StreamingReadinessView"
                           },
                           "type": "array"
                         }

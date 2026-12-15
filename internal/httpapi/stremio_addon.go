@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
@@ -386,16 +387,84 @@ func (s *Server) startCatalog(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// streamingReadinessView is one profile's readiness plus when its next night
+// run happens. next_premeasure is additive and read-only: nothing in this view
+// moves the schedule or starts a run.
+type streamingReadinessView struct {
+	stremio.StreamingReadiness
+	NextPremeasure *stremio.PremeasureSchedule `json:"next_premeasure,omitempty"`
+}
+
+// readinessSchedule is the part of a readiness entry the next-run answer needs,
+// read through its JSON shape so this view does not depend on the addon's
+// internal report types.
+type readinessSchedule struct {
+	Profile    string                        `json:"profile"`
+	Shield     *stremio.PlaybackShieldStatus `json:"shield"`
+	Premeasure *struct {
+		Running  bool   `json:"running"`
+		Finished string `json:"finished"`
+		Missing  int    `json:"missing"`
+		Personal *struct {
+			Covered int `json:"covered"`
+			Films   int `json:"films"`
+		} `json:"personal"`
+	} `json:"premeasure"`
+}
+
 func (server *Server) streamingReadiness(writer http.ResponseWriter, _ *http.Request) {
 	if server.stremio == nil {
-		writeJSON(writer, http.StatusOK, dataEnvelope{Data: []stremio.StreamingReadiness{}})
+		writeJSON(writer, http.StatusOK, dataEnvelope{Data: []streamingReadinessView{}})
 		return
 	}
 	readiness := server.stremio.Readiness()
-	if readiness == nil {
-		readiness = []stremio.StreamingReadiness{}
+	writeJSON(writer, http.StatusOK, dataEnvelope{Data: streamingReadinessViews(readiness, server.stremio.LiveSettings(), time.Now())})
+}
+
+// streamingReadinessViews adds when each profile's next night run happens and
+// how much it has to do, from that profile's own configured time. It only
+// reads: no run is started and the schedule is never moved.
+func streamingReadinessViews(entries []stremio.StreamingReadiness, settings stremio.LiveSettings, now time.Time) []streamingReadinessView {
+	views := make([]streamingReadinessView, 0, len(entries))
+	if len(entries) == 0 {
+		return views
 	}
-	writeJSON(writer, http.StatusOK, dataEnvelope{Data: readiness})
+	var shapes []readinessSchedule
+	if raw, err := json.Marshal(entries); err == nil {
+		_ = json.Unmarshal(raw, &shapes)
+	}
+	for i, entry := range entries {
+		view := streamingReadinessView{StreamingReadiness: entry}
+		if i < len(shapes) {
+			view.NextPremeasure = nextPremeasureSchedule(shapes[i], settings, now)
+		}
+		views = append(views, view)
+	}
+	return views
+}
+
+func nextPremeasureSchedule(shape readinessSchedule, settings stremio.LiveSettings, now time.Time) *stremio.PremeasureSchedule {
+	at := settings.Profiles[shape.Profile].PremeasureAt
+	if strings.TrimSpace(at) == "" {
+		return nil
+	}
+	var shield stremio.PlaybackShieldStatus
+	if shape.Shield != nil {
+		shield = *shape.Shield
+	}
+	run := stremio.PremeasureRunInput{}
+	if shape.Premeasure != nil {
+		// The last night run left the titles without a ready Danish upload
+		// for the next one; personal ones are part of them.
+		run.Counted, run.Running, run.Waiting = true, shape.Premeasure.Running, shape.Premeasure.Missing
+		if shape.Premeasure.Personal != nil {
+			run.WaitingPersonal = shape.Premeasure.Personal.Films - shape.Premeasure.Personal.Covered
+		}
+		if finished, err := time.Parse(time.RFC3339, shape.Premeasure.Finished); err == nil {
+			run.Finished = finished
+		}
+	}
+	return stremio.NextPremeasureSchedule(now, at, run, shield)
 }
 
 type premeasureRetryInput struct {

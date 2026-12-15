@@ -189,3 +189,50 @@ test("Klargøring shows the backend readiness sentence inside a missing title ro
   await expect(row).toBeVisible()
   await expect(row).toContainText("Ingen udgave har dansk tale ifølge målingen.")
 })
+
+test("Klargøring says when the next night run is and follows a saved time", async ({ page }) => {
+  await mockApi(page)
+  const now = new Date().toISOString()
+  const entry = (next: Record<string, unknown>) => ({
+    profile: "main",
+    shield: { enabled: true, active: false, live_streams: 0 },
+    premeasure: {
+      started: now, finished: now, running: false, total: 20, covered: 8, from_library: 1, missing: 12, covered_tonight: 0,
+      first_screen: { films: 5, covered: 5 }, personal: { films: 6, covered: 2 }, missing_reasons: [], missing_titles: [],
+    },
+    searches: [],
+    next_premeasure: next,
+  })
+  await page.route("**/api/v1/system/streaming", (route) => route.fulfill({ json: { data: [entry({
+    time: "02:30", day: "tonight", waiting: 12, waiting_personal: 4, deferred_by_shield: false,
+  })] } }))
+  await page.goto("/klargoering")
+  await expect(page.getByText("Næste klargøring: kl. 02.30 i nat. 12 titler venter, heraf 4 fra Min liste.")).toBeVisible()
+
+  // Saving a new night time under Indstillinger moves the shown line at once.
+  await page.unroute("**/api/v1/system/streaming")
+  await page.route("**/api/v1/system/streaming", (route) => route.fulfill({ json: { data: [entry({
+    time: "11:00", day: "tomorrow", waiting: 12, waiting_personal: 4, deferred_by_shield: false,
+  })] } }))
+  await page.reload()
+  await expect(page.getByText("Næste klargøring: kl. 11.00 i morgen. 12 titler venter, heraf 4 fra Min liste.")).toBeVisible()
+  await expect(page.getByText(/kl\. 02\.30/)).toHaveCount(0)
+
+  // A run held by the Playback Shield names how many are watching.
+  await page.unroute("**/api/v1/system/streaming")
+  await page.route("**/api/v1/system/streaming", (route) => route.fulfill({ json: { data: [
+    { ...entry({ time: "02:30", day: "tonight", waiting: 12, waiting_personal: 4, deferred_by_shield: true, deferred_streams: 1 }),
+      shield: { enabled: true, active: true, live_streams: 1 } },
+  ] } }))
+  await page.reload()
+  await expect(page.getByText("Næste klargøring: kl. 02.30 i nat. 12 titler venter, heraf 4 fra Min liste. Udsat fordi 1 ser lige nu.")).toBeVisible()
+  await expect(page.getByText("Afspilningsskjold: aktivt, 1 ser lige nu – klargøring venter")).toBeVisible()
+
+  // An empty queue says so instead of showing a count.
+  await page.unroute("**/api/v1/system/streaming")
+  await page.route("**/api/v1/system/streaming", (route) => route.fulfill({ json: { data: [entry({
+    time: "02:30", day: "tonight", waiting: 0, waiting_personal: 0, deferred_by_shield: false,
+  })] } }))
+  await page.reload()
+  await expect(page.getByText("Næste klargøring: kl. 02.30 i nat. Ingen titler venter.")).toBeVisible()
+})

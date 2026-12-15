@@ -3027,7 +3027,7 @@ export interface paths {
         };
         /**
          * How ready each Nuvio/Stremio profile's catalog is to play at once, and its latest searches
-         * @description Per profile: the live Playback Shield state (the same global snapshot on every profile), the latest night premeasure run (titles with a measured Danish choice, personal Min liste and next-episode titles ready, from the library, missing and why, up to 100 missing titles) and the last 50 searches per indexer. Reads only; starts no search.
+         * @description Per profile: the live Playback Shield state (the same global snapshot on every profile), the latest night premeasure run (titles with a measured Danish choice, personal Min liste and next-episode titles ready, from the library, missing and why, up to 100 missing titles) and the last 50 searches per indexer. next_premeasure adds, per profile, the profile's own configured night time as the next run in Danish time (Europe/Copenhagen) with the day word tonight, today or tomorrow, how many titles are still waiting and how many of those are on Min liste, and whether the Playback Shield is holding a run that is already due because viewers are streaming. It is read-only: no run is started and the schedule is never moved. Reads only; starts no search.
          *
          *     No state change and no provider contact. Always safe.
          */
@@ -4970,6 +4970,9 @@ export interface components {
             indexer?: string;
             queries?: components["schemas"]["Postgres_IndexerAllowance"];
         };
+        StreamingReadinessView: components["schemas"]["Stremio_StreamingReadiness"] & {
+            next_premeasure?: components["schemas"]["Stremio_PremeasureSchedule"];
+        };
         StreamingSettingsView: components["schemas"]["Stremio_LiveSettings"] & {
             saved?: boolean;
         };
@@ -5163,6 +5166,16 @@ export interface components {
             reason?: string;
             release?: string;
             season?: number;
+        };
+        Stremio_PremeasureSchedule: {
+            /** Format: date-time */
+            at?: string;
+            day?: string;
+            deferred_by_shield?: boolean;
+            deferred_streams?: number;
+            time?: string;
+            waiting?: number;
+            waiting_personal?: number;
         };
         Stremio_PremeasureSummary: {
             covered?: number;
@@ -10882,7 +10895,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope"] & {
-                        data?: components["schemas"]["Stremio_StreamingReadiness"][];
+                        data?: components["schemas"]["StreamingReadinessView"][];
                     };
                 };
             };
