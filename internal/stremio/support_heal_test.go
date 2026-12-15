@@ -274,3 +274,110 @@ func TestNewSupportCategoriesAreSelectableAndSafe(t *testing.T) {
 		t.Fatal("language report classification is wrong")
 	}
 }
+
+type replyViewerSupport struct{ *fakeSupport }
+
+func (r replyViewerSupport) ForViewer(ctx context.Context, viewerID, viewer, profile string) ([]SupportStatus, error) {
+	statuses, err := r.fakeSupport.ForViewer(ctx, viewerID, viewer, profile)
+	if err != nil || len(statuses) == 0 || len(r.replies) == 0 {
+		return statuses, err
+	}
+	statuses[0].Reply = r.replies[len(r.replies)-1]
+	return statuses, nil
+}
+
+func TestDanishAudioReportHidesReleaseShowsPlainMessageAndUndoRestores(t *testing.T) {
+	const id, release = "44444444-4444-4444-8444-444444444444", "Frost.2013.ENGLISH.1080p"
+	const wantReply = "Den udgave, du så, har ikke dansk tale. Næste gang du åbner titlen, viser vi en anden udgave."
+	a, server, support, bans, failures := supportHealTestAddon(t, func(bool) []map[string]any {
+		return []map[string]any{supportRelease(id, release, true, false)}
+	}, false)
+	report := supportReport("danish_audio", release)
+	ticketID, err := support.Report(context.Background(), report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server.healSupportReport(context.Background(), report, ticketID, a)
+	if len(support.actions) != 1 || len(support.replies) != 1 {
+		t.Fatalf("actions=%+v replies=%+v", support.actions, support.replies)
+	}
+	action := support.actions[0]
+	if action.Kind != supportActionBan || action.Status != supportActionApply || action.UndoKey == "" || action.Release != release {
+		t.Fatalf("action = %+v", action)
+	}
+	if support.replies[0] != wantReply {
+		t.Fatalf("viewer reply = %q, want %q", support.replies[0], wantReply)
+	}
+	cases := portalCases(context.Background(), replyViewerSupport{support}, Viewer{ID: "liv", Name: "Liv", Profile: "main"})
+	if len(cases) != 1 || cases[0].Category != "Mangler dansk tale" || cases[0].Reply != wantReply {
+		t.Fatalf("Min side cases = %+v", cases)
+	}
+	movie := target{Kind: "movie", IMDb: "tt2294629"}
+	other := target{Kind: "movie", IMDb: "tt9999999"}
+	if !releaseBannedFor(movie, release) || releaseBannedFor(other, release) || len(bans.bans) != 1 || failures.count() != 0 {
+		t.Fatalf("ban movie=%v other=%v bans=%+v failures=%d", releaseBannedFor(movie, release), releaseBannedFor(other, release), bans.bans, failures.count())
+	}
+	if entries, err := a.usenet.searchEntries(context.Background(), movie); err != nil || len(entries) != 0 {
+		t.Fatalf("banned release still listed for the reported title: %+v %v", entries, err)
+	}
+	if err := server.UnbanRelease(context.Background(), action.UndoKey); err != nil {
+		t.Fatal(err)
+	}
+	if releaseBannedFor(movie, release) || len(bans.bans) != 0 {
+		t.Fatal("owner undo did not lift the title-scoped ban")
+	}
+	if entries, err := a.usenet.searchEntries(context.Background(), movie); err != nil || len(entries) != 1 {
+		t.Fatalf("undone release not restored for the reported title: %+v %v", entries, err)
+	}
+}
+
+func TestRepeatedDanishAudioReportsDoNotCreateDuplicateBanActions(t *testing.T) {
+	const id, release = "55555555-5555-4555-8555-555555555555", "Frost.2013.ENGLISH.1080p"
+	a, server, support, bans, _ := supportHealTestAddon(t, func(bool) []map[string]any {
+		return []map[string]any{supportRelease(id, release, true, false)}
+	}, false)
+	report := supportReport("danish_audio", release)
+	server.healSupportReport(context.Background(), report, "ticket-a", a)
+	server.healSupportReport(context.Background(), report, "ticket-b", a)
+	if len(bans.bans) != 1 {
+		t.Fatalf("repeated reports stored %d bans: %+v", len(bans.bans), bans.bans)
+	}
+	applied := 0
+	for _, action := range support.actions {
+		if action.Kind == supportActionBan && action.Status == supportActionApply {
+			applied++
+		}
+	}
+	if applied != 1 {
+		t.Fatalf("repeated reports applied %d ban actions: %+v", applied, support.actions)
+	}
+	if len(support.actions) != 2 || support.actions[1].Status != supportActionNoChange || !strings.Contains(support.actions[1].Detail, "allerede skjult") {
+		t.Fatalf("second report was not a no-change check: %+v", support.actions)
+	}
+}
+
+func TestDanishAudioReportOnMeasuredDanishReleaseChangesNothing(t *testing.T) {
+	const id, release = "66666666-6666-4666-8666-666666666666", "Frost.2013.ENGLISH.1080p"
+	a, server, support, bans, failures := supportHealTestAddon(t, func(bool) []map[string]any {
+		return []map[string]any{supportRelease(id, release, true, true)}
+	}, false)
+	server.healSupportReport(context.Background(), supportReport("danish_audio", release), "ticket-danish", a)
+	if len(support.actions) != 1 || support.actions[0].Status != supportActionNoChange {
+		t.Fatalf("actions=%+v", support.actions)
+	}
+	for _, reply := range support.replies {
+		if reply != "" {
+			t.Fatalf("Danish audio release got a viewer reply %q", reply)
+		}
+	}
+	if !strings.Contains(support.actions[0].Detail, "dansk tale") {
+		t.Fatalf("detail = %q", support.actions[0].Detail)
+	}
+	if len(bans.bans) != 0 || failures.count() != 0 {
+		t.Fatalf("Danish audio release changed: bans=%+v failures=%d", bans.bans, failures.count())
+	}
+	entries, err := a.usenet.searchEntries(context.Background(), target{Kind: "movie", IMDb: "tt2294629"})
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("Danish audio release was removed from the list: %+v %v", entries, err)
+	}
+}
