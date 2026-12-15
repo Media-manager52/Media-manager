@@ -40,6 +40,8 @@ type addon struct {
 	live *liveProfile
 	// watchlist holds Min liste per person (nil without PostgreSQL).
 	watchlist WatchlistBackend
+	// minSide counts the Min side form posts per token (nil: unlimited).
+	minSide *minSideLimiter
 	// insights reads measured upload statistics when wired by
 	// cmd/media-manager; nil keeps exploring unchanged.
 	insights MeasurementInsightsBackend
@@ -167,7 +169,7 @@ func parseTarget(kind, id string) (target, bool) {
 }
 
 func newAddon(cfg config, mm *mediaManager, meta cinemeta) *addon {
-	a := &addon{cfg: cfg, mm: mm, cinemeta: meta, tmdb: cfg.tmdbResolver(), tvdb: newTVDBClient(cfg.TVDBBaseURL, cfg.TVDBKey, nil), share: newPlexShare(cfg), files: map[string]cachedFile{}, streamsCache: map[string]streamCacheEntry{}}
+	a := &addon{cfg: cfg, mm: mm, cinemeta: meta, tmdb: cfg.tmdbResolver(), tvdb: newTVDBClient(cfg.TVDBBaseURL, cfg.TVDBKey, nil), share: newPlexShare(cfg), minSide: newMinSideLimiter(), files: map[string]cachedFile{}, streamsCache: map[string]streamCacheEntry{}}
 	a.live = newLiveProfile()
 	a.sportsDB = &sportsDBGate{}
 	a.ufc.eventsURL, a.ufc.artworkURL, a.ufc.gate = cfg.UFCEventsURL, cfg.UFCArtworkURL, a.sportsDB

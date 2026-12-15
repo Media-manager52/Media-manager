@@ -1,0 +1,1 @@
+- Min side: limit form posts per link
