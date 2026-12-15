@@ -127,6 +127,63 @@ func TestManifestContractMinListeOnlyWhenProfileHasTitles(t *testing.T) {
 	read(true, child.Token, "Børn with a title")
 }
 
+func TestManifestContractReadyForYouRowPerProfile(t *testing.T) {
+	kids := newTeenKidsAddon(t)
+	kids.cfg.AddonToken = kidsTestToken
+	kids.cfg.UsenetEnabled = true
+	kids.cfg.UsenetStateDir = t.TempDir()
+	kids.usenet = newUsenet(kids)
+	writeReadyFile(t, kids.cfg.AltMountRoot, "/kids/rasmus.mkv")
+	kids.usenet.premeasured.mu.Lock()
+	kids.usenet.premeasured.films = map[string]premeasuredFilm{
+		"tt0000001": {Release: "Rasmus.Klump.2026.DANiSH.1080p", Path: "/kids/rasmus.mkv", CoveredAt: time.Now()},
+	}
+	kids.usenet.premeasured.mu.Unlock()
+
+	mainRoot := t.TempDir()
+	owner := newAddon(config{
+		AddonToken: testToken, PublicBaseURL: "https://owner.example.test", AltMountRoot: mainRoot,
+		UsenetEnabled: true, UsenetStateDir: t.TempDir(),
+	}, nil, cinemeta{})
+	writeReadyFile(t, mainRoot, "/main/matrix.mkv")
+	owner.usenet.premeasured.mu.Lock()
+	owner.usenet.premeasured.films = map[string]premeasuredFilm{
+		"tt0133093": {Release: "The.Matrix.1999.1080p", Path: "/main/matrix.mkv", CoveredAt: time.Now()},
+	}
+	owner.usenet.premeasured.mu.Unlock()
+
+	handler, err := newProfileHandler(nil, nil, owner, kids)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+
+	for _, tc := range []struct{ name, token string }{{"main", testToken}, {"kids", kidsTestToken}} {
+		manifest, _ := fetchManifest(t, server.URL+"/"+tc.token+"/manifest.json")
+		validateManifestContract(t, manifest)
+		ids := contractCatalogIDs(t, manifest)
+		if !ids[readyForYouCatalogID] {
+			t.Errorf("%s manifest missing %q: %v", tc.name, readyForYouCatalogID, ids)
+			continue
+		}
+		found := false
+		for _, raw := range contractArray(t, manifest, "", "catalogs") {
+			entry, _ := raw.(map[string]any)
+			if entry["id"] != readyForYouCatalogID {
+				continue
+			}
+			if entry["name"] != readyForYouName || entry["type"] != "movie" {
+				t.Errorf("%s ready row = %#v", tc.name, entry)
+			}
+			found = true
+		}
+		if !found {
+			t.Errorf("%s ready row entry not found", tc.name)
+		}
+	}
+}
+
 func TestManifestContractRefusesExpiredGuestPassAndUnknownTokens(t *testing.T) {
 	viewers := newViewerStore(filepath.Join(t.TempDir(), "viewers.json"))
 	past := time.Now().Add(-time.Hour)

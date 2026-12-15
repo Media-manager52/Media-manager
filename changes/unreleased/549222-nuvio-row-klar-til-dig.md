@@ -1,0 +1,1 @@
+- Nuvio/Stremio: a catalog row with titles already prepared for this profile
