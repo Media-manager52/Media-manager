@@ -128,7 +128,7 @@ export function PlaybackStats({ history, days, windowLabel }: { history: APIPlay
         <CardHeader title="Mest sete" description={`Efter tid set de sidste ${windowLabel}. En serie tæller som én titel.`} />
         <ol className="grid gap-3 px-5 pb-5 sm:grid-cols-2 xl:grid-cols-4">
           {top.map((title, index) => (
-            <li key={title.key} className="flex items-center gap-3">
+            <li key={title.key} className="flex min-w-0 items-center gap-3">
               <span className="w-5 shrink-0 text-right text-sm font-semibold text-text-3">{index + 1}</span>
               {title.poster ? <img src={title.poster} alt="" loading="lazy" className="h-16 w-11 shrink-0 rounded-md object-cover shadow-poster" /> : <span className="h-16 w-11 shrink-0 rounded-md bg-surface-2" />}
               <span className="min-w-0">
