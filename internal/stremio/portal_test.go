@@ -42,7 +42,7 @@ func TestPortalShowsOnlyThePersonsOwnPage(t *testing.T) {
 			t.Fatalf("page leaks %q", leak)
 		}
 	}
-	if csp := response.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "form-action 'self'") || strings.Contains(csp, "script-src") {
+	if csp := response.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "form-action 'self'") || !strings.Contains(csp, "script-src 'sha256-"+portalScriptHash+"'") || strings.Contains(csp, "script-src 'unsafe-inline'") {
 		t.Fatalf("csp = %q", csp)
 	}
 

@@ -10,7 +10,8 @@ h1{font-size:1.9rem;line-height:1.2;margin:.2em 0}h2{font-size:1.15rem;margin:0 
 section{background:#111f18;border:1px solid #1f3a2b;border-radius:16px;padding:20px;margin:18px 0;box-shadow:0 0 40px #3fbf7f12}
 p{color:#b8cfc2;margin:.4em 0}ol{padding-left:1.2em;color:#b8cfc2}li{margin:.3em 0}
 input[readonly]{width:100%;padding:11px;border:1px solid #2c5a42;border-radius:10px;background:#08100c;color:#e7f2ec;font:13px ui-monospace,monospace;min-height:40px}
-.qr{display:flex;gap:18px;align-items:center;flex-wrap:wrap}.qr svg{width:170px;height:170px;background:#fff;border-radius:12px;padding:8px;flex:none}
+.addr-block{margin-top:14px}.addr-label{font-weight:600;color:#e7f2ec;margin:0 0 6px}.addr-row{display:flex;gap:10px;align-items:stretch}.addr{flex:1;min-width:0;margin:0;padding:12px 14px;border:1px solid #2c5a42;border-radius:10px;background:#08100c;color:#e7f2ec;font:600 1.05rem/1.4 ui-monospace,monospace;overflow-wrap:anywhere;word-break:break-all;user-select:all;-webkit-user-select:all;min-height:48px;display:flex;align-items:center;cursor:text}.btn.copy{margin-top:0;flex:none;min-height:48px;padding:10px 14px}
+.qr{display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin-top:14px}.qr svg{width:170px;height:170px;background:#fff;border-radius:12px;padding:8px;flex:none}
 a{color:#8fe0b4}.btn{display:inline-block;margin-top:10px;padding:10px 16px;border-radius:10px;background:#3fbf7f;color:#04140b;font-weight:700;text-decoration:none;border:0;font-size:1rem;cursor:pointer;min-height:40px}
 label{display:block;margin:10px 0 4px;font-weight:600}textarea{width:100%;padding:10px;border-radius:10px;border:1px solid #2c5a42;background:#08100c;color:#e7f2ec;font:inherit}select{width:100%;padding:10px;border-radius:10px;border:1px solid #2c5a42;background:#08100c;color:#e7f2ec;font-size:1rem}
 .ok{background:#16402b;border:1px solid #2f8a5c;color:#c9f5dd;padding:10px 14px;border-radius:10px}.bad{background:#4a1d1d;border:1px solid #8a2f2f;color:#f5c9c9;padding:10px 14px;border-radius:10px}
@@ -43,11 +44,10 @@ ul.w{list-style:none;padding:0;margin:0}ul.w li{display:flex;justify-content:spa
 </section>
 
 <section aria-labelledby="install"><h2 id="install">Sådan kommer du i gang</h2>
-<ol><li>Åbn <strong>Nuvio</strong> (eller Stremio) på din profil.</li>
-<li>Gå til <strong>Tilføjelser</strong> og vælg at tilføje med en adresse.</li>
-<li>Indsæt adressen herunder, eller scan QR-koden med telefonen.</li></ol>
-<div class="qr"><svg role="img" aria-label="QR-kode med din adresse" viewBox="-2 -2 14 14" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges"><path fill="#000" d="M0 0h1v1h-1z"/></svg><div style="flex:1;min-width:220px"><input aria-label="Din personlige adresse" readonly value="https://stremio.example.test/liv-token/manifest.json">
-<a class="btn" href="stremio://stremio.example.test/liv-token/manifest.json">Åbn i Stremio</a></div></div>
+<ol><li><strong>Åbn Nuvio</strong></li><li><strong>Tilføj addon-adressen</strong></li><li><strong>Vælg din profil</strong></li></ol>
+<div class="addr-block"><p class="addr-label">Din addon-adresse (Nuvio/Stremio)</p><div class="addr-row"><p class="addr">https://stremio.example.test/liv-token/manifest.json</p><button class="btn copy" type="button" data-copy="https://stremio.example.test/liv-token/manifest.json">Kopiér</button></div></div>
+<div class="addr-block"><p class="addr-label">Din Min side-adresse</p><div class="addr-row"><p class="addr">https://stremio.example.test/liv-token/min-side</p><button class="btn copy" type="button" data-copy="https://stremio.example.test/liv-token/min-side">Kopiér</button></div></div>
+<div class="qr"><svg role="img" aria-label="QR-kode med din adresse" viewBox="-2 -2 14 14" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges"><path fill="#000" d="M0 0h1v1h-1z"/></svg><div style="flex:1;min-width:220px"><a class="btn" href="stremio://stremio.example.test/liv-token/manifest.json">Åbn i Stremio</a></div></div>
 <p class="muted" style="margin-top:14px">Samlinger til Nuvio (Indstillinger → Samlinger): <input aria-label="Adresse til samlinger" readonly value="https://stremio.example.test/liv-token/collections.json"></p>
 </section>
 
@@ -80,4 +80,4 @@ ul.w{list-style:none;padding:0;margin:0}ul.w li{display:flex;justify-content:spa
 
 
 
-</main></html>
+</main><script>document.addEventListener("click",function(event){var button=event.target&&event.target.closest?event.target.closest("button[data-copy]"):null;if(!button)return;var text=button.getAttribute("data-copy")||"";function done(){var label=button.getAttribute("data-label")||button.textContent;button.setAttribute("data-label",label);button.textContent="Kopieret";clearTimeout(button._copyTimer);button._copyTimer=setTimeout(function(){button.textContent=label},2000)}function fallback(){var field=document.createElement("textarea");field.value=text;field.setAttribute("readonly","");field.style.position="fixed";field.style.opacity="0";document.body.appendChild(field);field.select();var ok=false;try{ok=document.execCommand("copy")}catch(error){}field.remove();if(ok)done()}if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(done,fallback)}else{fallback()}});</script></html>

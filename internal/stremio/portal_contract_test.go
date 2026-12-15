@@ -314,9 +314,15 @@ func TestPortalMinSideShowsPersonsOwnPage(t *testing.T) {
 		"Hej Liv",
 		"Voksen",
 		"Sådan kommer du i gang",
+		"Åbn Nuvio",
+		"Tilføj addon-adressen",
+		"Vælg din profil",
+		"Kopiér",
+		"Kopieret",
 		"Åbn i Stremio",
 		"<svg",
 		f.server.URL + "/" + f.liv.Token + "/manifest.json",
+		f.server.URL + "/" + f.liv.Token + "/" + portalSegment,
 		"Dit tv",
 		"Min liste",
 		"Fjern Frost fra Min liste",
@@ -327,7 +333,7 @@ func TestPortalMinSideShowsPersonsOwnPage(t *testing.T) {
 			t.Fatalf("page lacks %q", want)
 		}
 	}
-	if csp := response.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "form-action 'self'") || strings.Contains(csp, "script-src") {
+	if csp := response.Header.Get("Content-Security-Policy"); !strings.Contains(csp, "form-action 'self'") || !strings.Contains(csp, "script-src 'sha256-"+portalScriptHash+"'") || strings.Contains(csp, "script-src 'unsafe-inline'") {
 		t.Fatalf("csp = %q", csp)
 	}
 }

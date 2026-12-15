@@ -5,6 +5,7 @@ import (
 	"html/template"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -16,6 +17,7 @@ func portalA11yFixtures() map[string]portalView {
 			Name:           "Liv",
 			Profile:        "Voksen",
 			ManifestURL:    "https://stremio.example.test/liv-token/manifest.json",
+			PortalURL:      "https://stremio.example.test/liv-token/min-side",
 			CollectionsURL: "https://stremio.example.test/liv-token/collections.json",
 			StremioURL:     template.URL("stremio://stremio.example.test/liv-token/manifest.json"),
 			QR:             template.HTML(`<svg role="img" aria-label="QR-kode med din adresse" viewBox="-2 -2 14 14" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges"><path fill="#000" d="M0 0h1v1h-1z"/></svg>`),
@@ -105,6 +107,17 @@ func TestPortalA11yFixturesMatchTemplate(t *testing.T) {
 		}
 		if got := renderPortalFixture(t, view); got != string(want) {
 			t.Fatalf("%s: fixture is stale; regenerate it from portalPage (%d bytes rendered, %d bytes on disk)", name, len(got), len(want))
+		}
+	}
+}
+
+func TestPortalInstallCardHiddenWithoutPersonalAddress(t *testing.T) {
+	view := portalA11yFixtures()["empty"]
+	view.ManifestURL, view.PortalURL, view.CollectionsURL, view.StremioURL, view.QR = "", "", "", "", ""
+	page := renderPortalFixture(t, view)
+	for _, unwanted := range []string{"Sådan kommer du i gang", "Kopiér", "Åbn i Stremio", "Din addon-adresse", "Din Min side-adresse"} {
+		if strings.Contains(page, unwanted) {
+			t.Fatalf("page without personal address contains %q", unwanted)
 		}
 	}
 }

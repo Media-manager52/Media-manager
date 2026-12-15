@@ -2,6 +2,8 @@ package stremio
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"html/template"
@@ -27,6 +29,15 @@ const portalSegment = "min-side"
 const portalHistoryDays = 30
 
 var portalProfileNames = map[string]string{"main": "Voksen", "teen": "Unge", "kids": "Børn"}
+
+// portalScript copies a personal address when the person taps Kopiér, with a
+// selection-based fallback for browsers without the clipboard API.
+const portalScript = `document.addEventListener("click",function(event){var button=event.target&&event.target.closest?event.target.closest("button[data-copy]"):null;if(!button)return;var text=button.getAttribute("data-copy")||"";function done(){var label=button.getAttribute("data-label")||button.textContent;button.setAttribute("data-label",label);button.textContent="Kopieret";clearTimeout(button._copyTimer);button._copyTimer=setTimeout(function(){button.textContent=label},2000)}function fallback(){var field=document.createElement("textarea");field.value=text;field.setAttribute("readonly","");field.style.position="fixed";field.style.opacity="0";document.body.appendChild(field);field.select();var ok=false;try{ok=document.execCommand("copy")}catch(error){}field.remove();if(ok)done()}if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(done,fallback)}else{fallback()}});`
+
+var portalScriptHash = func() string {
+	sum := sha256.Sum256([]byte(portalScript))
+	return base64.StdEncoding.EncodeToString(sum[:])
+}()
 
 var portalDevices = []struct{ Code, Label string }{
 	{"", "Automatisk"}, {Device4K, "4K-tv"}, {DeviceHD, "HD-tv"}, {DeviceMobile, "Mobil eller tablet"},
@@ -75,28 +86,30 @@ type portalHistory struct {
 }
 
 type portalView struct {
-	Name, Profile, ManifestURL, CollectionsURL string
-	StremioURL                                 template.URL
-	QR                                         template.HTML
-	Device, DolbyVision, Saved, Error          string
-	Devices                                    []struct{ Code, Label string }
-	MaxStreams                                 int
-	Ends                                       string
-	Watches                                    []portalWatch
-	Continue                                   []portalContinue
-	Streams                                    []portalStream
-	StreamUsage                                string
-	HistoryDays                                int
-	CanReport                                  bool
-	Categories                                 []struct{ Code, Label string }
-	Cases                                      []portalCase
-	CanList                                    bool
-	Query                                      string
-	Results                                    []portalTitle
-	List                                       []portalTitle
-	Week                                       *portalWeek
-	History                                    *portalHistory
+	Name, Profile, ManifestURL, PortalURL, CollectionsURL string
+	StremioURL                                            template.URL
+	QR                                                    template.HTML
+	Device, DolbyVision, Saved, Error                     string
+	Devices                                               []struct{ Code, Label string }
+	MaxStreams                                            int
+	Ends                                                  string
+	Watches                                               []portalWatch
+	Continue                                              []portalContinue
+	Streams                                               []portalStream
+	StreamUsage                                           string
+	HistoryDays                                           int
+	CanReport                                             bool
+	Categories                                            []struct{ Code, Label string }
+	Cases                                                 []portalCase
+	CanList                                               bool
+	Query                                                 string
+	Results                                               []portalTitle
+	List                                                  []portalTitle
+	Week                                                  *portalWeek
+	History                                               *portalHistory
 }
+
+func (portalView) Script() template.JS { return template.JS(portalScript) }
 
 var portalPage = template.Must(template.New("portal").Parse(`<!doctype html>
 <html lang="da"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -110,7 +123,8 @@ h1{font-size:1.9rem;line-height:1.2;margin:.2em 0}h2{font-size:1.15rem;margin:0 
 section{background:#111f18;border:1px solid #1f3a2b;border-radius:16px;padding:20px;margin:18px 0;box-shadow:0 0 40px #3fbf7f12}
 p{color:#b8cfc2;margin:.4em 0}ol{padding-left:1.2em;color:#b8cfc2}li{margin:.3em 0}
 input[readonly]{width:100%;padding:11px;border:1px solid #2c5a42;border-radius:10px;background:#08100c;color:#e7f2ec;font:13px ui-monospace,monospace;min-height:40px}
-.qr{display:flex;gap:18px;align-items:center;flex-wrap:wrap}.qr svg{width:170px;height:170px;background:#fff;border-radius:12px;padding:8px;flex:none}
+.addr-block{margin-top:14px}.addr-label{font-weight:600;color:#e7f2ec;margin:0 0 6px}.addr-row{display:flex;gap:10px;align-items:stretch}.addr{flex:1;min-width:0;margin:0;padding:12px 14px;border:1px solid #2c5a42;border-radius:10px;background:#08100c;color:#e7f2ec;font:600 1.05rem/1.4 ui-monospace,monospace;overflow-wrap:anywhere;word-break:break-all;user-select:all;-webkit-user-select:all;min-height:48px;display:flex;align-items:center;cursor:text}.btn.copy{margin-top:0;flex:none;min-height:48px;padding:10px 14px}
+.qr{display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin-top:14px}.qr svg{width:170px;height:170px;background:#fff;border-radius:12px;padding:8px;flex:none}
 a{color:#8fe0b4}.btn{display:inline-block;margin-top:10px;padding:10px 16px;border-radius:10px;background:#3fbf7f;color:#04140b;font-weight:700;text-decoration:none;border:0;font-size:1rem;cursor:pointer;min-height:40px}
 label{display:block;margin:10px 0 4px;font-weight:600}textarea{width:100%;padding:10px;border-radius:10px;border:1px solid #2c5a42;background:#08100c;color:#e7f2ec;font:inherit}select{width:100%;padding:10px;border-radius:10px;border:1px solid #2c5a42;background:#08100c;color:#e7f2ec;font-size:1rem}
 .ok{background:#16402b;border:1px solid #2f8a5c;color:#c9f5dd;padding:10px 14px;border-radius:10px}.bad{background:#4a1d1d;border:1px solid #8a2f2f;color:#f5c9c9;padding:10px 14px;border-radius:10px}
@@ -140,14 +154,13 @@ ul.w{list-style:none;padding:0;margin:0}ul.w li{display:flex;justify-content:spa
 </li>{{end}}</ul>{{else}}<p class="muted">Ingen er i gang.</p>{{end}}
 </section>
 
-<section aria-labelledby="install"><h2 id="install">Sådan kommer du i gang</h2>
-<ol><li>Åbn <strong>Nuvio</strong> (eller Stremio) på din profil.</li>
-<li>Gå til <strong>Tilføjelser</strong> og vælg at tilføje med en adresse.</li>
-<li>Indsæt adressen herunder, eller scan QR-koden med telefonen.</li></ol>
-<div class="qr">{{.QR}}<div style="flex:1;min-width:220px"><input aria-label="Din personlige adresse" readonly value="{{.ManifestURL}}">
-<a class="btn" href="{{.StremioURL}}">Åbn i Stremio</a></div></div>
+{{if .ManifestURL}}<section aria-labelledby="install"><h2 id="install">Sådan kommer du i gang</h2>
+<ol><li><strong>Åbn Nuvio</strong></li><li><strong>Tilføj addon-adressen</strong></li><li><strong>Vælg din profil</strong></li></ol>
+<div class="addr-block"><p class="addr-label">Din addon-adresse (Nuvio/Stremio)</p><div class="addr-row"><p class="addr">{{.ManifestURL}}</p><button class="btn copy" type="button" data-copy="{{.ManifestURL}}">Kopiér</button></div></div>
+{{if .PortalURL}}<div class="addr-block"><p class="addr-label">Din Min side-adresse</p><div class="addr-row"><p class="addr">{{.PortalURL}}</p><button class="btn copy" type="button" data-copy="{{.PortalURL}}">Kopiér</button></div></div>{{end}}
+<div class="qr">{{.QR}}<div style="flex:1;min-width:220px"><a class="btn" href="{{.StremioURL}}">Åbn i Stremio</a></div></div>
 {{if .CollectionsURL}}<p class="muted" style="margin-top:14px">Samlinger til Nuvio (Indstillinger → Samlinger): <input aria-label="Adresse til samlinger" readonly value="{{.CollectionsURL}}"></p>{{end}}
-</section>
+</section>{{end}}
 
 <section aria-labelledby="settings"><h2 id="settings">Dit tv</h2>
 <p>Så vælger vi de filer, der spiller bedst hos dig. Det gælder alle enheder, der bruger din adresse.</p>
@@ -198,7 +211,7 @@ ul.w{list-style:none;padding:0;margin:0}ul.w li{display:flex;justify-content:spa
 <ul class="w">{{range .Continue}}<li><div style="flex:1"><strong>{{.Title}}</strong>{{if .Detail}} <span class="muted">{{.Detail}}</span>{{end}}<div class="muted">{{.Progress}}</div></div></li>{{end}}</ul>
 </section>{{end}}
 {{if .Cases}}<section aria-labelledby="cases"><h2 id="cases">Dine sager</h2><ul class="w">{{range .Cases}}<li><div style="flex:1"><div style="display:flex;justify-content:space-between;gap:12px"><span><strong>{{.Title}}</strong> <span class="muted">{{.Category}}</span></span><span class="muted">{{if .Resolved}}Løst{{else}}Vi kigger på det{{end}} · {{.When}}</span></div>{{if .Reply}}<p>{{.Reply}}</p>{{end}}</div></li>{{end}}</ul></section>{{end}}
-</main></html>`))
+</main><script>{{.Script}}</script></html>`))
 
 // servePortal answers <base>/<personal token>/min-side for one person.
 func servePortal(w http.ResponseWriter, r *http.Request, viewers *viewerStore, tracker *playbackTracker, viewer Viewer, profile *addon, token string) {
@@ -245,7 +258,7 @@ func servePortal(w http.ResponseWriter, r *http.Request, viewers *viewerStore, t
 	base := strings.TrimRight(profile.cfg.PublicBaseURL, "/") + "/" + token
 	manifest := base + "/manifest.json"
 	view := portalView{
-		Name: viewer.Name, Profile: portalProfileNames[viewer.Profile], ManifestURL: manifest,
+		Name: viewer.Name, Profile: portalProfileNames[viewer.Profile], ManifestURL: manifest, PortalURL: base + "/" + portalSegment,
 		StremioURL: template.URL("stremio://" + strings.TrimPrefix(strings.TrimPrefix(manifest, "https://"), "http://")),
 		QR:         qrSVG(manifest), Device: viewer.Device, DolbyVision: viewer.DolbyVision,
 		Saved: saved, Error: failed, Devices: portalDevices, MaxStreams: viewer.MaxConcurrentStreams,
@@ -286,7 +299,7 @@ func servePortal(w http.ResponseWriter, r *http.Request, viewers *viewerStore, t
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Referrer-Policy", "no-referrer")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' https:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'sha256-"+portalScriptHash+"'; style-src 'unsafe-inline'; img-src 'self' https:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
 	_ = portalPage.Execute(w, view)
 }
 
