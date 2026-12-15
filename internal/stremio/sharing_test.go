@@ -248,3 +248,81 @@ func TestPlaybackRequestKeyKeepsPublicAddressesOnOnePersonalLinkApart(t *testing
 		t.Fatalf("shared link addresses got separate keys: %s != %s", a, b)
 	}
 }
+
+func TestSharingAlertKeepsOnlyPublicAddressesInOneNotice(t *testing.T) {
+	now := time.Date(2026, 12, 15, 20, 0, 0, 0, time.UTC)
+	tracker := newPlaybackTracker(filepath.Join(t.TempDir(), "playback-history.json"))
+	tracker.now = func() time.Time { return now }
+	viewer := requestViewer{ID: "11111111-1111-4111-8111-111111111111", Name: "Thor", Profile: "main"}
+	startSharingTestSession(tracker, "home", viewer, "192.168.1.20")
+	startSharingTestSession(tracker, "laptop", viewer, "10.0.0.7")
+	if alerts := tracker.SharingAlerts(); len(alerts) != 0 {
+		t.Fatalf("household addresses alerted: %+v", alerts)
+	}
+	startSharingTestSession(tracker, "cabin", viewer, "203.0.113.5")
+	if alerts := tracker.SharingAlerts(); len(alerts) != 0 {
+		t.Fatalf("one public address plus household alerted: %+v", alerts)
+	}
+	startSharingTestSession(tracker, "travel", viewer, "[2001:db8::10]")
+	alerts := tracker.SharingAlerts()
+	if len(alerts) != 1 {
+		t.Fatalf("alerts = %+v, want one", alerts)
+	}
+	if len(alerts[0].Addresses) != 2 || alerts[0].Addresses[0] != "2001:db8::10" || alerts[0].Addresses[1] != "203.0.113.5" {
+		t.Fatalf("addresses = %v, want only the public ones", alerts[0].Addresses)
+	}
+}
+
+func TestSharingResolveClearsOnlyThatViewerThroughBackend(t *testing.T) {
+	now := time.Date(2026, 12, 15, 20, 0, 0, 0, time.UTC)
+	thorID := "11111111-1111-4111-8111-111111111111"
+	frejaID := "22222222-2222-4222-8222-222222222222"
+	backend := &memorySharingBackend{}
+	tracker := newPlaybackTracker("")
+	tracker.now = func() time.Time { return now }
+	if err := tracker.configureSharing(context.Background(), backend); err != nil {
+		t.Fatal(err)
+	}
+	thor := requestViewer{ID: thorID, Name: "Thor", Profile: "main"}
+	freja := requestViewer{ID: frejaID, Name: "Freja", Profile: "main"}
+	startSharingTestSession(tracker, "thor-one", thor, "203.0.113.5")
+	startSharingTestSession(tracker, "thor-two", thor, "198.51.100.7")
+	startSharingTestSession(tracker, "freja-one", freja, "203.0.113.5")
+	startSharingTestSession(tracker, "freja-two", freja, "198.51.100.7")
+	if alerts := tracker.SharingAlerts(); len(alerts) != 2 {
+		t.Fatalf("alerts = %+v, want two", alerts)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		backend.mu.Lock()
+		_, thorSaved := backend.alerts[thorID]
+		_, frejaSaved := backend.alerts[frejaID]
+		backend.mu.Unlock()
+		if thorSaved && frejaSaved {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("both alerts were not saved to the backend")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	tracker.resolveSharing(thor.ID, thor.Name)
+	if alerts := tracker.SharingAlerts(); len(alerts) != 1 || alerts[0].ViewerID != frejaID {
+		t.Fatalf("after resolving one viewer = %+v, want only Freja", alerts)
+	}
+	deadline = time.Now().Add(2 * time.Second)
+	for {
+		backend.mu.Lock()
+		_, thorStillThere := backend.alerts[thorID]
+		_, frejaStillThere := backend.alerts[frejaID]
+		backend.mu.Unlock()
+		if !thorStillThere && frejaStillThere {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("only the rotated viewer's alert should be cleared in the backend")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	tracker.flush()
+}
