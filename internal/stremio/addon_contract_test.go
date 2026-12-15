@@ -1,0 +1,305 @@
+package stremio
+
+import (
+	"encoding/json"
+	"net/http"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+)
+
+var contractSemver = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
+
+func TestManifestContractMainProfile(t *testing.T) {
+	mm, root := fixture(t)
+	server, _ := newTestAddon(t, mm, root)
+
+	manifest, _ := fetchManifest(t, server.URL+"/"+testToken+"/manifest.json")
+	validateManifestContract(t, manifest)
+	ids := manifestCatalogIDs(t, manifest)
+	for _, want := range []string{"mm-movies", "mm-series"} {
+		if !ids[want] {
+			t.Errorf("main manifest catalogs missing %q: %v", want, ids)
+		}
+	}
+}
+
+func TestManifestContractKidsTeenAndPersonalViewerProfiles(t *testing.T) {
+	viewers := newViewerStore(filepath.Join(t.TempDir(), "viewers.json"))
+	kidsViewer, err := viewers.add("Barn", "kids", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	teenViewer, err := viewers.add("Unge", "teen", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	personalViewer, err := viewers.add("Voksen", "main", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := newTeenKidsServerWith(t, viewers)
+
+	kidsManifest, _ := fetchManifest(t, server.URL+"/"+kidsViewer.Token+"/manifest.json")
+	validateManifestContract(t, kidsManifest)
+	assertManifestOmitsCatalogs(t, kidsManifest, "mm-movies", "mm-series", "share-movie", "share-series")
+
+	teenManifest, _ := fetchManifest(t, server.URL+"/"+teenViewer.Token+"/manifest.json")
+	validateManifestContract(t, teenManifest)
+	assertManifestOmitsCatalogs(t, teenManifest, "mm-movies", "mm-series", "share-movie", "share-series")
+
+	personalManifest, _ := fetchManifest(t, server.URL+"/"+personalViewer.Token+"/manifest.json")
+	validateManifestContract(t, personalManifest)
+
+	kidsIDs := manifestCatalogIDs(t, kidsManifest)
+	teenIDs := manifestCatalogIDs(t, teenManifest)
+	for id := range kidsIDs {
+		if !teenIDs[id] {
+			t.Errorf("kids catalog %q is not listed for the teen profile; kids=%v teen=%v", id, kidsIDs, teenIDs)
+		}
+	}
+}
+
+func TestManifestContractRefusesExpiredGuestPassAndUnknownTokens(t *testing.T) {
+	viewers := newViewerStore(filepath.Join(t.TempDir(), "viewers.json"))
+	past := time.Now().Add(-time.Hour)
+	guest, err := viewers.add("Gæst", "kids", &past)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rotating, err := viewers.add("Roter", "kids", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rotated, err := viewers.rotate("Roter")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rotated.Token == rotating.Token {
+		t.Fatal("rotate returned the same token")
+	}
+	server := newTeenKidsServerWith(t, viewers)
+
+	cases := map[string]string{
+		"expired guest pass": guest.Token,
+		"rotated old token":  rotating.Token,
+		"unknown token":      strings.Repeat("a", 48),
+	}
+	for name, token := range cases {
+		response, body := get(t, server.URL+"/"+token+"/manifest.json")
+		if response.StatusCode != http.StatusNotFound {
+			t.Errorf("%s: status = %d, want 404 (body %s)", name, response.StatusCode, strings.TrimSpace(body))
+		}
+	}
+	manifest, _ := fetchManifest(t, server.URL+"/"+rotated.Token+"/manifest.json")
+	validateManifestContract(t, manifest)
+}
+
+func fetchManifest(t *testing.T, url string) (map[string]any, *http.Response) {
+	t.Helper()
+	response, body := get(t, url)
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("GET %s: status %d body %s", url, response.StatusCode, body)
+	}
+	var manifest map[string]any
+	if err := json.Unmarshal([]byte(body), &manifest); err != nil {
+		t.Fatalf("GET %s: manifest is not a JSON object: %v\n%s", url, err, body)
+	}
+	if manifest == nil {
+		t.Fatalf("GET %s: manifest is null\n%s", url, body)
+	}
+	return manifest, response
+}
+
+func validateManifestContract(t *testing.T, manifest map[string]any) {
+	t.Helper()
+	contractString(t, manifest, "", "id")
+	version := contractString(t, manifest, "", "version")
+	if !contractSemver.MatchString(version) {
+		t.Errorf("version = %q, want semantic version", version)
+	}
+	contractString(t, manifest, "", "name")
+
+	types := contractStringArray(t, contractArray(t, manifest, "", "types"), "types")
+	for _, want := range []string{"movie", "series"} {
+		if !contractContains(types, want) {
+			t.Errorf("types missing %q: %v", want, types)
+		}
+	}
+
+	rawPrefixes, ok := manifest["idPrefixes"]
+	if !ok {
+		t.Fatal("manifest missing idPrefixes")
+	}
+	prefixes := contractStringArray(t, rawPrefixes, "idPrefixes")
+	if !contractContains(prefixes, "tt") {
+		t.Errorf("idPrefixes missing imdb prefix %q: %v", "tt", prefixes)
+	}
+
+	resources := contractArray(t, manifest, "", "resources")
+	seenResources := map[string]bool{}
+	for index, raw := range resources {
+		switch resource := raw.(type) {
+		case string:
+			if strings.TrimSpace(resource) == "" {
+				t.Errorf("resources[%d]: empty string", index)
+				continue
+			}
+			seenResources[resource] = true
+		case map[string]any:
+			prefix := "resources[" + strconv.Itoa(index) + "]."
+			name := contractString(t, resource, prefix, "name")
+			seenResources[name] = true
+			rawTypes, ok := resource["types"]
+			if !ok {
+				t.Errorf("%stypes: missing", prefix)
+			} else if list := contractStringArray(t, rawTypes, prefix+"types"); len(list) == 0 {
+				t.Errorf("%stypes: empty array", prefix)
+			}
+			if rawPrefixes, ok := resource["idPrefixes"]; ok {
+				if list := contractStringArray(t, rawPrefixes, prefix+"idPrefixes"); len(list) == 0 {
+					t.Errorf("%sidPrefixes: empty array", prefix)
+				}
+			}
+		default:
+			t.Errorf("resources[%d]: want string or object, got %T", index, raw)
+		}
+	}
+	for _, want := range []string{"catalog", "stream", "meta"} {
+		if !seenResources[want] {
+			t.Errorf("resources missing %q: %v", want, seenResources)
+		}
+	}
+
+	catalogs := contractArray(t, manifest, "", "catalogs")
+	seenCatalogs := map[string]bool{}
+	for index, raw := range catalogs {
+		catalog, ok := raw.(map[string]any)
+		if !ok {
+			t.Errorf("catalogs[%d]: want object, got %T", index, raw)
+			continue
+		}
+		prefix := "catalogs[" + strconv.Itoa(index) + "]."
+		id := contractString(t, catalog, prefix, "id")
+		if seenCatalogs[id] {
+			t.Errorf("%sid: duplicate catalog id %q", prefix, id)
+		}
+		seenCatalogs[id] = true
+		kind := contractString(t, catalog, prefix, "type")
+		if kind != "movie" && kind != "series" {
+			t.Errorf("%stype = %q, want movie or series", prefix, kind)
+		}
+		contractString(t, catalog, prefix, "name")
+		if rawExtra, ok := catalog["extra"]; ok {
+			for extraIndex, rawExtraItem := range contractAnyArray(t, rawExtra, prefix+"extra") {
+				extra, ok := rawExtraItem.(map[string]any)
+				if !ok {
+					t.Errorf("%sextra[%d]: want object, got %T", prefix, extraIndex, rawExtraItem)
+					continue
+				}
+				extraPrefix := prefix + "extra[" + strconv.Itoa(extraIndex) + "]."
+				contractString(t, extra, extraPrefix, "name")
+				if rawOptions, ok := extra["options"]; ok {
+					if options := contractStringArray(t, rawOptions, extraPrefix+"options"); len(options) == 0 {
+						t.Errorf("%soptions: empty array", extraPrefix)
+					}
+				}
+			}
+		}
+	}
+
+	hints, ok := manifest["behaviorHints"].(map[string]any)
+	if !ok {
+		t.Fatal("behaviorHints missing or not an object")
+	}
+	for _, field := range []string{"configurable", "configurationRequired", "adult"} {
+		if _, ok := hints[field].(bool); !ok {
+			t.Errorf("behaviorHints.%s missing or not boolean: %#v", field, hints[field])
+		}
+	}
+	if adult, ok := hints["adult"].(bool); ok && adult {
+		t.Error("behaviorHints.adult = true; this addon does not declare adult content")
+	}
+}
+
+func assertManifestOmitsCatalogs(t *testing.T, manifest map[string]any, forbidden ...string) {
+	t.Helper()
+	ids := manifestCatalogIDs(t, manifest)
+	for _, id := range forbidden {
+		if ids[id] {
+			t.Errorf("manifest lists adult catalog %q: %v", id, ids)
+		}
+	}
+}
+
+func manifestCatalogIDs(t *testing.T, manifest map[string]any) map[string]bool {
+	t.Helper()
+	ids := map[string]bool{}
+	for _, raw := range contractArray(t, manifest, "", "catalogs") {
+		catalog, ok := raw.(map[string]any)
+		if !ok {
+			continue
+		}
+		if id, _ := catalog["id"].(string); id != "" {
+			ids[id] = true
+		}
+	}
+	return ids
+}
+
+func contractString(t *testing.T, object map[string]any, prefix, key string) string {
+	t.Helper()
+	value, ok := object[key]
+	if !ok {
+		t.Fatalf("%s%s: missing", prefix, key)
+	}
+	text, ok := value.(string)
+	if !ok || strings.TrimSpace(text) == "" {
+		t.Fatalf("%s%s: want non-empty string, got %#v", prefix, key, value)
+	}
+	return text
+}
+
+func contractArray(t *testing.T, object map[string]any, prefix, key string) []any {
+	t.Helper()
+	value, ok := object[key]
+	if !ok {
+		t.Fatalf("%s%s: missing", prefix, key)
+	}
+	return contractAnyArray(t, value, prefix+key)
+}
+
+func contractAnyArray(t *testing.T, raw any, path string) []any {
+	t.Helper()
+	list, ok := raw.([]any)
+	if !ok {
+		t.Fatalf("%s: want array, got %T", path, raw)
+	}
+	return list
+}
+
+func contractStringArray(t *testing.T, raw any, path string) []string {
+	t.Helper()
+	list := contractAnyArray(t, raw, path)
+	out := make([]string, 0, len(list))
+	for index, item := range list {
+		text, ok := item.(string)
+		if !ok || strings.TrimSpace(text) == "" {
+			t.Fatalf("%s[%d]: want non-empty string, got %#v", path, index, item)
+		}
+		out = append(out, text)
+	}
+	return out
+}
+
+func contractContains(values []string, want string) bool {
+	for _, value := range values {
+		if value == want {
+			return true
+		}
+	}
+	return false
+}
