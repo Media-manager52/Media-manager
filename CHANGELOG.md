@@ -13,6 +13,7 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 - Min side: tests for pages and forms
 - Premeasure what the family will watch tonight first (Min liste and next episodes); gentle notice when one personal link streams from two places
 - Owner guide in Danish for the new streaming features
+- Nuvio/Stremio addon: contract tests for manifests per profile
 - Stream relay: robustness tests for ranges, disconnects and resume safety
 - **Automated backup restore check:** an opt-in Go integration test now runs the real backup worker against one throwaway PostgreSQL server, decrypts the verified artifact, restores it into a second empty server, and compares every public table's row counts and contents, including viewers, reports, catalog versions, Min liste and settings. **System → Backup** and the operating guide now state plainly that the database-only backup does not include `.env`/`.env.stremio`/key files, the generated Stremio/Nuvio addon tokens, the active catalog configuration under `/var/lib/media-manager/stremio/config`, uploaded collection art, media or publication files, and must be copied separately.
 - **Nuvio og Stremio on Oversigt**: a compact card now shows plays today and over the last seven days with a small seven-day sparkline, who watched most recently, Klargøring coverage per profile, open problem reports and the Playback Shield state, even when nobody is playing and whether or not the Plex module is shown.
