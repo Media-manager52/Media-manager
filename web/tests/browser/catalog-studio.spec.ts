@@ -78,3 +78,30 @@ test("Katalogstudie checks automatically before saving and shows warnings withou
   const saved = writes.find((write) => write.method === "PUT")
   expect((saved?.body as { config: typeof config }).config.libraries[0].rows[1].name).toBe("Nye film")
 })
+
+test("Katalogstudie restores an earlier version after confirmation", async ({ page }) => {
+  const writes = await mockApi(page)
+  const current = { libraries: [{ id: "film", name: "Film", type: "movie", rows: [{ id: "new", name: "Ny række" }] }] }
+  const earlier = { libraries: [{ id: "film", name: "Film", type: "movie", rows: [{ id: "old", name: "Gammel række" }] }] }
+  let config = current
+  await page.route("**/api/v1/system/catalogs/main/**", async (route) => {
+    const method = route.request().method()
+    const path = new URL(route.request().url()).pathname
+    if (method === "GET") return route.fulfill({ json: { data: { profile: "main", config, follows_builtin: false, versions: config === current ? [{ id: "v1", note: "Før redigeringen", created_at: "2026-12-14T10:00:00Z" }] : [] } } })
+    writes.push({ method, path, body: route.request().postData() ? route.request().postDataJSON() : null })
+    if (path.endsWith("/versions/v1/restore")) {
+      config = earlier
+      return route.fulfill({ json: { data: { lint: { errors: [], warnings: [], rows: 1 } } } })
+    }
+    return route.fulfill({ status: 404, json: { error: { code: "not_found", message: `unexpected ${method} ${path}` } } })
+  })
+  await page.goto("/kataloger/studie")
+  await expect(page.getByLabel("Navn på rækken Ny række")).toHaveValue("Ny række")
+  await page.getByRole("listitem").filter({ hasText: "Før redigeringen" }).getByRole("button", { name: "Gendan" }).click()
+  const dialog = page.getByRole("dialog", { name: "Gendan versionen?" })
+  await expect(dialog).toContainText("De nuværende gemmes som en tidligere version")
+  await dialog.getByRole("button", { name: "Gendan" }).click()
+  await expect.poll(() => writes.at(-1)).toEqual({ method: "POST", path: "/api/v1/system/catalogs/main/versions/v1/restore", body: null })
+  await expect(page.getByLabel("Navn på rækken Gammel række")).toHaveValue("Gammel række")
+  await expect(page.getByText("Ingen tidligere versioner endnu.")).toBeVisible()
+})
