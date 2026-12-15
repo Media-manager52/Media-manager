@@ -102,7 +102,7 @@ export function MissingPage() {
   return (
     <>
       <PageHeader
-        eyebrow={<Link to="/bibliotek" className="inline-flex items-center gap-1 hover:text-text"><ArrowLeft aria-hidden className="size-3.5" />Bibliotek</Link>}
+        eyebrow={<Link to="/bibliotek" className="inline-flex min-h-10 items-center gap-1 hover:text-text"><ArrowLeft aria-hidden className="size-3.5" />Bibliotek</Link>}
         title="Find manglende"
         description="Sæsoner af dine serier, som Media Manager hverken følger eller har i Plex, og film uden fil. Intet hentes, før du trykker."
       />
@@ -184,8 +184,10 @@ function GapRow({ gap, seasons, state, onAdd, ready, roots, profiles }: { gap: A
         <Poster src={sizedArtwork(gap.poster_url, "w185")} title={gap.title} kind={isSeries ? "series" : "movie"} compact className="rounded-md" />
       </Link>
       <div className="min-w-0 flex-1">
-        <Link to={`/bibliotek/${gap.media_id}`} className="font-medium hover:underline">{gap.title}</Link>
-        {gap.year ? <span className="text-text-3"> ({gap.year})</span> : null}
+        <Link to={`/bibliotek/${gap.media_id}`} className="inline-flex min-h-10 min-w-10 flex-wrap items-center gap-x-1 font-medium hover:underline">
+          {gap.title}
+          {gap.year ? <span className="font-normal text-text-3">({gap.year})</span> : null}
+        </Link>
         <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-text-2">
           <Icon aria-hidden className="size-3.5 text-text-3" />
           {seriesGap ? <span className="font-medium text-text">{seasonList(seasons ?? [])}</span> : null}

@@ -37,7 +37,7 @@ export function AltMountStatusSection() {
         <Stat label="Usenet-servere slået til" value={active.length} hint={`${status.streams.length} ${status.streams.length === 1 ? "fil afspilles" : "filer afspilles"} nu`} />
       </div>
       <Card>
-        <CardHeader title="Usenet-servere" description="I den rækkefølge AltMount bruger dem. Login og rækkefølge ændres under Indstillinger → Usenet-servere." action={<Link to="/indstillinger/usenet-servere" className="text-sm font-medium text-accent-strong hover:underline">Ret servere</Link>} />
+        <CardHeader title="Usenet-servere" description="I den rækkefølge AltMount bruger dem. Login og rækkefølge ændres under Indstillinger → Usenet-servere." action={<Link to="/indstillinger/usenet-servere" className="inline-flex min-h-10 items-center text-sm font-medium text-accent-strong hover:underline">Ret servere</Link>} />
         {status.servers.length === 0 ? (
           <Empty title="Ingen Usenet-servere">Tilføj dit login under Indstillinger → Usenet-servere.</Empty>
         ) : (
@@ -102,7 +102,7 @@ function StreamRow({ stream }: { stream: APIAltMountStream }) {
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className="min-w-0 flex-1 basis-40 font-medium [overflow-wrap:anywhere]">
           {stream.title ? (
-            <Link to={titleHref(stream.title.media_id)} className="hover:underline">
+            <Link to={titleHref(stream.title.media_id)} className="inline-flex min-h-10 min-w-10 items-center text-left hover:underline">
               {stream.title.title}{stream.title.year ? ` (${stream.title.year})` : ""}{scope ? <span className="font-normal text-text-3"> · {scope}</span> : null}
             </Link>
           ) : stream.file}

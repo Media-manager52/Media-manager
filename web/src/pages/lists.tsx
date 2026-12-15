@@ -136,7 +136,7 @@ function ListCard({ list }: { list: APIImportList }) {
           <h2 className="font-semibold break-words">{list.name}</h2>
           <div className="mt-1 flex flex-wrap items-center gap-1.5">
             {status}
-            {list.source_url ? <a href={list.source_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-text-3 hover:text-text">MDBList <ExternalLink aria-hidden className="size-3.5" /></a> : null}
+            {list.source_url ? <a href={list.source_url} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center gap-1 text-xs text-text-3 hover:text-text">MDBList <ExternalLink aria-hidden className="size-3.5" /></a> : null}
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -205,7 +205,7 @@ function ListTitles({ list }: { list: APIImportList }) {
         {shown.map((entry) => (
           <li key={`${entry.media_kind}-${entry.tmdb_id}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-2 transition-colors hover:bg-surface-2">
             <span className="min-w-0 flex-1 break-words">
-              {entry.media_id ? <Link to={titleHref(entry.media_id)} className="font-medium hover:underline">{entry.title}</Link> : <span className="font-medium">{entry.title}</span>}
+              {entry.media_id ? <Link to={titleHref(entry.media_id)} className="inline-flex min-h-10 min-w-10 items-center font-medium hover:underline">{entry.title}</Link> : <span className="font-medium">{entry.title}</span>}
               <span className="text-text-3">{entry.year ? ` (${entry.year})` : ""} · {entry.media_kind === "movie" ? "Film" : "Serie"}</span>
               {(entry.state === "failed" || entry.detail === "in_plex") && entry.detail ? <span className="block text-xs text-text-3">{listEntryDetail(entry.detail)}</span> : null}
             </span>

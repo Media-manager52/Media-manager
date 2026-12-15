@@ -22,9 +22,9 @@ export function TitleHero({ media }: { media: APIMedia }) {
   return (
     <>
       <nav aria-label="Brødkrumme" className="mb-3 flex items-center gap-1 text-sm text-text-3">
-        <Link to="/bibliotek" className="hover:text-text hover:underline">Bibliotek</Link>
+        <Link to="/bibliotek" className="inline-flex min-h-10 min-w-10 items-center justify-center hover:text-text hover:underline">Bibliotek</Link>
         <ChevronRight aria-hidden className="size-3.5" />
-        <Link to={`/bibliotek?type=${libraryKind}`} className="hover:text-text hover:underline">{media.kind === "series" ? "Serier" : "Film"}</Link>
+        <Link to={`/bibliotek?type=${libraryKind}`} className="inline-flex min-h-10 min-w-10 items-center justify-center hover:text-text hover:underline">{media.kind === "series" ? "Serier" : "Film"}</Link>
       </nav>
       <section aria-label={media.title} className="relative flex min-h-60 items-end overflow-hidden rounded-2xl bg-[#1d1d1f] shadow-card sm:min-h-[21rem] lg:min-h-[25rem]">
         {backdrop ? <img src={backdrop} alt="" className="absolute inset-0 size-full object-cover" /> : poster ? <img src={poster} alt="" className="absolute inset-0 size-full scale-110 object-cover opacity-60 blur-2xl" /> : null}
@@ -79,7 +79,7 @@ export function TitleAbout({ media, overview }: { media: APIMedia; overview?: Re
           {sources.length ? (
             <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-text-3">
               {sources.map((source) => (
-                <a key={`${source.provider}-${source.provider_id}`} href={source.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 hover:text-text">
+                <a key={`${source.provider}-${source.provider_id}`} href={source.url} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center gap-1 hover:text-text">
                   {providerName(source.provider)} <ExternalLink aria-hidden className="size-3.5" />
                 </a>
               ))}

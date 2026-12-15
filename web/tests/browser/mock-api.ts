@@ -65,6 +65,8 @@ const routes: Array<[RegExp, (url: URL) => unknown]> = [
   [/^\/api\/v1\/system\/queue$/, () => ({ checked_at: now, due: 0, scheduled: 1, leased: 0, retrying: 0, completed_last_10m: 4, completed_last_hour: 20, by_type: [{ event_type: "workflow.search_requested", due: 0, scheduled: 1, leased: 0, retrying: 0 }] })],
   [/^\/api\/v1\/support\/tickets$/, () => []],
   [/^\/api\/v1\/settings\/streaming$/, () => ({ playback_shield: true, saved: false, profiles: { main: { measure_on_open: true, premeasure_at: "03:45" } } })],
+  [/^\/api\/v1\/settings\/stremio$/, () => ({ enabled: true, shared_links_enabled: true, version: "test", manifest_url: "https://stremio.example.test/t/manifest.json", kids_manifest_url: "https://stremio.example.test/k/manifest.json" })],
+  [/^\/api\/v1\/settings\/stremio\/viewers$/, () => []],
   [/^\/api\/v1\/streaming\/release-bans$/, () => []],
   [/^\/api\/v1\/system\/tasks$/, () => ({ event_types: [{ event_type: "plex.scan_requested", pending: 2, due: 1, retrying: 0, completed: 40, highest_attempts: 1, latest_at: now }] })],
   [/^\/api\/v1\/files$/, () => []],
@@ -274,8 +276,27 @@ const routes: Array<[RegExp, (url: URL) => unknown]> = [
 
 export type Recorded = { method: string; path: string; body: unknown }
 
+const fixtureTitles = new Set(["Testfilmen", "Testserien", "Far skal giftes"])
+
+/** Replaces the long mock media titles with a short, year-less title. */
+function withShortTitles(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withShortTitles)
+  if (!value || typeof value !== "object") return value
+  const copy: Record<string, unknown> = {}
+  for (const [key, child] of Object.entries(value)) copy[key] = withShortTitles(child)
+  if (typeof copy.title === "string" && fixtureTitles.has(copy.title)) {
+    copy.title = "Up"
+    delete copy.year
+  }
+  if (typeof copy.media_title === "string" && fixtureTitles.has(copy.media_title)) {
+    copy.media_title = "Up"
+    delete copy.media_year
+  }
+  return copy
+}
+
 /** Serves the mock API and records every write the page sends. */
-export async function mockApi(page: Page): Promise<Recorded[]> {
+export async function mockApi(page: Page, options: { shortTitles?: boolean } = {}): Promise<Recorded[]> {
   const writes: Recorded[] = []
   await page.route("**/api/**", async (route) => {
     const request: Request = route.request()
@@ -321,7 +342,8 @@ export async function mockApi(page: Page): Promise<Recorded[]> {
     }
     const match = routes.find(([pattern]) => pattern.test(url.pathname))
     if (!match) return route.fulfill({ status: 404, json: { error: { code: "not_found", message: `mock has no ${url.pathname}` } } })
-    return route.fulfill({ json: { data: match[1](url) } })
+    const data = match[1](url)
+    return route.fulfill({ json: { data: options.shortTitles ? withShortTitles(data) : data } })
   })
   return writes
 }

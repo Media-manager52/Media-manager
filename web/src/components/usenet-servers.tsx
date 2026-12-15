@@ -254,7 +254,7 @@ function ServerDialog({ server, onClose }: { server?: APIUsenetServer; onClose: 
         </Field>
         <Check checked={draft.backup} onChange={(backup) => set({ backup })}>Backup-server: bruges kun, når de andre mangler en del af en fil</Check>
         <details className="rounded-lg border border-line px-3 py-2">
-          <summary className="cursor-pointer text-sm text-text-2">Avanceret</summary>
+          <summary className="min-h-10 cursor-pointer py-2.5 text-sm text-text-2">Avanceret</summary>
           <div className="mt-3 space-y-3">
             <div className="grid grid-cols-2 gap-3">
               <Field label="Kvote (GB)" hint="Tomt = ingen kvote.">

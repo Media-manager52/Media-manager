@@ -93,7 +93,7 @@ export function PlexCollectionsPage() {
             action={<Button variant="ghost" className="h-8 text-xs text-bad" onClick={() => setRemoving({ id: collection.id, name: collection.name })} aria-label={`Slet samlingen ${collection.name}`}><Trash2 aria-hidden className="size-3.5" />Slet</Button>}
           />
           <ul className="flex flex-wrap gap-2 px-5 pb-5">
-            {collection.members.map((media) => <li key={media.id}><Link to={titleHref(media.id)} className="inline-block rounded-full bg-surface-2 px-3 py-1 text-xs hover:underline">{media.title}{media.year ? ` (${media.year})` : ""}</Link></li>)}
+            {collection.members.map((media) => <li key={media.id}><Link to={titleHref(media.id)} className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-full bg-surface-2 px-3 text-xs hover:underline">{media.title}{media.year ? ` (${media.year})` : ""}</Link></li>)}
           </ul>
         </Card>
       ))}

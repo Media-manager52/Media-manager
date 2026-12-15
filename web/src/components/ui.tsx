@@ -46,7 +46,7 @@ export function Button({ variant = "secondary", busy, children, className, disab
       {...rest}
       disabled={disabled || busy}
       className={cx(
-        "inline-flex h-9 items-center justify-center gap-2 rounded-lg px-3.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+        "inline-flex min-h-10 min-w-10 items-center justify-center gap-2 rounded-lg px-3.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50",
         buttonClasses[variant],
         className,
       )}
@@ -135,7 +135,7 @@ export function ErrorBox({ error, retry }: { error: unknown; retry?: () => void 
         <div className="font-medium">{unauthorized ? "Du er ikke logget ind" : "Kunne ikke hente data"}</div>
         <div className="mt-0.5 break-words opacity-90">{unauthorized ? "Log ind igen via Cosmos, og genindlæs siden." : message}</div>
       </div>
-      {retry ? <Button variant="ghost" onClick={retry} className="h-8 text-bad">Prøv igen</Button> : null}
+      {retry ? <Button variant="ghost" onClick={retry} className="text-bad">Prøv igen</Button> : null}
     </div>
   )
 }
@@ -171,14 +171,14 @@ export function SearchField({ value, onChange, placeholder, label, maxLength }: 
         onChange={(event) => onChange(event.target.value)}
         maxLength={maxLength}
         placeholder={placeholder}
-        className={cx("h-9 w-full rounded-lg border border-line bg-surface pl-9 text-sm placeholder:text-text-3", value ? "pr-8" : "pr-3")}
+        className={cx("min-h-10 w-full rounded-lg border border-line bg-surface pl-9 text-sm placeholder:text-text-3", value ? "pr-11" : "pr-3")}
       />
       {value ? (
         <button
           type="button"
           aria-label="Ryd søgning"
           onClick={() => { onChange(""); inputRef.current?.focus() }}
-          className="absolute right-1.5 top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded-md text-text-3 hover:bg-surface-2 hover:text-text"
+          className="absolute right-0 top-1/2 flex size-10 -translate-y-1/2 items-center justify-center rounded-lg text-text-3 hover:bg-surface-2 hover:text-text"
         >
           <X aria-hidden className="size-3.5" />
         </button>
@@ -198,7 +198,7 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
           aria-checked={value === option.value}
           onClick={() => onChange(option.value)}
           className={cx(
-            "flex h-10 shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm font-medium transition-colors sm:h-8",
+            "flex min-h-10 shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm font-medium transition-colors",
             value === option.value ? "bg-surface text-text shadow-sm" : "text-text-2 hover:text-text",
           )}
         >
@@ -207,6 +207,32 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
         </button>
       ))}
     </div>
+  )
+}
+
+/** An on/off switch with a 48x40 hit area around the smaller visual track. */
+export function Switch({ checked, onChange, disabled, labelledBy, describedBy }: {
+  checked: boolean
+  onChange: (checked: boolean) => void
+  disabled?: boolean
+  labelledBy: string
+  describedBy?: string
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-labelledby={labelledBy}
+      aria-describedby={describedBy}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className="inline-flex h-10 w-12 shrink-0 items-center justify-center rounded-lg disabled:cursor-not-allowed disabled:opacity-50"
+    >
+      <span aria-hidden className={cx("relative block h-7 w-12 rounded-full border border-line transition-colors", checked ? "bg-accent" : "bg-surface-2")}>
+        <span className={cx("absolute top-0.5 size-5.5 rounded-full bg-white shadow transition-all", checked ? "left-[1.4rem]" : "left-0.5")} />
+      </span>
+    </button>
   )
 }
 
@@ -230,7 +256,7 @@ export function Dialog({ open, onClose, title, children, footer }: { open: boole
     >
       <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
         <h2 id={titleId} className="text-base font-semibold">{title}</h2>
-        <button type="button" onClick={onClose} aria-label="Luk" className="rounded-md p-1 text-text-3 hover:text-text">
+        <button type="button" onClick={onClose} aria-label="Luk" className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg text-text-3 hover:text-text">
           <X className="size-4" />
         </button>
       </div>
@@ -268,7 +294,7 @@ export function PillNav({ label, items }: { label: string; items: Array<{ to: st
   return (
     <nav aria-label={label} className="mb-6 flex max-w-full gap-1 self-start overflow-x-auto rounded-xl bg-surface-2 p-1 sm:w-fit">
       {items.map((entry) => (
-        <NavLink key={entry.to} end={entry.end} to={entry.to} className={({ isActive }) => cx("flex h-10 shrink-0 items-center rounded-lg px-3 text-sm font-medium transition-colors sm:h-8", isActive ? "bg-surface text-text shadow-sm" : "text-text-2 hover:text-text")}>
+        <NavLink key={entry.to} end={entry.end} to={entry.to} className={({ isActive }) => cx("flex min-h-10 shrink-0 items-center rounded-lg px-3 text-sm font-medium transition-colors", isActive ? "bg-surface text-text shadow-sm" : "text-text-2 hover:text-text")}>
           {entry.label}
         </NavLink>
       ))}

@@ -62,17 +62,19 @@ function DailyChart({ days, metric }: { days: DayStat[]; metric: Metric }) {
         ) : null}
       </div>
       <details className="mt-3 text-sm">
-        <summary className="cursor-pointer text-text-2 hover:text-text">Vis som tabel</summary>
-        <table className="mt-2 w-full text-left text-xs">
-          <thead className="text-text-3"><tr><th className="py-1 font-medium">Dag</th><th className="font-medium">Afspilninger</th><th className="font-medium">Set</th><th className="font-medium">Personer</th><th className="font-medium">Opstart (median)</th></tr></thead>
-          <tbody>
-            {days.filter((day) => day.plays > 0).reverse().map((day) => (
-              <tr key={day.day} className="border-t border-line">
-                <td className="py-1">{day.label}</td><td>{day.plays}</td><td>{formatPlayTime(day.seconds) || "0 min"}</td><td>{day.people}</td><td>{day.startMs == null ? "–" : `${(day.startMs / 1000).toLocaleString("da-DK", { maximumFractionDigits: 1 })} s`}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <summary className="min-h-10 cursor-pointer py-2.5 text-text-2 hover:text-text">Vis som tabel</summary>
+        <div className="mt-2 overflow-x-auto" tabIndex={0} role="region" aria-label="Afspilninger pr. dag">
+          <table className="w-full min-w-[30rem] text-left text-xs">
+            <thead className="text-text-3"><tr><th className="py-1 font-medium">Dag</th><th className="font-medium">Afspilninger</th><th className="font-medium">Set</th><th className="font-medium">Personer</th><th className="font-medium">Opstart (median)</th></tr></thead>
+            <tbody>
+              {days.filter((day) => day.plays > 0).reverse().map((day) => (
+                <tr key={day.day} className="border-t border-line">
+                  <td className="py-1">{day.label}</td><td>{day.plays}</td><td>{formatPlayTime(day.seconds) || "0 min"}</td><td>{day.people}</td><td>{day.startMs == null ? "–" : `${(day.startMs / 1000).toLocaleString("da-DK", { maximumFractionDigits: 1 })} s`}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </details>
     </div>
   )

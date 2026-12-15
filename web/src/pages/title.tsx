@@ -96,7 +96,7 @@ function WorkflowRow({ workflow }: { workflow: APIWorkflow }) {
         <Badge tone={stateTone(workflowDisplayState(workflow))}>{stateLabel(workflowDisplayState(workflow))}</Badge>
         <span className="text-sm text-text-2">{describeVariant(workflow)}{workflow.quality_profile ? ` · ${workflow.quality_profile}` : ""}</span>
         <span className="text-sm text-text-3">ændret {formatRelative(workflow.updated_at)}</span>
-        <Link to={workflowHref(workflow)} className="ml-auto text-sm font-medium text-accent-strong hover:underline">Detaljer</Link>
+        <Link to={workflowHref(workflow)} className="ml-auto inline-flex min-h-10 items-center text-sm font-medium text-accent-strong hover:underline">Detaljer</Link>
       </div>
       {workflow.attention_code ? <p className="mt-2 text-sm text-warn">{attentionLabel(workflow.attention_code)}</p> : null}
       {workflow.attention_detail ? <p className="mt-1 break-words text-sm text-text-2">{translateDetail(workflow.attention_detail)}</p> : null}
@@ -173,7 +173,7 @@ function SeasonRow({ season, rollup, defaultOpen = false }: { season: APIMediaSe
                 <span className="font-medium">Sæsonpakke</span>
                 <Badge tone={stateTone(workflowDisplayState(pack))}>{stateLabel(workflowDisplayState(pack))}</Badge>
                 {pack.attention_code ? <span className="text-warn">{attentionLabel(pack.attention_code)}</span> : null}
-                <Link to={workflowHref(pack)} className="ml-auto font-medium text-accent-strong hover:underline">Detaljer</Link>
+                <Link to={workflowHref(pack)} className="ml-auto inline-flex min-h-10 items-center font-medium text-accent-strong hover:underline">Detaljer</Link>
               </div>
               {hasActions(pack) ? <div className="mt-3"><WorkflowActions workflow={pack} compact /></div> : null}
             </div>
@@ -185,7 +185,7 @@ function SeasonRow({ season, rollup, defaultOpen = false }: { season: APIMediaSe
                 <span className="tabular w-7 shrink-0 text-text-3">{episode.number}</span>
                 <span className="min-w-0 flex-1 truncate" title={episode.title}>{episode.title || `Afsnit ${episode.number}`}</span>
                 {workflow ? (
-                  <Link to={workflowHref(workflow)}><Badge tone={episodeTone[status]}>{episodeText[status]}</Badge></Link>
+                  <Link to={workflowHref(workflow)} className="inline-flex min-h-10 items-center"><Badge tone={episodeTone[status]}>{episodeText[status]}</Badge></Link>
                 ) : (
                   <Badge tone={episodeTone[status]}>{status === "unaired" && episode.air_date ? formatDate(episode.air_date) : episodeText[status]}</Badge>
                 )}

@@ -11,9 +11,11 @@ export default defineConfig({
   reporter: "line",
   use: { baseURL: "http://127.0.0.1:4174", screenshot: "only-on-failure", trace: "retain-on-failure", timezoneId: "Europe/Copenhagen", locale: "da-DK" },
   projects: [
-    { name: "desktop", use: { ...devices["Desktop Chrome"] } },
-    { name: "mobile", use: { ...devices["Pixel 7"] } },
+    { name: "desktop", testIgnore: /responsive\.spec\.ts/, use: { ...devices["Desktop Chrome"] } },
+    { name: "mobile", testIgnore: /responsive\.spec\.ts/, use: { ...devices["Pixel 7"] } },
     { name: "dark", testMatch: /pages\.spec\.ts/, use: { ...devices["Desktop Chrome"], colorScheme: "dark" } },
+    { name: "phone", testMatch: /responsive\.spec\.ts/, use: { ...devices["Pixel 7"], viewport: { width: 390, height: 844 } } },
+    { name: "tablet", testMatch: /responsive\.spec\.ts/, use: { ...devices["Desktop Chrome"], viewport: { width: 768, height: 1024 }, hasTouch: true } },
   ],
   webServer: {
     command: "PORT=4174 HOST=127.0.0.1 node server.mjs",

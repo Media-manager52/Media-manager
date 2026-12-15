@@ -85,9 +85,9 @@ function LibraryView() {
     <>
       <PageHeader
         title={heading}
-        eyebrow={kind === "alle" ? undefined : <Link to="/bibliotek" className="hover:text-text hover:underline">Bibliotek</Link>}
+        eyebrow={kind === "alle" ? undefined : <Link to="/bibliotek" className="inline-flex min-h-10 items-center hover:text-text hover:underline">Bibliotek</Link>}
         description={page ? `${formatNumber(headerTotal)} ${kind === "film" ? "film" : kind === "serier" ? (headerTotal === 1 ? "serie" : "serier") : "film og serier"}, som Media Manager kender.` : "Alle film og serier, som Media Manager kender."}
-        actions={<><Link to="/bibliotek/mangler" className="inline-flex h-9 items-center gap-2 rounded-lg border border-line bg-surface-2 px-3.5 text-sm font-medium text-text hover:border-line-strong hover:bg-surface-3"><SearchCheck aria-hidden className="size-4" />Find manglende</Link><Link to="/tilfoej" className="inline-flex h-9 items-center gap-2 rounded-lg bg-text px-3.5 text-sm font-semibold text-bg hover:opacity-90"><Plus aria-hidden className="size-4" />Tilføj titel</Link></>}
+        actions={<><Link to="/bibliotek/mangler" className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-line bg-surface-2 px-3.5 text-sm font-medium text-text hover:border-line-strong hover:bg-surface-3"><SearchCheck aria-hidden className="size-4" />Find manglende</Link><Link to="/tilfoej" className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-text px-3.5 text-sm font-semibold text-bg hover:opacity-90"><Plus aria-hidden className="size-4" />Tilføj titel</Link></>}
       />
       <div className="mb-4 flex flex-wrap items-center gap-2.5">
         <div className="lg:hidden">
@@ -240,7 +240,7 @@ function GapsNote({ kind }: { kind: Kind }) {
     <div className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-line bg-surface-2 px-4 py-3 text-sm">
       <SearchCheck aria-hidden className="size-4 shrink-0 text-accent-strong" />
       <p className="min-w-0 flex-1 text-text-2">{parts.join(", og ")}. Du vælger selv, hvad der skal hentes.</p>
-      <Link to={`/bibliotek/mangler${series === 0 && movies > 0 ? "?vis=film" : ""}`} className="inline-flex w-full items-center gap-1 pl-8 font-medium text-accent-strong hover:underline sm:w-auto sm:pl-0">Se hvad der mangler<ChevronRight aria-hidden className="size-4" /></Link>
+      <Link to={`/bibliotek/mangler${series === 0 && movies > 0 ? "?vis=film" : ""}`} className="inline-flex min-h-10 w-full items-center gap-1 pl-8 font-medium text-accent-strong hover:underline sm:w-auto sm:pl-0">Se hvad der mangler<ChevronRight aria-hidden className="size-4" /></Link>
     </div>
   )
 }

@@ -58,7 +58,7 @@ export function StreamingSummaryCard() {
       <CardHeader
         title="Nuvio og Stremio"
         description="Hvad der er set, og hvad der er klar – også når ingen ser noget lige nu."
-        action={<Link to="/afspilning" className="text-sm font-medium text-accent-strong hover:underline">Se afspilning</Link>}
+        action={<Link to="/afspilning" className="inline-flex min-h-10 items-center text-sm font-medium text-accent-strong hover:underline">Se afspilning</Link>}
       />
       {error ? <div className="px-5 pt-4"><ErrorBox error={error} retry={() => { void playback.refetch(); void readiness.refetch(); void reports.refetch() }} /></div> : null}
       {pending ? (

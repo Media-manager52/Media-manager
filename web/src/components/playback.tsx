@@ -618,7 +618,7 @@ export function NowPlayingCard() {
       <CardHeader
         title={live.length === 1 ? "1 ser lige nu" : `${live.length} ser lige nu`}
         description="I Stremio og Nuvio."
-        action={<Link to="/afspilning" className="text-sm font-medium text-accent-strong hover:underline">Afspilning</Link>}
+        action={<Link to="/afspilning" className="inline-flex min-h-10 items-center text-sm font-medium text-accent-strong hover:underline">Afspilning</Link>}
       />
       <ul className="grid gap-3 p-5 md:grid-cols-2">
         {live.slice(0, 4).map((session) => {

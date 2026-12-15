@@ -30,7 +30,7 @@ function FilesList() {
         {files.data.items.map((file) => (
           <li key={file.id} className="px-5 py-2.5 text-sm">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <Link to={titleHref(file.media_id)} className="font-medium hover:underline">{file.title}{file.year ? ` (${file.year})` : ""}</Link>
+              <Link to={titleHref(file.media_id)} className="inline-flex min-h-10 min-w-10 items-center font-medium hover:underline">{file.title}{file.year ? ` (${file.year})` : ""}</Link>
               <span className="flex gap-1.5">
                 <Badge>{file.root_name}</Badge>
                 <Badge tone={file.origin === "adoption" ? "info" : "neutral"}>{file.origin === "adoption" ? "Overtaget" : "Hentet"}</Badge>

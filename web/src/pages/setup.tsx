@@ -78,8 +78,8 @@ export function SetupPage() {
                     {check ? <div className={`mt-0.5 break-words text-sm ${check.ok ? "text-good" : "text-bad"}`}>{check.ok ? "Testet lige nu: virker." : "Testet lige nu: virker ikke."} {checkText(check.detail)}</div> : null}
                     {!check && target ? <div className="mt-0.5 text-sm text-text-3">{target.connection.last_check_at ? `Testet senest ${formatDateTime(target.connection.last_check_at)}: ${target.connection.last_check_ok ? "virkede" : "virkede ikke"}.` : "Ikke testet endnu"}</div> : null}
                   </div>
-                  {text?.to && !step.done ? <Link to={text.to} aria-label={`Sæt op: ${text.title}`} className="shrink-0 text-sm font-medium text-accent-strong hover:underline">Sæt op</Link> : null}
-                  {text?.to && step.done ? <Link to={text.to} aria-label={`Se: ${text.title}`} className="shrink-0 text-sm text-text-2 hover:underline">Se</Link> : null}
+                  {text?.to && !step.done ? <Link to={text.to} aria-label={`Sæt op: ${text.title}`} className="inline-flex min-h-10 shrink-0 items-center text-sm font-medium text-accent-strong hover:underline">Sæt op</Link> : null}
+                  {text?.to && step.done ? <Link to={text.to} aria-label={`Se: ${text.title}`} className="inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center text-sm text-text-2 hover:underline">Se</Link> : null}
                 </li>
               )
             })}

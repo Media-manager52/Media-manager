@@ -112,7 +112,7 @@ function ConfirmAction({ action, workflow, onClose }: { action: APIWorkflowActio
             {matchingRoots.map((root) => {
               const current = root.id === workflow.root_id
               return (
-                <label key={root.id} className={cx("flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2", rootChoice === root.id ? "border-accent bg-accent-soft" : "border-line", current && "cursor-default opacity-60")}>
+                <label key={root.id} className={cx("flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2", rootChoice === root.id ? "border-accent bg-accent-soft" : "border-line", current && "cursor-default bg-surface-2")}>
                   <input type="radio" name="relocate-root" value={root.id} checked={rootChoice === root.id} disabled={current} onChange={() => setRootChoice(root.id)} className="size-4" />
                   <span className="min-w-0 flex-1">
                     <span className="font-medium text-text">{root.name}</span>
