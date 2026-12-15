@@ -2606,6 +2606,38 @@
         },
         "type": "object"
       },
+      "Postgres_MediaTitleCandidate": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "year": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "Postgres_MediaTitleMatch": {
+        "properties": {
+          "media": {
+            "$ref": "#/components/schemas/Postgres_MediaTitleCandidate"
+          },
+          "title": {
+            "type": "string"
+          },
+          "year": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "Postgres_NameHintInsight": {
         "properties": {
           "danish_audio": {
@@ -2618,19 +2650,6 @@
             "type": "string"
           },
           "measured": {
-      "Postgres_MediaTitleCandidate": {
-          "id": {
-            "format": "uuid",
-          "kind": {
-          "title": {
-          "year": {
-          }
-        "type": "object"
-      "Postgres_MediaTitleMatch": {
-          "media": {
-            "$ref": "#/components/schemas/Postgres_MediaTitleCandidate"
-          "title": {
-          "year": {
             "type": "integer"
           }
         },

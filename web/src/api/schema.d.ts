@@ -4346,11 +4346,6 @@ export interface components {
             missing?: number;
             root_ids?: string[];
         };
-        Postgres_NameHintInsight: {
-            danish_audio?: number;
-            danish_subtitles?: number;
-            hint?: string;
-            measured?: number;
         Postgres_MediaTitleCandidate: {
             /** Format: uuid */
             id?: string;
@@ -4362,6 +4357,12 @@ export interface components {
             media?: components["schemas"]["Postgres_MediaTitleCandidate"];
             title?: string;
             year?: number;
+        };
+        Postgres_NameHintInsight: {
+            danish_audio?: number;
+            danish_subtitles?: number;
+            hint?: string;
+            measured?: number;
         };
         Postgres_OutboxTiming: {
             active_p50_ms?: number;
