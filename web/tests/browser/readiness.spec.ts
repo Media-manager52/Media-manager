@@ -60,3 +60,35 @@ test("Klargøring shows the live Playback Shield state", async ({ page }) => {
   await page.reload()
   await expect(page.getByText("Afspilningsskjold: slået fra")).toBeVisible()
 })
+
+test("Klargøring shows Indexer-ROI with one plain verdict per indexer", async ({ page }) => {
+  await mockApi(page)
+  await page.route("**/api/v1/system/streaming/indexer-roi", (route) => route.fulfill({ json: { data: {
+    window_days: 30,
+    indexers: [
+      { integration_id: "newznab-1", name: "NZBgeek", kind: "newznab", enabled: true, verdict: "giver_meget", searches_30d: 42, api_limit: { used: 57, limit: 1000, window_seconds: 86400, from_indexer: true }, finished_uploads_30d: 5, measured_30d: 10, danish_audio_30d: 7, missing_articles_30d: 1, start_failures_30d: 2 },
+      { integration_id: "oldboys-1", name: "OldBoys", kind: "oldboys", enabled: true, verdict: "giver_lidt", searches_30d: 8, api_limit: { used: 2, limit: 100, window_seconds: 86400, from_indexer: false }, finished_uploads_30d: 1, measured_30d: 2, danish_audio_30d: 1, missing_articles_30d: 0, start_failures_30d: 0 },
+      { integration_id: "newznab-2", name: "Stille Indexer", kind: "newznab", enabled: true, verdict: "bruger_kun_forespoergsler", searches_30d: 9, api_limit: { used: 4, limit: 100, window_seconds: 86400, from_indexer: false }, finished_uploads_30d: 0, measured_30d: 0, danish_audio_30d: 0, missing_articles_30d: 0, start_failures_30d: 1 },
+      { integration_id: "newznab-3", name: "Ny Indexer", kind: "newznab", enabled: false, verdict: "ingen_data", searches_30d: 0, api_limit: { used: 0, limit: 50, window_seconds: 86400, from_indexer: false }, finished_uploads_30d: 0, measured_30d: 0, danish_audio_30d: 0, missing_articles_30d: 0, start_failures_30d: 0 },
+    ],
+  } } }))
+  await page.goto("/klargoering")
+  await expect(page.getByRole("heading", { name: "Indexer-ROI" })).toBeVisible()
+  const table = page.getByRole("table", { name: "Indexer-ROI" })
+  await expect(table).toBeVisible()
+  const big = table.locator("tr").filter({ hasText: "NZBgeek" })
+  await expect(big).toContainText("Giver meget")
+  await expect(big).toContainText("42")
+  await expect(big).toContainText("57 / 1.000")
+  await expect(big).toContainText("7 af 10")
+  await expect(big).toContainText("1 manglende artikel · 2 kunne ikke starte")
+  const little = table.locator("tr").filter({ hasText: "OldBoys" })
+  await expect(little).toContainText("Giver lidt")
+  await expect(little).toContainText("1")
+  const queries = table.locator("tr").filter({ hasText: "Stille Indexer" })
+  await expect(queries).toContainText("Bruger kun forespørgsler")
+  await expect(queries).toContainText("1 kunne ikke starte")
+  const idle = table.locator("tr").filter({ hasText: "Ny Indexer" })
+  await expect(idle).toContainText("Ingen data endnu")
+  await expect(idle).toContainText("Slået fra")
+})

@@ -1,7 +1,7 @@
 import { ApiError } from "@/api/client"
 import { describe, expect, it } from "vitest"
 
-import { actionLabel, activityActorLabel, activityLabel, attentionLabel, catalogLintRowLabel, catalogLintSummary, catalogLintWarningText, componentOutcomeLabel, errorMessage, humanize, notificationDeliveryLabel, notificationDeliveryTone, queueEventLabel, releaseBlockScopeLabel, repairReasonLabel, stateLabel, stateTone, translateDetail, workflowDisplayState } from "@/i18n"
+import { actionLabel, activityActorLabel, activityLabel, attentionLabel, catalogLintRowLabel, catalogLintSummary, catalogLintWarningText, componentOutcomeLabel, errorMessage, humanize, indexerROIVerdictLabel, indexerROIVerdictTone, notificationDeliveryLabel, notificationDeliveryTone, queueEventLabel, releaseBlockScopeLabel, repairReasonLabel, stateLabel, stateTone, translateDetail, workflowDisplayState } from "@/i18n"
 
 describe("labels", () => {
   it("translates known workflow states and keeps unknown codes readable", () => {
@@ -23,6 +23,15 @@ describe("labels", () => {
     expect(actionLabel("reconcile_altmount").label).toBe("Tjek AltMount igen")
     expect(actionLabel("future_action").label).toBe("Future action")
     expect(humanize("a_b")).toBe("A b")
+  })
+
+  it("gives every indexer return verdict a plain Danish label", () => {
+    expect(indexerROIVerdictLabel("giver_meget")).toBe("Giver meget")
+    expect(indexerROIVerdictLabel("giver_lidt")).toBe("Giver lidt")
+    expect(indexerROIVerdictLabel("bruger_kun_forespoergsler")).toBe("Bruger kun forespørgsler")
+    expect(indexerROIVerdictLabel("ingen_data")).toBe("Ingen data endnu")
+    expect(indexerROIVerdictTone("giver_meget")).toBe("good")
+    expect(indexerROIVerdictTone("bruger_kun_forespoergsler")).toBe("warn")
   })
 })
 

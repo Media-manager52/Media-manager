@@ -2,10 +2,10 @@ import { useQuery } from "@tanstack/react-query"
 import { Gauge, Shield } from "lucide-react"
 import { useState } from "react"
 
-import { loadMeasurementInsights, loadReadiness, type APIReadiness } from "@/api/client"
-import { Card, CardHeader, Empty, ErrorBox, ListSkeleton, PageHeader, Segmented } from "@/components/ui"
-import { formatDateTime, formatRelative } from "@/format"
-import { nameHintLabel } from "@/i18n"
+import { loadIndexerROI, loadMeasurementInsights, loadReadiness, type APIIndexerROIRow, type APIReadiness } from "@/api/client"
+import { Badge, Card, CardHeader, Empty, ErrorBox, ListSkeleton, PageHeader, Segmented } from "@/components/ui"
+import { formatDateTime, formatNumber, formatRelative } from "@/format"
+import { indexerROIVerdictLabel, indexerROIVerdictTone, nameHintLabel } from "@/i18n"
 
 const profileNames: Record<string, string> = { main: "Voksen", kids: "Børn og Unge" }
 
@@ -210,6 +210,68 @@ function Insights() {
   )
 }
 
+function roiFailureSummary(row: APIIndexerROIRow): string {
+  const parts: string[] = []
+  if (row.missing_articles_30d > 0) {
+    parts.push(`${formatNumber(row.missing_articles_30d)} ${row.missing_articles_30d === 1 ? "manglende artikel" : "manglende artikler"}`)
+  }
+  if (row.start_failures_30d > 0) parts.push(`${formatNumber(row.start_failures_30d)} kunne ikke starte`)
+  return parts.length > 0 ? parts.join(" · ") : "–"
+}
+
+function IndexerROI() {
+  const query = useQuery({ queryKey: ["streaming", "indexer-roi"], queryFn: ({ signal }) => loadIndexerROI(signal), refetchInterval: 60_000 })
+  const roi = query.data
+  return (
+    <Card>
+      <CardHeader title="Indexer-ROI" description="De sidste 30 dage pr. indexer: søgninger, API-brug lige nu, udgivelser seerne har set til slut, målt dansk tale og fejl." />
+      {query.error ? <div className="px-5 py-4"><ErrorBox error={query.error} retry={() => query.refetch()} /></div> : null}
+      {query.isPending ? <ListSkeleton rows={3} /> : null}
+      {roi ? (
+        <div className="px-5 py-4">
+          <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Indexer-ROI">
+            <table className="w-full text-sm sm:min-w-[44rem]" aria-label="Indexer-ROI">
+              <thead className="text-left text-text-3">
+                <tr className="border-b border-line">
+                  <th className="py-1.5 pr-3 font-medium">Indexer</th>
+                  <th className="px-2 py-1.5 font-medium">Vurdering</th>
+                  <th className="px-2 py-1.5 text-right font-medium" title="Søgninger hos indexeren de sidste 30 dage">Søgninger</th>
+                  <th className="px-2 py-1.5 text-right font-medium" title="Brugt / grænse lige nu">API-brug</th>
+                  <th className="px-2 py-1.5 text-right font-medium" title="Forskellige udgivelser, seerne har set til slut (mindst 90 % af filen), de sidste 30 dage">Set til slut</th>
+                  <th className="px-2 py-1.5 text-right font-medium" title="Dansk tale blandt udgivelser målt de sidste 30 dage">Dansk tale</th>
+                  <th className="py-1.5 pl-2 text-right font-medium" title="Manglende Usenet-artikler og udgivelser, der ikke kunne starte, de sidste 30 dage">Fejl</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {roi.indexers.length === 0 ? <tr><td colSpan={7} className="py-2 text-text-3">Ingen indexere endnu.</td></tr> : null}
+                {roi.indexers.map((row) => (
+                  <tr key={row.integration_id} className={row.enabled ? undefined : "bg-surface-2/60"}>
+                    <td className="py-1.5 pr-3">
+                      <span className="font-medium">{row.name}</span>
+                      {row.enabled ? null : <span className="ml-2 text-xs text-text-3">Slået fra</span>}
+                    </td>
+                    <td className="px-2 py-1.5"><Badge tone={indexerROIVerdictTone(row.verdict)}>{indexerROIVerdictLabel(row.verdict)}</Badge></td>
+                    <td className="tabular px-2 py-1.5 text-right">{formatNumber(row.searches_30d)}</td>
+                    <td className="tabular px-2 py-1.5 text-right" title={row.api_limit.from_indexer ? "Indexerens egen tæller indgår i forbruget lige nu (brugt / grænse)" : "Media Managers eget forbrug lige nu (brugt / grænse)"}>
+                      {row.api_limit.limit > 0 ? `${formatNumber(row.api_limit.used)} / ${formatNumber(row.api_limit.limit)}` : "–"}
+                    </td>
+                    <td className="tabular px-2 py-1.5 text-right">{formatNumber(row.finished_uploads_30d)}</td>
+                    <td className="tabular px-2 py-1.5 text-right">{row.measured_30d > 0 ? `${formatNumber(row.danish_audio_30d)} af ${formatNumber(row.measured_30d)}` : "–"}</td>
+                    <td className="tabular py-1.5 pl-2 text-right">{roiFailureSummary(row)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-2 text-xs text-text-3">
+            Vurderingen ser på udbyttet de sidste 30 dage: <strong>Giver meget</strong> ved mindst 3 udgivelser set til slut, <strong>Giver lidt</strong> ved færre eller målt dansk tale, og <strong>Bruger kun forespørgsler</strong>, når indexeren har været brugt uden udbytte. Uden data står der <strong>Ingen data endnu</strong>. API-brug er brugen lige nu.
+          </p>
+        </div>
+      ) : null}
+    </Card>
+  )
+}
+
 export function ReadinessPage() {
   const readiness = useQuery({
     queryKey: ["readiness"],
@@ -232,6 +294,7 @@ export function ReadinessPage() {
       {current ? <ProfileReadiness status={current} /> : null}
       {readiness.data && profiles.length === 0 ? <Card><Empty title="Stremio og Nuvio er slået fra">Slå tilføjelsen til under Indstillinger → Stremio og Nuvio.</Empty></Card> : null}
       <Insights />
+      <IndexerROI />
     </div>
   )
 }
