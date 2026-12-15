@@ -172,3 +172,92 @@ func TestViewerProfileDecidesTheTeenSection(t *testing.T) {
 		t.Fatalf("adult switched to kids: %v", err)
 	}
 }
+
+func manifestWithoutCatalogs(t *testing.T, body string) string {
+	t.Helper()
+	var manifest map[string]any
+	if err := json.Unmarshal([]byte(body), &manifest); err != nil {
+		t.Fatal(err)
+	}
+	delete(manifest, "catalogs")
+	encoded, err := json.Marshal(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(encoded)
+}
+
+func TestNoTeenURLKeepsEverythingElse(t *testing.T) {
+	server := newTeenKidsServer(t)
+	full := server.URL + "/" + testToken
+	small := full + "/" + noTeenSegment
+
+	_, fullBody := get(t, full+"/manifest.json")
+	_, smallBody := get(t, small+"/manifest.json")
+	if got, want := manifestWithoutCatalogs(t, smallBody), manifestWithoutCatalogs(t, fullBody); got != want {
+		t.Fatalf("uden-unge changed the manifest beyond catalogs:\nfull:      %s\nuden-unge: %s", want, got)
+	}
+
+	if _, body := get(t, small+"/catalog/movie/kids-movies-popular.json"); !strings.Contains(body, "tt0000001") {
+		t.Fatalf("children's row lost its title: %s", body)
+	}
+	if _, body := get(t, small+"/catalog/movie/kids-movies-search/search=rasmus.json"); !strings.Contains(body, "tt0000001") {
+		t.Fatalf("children's search stopped working: %s", body)
+	}
+	// The title is in the children's catalog but not in the library, so the
+	// no-teen URL offers no streams and no request.
+	if _, body := get(t, small+"/stream/movie/tt0000001.json"); !strings.Contains(body, `"streams":[]`) {
+		t.Fatalf("children's title stream: %s", body)
+	}
+	response, body := get(t, small+"/nuvio-collections.json")
+	if response.StatusCode != http.StatusOK || response.Header.Get("Content-Disposition") != `attachment; filename="nuvio-collections.json"` ||
+		!strings.Contains(body, `"mm-kids-movies"`) || strings.Contains(body, `"mm-unge-`) {
+		t.Fatalf("collection download: %d %q %s", response.StatusCode, response.Header.Get("Content-Disposition"), body)
+	}
+	if response, body := get(t, small+"/configure"); response.StatusCode != http.StatusOK || !strings.Contains(body, "/"+noTeenSegment+"/manifest.json") {
+		t.Fatalf("configure page: %d %s", response.StatusCode, body)
+	}
+}
+
+func TestNoTeenURLUnknownSubPathsAreNotFound(t *testing.T) {
+	server := newTeenKidsServer(t)
+	small := server.URL + "/" + testToken + "/" + noTeenSegment
+	for _, path := range []string{"/does-not-exist", "/unknown/path", "/manifest.json/extra", "/catalog/unknown", "/stream/unknown"} {
+		response, body := get(t, small+path)
+		if response.StatusCode != http.StatusNotFound {
+			t.Fatalf("%s: got %d %s", path, response.StatusCode, body)
+		}
+	}
+}
+
+func TestKidsViewerCannotReachAdultRowsThroughNoTeenURL(t *testing.T) {
+	viewers := newViewerStore(filepath.Join(t.TempDir(), "viewers.json"))
+	child, err := viewers.add("Liv", "kids", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := newTeenKidsServerWith(t, viewers)
+	plain := server.URL + "/" + child.Token
+	small := plain + "/" + noTeenSegment
+
+	_, plainBody := get(t, plain+"/manifest.json")
+	_, body := get(t, small+"/manifest.json")
+	if manifestCatalogIDs(t, body) != manifestCatalogIDs(t, plainBody) {
+		t.Fatalf("uden-unge manifest for a Børn viewer differs: %s", body)
+	}
+	if got := manifestCatalogIDs(t, body); strings.Contains(got, "unge-") || strings.Contains(got, "mm-") {
+		t.Fatalf("Børn viewer reached non-children rows: %s", got)
+	}
+	for _, path := range []string{"/catalog/movie/mm-movies.json", "/catalog/series/mm-series.json", "/catalog/series/mm-series/search=matrix.json"} {
+		if response, body := get(t, small+path); response.StatusCode != http.StatusNotFound {
+			t.Fatalf("%s: %d %s", path, response.StatusCode, body)
+		}
+	}
+	// The Matrix is in the library but in no Børn row.
+	if _, body := get(t, small+"/stream/movie/tt0133093.json"); !strings.Contains(body, `"streams":[]`) {
+		t.Fatalf("Børn viewer got an adult library stream: %s", body)
+	}
+	if _, body := get(t, small+"/catalog/movie/kids-movies-popular.json"); !strings.Contains(body, "tt0000001") {
+		t.Fatalf("Børn row lost its title: %s", body)
+	}
+}
