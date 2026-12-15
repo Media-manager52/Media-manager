@@ -90,6 +90,8 @@ type liveSession struct {
 	burstStartSent     int64
 }
 
+func (s *liveSession) isMessage() bool { return s != nil && s.Kind == playbackKindMessage }
+
 type playbackTracker struct {
 	path           string
 	now            func() time.Time
@@ -112,6 +114,10 @@ type playbackTracker struct {
 	// captured under mu and writes them outside the lock.
 	historyVersion uint64
 	historyWriter  orderedFileWriter
+
+	videoMu        sync.Mutex
+	videos         map[string][]byte
+	messageVideoFn messageVideoFactory
 }
 
 func newPlaybackTracker(path string) *playbackTracker {
@@ -363,7 +369,7 @@ func (tracker *playbackTracker) retireSupersededLocked(key string, current *live
 	currentWatch := playbackWatchKey(current.PlaybackSession)
 	var retired []PlaybackSession
 	for otherKey, other := range tracker.sessions {
-		if otherKey == key || other.open > 0 {
+		if otherKey == key || other.open > 0 || other.isMessage() {
 			continue
 		}
 		if other.Profile != current.Profile || !other.belongsTo(current.ViewerID, current.Viewer) || other.Address != current.Address {

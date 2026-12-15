@@ -294,6 +294,10 @@ func (store *viewerStore) add(name, profile string, expiresAt *time.Time) (Viewe
 		return Viewer{}, err
 	}
 	viewer := Viewer{Name: name, Profile: profile, Token: hex.EncodeToString(random), CreatedAt: time.Now().UTC(), ExpiresAt: expiresAt}
+	if expiresAt != nil && !expiresAt.IsZero() {
+		// A guest pass gets one stream unless the owner changes it.
+		viewer.MaxConcurrentStreams = 1
+	}
 	if store.backend != nil {
 		store.writeMu.Lock()
 		defer store.writeMu.Unlock()

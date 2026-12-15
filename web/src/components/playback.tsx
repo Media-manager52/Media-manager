@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Activity, Clock, Film, Gauge, Link2Off, Pause, Play, Radio, RefreshCw, ShieldAlert, Trash2, Tv, Users, X } from "lucide-react"
+import { Activity, Clock, Film, Gauge, Link2Off, MessageSquare, Pause, Play, Radio, RefreshCw, ShieldAlert, Trash2, Tv, Users, X } from "lucide-react"
 import { useState, type ReactNode } from "react"
 import { Link } from "react-router"
 
@@ -34,7 +34,7 @@ import { useShowMore } from "@/lib/show-more"
 /** A poster, or a quiet placeholder when there is none or it fails to load. */
 function Poster({ session, className }: { session: APIPlaybackSession; className?: string }) {
   const [failed, setFailed] = useState(false)
-  const Icon = session.kind === "series" ? Tv : Film
+  const Icon = session.kind === "message" ? MessageSquare : session.kind === "series" ? Tv : Film
   if (!session.poster || failed) {
     return (
       <div aria-hidden className={cx("flex items-center justify-center rounded-xl border border-line/70 bg-surface-3 text-text-3", className)}>
@@ -140,21 +140,22 @@ function titleLine(session: APIPlaybackSession): string {
 /** One live session, styled like a dedicated media-room stream monitor. */
 function LiveSessionCard({ session, onStop }: { session: APIPlaybackSession; onStop: () => void }) {
   const playing = session.state === "playing"
+  const message = session.kind === "message"
   const percent = progressPercent(session)
   const viewer = viewerLabel(session)
   const shared = isSharedLinkSession(session)
-  const subtitle = titleLine(session)
+  const subtitle = message ? "" : titleLine(session)
   const remaining = remainingTimeText(session)
-  const bitrate = playing && session.bits_per_second > 0 ? formatBitrate(session.bits_per_second) : ""
+  const bitrate = !message && playing && session.bits_per_second > 0 ? formatBitrate(session.bits_per_second) : ""
   return (
     <article
       className={cx(
         "group relative flex flex-col justify-between overflow-hidden rounded-2xl border bg-surface p-4 shadow-card transition-colors",
-        playing ? "border-good/35" : "border-line",
+        message ? "border-warn/35" : playing ? "border-good/35" : "border-line",
       )}
       aria-label={`${viewer} ser ${session.title}`}
     >
-      {playing ? <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-good/20 via-good to-good/20" /> : null}
+      {playing && !message ? <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-good/20 via-good to-good/20" /> : null}
       {session.poster ? (
         <div
           aria-hidden
@@ -170,9 +171,9 @@ function LiveSessionCard({ session, onStop }: { session: APIPlaybackSession; onS
               <h3 className="truncate text-base font-semibold leading-snug" title={session.title}>{session.title}</h3>
               {subtitle ? <div className="mt-0.5 truncate text-sm text-text-2">{subtitle}</div> : null}
             </div>
-            <Badge tone={playing ? "good" : "warn"} className="shrink-0 px-2.5 py-0.5">
-              {playing ? <Play aria-hidden className="size-3 fill-current" /> : <Pause aria-hidden className="size-3" />}
-              {playing ? "Spiller" : "Pause"}
+            <Badge tone={message ? "warn" : playing ? "good" : "warn"} className="shrink-0 px-2.5 py-0.5">
+              {message ? <MessageSquare aria-hidden className="size-3" /> : playing ? <Play aria-hidden className="size-3 fill-current" /> : <Pause aria-hidden className="size-3" />}
+              {message ? "Besked" : playing ? "Spiller" : "Pause"}
             </Badge>
           </div>
           <div className="mt-2.5 flex flex-wrap gap-1.5">
@@ -193,27 +194,29 @@ function LiveSessionCard({ session, onStop }: { session: APIPlaybackSession; onS
           </div>
         </div>
       </div>
-      <div className="relative mt-4 border-t border-line/70 pt-3">
-        <div
-          className="h-2 overflow-hidden rounded-full bg-surface-3"
-          role="progressbar"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(percent)}
-          aria-label="Hvor langt"
-        >
+      {!message ? (
+        <div className="relative mt-4 border-t border-line/70 pt-3">
           <div
-            className={cx("h-full rounded-full transition-[width] duration-700", playing ? "bg-accent" : "bg-text-3")}
-            style={{ width: `${percent}%` }}
-          />
+            className="h-2 overflow-hidden rounded-full bg-surface-3"
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(percent)}
+            aria-label="Hvor langt"
+          >
+            <div
+              className={cx("h-full rounded-full transition-[width] duration-700", playing ? "bg-accent" : "bg-text-3")}
+              style={{ width: `${percent}%` }}
+            />
+          </div>
+          <div className="mt-1.5 flex items-center justify-between gap-3 text-xs text-text-3">
+            <span className="shrink-0 font-medium text-text-2">
+              {[progressText(session), remaining].filter(Boolean).join(" · ")}
+            </span>
+            {session.release ? <span className="truncate" title={session.release}>{session.release}</span> : null}
+          </div>
         </div>
-        <div className="mt-1.5 flex items-center justify-between gap-3 text-xs text-text-3">
-          <span className="shrink-0 font-medium text-text-2">
-            {[progressText(session), remaining].filter(Boolean).join(" · ")}
-          </span>
-          {session.release ? <span className="truncate" title={session.release}>{session.release}</span> : null}
-        </div>
-      </div>
+      ) : null}
       <div className="relative mt-3 flex justify-end">
         <Button className="h-8 text-xs text-bad" variant="secondary" onClick={onStop}>Afslut stream</Button>
       </div>

@@ -206,8 +206,15 @@ func newProfileHandler(viewers *viewerStore, tracker *playbackTracker, profiles 
 				http.Error(w, "Afspilningen blev afsluttet af administratoren.", status)
 				return
 			case http.StatusTooManyRequests:
+				message := streamLimitMessage(1)
+				if counted, ok := tracker.limitMessageFor(viewer, info, clientAddress(r)); ok {
+					message = counted
+				}
+				if serveMessageVideo(w, r, tracker, key, viewer, message) {
+					return
+				}
 				w.Header().Set("Retry-After", "30")
-				http.Error(w, "Maksimalt antal samtidige streams nået for denne bruger.", status)
+				http.Error(w, message, status)
 				return
 			}
 			if id, ok := strings.CutPrefix(rest, "usenet/"); ok && profiles[selected].usenet != nil {

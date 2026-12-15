@@ -175,6 +175,12 @@ func TestStremioViewerDolbyVisionChoice(t *testing.T) {
 	if w := call(`{"max_concurrent_streams":2}`); w.Code != 200 || ctrl.maxStreams != 2 || !strings.Contains(w.Body.String(), `"max_concurrent_streams":2`) {
 		t.Fatalf("set max_concurrent_streams: %d %s", w.Code, w.Body)
 	}
+	if w := call(`{"max_concurrent_streams":5}`); w.Code != 200 || ctrl.maxStreams != 5 {
+		t.Fatalf("set max_concurrent_streams 5: %d %s", w.Code, w.Body)
+	}
+	if w := call(`{"max_concurrent_streams":6}`); w.Code != 400 || !strings.Contains(w.Body.String(), "invalid_max_concurrent_streams") {
+		t.Fatalf("max_concurrent_streams 6 accepted: %d %s", w.Code, w.Body)
+	}
 	if w := call(`{"max_concurrent_streams":25}`); w.Code != 400 || !strings.Contains(w.Body.String(), "invalid_max_concurrent_streams") {
 		t.Fatalf("invalid max_concurrent_streams accepted: %d %s", w.Code, w.Body)
 	}

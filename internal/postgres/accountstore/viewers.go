@@ -143,7 +143,7 @@ func (store *Accounts) CreateStreamingViewer(ctx context.Context, rec StreamingV
 	if len(rec.TokenHash) != 32 || len(rec.TokenCiphertext) < 29 || len(rec.TokenCiphertext) > 4096 {
 		return StreamingViewerRecord{}, ErrViewerInvalid
 	}
-	if rec.MaxConcurrentStreams < 0 || rec.MaxConcurrentStreams > 20 {
+	if rec.MaxConcurrentStreams < 0 || rec.MaxConcurrentStreams > 5 {
 		return StreamingViewerRecord{}, ErrViewerInvalid
 	}
 	if rec.ID == (uuid.UUID{}) {
@@ -207,7 +207,7 @@ func (store *Accounts) UpdateStreamingViewer(ctx context.Context, currentName st
 	if device != nil && !validDevice(*device) {
 		return StreamingViewerRecord{}, ErrViewerInvalid
 	}
-	if maxStreams != nil && (*maxStreams < 0 || *maxStreams > 20) {
+	if maxStreams != nil && (*maxStreams < 0 || *maxStreams > 5) {
 		return StreamingViewerRecord{}, ErrViewerInvalid
 	}
 	if profile != nil && !validViewerProfile(*profile) {
