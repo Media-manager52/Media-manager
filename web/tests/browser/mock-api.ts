@@ -56,6 +56,7 @@ const routes: Array<[RegExp, (url: URL) => unknown]> = [
   [/^\/api\/v1\/workflows\/[0-9a-f-]+\/candidates$/, () => [{ id: "cand-1", title: "Testfilmen.2024.DANiSH.1080p.WEB-DL", indexer_id: ids.indexer, indexer_name: "TestIndexer", indexer_kind: "newznab", size_bytes: 4_000_000_000, attempted: true, decision: { verdict: "eligible", score: 41000 } }]],
   [/^\/api\/v1\/workflows\/[0-9a-f-]+$/, (url) => (url.pathname.endsWith(ids.season) ? seasonWorkflow : attentionWorkflow)],
   [/^\/api\/v1\/problems$/, () => ({ problems: [], checked_at: now })],
+  [/^\/api\/v1\/notices$/, () => ({ notices: [], checked_at: now })],
   [/^\/api\/v1\/errors$/, () => ({
     entries: [{ id: "job-1", area: "language", code: "subtitle_requirements_unverified", title: "Testfilmen", media_id: ids.movie, media_kind: "movie", workflow_id: ids.attention, variant: "default", subject: "Testfilmen.2024.1080p.WEB", detail: "Testfilmen.mkv has no verified da subtitle", count: 1, open: false, occurred_at: now }],
     total: 1, areas: { language: 1 }, since: now,

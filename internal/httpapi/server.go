@@ -22,6 +22,7 @@ import (
 	"github.com/media-manager/media-manager/internal/intake"
 	"github.com/media-manager/media-manager/internal/integrationsecrets"
 	metadataservice "github.com/media-manager/media-manager/internal/metadata"
+	"github.com/media-manager/media-manager/internal/notices"
 	"github.com/media-manager/media-manager/internal/oldboyscredentials"
 	"github.com/media-manager/media-manager/internal/plexaccess"
 	"github.com/media-manager/media-manager/internal/plexlogin"
@@ -93,11 +94,12 @@ type Config struct {
 }
 
 type Server struct {
-	config     Config
-	store      *postgres.Store
-	mux        *http.ServeMux
-	readySince time.Time
-	plexCheck  *plexAltMountCheck
+	config        Config
+	store         *postgres.Store
+	mux           *http.ServeMux
+	readySince    time.Time
+	plexCheck     *plexAltMountCheck
+	noticeService *notices.Service
 
 	stremio StremioControl
 
@@ -125,6 +127,7 @@ func New(config Config, store *postgres.Store) (*Server, error) {
 	}
 	server := &Server{config: config, store: store, mux: http.NewServeMux(), readySince: time.Now().UTC()}
 	server.plexCheck = &plexAltMountCheck{listPlex: acquisition.PlexFolders(server.resolveSecret), listLocal: acquisition.LocalFolders, recheck: 10 * time.Second}
+	server.noticeService = notices.NewService(notices.Config{Store: store, BackupConfigured: config.BackupConfigured, BackupDirectory: config.BackupDirectory, ResolveSecret: acquisition.SecretResolver(config.ResolveSecret)})
 	server.routes()
 	return server, nil
 }

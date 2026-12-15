@@ -3,6 +3,7 @@ import { Stethoscope } from "lucide-react"
 import { Link } from "react-router"
 
 import { loadPlayback } from "@/api/client"
+import { OwnerNotices } from "@/components/owner-notices"
 import { NowPlayingCard } from "@/components/playback"
 import { StreamingSummaryCard } from "@/components/streaming-summary"
 import { WhatsNewCard } from "@/components/whats-new"
@@ -23,6 +24,7 @@ export function StreamingOverview() {
     <>
       <PageHeader title="Oversigt" eyebrow={greeting(new Date())} description="Hvad der sker i Nuvio og Stremio lige nu, og hvad der kræver dig." />
       {playback.error ? <ErrorBox error={playback.error} retry={() => playback.refetch()} /> : null}
+      <OwnerNotices />
       <WhatsNewCard />
       <NowPlayingCard />
       <StreamingSummaryCard />

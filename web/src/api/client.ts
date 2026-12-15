@@ -129,6 +129,9 @@ export type APIBackupRecord = { id: string; local_file_deleted?: boolean; automa
 export type APIBackupSchedule = { enabled: boolean; hour_utc: number; keep_daily: number; keep_weekly: number }
 export type APIBackupOverview = { configured: boolean; key_file?: string; format: string; restore_verification: string; automatic_deletion: boolean; schedule?: APIBackupSchedule; production_restore: boolean; offsite: { configured: boolean; kind: string; prefix: string }; records: APIBackupRecord[] }
 export type APIProblem = { code: string; area: string; level: "error" | "warning"; title: string; detail?: string; count: number; oldest_at?: string; latest_at?: string; href?: string }
+export type APINotice = { code: string; level: "error" | "warning"; title: string; detail: string; href?: string }
+export type APINoticeFeed = { notices: APINotice[]; checked_at: string }
+
 export type APIErrorLogEntry = { id: string; area: string; code: string; title?: string; media_id?: string; media_kind?: string; workflow_id?: string; variant?: string; subject?: string; detail?: string; count: number; open: boolean; occurred_at: string }
 export type APIErrorLog = { entries: APIErrorLogEntry[]; total: number; areas: Record<string, number>; since: string }
 export type APIProblemFeed = { problems: APIProblem[]; checked_at: string }
@@ -361,6 +364,7 @@ export const loadImportLists = async (signal?: AbortSignal) => await requestJSON
 export const loadImportList = (id: string, signal?: AbortSignal) => requestJSON<APIImportList>(`/api/v1/import-lists/${encodeURIComponent(id)}`, { signal })
 export const loadBackups = (signal?: AbortSignal) => requestJSON<APIBackupOverview>("/api/v1/backups", { signal })
 export const loadProblems = (signal?: AbortSignal) => requestJSON<APIProblemFeed>("/api/v1/problems", { signal })
+export const loadNotices = (signal?: AbortSignal) => requestJSON<APINoticeFeed>("/api/v1/notices", { signal })
 export const loadErrorLog = (filter: { area: string; q: string }, signal?: AbortSignal) => {
   const query = new URLSearchParams({ limit: "500" })
   if (filter.area) query.set("area", filter.area)

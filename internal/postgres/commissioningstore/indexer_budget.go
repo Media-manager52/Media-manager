@@ -54,7 +54,17 @@ func (store *Commissioning) SaveIndexerBudget(ctx context.Context, snapshot inde
 	if minimumIntervalMS < 0 {
 		minimumIntervalMS = 0
 	}
-	_, err := store.Pool.Exec(ctx, `INSERT INTO indexer_budget_state(indexer_instance_id,minimum_interval_ms,next_allowed_at,cooldown_until,consecutive_failure,last_outcome,last_outcome_at,revision,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,1,$8) ON CONFLICT(indexer_instance_id) DO UPDATE SET minimum_interval_ms=EXCLUDED.minimum_interval_ms,next_allowed_at=EXCLUDED.next_allowed_at,cooldown_until=EXCLUDED.cooldown_until,consecutive_failure=EXCLUDED.consecutive_failure,last_outcome=EXCLUDED.last_outcome,last_outcome_at=GREATEST(indexer_budget_state.last_outcome_at,EXCLUDED.last_outcome_at),revision=indexer_budget_state.revision+1,updated_at=EXCLUDED.updated_at`, snapshot.IndexerID, minimumIntervalMS, dbcore.NullableTime(snapshot.NextAllowedAt), dbcore.NullableTime(snapshot.CooldownUntil), snapshot.ConsecutiveFailure, snapshot.LastOutcome, dbcore.NullableTime(snapshot.LastOutcomeAt), snapshot.UpdatedAt)
+	var failingSince time.Time
+	if snapshot.ConsecutiveFailure > 0 {
+		failingSince = snapshot.LastOutcomeAt
+		if failingSince.IsZero() {
+			failingSince = snapshot.UpdatedAt
+		}
+		if failingSince.IsZero() {
+			failingSince = time.Now().UTC()
+		}
+	}
+	_, err := store.Pool.Exec(ctx, `INSERT INTO indexer_budget_state(indexer_instance_id,minimum_interval_ms,next_allowed_at,cooldown_until,consecutive_failure,last_outcome,last_outcome_at,failing_since,revision,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,1,$9) ON CONFLICT(indexer_instance_id) DO UPDATE SET minimum_interval_ms=EXCLUDED.minimum_interval_ms,next_allowed_at=EXCLUDED.next_allowed_at,cooldown_until=EXCLUDED.cooldown_until,consecutive_failure=EXCLUDED.consecutive_failure,last_outcome=EXCLUDED.last_outcome,last_outcome_at=GREATEST(indexer_budget_state.last_outcome_at,EXCLUDED.last_outcome_at),failing_since=CASE WHEN EXCLUDED.consecutive_failure>0 THEN COALESCE(CASE WHEN indexer_budget_state.consecutive_failure>0 THEN indexer_budget_state.failing_since END,EXCLUDED.failing_since) ELSE NULL END,revision=indexer_budget_state.revision+1,updated_at=EXCLUDED.updated_at`, snapshot.IndexerID, minimumIntervalMS, dbcore.NullableTime(snapshot.NextAllowedAt), dbcore.NullableTime(snapshot.CooldownUntil), snapshot.ConsecutiveFailure, snapshot.LastOutcome, dbcore.NullableTime(snapshot.LastOutcomeAt), dbcore.NullableTime(failingSince), snapshot.UpdatedAt)
 	return err
 }
 

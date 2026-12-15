@@ -12,6 +12,7 @@ import { attentionLabel, stateLabel, stateTone, workflowDisplayState } from "@/i
 import { plexAltMountSummary } from "@/lib/altmount-status"
 import { describeVariant, titleHref, workflowHref } from "@/lib/links"
 import { greeting } from "@/lib/overview-tiles"
+import { OwnerNotices } from "@/components/owner-notices"
 import { NowPlayingCard } from "@/components/playback"
 import { StreamingOverview } from "@/components/streaming-overview"
 import { StreamingSummaryCard } from "@/components/streaming-summary"
@@ -42,6 +43,7 @@ function LibraryOverview() {
         )}
       />
       {dashboard.error ? <ErrorBox error={dashboard.error} retry={() => dashboard.refetch()} /> : null}
+      <OwnerNotices />
       <SetupBanner />
       <WhatsNewCard />
       <OverviewHero counts={counts} paused={paused} />

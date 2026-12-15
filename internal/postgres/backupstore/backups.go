@@ -100,6 +100,14 @@ func (store *Backups) createBackup(ctx context.Context, now time.Time, due func(
 	return item, transaction.Commit(ctx)
 }
 
+// LatestVerifiedBackupAt is when the newest restore-verified backup
+// completed, or nil when no verified backup exists.
+func (store *Backups) LatestVerifiedBackupAt(ctx context.Context) (*time.Time, error) {
+	var latest *time.Time
+	err := store.Pool.QueryRow(ctx, `SELECT max(COALESCE(completed_at,created_at)) FROM backup_records WHERE state='verified'`).Scan(&latest)
+	return latest, err
+}
+
 func (store *Backups) ListBackups(ctx context.Context, limit int) ([]BackupRecord, error) {
 	if limit < 1 || limit > 200 {
 		limit = 100

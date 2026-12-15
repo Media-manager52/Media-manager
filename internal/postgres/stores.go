@@ -7,6 +7,7 @@ import (
 	"github.com/media-manager/media-manager/internal/postgres/commissioningstore"
 	"github.com/media-manager/media-manager/internal/postgres/errorlogstore"
 	"github.com/media-manager/media-manager/internal/postgres/importliststore"
+	"github.com/media-manager/media-manager/internal/postgres/noticestore"
 	"github.com/media-manager/media-manager/internal/postgres/notificationstore"
 	"github.com/media-manager/media-manager/internal/postgres/servarrstore"
 	"github.com/media-manager/media-manager/internal/postgres/streamingstore"
@@ -26,6 +27,7 @@ type Store struct {
 	accountstore.Accounts
 	streamingstore.Streaming
 	notificationstore.Notifications
+	noticestore.Notices
 	importliststore.ImportLists
 	servarrstore.ServarrViews
 	errorlogstore.ErrorLogs
@@ -39,6 +41,7 @@ func newStore(pool *pgxpool.Pool) *Store {
 		Accounts:      accountstore.Accounts{Pool: pool},
 		Streaming:     streamingstore.Streaming{Pool: pool},
 		Notifications: notificationstore.Notifications{Pool: pool},
+		Notices:       noticestore.Notices{Pool: pool},
 		ImportLists:   importliststore.ImportLists{Pool: pool},
 		ServarrViews:  servarrstore.ServarrViews{Pool: pool},
 		ErrorLogs:     errorlogstore.ErrorLogs{Pool: pool},
@@ -70,6 +73,8 @@ var ErrBackupNotDue = backupstore.ErrBackupNotDue
 type NotificationDelivery = notificationstore.NotificationDelivery
 type NotificationDeliveryContext = notificationstore.NotificationDeliveryContext
 type NotificationDestination = notificationstore.NotificationDestination
+
+type IndexerFailure = noticestore.IndexerFailure
 
 var RedactNotificationEndpoint = notificationstore.RedactNotificationEndpoint
 
