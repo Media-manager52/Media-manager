@@ -60,6 +60,16 @@ type portalWeek struct {
 	Titles  []portalWeekTitle
 }
 
+type portalHistoryItem struct {
+	ID, Title, Detail, Poster, Progress, When string
+}
+
+type portalHistory struct {
+	Items []portalHistoryItem
+	More  []portalHistoryItem
+	Error string
+}
+
 type portalView struct {
 	Name, Profile, ManifestURL, CollectionsURL string
 	StremioURL                                 template.URL
@@ -79,6 +89,7 @@ type portalView struct {
 	Results                                    []portalTitle
 	List                                       []portalTitle
 	Week                                       *portalWeek
+	History                                    *portalHistory
 }
 
 var portalPage = template.Must(template.New("portal").Parse(`<!doctype html>
@@ -98,6 +109,11 @@ a{color:#8fe0b4}.btn{display:inline-block;margin-top:10px;padding:10px 16px;bord
 label{display:block;margin:10px 0 4px;font-weight:600}textarea{width:100%;padding:10px;border-radius:10px;border:1px solid #2c5a42;background:#08100c;color:#e7f2ec;font:inherit}select{width:100%;padding:10px;border-radius:10px;border:1px solid #2c5a42;background:#08100c;color:#e7f2ec;font-size:1rem}
 .ok{background:#16402b;border:1px solid #2f8a5c;color:#c9f5dd;padding:10px 14px;border-radius:10px}.bad{background:#4a1d1d;border:1px solid #8a2f2f;color:#f5c9c9;padding:10px 14px;border-radius:10px}
 ul.w{list-style:none;padding:0;margin:0}ul.w li{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid #1f3a2b}ul.w li:first-child{border-top:0}
+.hist li{justify-content:flex-start;align-items:flex-start;gap:12px}
+.hist .poster{width:44px;height:66px;object-fit:cover;border-radius:6px;flex:none;background:#08100c}
+.hist .body{flex:1;min-width:0;overflow-wrap:anywhere}
+.hist details{margin-top:4px}
+.hist .more{margin-top:6px}
 .muted{color:#86a394;font-size:.9rem}
 </style><main>
 <span class="tag">{{.Profile}}</span>
@@ -137,6 +153,23 @@ ul.w{list-style:none;padding:0;margin:0}ul.w li{display:flex;justify-content:spa
 <form method="get" style="display:flex;gap:8px;margin:10px 0"><label for="q" class="muted" style="position:absolute;left:-9999px">Søg</label><input id="q" name="q" value="{{.Query}}" placeholder="Søg efter en titel" style="flex:1;padding:10px;border-radius:10px;border:1px solid #2c5a42;background:#08100c;color:#e7f2ec;font-size:1rem"><button class="btn" style="margin-top:0" type="submit">Søg</button></form>
 {{if .Query}}{{if .Results}}<ul class="w">{{range .Results}}<li><span>{{if .Poster}}<img src="{{.Poster}}" alt="" width="36" height="54" style="border-radius:6px;vertical-align:middle;margin-right:8px">{{end}}<strong>{{.Title}}</strong> <span class="muted">{{.Detail}}</span></span>{{if .Saved}}<span class="muted">På listen</span>{{else}}<form method="post"><input type="hidden" name="action" value="watch_add"><input type="hidden" name="imdb" value="{{.IMDb}}"><input type="hidden" name="q" value="{{$.Query}}"><button class="btn" style="margin-top:0;padding:6px 12px" type="submit" aria-label="Tilføj {{.Title}} til Min liste">Tilføj</button></form>{{end}}</li>{{end}}</ul>{{else}}<p>Ingen titler fundet. Prøv et andet ord.</p>{{end}}{{end}}
 {{if .List}}<ul class="w" aria-label="Min liste">{{range .List}}<li><span>{{if .Poster}}<img src="{{.Poster}}" alt="" width="36" height="54" style="border-radius:6px;vertical-align:middle;margin-right:8px">{{end}}<strong>{{.Title}}</strong> <span class="muted">{{.Detail}}</span></span><form method="post"><input type="hidden" name="action" value="watch_remove"><input type="hidden" name="imdb" value="{{.IMDb}}"><button class="btn" style="margin-top:0;padding:6px 12px;background:#2c5a42;color:#e7f2ec" type="submit" aria-label="Fjern {{.Title}} fra Min liste">Fjern</button></form></li>{{end}}</ul>{{else}}<p class="muted">Listen er tom.</p>{{end}}
+</section>{{end}}
+
+{{with .History}}<section aria-labelledby="historik"><h2 id="historik">Historik</h2>
+{{if .Error}}<p class="bad" role="alert">{{.Error}}</p>
+{{else if .Items}}<ul class="w hist" aria-label="Dine seneste afspilninger">{{range .Items}}<li>{{if .Poster}}<img class="poster" src="{{.Poster}}" alt="" width="44" height="66" loading="lazy">{{end}}<div class="body"><strong>{{.Title}}</strong>{{if .Detail}} <span class="muted">{{.Detail}}</span>{{end}}
+<div class="muted">Så langt kom du: {{.Progress}} · {{.When}}</div>
+{{if $.CanReport}}<details><summary class="muted" style="cursor:pointer">Rapportér problem</summary><form method="post" style="margin-top:6px"><input type="hidden" name="action" value="report"><input type="hidden" name="session" value="{{.ID}}">
+<label for="hc-{{.ID}}">Hvad var galt?</label><select id="hc-{{.ID}}" name="category">{{range $.Categories}}<option value="{{.Code}}">{{.Label}}</option>{{end}}</select>
+<label for="hm-{{.ID}}">Vil du fortælle mere? (valgfrit)</label><textarea id="hm-{{.ID}}" name="message" maxlength="500" rows="2"></textarea>
+<button class="btn" type="submit">Send</button></form></details>{{end}}</div></li>{{end}}</ul>
+{{if .More}}<details class="more"><summary class="muted" style="cursor:pointer">Vis flere</summary><ul class="w hist">{{range .More}}<li>{{if .Poster}}<img class="poster" src="{{.Poster}}" alt="" width="44" height="66" loading="lazy">{{end}}<div class="body"><strong>{{.Title}}</strong>{{if .Detail}} <span class="muted">{{.Detail}}</span>{{end}}
+<div class="muted">Så langt kom du: {{.Progress}} · {{.When}}</div>
+{{if $.CanReport}}<details><summary class="muted" style="cursor:pointer">Rapportér problem</summary><form method="post" style="margin-top:6px"><input type="hidden" name="action" value="report"><input type="hidden" name="session" value="{{.ID}}">
+<label for="hc-{{.ID}}">Hvad var galt?</label><select id="hc-{{.ID}}" name="category">{{range $.Categories}}<option value="{{.Code}}">{{.Label}}</option>{{end}}</select>
+<label for="hm-{{.ID}}">Vil du fortælle mere? (valgfrit)</label><textarea id="hm-{{.ID}}" name="message" maxlength="500" rows="2"></textarea>
+<button class="btn" type="submit">Send</button></form></details>{{end}}</div></li>{{end}}</ul></details>{{end}}
+{{else}}<p class="muted">Du har ikke set noget de sidste {{$.HistoryDays}} dage.</p>{{end}}
 </section>{{end}}
 
 <section aria-labelledby="watched"><h2 id="watched">Det har du set</h2>
@@ -201,11 +234,14 @@ func servePortal(w http.ResponseWriter, r *http.Request, viewers *viewerStore, t
 	if profile.cat() != nil {
 		view.CollectionsURL = base + "/collections.json"
 	}
+	now := time.Now()
 	if tracker != nil {
-		now := time.Now()
 		view.Week = portalWeekSummary(tracker, viewer, now)
 		view.Watches = portalWatches(tracker, viewer, now)
 		view.Continue = portalContinueItems(tracker, viewer, now)
+		view.History = portalHistoryView(tracker, viewer, now)
+	} else {
+		view.History = &portalHistory{Error: "Kunne ikke hente din historik lige nu. Prøv igen om lidt."}
 	}
 	if profile.watchlist != nil {
 		view.CanList = true
@@ -237,6 +273,57 @@ func samePortalOrigin(r *http.Request) bool {
 	}
 	parsed, err := url.Parse(origin)
 	return err == nil && strings.EqualFold(parsed.Host, r.Host)
+}
+
+const (
+	portalHistoryShown = 5
+	portalHistoryMax   = 10
+)
+
+// portalHistoryView builds the person's most recent plays, split into the
+// first five rows and the rest behind "Vis flere".
+func portalHistoryView(tracker *playbackTracker, viewer Viewer, now time.Time) *portalHistory {
+	items := portalHistoryItems(tracker, viewer, now)
+	history := &portalHistory{Items: items}
+	if len(items) > portalHistoryShown {
+		history.Items = items[:portalHistoryShown]
+		history.More = items[portalHistoryShown:]
+	}
+	return history
+}
+
+// portalHistoryItems lists the person's latest plays, newest first, up to
+// ten, with how far they got and the date in plain Danish.
+func portalHistoryItems(tracker *playbackTracker, viewer Viewer, now time.Time) []portalHistoryItem {
+	if tracker == nil {
+		return nil
+	}
+	live, history := tracker.snapshot()
+	sessions := append(append([]PlaybackSession(nil), live...), history...)
+	sort.SliceStable(sessions, func(i, j int) bool { return sessions[i].LastActivity.After(sessions[j].LastActivity) })
+	since := now.Add(-portalHistoryDays * 24 * time.Hour)
+	items := make([]portalHistoryItem, 0, portalHistoryMax)
+	for _, s := range sessions {
+		if s.Title == "" || s.LastActivity.Before(since) || !s.belongsTo(viewer.ID, viewer.Name) {
+			continue
+		}
+		poster := s.Poster
+		if poster == "" && s.IMDb != "" {
+			poster = "https://images.metahub.space/poster/medium/" + s.IMDb + "/img"
+		}
+		progress := playbackProgressText(s)
+		if progress == "" {
+			progress = "0 % set"
+		}
+		items = append(items, portalHistoryItem{
+			ID: portalSessionID(s), Title: s.Title, Detail: playbackDetail(s),
+			Poster: poster, Progress: progress, When: danishDay(s.LastActivity, now),
+		})
+		if len(items) == portalHistoryMax {
+			break
+		}
+	}
+	return items
 }
 
 // portalWatches lists the person's own playback of the last days, newest

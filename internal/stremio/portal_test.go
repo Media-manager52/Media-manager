@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -338,5 +339,153 @@ func TestPortalShowsDinUgeBox(t *testing.T) {
 	}
 	if strings.Contains(body, "Hemmelig") {
 		t.Fatal("page leaks another person's title")
+	}
+}
+
+func TestPortalHistoryShowsTenOwnPlaysFiveCollapsedWithProgressAndReport(t *testing.T) {
+	now := time.Now()
+	viewers := newViewerStore(filepath.Join(t.TempDir(), "viewers.json"))
+	liv, err := viewers.add("Liv", "kids", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := viewers.add("Far", "main", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tracker := newPlaybackTracker("")
+	tracker.history = []PlaybackSession{
+		{RecordID: "rec-1", ViewerID: liv.ID, Viewer: "Liv", Title: "Frost", Year: 2013, IMDb: "tt1", SizeBytes: 100, PositionBytes: 36, DurationSeconds: 7080, LastActivity: now.Add(-time.Hour)},
+		{RecordID: "rec-other", ViewerID: other.ID, Viewer: "Far", Title: "Hemmelig", IMDb: "tt9", SizeBytes: 100, PositionBytes: 50, DurationSeconds: 600, LastActivity: now.Add(-time.Hour)},
+		{RecordID: "rec-old", ViewerID: liv.ID, Viewer: "Liv", Title: "Gammel", IMDb: "tt8", LastActivity: now.AddDate(0, 0, -40)},
+	}
+	for i := 2; i <= 12; i++ {
+		tracker.history = append(tracker.history, PlaybackSession{
+			RecordID: "rec-" + strconv.Itoa(i), ViewerID: liv.ID, Viewer: "Liv", Title: "Titel " + strconv.Itoa(i),
+			IMDb: "tt" + strconv.Itoa(i), SizeBytes: 100, PositionBytes: 10, DurationSeconds: 600, LastActivity: now.Add(-time.Duration(i) * time.Hour),
+		})
+	}
+	request := httptest.NewRequest(http.MethodGet, "https://kids.example.test/"+liv.Token+"/min-side", nil)
+	recorder := httptest.NewRecorder()
+	support := &fakeSupport{}
+	viewers.support = support
+	profile := &addon{cfg: config{PublicBaseURL: "https://kids.example.test"}}
+	servePortal(recorder, request, viewers, tracker, liv, profile, liv.Token)
+	body := recorder.Body.String()
+	for _, want := range []string{
+		`id="historik">Historik`, "Så langt kom du: 42 min af 1 t 58 min", "i dag", "Vis flere",
+		"Rapportér problem", `name="action" value="report"`, `value="rec-1"`,
+		"https://images.metahub.space/poster/medium/tt1/img",
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("page lacks %q", want)
+		}
+	}
+	historyStart := strings.Index(body, `<section aria-labelledby="historik">`)
+	historyEnd := strings.Index(body[historyStart:], "</section>")
+	if historyStart < 0 || historyEnd < 0 {
+		t.Fatal("history card is missing")
+	}
+	historyHTML := body[historyStart : historyStart+historyEnd]
+	for _, leak := range []string{"Hemmelig", "Gammel", "Titel 11", "Titel 12"} {
+		if strings.Contains(historyHTML, leak) {
+			t.Fatalf("history leaks %q", leak)
+		}
+	}
+	items := portalHistoryItems(tracker, liv, now)
+	if len(items) != portalHistoryMax {
+		t.Fatalf("history items = %d, want %d", len(items), portalHistoryMax)
+	}
+	view := portalHistoryView(tracker, liv, now)
+	if len(view.Items) != portalHistoryShown || len(view.More) != portalHistoryShown {
+		t.Fatalf("collapsed history = %d + %d", len(view.Items), len(view.More))
+	}
+
+	// The history card's report button uses the same server-recorded flow.
+	tracker.history[0].Release = "Frost.2013.DANiSH.1080p"
+	form := url.Values{"action": {"report"}, "session": {"rec-1"}, "category": {"danish_audio"}}
+	post := httptest.NewRequest(http.MethodPost, "https://kids.example.test/"+liv.Token+"/min-side", strings.NewReader(form.Encode()))
+	post.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	post.Header.Set("Origin", "https://kids.example.test")
+	postRecorder := httptest.NewRecorder()
+	servePortal(postRecorder, post, viewers, tracker, liv, profile, liv.Token)
+	if !strings.Contains(postRecorder.Body.String(), "Tak! Vi har fået din besked om Frost") {
+		t.Fatal("report from history was not filed")
+	}
+	if len(support.reports) != 1 || support.reports[0].Title != "Frost" || support.reports[0].Telemetry["release"] != "Frost.2013.DANiSH.1080p" {
+		t.Fatalf("report context = %+v", support.reports)
+	}
+}
+
+func TestPortalHistoryPercentAndEmptyAndErrorStates(t *testing.T) {
+	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+	liv := Viewer{ID: "liv", Name: "Liv"}
+	tracker := newPlaybackTracker("")
+	tracker.history = []PlaybackSession{{
+		RecordID: "rec-pct", ViewerID: "liv", Viewer: "Liv", Title: "Bluey", IMDb: "tt2",
+		SizeBytes: 100, PositionBytes: 36, LastActivity: now.Add(-26 * time.Hour),
+	}}
+	items := portalHistoryItems(tracker, liv, now)
+	if len(items) != 1 || items[0].Progress != "36 % set" || items[0].When != "i går" {
+		t.Fatalf("history item = %+v", items)
+	}
+	empty := portalHistoryView(newPlaybackTracker(""), liv, now)
+	if len(empty.Items) != 0 || len(empty.More) != 0 {
+		t.Fatalf("empty history = %+v", empty)
+	}
+
+	viewers := newViewerStore(filepath.Join(t.TempDir(), "viewers.json"))
+	saved, err := viewers.add("Liv", "kids", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	profile := &addon{cfg: config{PublicBaseURL: "https://kids.example.test"}}
+	render := func(tracker *playbackTracker) string {
+		request := httptest.NewRequest(http.MethodGet, "https://kids.example.test/"+saved.Token+"/min-side", nil)
+		recorder := httptest.NewRecorder()
+		servePortal(recorder, request, viewers, tracker, saved, profile, saved.Token)
+		return recorder.Body.String()
+	}
+	body := render(newPlaybackTracker(""))
+	if !strings.Contains(body, `id="historik">Historik`) || !strings.Contains(body, "Du har ikke set noget de sidste 30 dage.") || strings.Contains(body, "Vis flere") {
+		t.Fatal("empty history state is wrong")
+	}
+	errorBody := render(nil)
+	if !strings.Contains(errorBody, `role="alert"`) || !strings.Contains(errorBody, "Kunne ikke hente din historik lige nu") {
+		t.Fatal("history error state is missing")
+	}
+}
+
+func TestPortalHistoryIsScopedToTheTokenOwnerIncludingGuestPass(t *testing.T) {
+	viewers := newViewerStore(filepath.Join(t.TempDir(), "viewers.json"))
+	guest, err := viewers.add("Gæst", "kids", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	end := time.Now().Add(24 * time.Hour)
+	if _, err := viewers.update("Gæst", nil, nil, nil, nil, nil, &end); err != nil {
+		t.Fatal(err)
+	}
+	other, err := viewers.add("Far", "main", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tracker := newPlaybackTracker("")
+	now := time.Now()
+	tracker.history = []PlaybackSession{
+		{RecordID: "rec-guest", ViewerID: guest.ID, Viewer: "Gæst", Title: "Gæstefilm", IMDb: "tt1", SizeBytes: 100, PositionBytes: 50, DurationSeconds: 600, LastActivity: now.Add(-time.Hour)},
+		{RecordID: "rec-far", ViewerID: other.ID, Viewer: "Far", Title: "Fars film", IMDb: "tt2", SizeBytes: 100, PositionBytes: 50, DurationSeconds: 600, LastActivity: now.Add(-time.Hour)},
+	}
+	server := newPortalTestServer(t, viewers, tracker, &addon{cfg: config{}})
+	response, guestBody := get(t, server.URL+"/"+guest.Token+"/"+portalSegment)
+	if response.StatusCode != http.StatusOK || !strings.Contains(guestBody, "Gæstefilm") || strings.Contains(guestBody, "Fars film") {
+		t.Fatalf("guest history scoping failed: status %d", response.StatusCode)
+	}
+	response, otherBody := get(t, server.URL+"/"+other.Token+"/"+portalSegment)
+	if response.StatusCode != http.StatusOK || !strings.Contains(otherBody, "Fars film") || strings.Contains(otherBody, "Gæstefilm") {
+		t.Fatalf("other viewer history scoping failed: status %d", response.StatusCode)
+	}
+	if response, _ := get(t, server.URL+"/not-a-real-token/"+portalSegment); response.StatusCode != http.StatusNotFound {
+		t.Fatalf("unknown token status %d", response.StatusCode)
 	}
 }
