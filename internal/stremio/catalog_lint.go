@@ -190,7 +190,8 @@ func lintDuplicateRowNames(rows []lintedRow) []CatalogLintWarning {
 	for _, row := range rows {
 		// Use the name Nuvio shows inside the shelf: a row already named
 		// "Børnefilm · Populære" and one named "Populære" collide there.
-		name := strings.ToLower(strings.TrimSpace(effectiveCatalogRowName(row.library, row.row)))
+		// Case and repeated whitespace do not make two names distinct.
+		name := catalogRowNameKey(effectiveCatalogRowName(row.library, row.row))
 		if name == "" {
 			continue
 		}
@@ -378,6 +379,10 @@ func isTalkOrSoap(item catalogSnapshotItem) bool {
 	return false
 }
 
+func catalogRowNameKey(value string) string {
+	return strings.Join(strings.Fields(strings.ToLower(value)), " ")
+}
+
 func effectiveCatalogRowName(library catalogLibrary, row catalogRow) string {
 	name := strings.TrimSpace(row.Name)
 	prefix := library.Prefix == nil || *library.Prefix
@@ -385,7 +390,8 @@ func effectiveCatalogRowName(library catalogLibrary, row catalogRow) string {
 		prefix = *row.Prefix
 	}
 	libraryName := strings.TrimSpace(library.Name)
-	if prefix && libraryName != "" && !strings.HasPrefix(name, libraryName+" · ") {
+	libraryKey := catalogRowNameKey(libraryName)
+	if prefix && libraryKey != "" && !strings.HasPrefix(catalogRowNameKey(name), libraryKey+" · ") {
 		name = libraryName + " · " + name
 	}
 	return name

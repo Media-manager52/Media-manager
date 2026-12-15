@@ -1,0 +1,1 @@
+- Katalogstudie: more tests for the catalog linter
