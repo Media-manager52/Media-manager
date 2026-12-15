@@ -465,7 +465,16 @@ major update. Cosmos routes and container names do not change.
 - Optional off-site copies: set `BACKUP_OFFSITE_KIND=s3` or `webdav` and the
   matching `BACKUP_OFFSITE_*` values in `.env.integrations`, then recreate the
   API. The destination receives only the encrypted `.mmbackup` artifact.
-- The backup archive contains the database and configuration, not media.
+- The backup contains PostgreSQL only. It does not contain media,
+  `.env`/`.env.integrations`/`.env.stremio`, encryption-key files, the generated
+  Stremio/Nuvio addon tokens `addon-token` and `kids-addon-token` under
+  `/var/lib/media-manager/stremio`, the active catalog files under
+  `/var/lib/media-manager/stremio/config`, or uploaded collection art under
+  `state/art` and `state-kids/art`. If you set `STREMIO_ADDON_TOKEN` or
+  `STREMIO_KIDS_ADDON_TOKEN` yourself, they are in `.env.stremio`. Copy all of
+  these separately: a new generated token changes the addon address and breaks
+  existing Stremio/Nuvio links. See the
+  [full backup list and round-trip test](operations/backup-roundtrip-test.md).
 
 ## Troubleshooting
 
