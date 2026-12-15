@@ -3,8 +3,11 @@ package streamingstore
 import (
 	"context"
 	"errors"
+	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
+	"uuid"
 )
 
 // WatchlistItem is one title on a person's Min liste.
@@ -20,6 +23,8 @@ type WatchlistItem struct {
 // MaxWatchlistItems bounds one person's list.
 const MaxWatchlistItems = 200
 
+var watchlistIMDb = regexp.MustCompile(`^tt[0-9]{1,12}$`)
+
 var (
 	ErrWatchlistInvalid = errors.New("a saved title needs an IMDb id, movie or series and a title")
 	ErrWatchlistFull    = errors.New("the list is full")
@@ -28,7 +33,7 @@ var (
 // AddWatchlistItem saves a title on viewerID's list (again: moves it first).
 func (store *Streaming) AddWatchlistItem(ctx context.Context, viewerID string, item WatchlistItem, now time.Time) error {
 	item.Title = strings.TrimSpace(item.Title)
-	if viewerID == "" || !strings.HasPrefix(item.IMDb, "tt") || (item.Kind != "movie" && item.Kind != "series") || item.Title == "" {
+	if _, err := uuid.Parse(viewerID); err != nil || !watchlistIMDb.MatchString(item.IMDb) || (item.Kind != "movie" && item.Kind != "series") || utf8.RuneCountInString(item.Title) < 1 || utf8.RuneCountInString(item.Title) > 300 || utf8.RuneCountInString(item.Poster) > 1000 {
 		return ErrWatchlistInvalid
 	}
 	var count int

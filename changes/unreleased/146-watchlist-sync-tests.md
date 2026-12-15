@@ -1,0 +1,1 @@
+- Min liste: tests for adding, removing and ordering

@@ -2,6 +2,7 @@ package stremio
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -13,17 +14,18 @@ import (
 type memoryWatchlist struct{ items map[string][]WatchItem }
 
 func (m *memoryWatchlist) Add(_ context.Context, viewerID string, item WatchItem) error {
+	kept := make([]WatchItem, 0, len(m.items[viewerID]))
 	for _, existing := range m.items[viewerID] {
-		if existing.IMDb == item.IMDb {
-			return nil
+		if existing.IMDb != item.IMDb {
+			kept = append(kept, existing)
 		}
 	}
-	m.items[viewerID] = append([]WatchItem{item}, m.items[viewerID]...)
+	m.items[viewerID] = append([]WatchItem{item}, kept...)
 	return nil
 }
 
 func (m *memoryWatchlist) Remove(_ context.Context, viewerID, imdb string) error {
-	kept := m.items[viewerID][:0]
+	kept := make([]WatchItem, 0, len(m.items[viewerID]))
 	for _, item := range m.items[viewerID] {
 		if item.IMDb != imdb {
 			kept = append(kept, item)
@@ -34,7 +36,7 @@ func (m *memoryWatchlist) Remove(_ context.Context, viewerID, imdb string) error
 }
 
 func (m *memoryWatchlist) List(_ context.Context, viewerID string) ([]WatchItem, error) {
-	return m.items[viewerID], nil
+	return append([]WatchItem(nil), m.items[viewerID]...), nil
 }
 
 func (m *memoryWatchlist) ProfileTitles(context.Context, string, int) ([]WatchItem, error) {
@@ -119,5 +121,195 @@ func TestPremeasureRunsSavedTitlesFirst(t *testing.T) {
 		if film.ID == "tt9999999" {
 			t.Fatal("a saved title outside the catalogs was prepared")
 		}
+	}
+}
+
+func TestMinListeIsNewestFirstAndOnlyThePersonsOwnList(t *testing.T) {
+	list := &memoryWatchlist{items: map[string][]WatchItem{}}
+	a := &addon{watchlist: list}
+	one, two := "0190a1b2-0000-7000-8000-000000000001", "0190a1b2-0000-7000-8000-000000000002"
+	for _, item := range []WatchItem{
+		{IMDb: "tt0000001", Kind: "movie", Title: "Oldest"},
+		{IMDb: "tt0000002", Kind: "movie", Title: "Middle"},
+		{IMDb: "tt0000003", Kind: "movie", Title: "Newest"},
+	} {
+		if err := list.Add(context.Background(), one, item); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := list.Add(context.Background(), two, WatchItem{IMDb: "tt0000009", Kind: "movie", Title: "Other"}); err != nil {
+		t.Fatal(err)
+	}
+	// Adding an existing title keeps one entry.
+	if err := list.Add(context.Background(), one, WatchItem{IMDb: "tt0000001", Kind: "movie", Title: "Oldest"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(list.items[one]) != 3 {
+		t.Fatalf("duplicate add changed the list: %+v", list.items[one])
+	}
+	catalog := func(viewerID, kind string) []map[string]any {
+		request := httptest.NewRequest(http.MethodGet, "/x/catalog/"+kind+"/mm-min-liste.json", nil)
+		request = request.WithContext(withViewer(request.Context(), requestViewer{ID: viewerID, Profile: "main"}))
+		request.SetPathValue("type", kind)
+		request.SetPathValue("rest", "mm-min-liste.json")
+		recorder := httptest.NewRecorder()
+		a.catalog(recorder, request)
+		var body struct {
+			Metas []map[string]any `json:"metas"`
+		}
+		if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
+			t.Fatalf("catalog body %q: %v", recorder.Body.String(), err)
+		}
+		return body.Metas
+	}
+	metas := catalog(one, "movie")
+	ids := []string{}
+	for _, meta := range metas {
+		ids = append(ids, meta["id"].(string))
+	}
+	if got := strings.Join(ids, ","); got != "tt0000001,tt0000003,tt0000002" {
+		t.Fatalf("newest first = %s", got)
+	}
+	if metas[0]["name"] != "Oldest" || metas[0]["type"] != "movie" {
+		t.Fatalf("meta = %v", metas[0])
+	}
+	if other := catalog(two, "movie"); len(other) != 1 || other[0]["id"] != "tt0000009" {
+		t.Fatalf("other person's row = %v", other)
+	}
+	if series := catalog(one, "series"); len(series) != 0 {
+		t.Fatalf("movie list leaked into series row: %v", series)
+	}
+}
+
+func TestPersonalManifestMinListeRowShowsOnlyThatViewersList(t *testing.T) {
+	viewers, err := newViewerStoreWithBackend(context.Background(), filepath.Join(t.TempDir(), "viewers.json"), &memoryViewerBackend{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	liv, err := viewers.add("Liv", "kids", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unge, err := viewers.add("Unge", "teen", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := &memoryWatchlist{items: map[string][]WatchItem{}}
+	if err := list.Add(context.Background(), liv.ID, WatchItem{IMDb: "tt0000001", Kind: "movie", Title: "Rasmus Klump", Year: 2026}); err != nil {
+		t.Fatal(err)
+	}
+	if err := list.Add(context.Background(), unge.ID, WatchItem{IMDb: "tt0388595", Kind: "series", Title: "Extreme Makeover: Home Edition", Year: 2003}); err != nil {
+		t.Fatal(err)
+	}
+	kids := newTeenKidsAddon(t)
+	kids.watchlist = list
+	server := newViewerLinksServer(t, viewers, nil, kids)
+
+	_, manifest := get(t, server.URL+"/"+liv.Token+"/manifest.json")
+	if !strings.Contains(manifest, `"id":"mm-min-liste"`) || !strings.Contains(manifest, `"name":"Min liste"`) {
+		t.Fatalf("personal manifest has no Min liste row: %s", manifest)
+	}
+	_, body := get(t, server.URL+"/"+liv.Token+"/catalog/movie/mm-min-liste.json")
+	if !strings.Contains(body, `"id":"tt0000001"`) || strings.Contains(body, "tt0388595") {
+		t.Fatalf("Liv movie row = %s", body)
+	}
+	if _, body = get(t, server.URL+"/"+liv.Token+"/catalog/series/mm-min-liste.json"); strings.Contains(body, "tt0388595") || strings.Contains(body, "tt0000001") {
+		t.Fatalf("Liv series row = %s", body)
+	}
+	if _, body = get(t, server.URL+"/"+unge.Token+"/catalog/series/mm-min-liste.json"); !strings.Contains(body, `"id":"tt0388595"`) || strings.Contains(body, "tt0000001") {
+		t.Fatalf("Unge series row = %s", body)
+	}
+	if _, body = get(t, server.URL+"/"+unge.Token+"/catalog/movie/mm-min-liste.json"); strings.Contains(body, "tt0000001") {
+		t.Fatalf("Unge movie row = %s", body)
+	}
+}
+
+func TestKidsMinListeNeverShowsAdultOrTeenTitles(t *testing.T) {
+	viewers, err := newViewerStoreWithBackend(context.Background(), filepath.Join(t.TempDir(), "viewers.json"), &memoryViewerBackend{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	liv, err := viewers.add("Liv", "kids", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unge, err := viewers.add("Unge", "teen", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := &memoryWatchlist{items: map[string][]WatchItem{}}
+	for _, item := range []WatchItem{
+		{IMDb: "tt0133093", Kind: "movie", Title: "The Matrix", Year: 1999},
+		{IMDb: "tt0388595", Kind: "series", Title: "Extreme Makeover: Home Edition", Year: 2003},
+		{IMDb: "tt0000001", Kind: "movie", Title: "Rasmus Klump", Year: 2026},
+	} {
+		if err := list.Add(context.Background(), liv.ID, item); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := list.Add(context.Background(), unge.ID, WatchItem{IMDb: "tt0388595", Kind: "series", Title: "Extreme Makeover: Home Edition", Year: 2003}); err != nil {
+		t.Fatal(err)
+	}
+	kids := newTeenKidsAddon(t)
+	kids.watchlist = list
+	server := newViewerLinksServer(t, viewers, nil, kids)
+
+	response, portal := get(t, server.URL+"/"+liv.Token+"/"+portalSegment)
+	if response.StatusCode != http.StatusOK || !strings.Contains(portal, "Rasmus Klump") {
+		t.Fatalf("Børn Min side: %d", response.StatusCode)
+	}
+	for _, hidden := range []string{"The Matrix", "Extreme Makeover"} {
+		if strings.Contains(portal, hidden) {
+			t.Fatalf("Børn Min side showed %q", hidden)
+		}
+	}
+	_, body := get(t, server.URL+"/"+liv.Token+"/catalog/movie/mm-min-liste.json")
+	if !strings.Contains(body, `"id":"tt0000001"`) || strings.Contains(body, "tt0133093") {
+		t.Fatalf("Børn movie row = %s", body)
+	}
+	if _, body = get(t, server.URL+"/"+liv.Token+"/catalog/series/mm-min-liste.json"); strings.Contains(body, "tt0388595") {
+		t.Fatalf("Børn series row = %s", body)
+	}
+	_, body = get(t, server.URL+"/"+unge.Token+"/catalog/series/mm-min-liste.json")
+	if !strings.Contains(body, `"id":"tt0388595"`) {
+		t.Fatalf("Unge series row = %s", body)
+	}
+	_, body = get(t, server.URL+"/"+unge.Token+"/catalog/movie/mm-min-liste.json")
+	if strings.Contains(body, "tt0133093") {
+		t.Fatalf("Unge got an adult title outside the kids catalogs: %s", body)
+	}
+}
+
+func TestRenamedViewerKeepsMinListeInManifestAndCatalog(t *testing.T) {
+	viewers, err := newViewerStoreWithBackend(context.Background(), filepath.Join(t.TempDir(), "viewers.json"), &memoryViewerBackend{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	liv, err := viewers.add("Liv", "kids", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := &memoryWatchlist{items: map[string][]WatchItem{}}
+	if err := list.Add(context.Background(), liv.ID, WatchItem{IMDb: "tt0000001", Kind: "movie", Title: "Rasmus Klump", Year: 2026}); err != nil {
+		t.Fatal(err)
+	}
+	kids := newTeenKidsAddon(t)
+	kids.watchlist = list
+	server := newViewerLinksServer(t, viewers, nil, kids)
+
+	renamed, err := viewers.update("Liv", ptr("Mor"), nil, nil, nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if renamed.ID != liv.ID || renamed.Token != liv.Token || renamed.Name != "Mor" {
+		t.Fatalf("renamed = %+v, was %+v", renamed, liv)
+	}
+	_, manifest := get(t, server.URL+"/"+liv.Token+"/manifest.json")
+	if !strings.Contains(manifest, `"id":"mm-min-liste"`) {
+		t.Fatalf("manifest after rename = %s", manifest)
+	}
+	_, body := get(t, server.URL+"/"+liv.Token+"/catalog/movie/mm-min-liste.json")
+	if !strings.Contains(body, `"id":"tt0000001"`) || !strings.Contains(body, `"name":"Rasmus Klump"`) {
+		t.Fatalf("catalog after rename = %s", body)
 	}
 }

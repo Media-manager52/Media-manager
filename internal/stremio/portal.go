@@ -453,8 +453,12 @@ func portalWatchlist(ctx context.Context, profile *addon, viewer Viewer, query s
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	items, _ := profile.watchlist.List(ctx, viewer.ID)
+	hidden := profile.teenOnlyTitles(viewer)
 	saved := map[string]bool{}
 	for _, item := range items {
+		if hidden[item.IMDb] || !profile.kidsAllowed(target{IMDb: item.IMDb, Kind: item.Kind}) {
+			continue
+		}
 		saved[item.IMDb] = true
 		year := ""
 		if item.Year > 0 {
@@ -486,7 +490,7 @@ func portalWatchlistChange(r *http.Request, profile *addon, viewer Viewer) (save
 		return "Fjernet fra Min liste.", ""
 	}
 	item, ok := profile.snapshotTitle(imdb)
-	if !ok || profile.teenOnlyTitles(viewer)[imdb] {
+	if !ok || profile.teenOnlyTitles(viewer)[imdb] || !profile.kidsAllowed(target{Kind: item.Type, IMDb: item.ID}) {
 		return "", "Den titel kan ikke gemmes her."
 	}
 	year, _ := strconv.Atoi(strings.TrimSpace(item.ReleaseInfo))
