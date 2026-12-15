@@ -375,7 +375,7 @@ function ViewersCard({ kids }: { kids: boolean }) {
                           href={viewer.portal_url}
                           target="_blank"
                           rel="noreferrer"
-                          aria-label={`Åbn ${viewer.name}s egen side`}
+                          aria-label={`Min side for ${viewer.name}`}
                           title="Personens egen side: hjælp til at installere, tv-valg og hvad de har set. Send linket til personen."
                           className="inline-flex min-h-10 items-center gap-1 rounded-lg border border-line bg-surface px-2.5 text-xs font-medium text-text hover:bg-surface-2"
                         >

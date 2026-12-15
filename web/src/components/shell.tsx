@@ -313,7 +313,7 @@ export function AppShell({ children }: { children?: ReactNode }) {
             {searching ? <X className="size-5" /> : <Search className="size-5" />}
           </button>
         </header>
-        <div className="sticky top-0 z-30 hidden h-14 grid-cols-[1fr_minmax(0,28rem)_1fr] items-center gap-4 border-b border-line bg-bg/90 px-10 backdrop-blur lg:grid">
+        <header className="sticky top-0 z-30 hidden h-14 grid-cols-[1fr_minmax(0,28rem)_1fr] items-center gap-4 border-b border-line bg-bg/90 px-10 backdrop-blur lg:grid">
           <div />
           <div className="w-full">
             <GlobalSearch shortcut />
@@ -326,7 +326,7 @@ export function AppShell({ children }: { children?: ReactNode }) {
               </Link>
             ) : null}
           </div>
-        </div>
+        </header>
         {searching ? (
           <div className="sticky top-14 z-30 border-b border-line bg-bg px-3 py-3 lg:hidden">
             <GlobalSearch autoFocus onNavigate={() => setSearching(false)} />
