@@ -30,11 +30,11 @@ func (a *addon) requestPage(w http.ResponseWriter, r *http.Request) {
 	status, err := a.status(r.Context(), t)
 	if err != nil {
 		logf("request page %s: %v", t.stremioID(), err)
-		view.Error = "Media Manager could not be reached. Try again in a minute."
+		view.Error = "Media Manager kunne ikke nås. Prøv igen om et minut."
 	}
 	view.Status = status
 	if t.Kind == "series" && t.Season == 0 && status.Action != "" {
-		view.Error, view.Status.Action = "Specials (season 0) can't be requested from Stremio. Add them in Media Manager instead.", ""
+		view.Error, view.Status.Action = "Specialafsnit (sæson 0) kan ikke anmodes om fra Stremio. Tilføj dem i Media Manager i stedet.", ""
 	}
 	respond(w, r, view)
 }
@@ -74,50 +74,50 @@ func (a *addon) request(ctx context.Context, t target) (string, error) {
 	a.mm.InvalidateLibrary()
 	status, err := a.status(ctx, t)
 	if err != nil {
-		return "", errors.New("Media Manager could not be reached; nothing was requested")
+		return "", errors.New("Media Manager kunne ikke nås; intet blev anmodet om")
 	}
 	if t.Kind == "series" && t.Season == 0 && status.Action != "" {
-		return "", errors.New("specials (season 0) can't be requested from Stremio")
+		return "", errors.New("specialafsnit (sæson 0) kan ikke anmodes om fra Stremio")
 	}
 	switch status.Action {
 	case "":
-		return "Media Manager already has this. Nothing new was requested.", nil
+		return "Media Manager har allerede denne. Intet nyt blev anmodet om.", nil
 	case "new_movie_workflow":
 		if err := a.mm.CreateWorkflow(ctx, status.Existing.ID, map[string]any{"search_immediately": true}); err != nil {
-			return "", fmt.Errorf("Media Manager refused the request: %w", err)
+			return "", fmt.Errorf("Media Manager afviste anmodningen: %w", err)
 		}
-		return "Requested. Media Manager is searching for this movie now.", nil
+		return "Anmodet. Media Manager søger efter filmen nu.", nil
 	case "add_season":
 		tmdb, err := strconv.ParseInt(status.Existing.identity("tmdb"), 10, 64)
 		if err != nil || tmdb <= 0 {
-			return "", errors.New("this series has no verified TMDB ID in Media Manager; add the season from the Media Manager UI")
+			return "", errors.New("denne serie har ikke et bekræftet TMDB-id i Media Manager; tilføj sæsonen fra Media Manager-siden")
 		}
 		detail, err := a.mm.Discovery(ctx, "series", tmdb, t.Season)
 		if err != nil {
-			return "", fmt.Errorf("could not load the season from Seerr: %w", err)
+			return "", fmt.Errorf("kunne ikke hente sæsonen fra Seerr: %w", err)
 		}
 		season, err := seasonInput(detail, t.Season)
 		if err != nil {
 			return "", err
 		}
 		if err := a.mm.CreateWorkflow(ctx, status.Existing.ID, map[string]any{"season": season}); err != nil {
-			return "", fmt.Errorf("Media Manager refused the request: %w", err)
+			return "", fmt.Errorf("Media Manager afviste anmodningen: %w", err)
 		}
-		return fmt.Sprintf("Requested season %d. Media Manager is searching for it now.", t.Season), nil
+		return fmt.Sprintf("Anmodet om sæson %d. Media Manager søger efter den nu.", t.Season), nil
 	case "create_media":
 		input, err := a.createInput(ctx, t)
 		if err != nil {
 			return "", err
 		}
 		if err := a.mm.CreateMedia(ctx, input); err != nil {
-			return "", fmt.Errorf("Media Manager refused the request: %w", err)
+			return "", fmt.Errorf("Media Manager afviste anmodningen: %w", err)
 		}
 		if t.Kind == "series" {
-			return fmt.Sprintf("Requested season %d. Media Manager is searching for it now.", t.Season), nil
+			return fmt.Sprintf("Anmodet om sæson %d. Media Manager søger efter den nu.", t.Season), nil
 		}
-		return "Requested. Media Manager is searching for this movie now.", nil
+		return "Anmodet. Media Manager søger efter filmen nu.", nil
 	}
-	return "", fmt.Errorf("unknown request action %q", status.Action)
+	return "", fmt.Errorf("ukendt anmodningstype %q", status.Action)
 }
 
 // createInput builds the same body the owner UI sends after a verified Seerr
@@ -125,7 +125,7 @@ func (a *addon) request(ctx context.Context, t target) (string, error) {
 func (a *addon) createInput(ctx context.Context, t target) (map[string]any, error) {
 	meta, err := a.cinemeta.Meta(ctx, t.Kind, t.IMDb)
 	if err != nil {
-		return nil, fmt.Errorf("could not identify %s: %w", t.IMDb, err)
+		return nil, fmt.Errorf("kunne ikke genkende %s: %w", t.IMDb, err)
 	}
 	detail, err := a.resolveDiscovery(ctx, t, meta)
 	if err != nil {
@@ -136,7 +136,7 @@ func (a *addon) createInput(ctx context.Context, t target) (map[string]any, erro
 	for _, id := range detail.Identities {
 		if id.Namespace == "imdb" {
 			if id.Value != t.IMDb {
-				return nil, fmt.Errorf("TMDB %d belongs to %s, not %s; request it from the Media Manager UI instead", detail.TMDBID, id.Value, t.IMDb)
+				return nil, fmt.Errorf("TMDB %d hører til %s, ikke %s; anmod om titlen fra Media Manager i stedet", detail.TMDBID, id.Value, t.IMDb)
 			}
 			imdbSeen = true
 		}
@@ -154,7 +154,7 @@ func (a *addon) createInput(ctx context.Context, t target) (map[string]any, erro
 		year = meta.FirstYear()
 	}
 	if year == 0 {
-		return nil, errors.New("no release year is known yet, so Media Manager can't search for it")
+		return nil, errors.New("udgivelsesåret kendes ikke endnu, så Media Manager kan ikke søge efter den")
 	}
 	title := detail.Title
 	if title == "" {
@@ -180,13 +180,13 @@ func (a *addon) resolveDiscovery(ctx context.Context, t target, meta cinemetaMet
 	if meta.MovieDBID > 0 {
 		detail, err := a.mm.Discovery(ctx, t.Kind, meta.MovieDBID, t.Season)
 		if err != nil {
-			return detail, fmt.Errorf("could not load TMDB %d through Seerr: %w", meta.MovieDBID, err)
+			return detail, fmt.Errorf("kunne ikke hente TMDB %d gennem Seerr: %w", meta.MovieDBID, err)
 		}
 		return detail, nil
 	}
 	results, err := a.mm.Search(ctx, meta.Name)
 	if err != nil {
-		return discoveryDetail{}, fmt.Errorf("could not search Seerr for %q: %w", meta.Name, err)
+		return discoveryDetail{}, fmt.Errorf("kunne ikke søge hos Seerr efter %q: %w", meta.Name, err)
 	}
 	checked := 0
 	for _, result := range results {
@@ -204,15 +204,15 @@ func (a *addon) resolveDiscovery(ctx context.Context, t target, meta cinemetaMet
 			}
 		}
 	}
-	return discoveryDetail{}, fmt.Errorf("no TMDB entry for %s (%s) was found through Seerr; add it from the Media Manager UI", meta.Name, t.IMDb)
+	return discoveryDetail{}, fmt.Errorf("der blev ikke fundet en TMDB-post for %s (%s) gennem Seerr; tilføj den fra Media Manager", meta.Name, t.IMDb)
 }
 
 func seasonInput(detail discoveryDetail, number int) (map[string]any, error) {
 	if number < 1 {
-		return nil, errors.New("specials (season 0) can't be requested from Stremio")
+		return nil, errors.New("specialafsnit (sæson 0) kan ikke anmodes om fra Stremio")
 	}
 	if detail.Season == nil || detail.Season.Number != number || len(detail.Season.Episodes) == 0 {
-		return nil, fmt.Errorf("Seerr returned no episode list for season %d", number)
+		return nil, fmt.Errorf("Seerr returnerede ingen afsnitsliste for sæson %d", number)
 	}
 	episodes := make([]map[string]any, 0, len(detail.Season.Episodes))
 	for _, episode := range detail.Season.Episodes {
@@ -262,7 +262,7 @@ func renderPage(w http.ResponseWriter, code int, view pageView) {
 }
 
 var pageTemplate = template.Must(template.New("page").Parse(`<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="da"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">
 <title>{{.Title}} · Media Manager</title>
 <style>
@@ -282,13 +282,13 @@ p.small{color:var(--muted);font-size:13px;margin:12px 0 0}
 {{if .Poster}}<img src="{{.Poster}}" alt="">{{end}}
 <div>
 <h1>{{.Title}}</h1>
-<p class="sub">{{if eq .Target.Kind "series"}}Season {{.Target.Season}}, episode {{.Target.Episode}}{{else}}Movie{{end}} · {{.Target.IMDb}}</p>
+<p class="sub">{{if eq .Target.Kind "series"}}Sæson {{.Target.Season}}, afsnit {{.Target.Episode}}{{else}}Film{{end}} · {{.Target.IMDb}}</p>
 {{if .Message}}<p class="note ok">{{.Message}}</p>{{end}}
 {{if .Error}}<p class="note err">{{.Error}}</p>{{end}}
-{{if .Status.Files}}<p class="note ok">Available. Go back to Stremio and pick the Media Manager stream.</p>
+{{if .Status.Files}}<p class="note ok">Klar. Gå tilbage til Stremio og vælg Media Manager-streamen.</p>
 {{else if .Status.Summary}}<p class="note warn">{{.Status.Summary}}</p>{{end}}
 {{if and .Status.Action (not .Submitted)}}
-<form method="post"><button type="submit">Request {{.Status.Subject}}</button></form>
-<p class="small">Media Manager searches your indexers, sends one release to AltMount, verifies it and publishes it to Plex. It shows up in Stremio once it's verified.</p>
-{{else if not .Status.Action}}{{if not .Status.Files}}{{if not .Status.Summary}}{{if not .Message}}{{if not .Error}}<p class="note">Media Manager already has this.</p>{{end}}{{end}}{{end}}{{end}}{{end}}
+<form method="post"><button type="submit">Anmod om {{.Status.Subject}}</button></form>
+<p class="small">Media Manager søger hos dine indexere, sender én udgivelse til AltMount, kontrollerer den og lægger den i Plex. Den vises i Stremio, når den er bekræftet.</p>
+{{else if not .Status.Action}}{{if not .Status.Files}}{{if not .Status.Summary}}{{if not .Message}}{{if not .Error}}<p class="note">Media Manager har allerede denne.</p>{{end}}{{end}}{{end}}{{end}}{{end}}
 </div></div></main></body></html>`))

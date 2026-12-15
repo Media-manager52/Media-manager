@@ -5,7 +5,7 @@ import { Link } from "react-router"
 import { loadManagedFiles, loadWanted } from "@/api/client"
 import { Badge, Button, Card, ErrorBox, ListSkeleton, PageHeader, Segmented } from "@/components/ui"
 import { formatRelative } from "@/format"
-import { stateLabel } from "@/i18n"
+import { stateLabel, translateDetail } from "@/i18n"
 import { describeVariant, titleHref, workflowHref } from "@/lib/links"
 
 function Pager({ offset, hasMore, onChange }: { offset: number; hasMore: boolean; onChange: (offset: number) => void }) {
@@ -65,7 +65,7 @@ function WantedList() {
                 <span>{stateLabel(item.current_state)} · {formatRelative(item.updated_at)}</span>
               </span>
             </div>
-            {item.attention_detail ? <p className="mt-0.5 text-xs text-text-2">{item.attention_detail}</p> : null}
+            {item.attention_detail ? <p className="mt-0.5 text-xs text-text-2">{translateDetail(item.attention_detail)}</p> : null}
           </li>
         ))}
       </ul>

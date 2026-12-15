@@ -112,6 +112,28 @@ export function attentionLabel(code: string | undefined | null): string {
   return attentionLabels[code] ?? humanize(code)
 }
 
+/** The Danish label when the code is a known attention code, otherwise undefined. */
+export function knownAttentionLabel(code: string): string | undefined {
+  return attentionLabels[code]
+}
+
+const downloadStageLabels: Record<string, string> = {
+  queued: "I kø",
+  downloading: "Henter",
+  paused: "På pause",
+  repairing: "Reparerer",
+  extracting: "Udpakker",
+  processing: "Behandler",
+  verifying: "Kontrollerer",
+  completed: "Færdig",
+  failed: "Fejlet",
+}
+
+/** What AltMount is doing with the current download. */
+export function downloadStageLabel(stage: string): string {
+  return downloadStageLabels[stage.toLowerCase()] ?? humanize(stage)
+}
+
 const actionLabels: Record<string, { label: string; help: string }> = {
   search: { label: "Søg nu", help: "Én søgning hos alle indexere, med normal pacing." },
   discover: { label: "Led efter nye udgivelser", help: "Finder nye udgivelser uden at hente noget." },
@@ -435,6 +457,10 @@ const detailPatterns: Array<[RegExp, (match: RegExpMatchArray) => string]> = [
     () => "Indexeren for den valgte udgivelse er slået fra eller ikke godkendt, så en anden udgivelse prøves."],
   [/^season pack is (incomplete|needs_review|invalid)(?:; (\d+) expected episodes are missing)?(?:; first problem: ([a-z_]+)(?: \((.+?)\))?(?: and (\d+) more)?)?$/,
     (m) => seasonPackText(m)],
+  [/^Indexer is disabled in the Prowlarr backup$/, () => "Indexeren er slået fra i Prowlarr-backuppen."],
+  [/^Prowlarr settings could not be decoded$/, () => "Indstillingerne i Prowlarr-backuppen kunne ikke læses."],
+  [/^A safe Newznab API endpoint was not found$/, () => "Der blev ikke fundet en sikker Newznab-adresse."],
+  [/^Only Usenet Newznab indexers can be imported into the first release$/, () => "Kun Usenet-indexere af typen Newznab kan importeres i denne udgave."],
 ]
 
 const packVerdicts: Record<string, string> = { incomplete: "er ufuldstændig", needs_review: "skal tjekkes", invalid: "er ugyldig" }
@@ -549,6 +575,215 @@ const errorCodes: Record<string, string> = {
   invalid_expiry: "Udløbstiden skal være 30 dage, 90 dage eller uden udløb.",
   backup_integrity_failed: "Sikkerhedskopien stemmer ikke længere med sit kontrolsum-tjek.",
   offsite_unavailable: "Den eksterne sikkerhedskopi kunne ikke hentes eller bestod ikke kontrollen.",
+  access_retry_failed: "Afvist udgivelse kunne ikke prøves igen. Genindlæs arbejdet, og prøv igen.",
+  access_retry_not_eligible: "Denne udgivelse kan ikke prøves igen, fordi den ikke længere er en afvist udgivelse, der kan hentes.",
+  altmount_container_not_found: "Der blev ikke fundet nogen AltMount-container i Cosmos.",
+  altmount_folder_refused: "AltMount afviste mappen. Tjek mappen under Indstillinger → Forbindelser.",
+  altmount_recovery_required: "Arbejdet skal afklares med det nuværende AltMount-job, før der kan søges igen.",
+  altmount_switch_failed: "Media Managers AltMount kunne ikke skiftes. Prøv igen, eller se fejlloggen.",
+  altmount_switch_rolled_back: "Skiftet kunne ikke gennemføres, så den gamle AltMount er sat tilbage igen.",
+  altmount_switch_unavailable: "Det er ikke muligt at skifte AltMount gennem Cosmos lige nu.",
+  altmount_version_newer: "AltMount kører en nyere udgave end den, Media Manager kan skifte til.",
+  altmount_version_unknown: "AltMounts udgave kunne ikke læses.",
+  archive_refused: "Titlen har filer i biblioteket. Fjern eller arkivér dem, før titlen arkiveres.",
+  backup_too_large: "Prowlarr-backuppen er større end 128 MB.",
+  ban_not_saved: "Blokeringen kunne ikke gemmes. Prøv igen.",
+  bans_unavailable: "De blokerede udgivelser kunne ikke læses. Prøv igen om lidt.",
+  bridge_busy: "Nuvio-arbejdet er allerede i gang. Prøv igen om lidt.",
+  bridge_failed: "Anmodningen kunne ikke gemmes. Prøv igen.",
+  bridge_missing: "Nuvio-forbindelsen findes ikke endnu.",
+  cancel_failed: "Arbejdet kunne ikke annulleres lige nu. Genindlæs arbejdet, og prøv igen.",
+  collection_create_failed: "Titelsamlingen kunne ikke oprettes. Tjek navn og valgte titler.",
+  collections_unavailable: "Denne profil gemmer ikke billeder til samlinger.",
+  cosmos_unauthorized: "Cosmos accepterede ikke API-nøglen. Tjek nøglen, og prøv igen.",
+  cosmos_unreachable: "Cosmos kunne ikke nås. Tjek adressen, og prøv igen.",
+  create_failed: "Titlen kunne ikke oprettes. Prøv igen.",
+  discovery_failed: "Der kunne ikke ledes efter nye udgivelser lige nu. Prøv igen om lidt.",
+  discovery_not_applicable: "Der kan kun ledes efter nye udgivelser for arbejde, der venter, og hvor runden er brugt op.",
+  dry_run_failed: "Den skrivebeskyttede gennemgang kunne ikke gennemføres. Prøv igen om lidt.",
+  duplicate_snapshot: "Denne IMDb-eksport er allerede gennemgået.",
+  empty_patch: "Der er ingen ændringer at gemme.",
+  health_unavailable: "Systemets tilstand kunne ikke hentes. Prøv igen om lidt.",
+  host_unavailable: "Serverens mål kunne ikke hentes lige nu.",
+  identity_conflict: "Titlens id'er stemmer ikke overens med den titel, der allerede findes.",
+  import_failed: "Prowlarr-gennemgangen kunne ikke gemmes. Prøv igen.",
+  import_list_exists: "Der findes allerede en liste med det navn eller den adresse.",
+  import_list_has_history: "Listen har gennemgåede snapshots og kan ikke slettes. Slå den fra i stedet.",
+  import_list_not_followed: "Kun en liste, du følger, og som er slået til, kan læses nu. Slå listen til først.",
+  intake_failed: "Anmodningen fra Seerr kunne ikke gemmes. Prøv igen om lidt.",
+  intake_not_running: "Denne server modtager endnu ikke anmodninger fra Seerr-forbindelsen.",
+  invalid_area: "Det valgte område findes ikke.",
+  invalid_attention: "Vælg om arbejdet kræver handling.",
+  invalid_authentication: "Vælg enten login uden adgangskode eller login med konto.",
+  invalid_backup: "Sikkerhedskopiens reference er ugyldig.",
+  invalid_base_url: "Adressen skal være en gyldig https-adresse (eller http, hvis tilladt) uden brugernavn, forespørgsel eller del efter #.",
+  invalid_category: "Kategorien skal være ét ord.",
+  invalid_collection: "Titelsamlingen har et ugyldigt navn eller indhold.",
+  invalid_content_type: "Vælg en IMDb-eksport som CSV-fil.",
+  invalid_default_change: "Der skal altid være en standardmappe for film eller serier.",
+  invalid_destination: "Notifikationen mangler et navn eller en gyldig adresse, eller navnet er allerede i brug.",
+  invalid_event: "Hændelsen fra Seerr kunne ikke læses.",
+  invalid_field: "Denne forbindelses adresse kan ikke ændres her.",
+  invalid_grab_limit: "Grænsen for hentninger skal være mellem 1 og 5000.",
+  invalid_guesses: "Send mellem 1 og 50 titelforslag.",
+  invalid_identity: "Vælg film eller serie og et gyldigt IMDb-id.",
+  invalid_import_list: "Listen mangler et navn eller en gyldig adresse, eller navnet er allerede i brug.",
+  invalid_integration: "Forbindelsen findes ikke, eller dens indstillinger er ugyldige.",
+  invalid_integration_kind: "Her kan kun ændres Plex, AltMount, Seerr, TMDB og MDBList.",
+  invalid_job_id: "AltMount-jobbets id er ugyldigt.",
+  invalid_json: "Indholdet, der blev sendt, er ikke gyldig JSON i det rigtige format.",
+  invalid_kind: "Vælg film eller serie.",
+  invalid_level: "Vælg niveauet DEBUG, INFO, WARN eller ERROR.",
+  invalid_library_root: "Biblioteksmappen mangler et navn eller en gyldig sti.",
+  invalid_limit: "Antallet skal være mellem 1 og 1000.",
+  invalid_list_url: "Adressen er ikke en offentlig MDBList-liste.",
+  invalid_local_read_only_root: "Mappen skal være en fuld sti inde i API-containeren.",
+  invalid_max_concurrent_streams: "Vælg 0 (uden grænse) eller mellem 1 og 20 samtidige streams.",
+  invalid_media: "En eller flere titler i samlingen findes ikke.",
+  invalid_metadata: "Titeloplysningerne er for store eller uden for det tilladte.",
+  invalid_minimum_interval: "Pausen mellem kald skal være mellem 3 og 600 sekunder.",
+  invalid_mode: "Vælg enten at tjekke eller at opdatere.",
+  invalid_offset: "Startpositionen skal være 0 eller større.",
+  invalid_oldboys_budget: "Skriv dagens søgegrænse og den valgfrie hentegrænse som hele tal.",
+  invalid_oldboys_credentials: "Indtast API-token, Pass Key (PID) og RSS Key (RID).",
+  invalid_page_limit: "Sidestørrelsen gælder kun for Newznab-indexere og skal være mellem 1 og 500.",
+  invalid_picture: "Billedet kunne ikke bruges. Vælg et gyldigt billede.",
+  invalid_profile: "En person med børne-tilføjelsen kan kun skiftes mellem Unge og Børn.",
+  invalid_prowlarr_backup: "Filen er ikke en gyldig Prowlarr-backup.",
+  invalid_quality_preset: "Den valgte kvalitetsprofil-forskrift findes ikke.",
+  invalid_quality_profile: "Kvalitetsprofilen skal indeholde regler for udgivelser.",
+  invalid_query: "Søgeteksten er for lang.",
+  invalid_query_limit: "Grænsen for søgninger skal være mellem 1 og 50.000.",
+  invalid_range: "Datointervallet er ugyldigt.",
+  invalid_release: "Udgivelsens navn skal være mellem 1 og 500 tegn.",
+  invalid_reply: "Svaret må højst være 500 tegn.",
+  invalid_request: "Anmodningen mangler oplysninger eller har et ugyldigt format.",
+  invalid_root: "Biblioteksmappen kunne ikke findes.",
+  invalid_season: "Sæsonoplysninger findes kun for serier.",
+  invalid_secret: "Adgangskoden eller nøglen er ugyldig.",
+  invalid_seerr_route: "Seerr-reglen mangler en gyldig mappe eller kvalitetsprofil.",
+  invalid_settings: "Indstillingerne er ugyldige.",
+  invalid_snapshot: "IMDb-eksporten er tom eller større end 2 MB.",
+  invalid_sort: "Vælg en gyldig sortering.",
+  invalid_state: "Vælg en gyldig status for arbejdet.",
+  invalid_status: "Vælg en gyldig filterstatus.",
+  invalid_streaming_path: "Filens sti skal være en gyldig sti i AltMount.",
+  invalid_streaming_search: "Vælg en film eller et afsnit med gyldigt id, titel og år.",
+  invalid_verdict: "Vælg Egnet, Holdt tilbage eller Afvist.",
+  json_required: "Send oplysningerne som JSON.",
+  library_root_update_failed: "Biblioteksmappen kunne ikke ændres. Prøv igen.",
+  library_root_wrong_edition: "Målmappen rummer en anden udgave (almindelig eller 4K) af titler.",
+  library_root_wrong_kind: "Målmappen bruges ikke til film eller serier af denne slags.",
+  link_awaiting_plex: "En del af titlen ligger i biblioteket, men Plex har ikke bekræftet den endnu. Flyt den, når Plex har bekræftet.",
+  media_exists: "Titlen findes allerede i biblioteket.",
+  media_has_open_work: "Titlen har arbejde i gang. Annullér eller afslut det, før titlen slettes.",
+  media_removed: "Titlen blev fjernet fra biblioteket tidligere og kan ikke tilføjes som ny igen.",
+  metadata_error: "Søgningen efter titeloplysninger hos TMDB fejlede. Prøv igen om lidt.",
+  metadata_persistence_failed: "Titeloplysningerne kunne ikke gemmes. Prøv igen.",
+  no_current_links: "Arbejdet har ingen aktuelle filer i sin biblioteksmappe.",
+  no_plex: "Media Manager har ingen Plex-forbindelse.",
+  not_an_indexer: "Her kan kun ændres indstillinger for indexere.",
+  not_configured: "Modtagelse af anmodninger fra Seerr er ikke sat op.",
+  not_ready: "Databasen eller dens opsætning er ikke klar endnu. Prøv igen om lidt.",
+  not_undoable: "Der er ingen gemt blokering at fjerne for denne handling.",
+  nothing_to_move: "Ingen del af titlen ligger i en anden biblioteksmappe af samme udgave.",
+  oldboys_budget_unavailable: "OldBoys-budgettet kunne ikke gemmes. Prøv igen.",
+  oldboys_commission_failed: "OldBoys kunne ikke godkendes og er fortsat slået fra. Tjek login og ventetider, og prøv igen.",
+  oldboys_credentials_unavailable: "OldBoys' adgangsoplysninger kunne ikke læses eller gemmes.",
+  oldboys_not_commissioned: "Godkend og slå OldBoys til, før du sætter budget.",
+  origin_rejected: "Anmodninger fra et andet websted afvises. Brug Media Manager-siden.",
+  payload_too_large: "Anmodningen er større end 256 KB.",
+  plex_access_failed: "Media Manager kunne ikke rette Plex-adgangen. Prøv igen, eller se fejlloggen.",
+  plex_access_unavailable: "Det er ikke muligt at rette Plex gennem Cosmos lige nu.",
+  plex_container_not_found: "Der blev ikke fundet nogen Plex-container i Cosmos.",
+  plex_folder_refused: "Plex afviste mappen. Tjek mappen under Indstillinger → Forbindelser.",
+  plex_login_expired: "Login hos Plex er udløbet eller allerede brugt. Prøv igen.",
+  plex_login_failed: "Plex kunne ikke starte et login. Prøv igen om lidt.",
+  plex_login_unavailable: "Login med Plex er ikke tilgængeligt på denne server.",
+  plex_login_waiting: "Du har ikke godkendt Media Manager hos Plex endnu.",
+  plex_server_unknown: "Vælg en af de Plex-servere og adresser, Media Manager har fundet.",
+  plex_unavailable: "Plex svarer ikke, eller den afviste Media Managers adgang. Tjek forbindelsen under Indstillinger → Forbindelser.",
+  policy_changed: "Kvalitetsprofilen er blevet ændret, efter runden blev brugt op. Anvend den nye kvalitetsprofil i stedet for at starte en ny runde.",
+  publication_identity_required: "Titlen skal have et år og en bekræftet identitet, som Plex understøtter, før der kan søges.",
+  publication_not_rejectable: "Kun arbejde, hvor Plex ikke fandt filen i tide, eller udgivelsen fejlede, kan kasseres.",
+  purge_not_confirmed: "Sletningen skal bekræftes præcist som vist.",
+  ready_release_no_longer_eligible: "Den fundne udgivelse passer ikke længere. Vent på, at der ledes igen.",
+  recommended_setup_unavailable: "Den anbefalede opsætning er ikke tilgængelig lige nu.",
+  reconciliation_failed: "AltMount-jobbet kunne ikke tjekkes sikkert. Prøv igen om lidt.",
+  reconfirmation_failed: "Plex-bekræftelsen kan ikke prøves igen for dette arbejde.",
+  reconfirmation_rejected: "Plex-bekræftelsen kunne ikke sættes i gang igen. Genindlæs arbejdet.",
+  recovery_failed: "Arbejdet har ingen uafklaret afsendelse til AltMount.",
+  recycle_failed: "Titlen kunne ikke flyttes til papirkurven. Prøv igen.",
+  reinspection_failed: "Den gemte filmfil kunne ikke undersøges sikkert lige nu.",
+  release_rejection_failed: "Udgivelsen kan ikke kasseres sikkert lige nu.",
+  release_rejection_refused: "Udgivelsen kan ikke kasseres i denne tilstand. Genindlæs arbejdet.",
+  relocate_failed: "Titlen kunne ikke flyttes til den anden mappe. Prøv igen.",
+  restore_not_confirmed: "Gendannelsen skal bekræftes præcist som vist.",
+  reverification_failed: "Den gemte fil kan ikke kontrolleres sikkert lige nu.",
+  revival_failed: "De afviste arkiver kunne ikke genoplives. Prøv igen.",
+  round_not_waiting: "Arbejdet venter ikke på en ny runde.",
+  round_open_failed: "Der kunne ikke startes en ny runde lige nu. Prøv igen om lidt.",
+  search_failed: "Søgningen kunne ikke sættes i gang. Genindlæs arbejdet, og prøv igen.",
+  secret_save_failed: "Adgangskoden eller nøglen kunne ikke gemmes. Prøv igen.",
+  seerr_error: "Seerr bekræftede ikke beslutningen. Prøv igen om lidt.",
+  seerr_webhook_failed: "Seerr-webhooken kunne ikke sættes op. Tjek forbindelsen til Seerr.",
+  self_unknown: "Media Manager kan ikke finde sin egen container.",
+  settings_unavailable: "Indstillingerne kunne ikke læses lige nu.",
+  settings_update_failed: "Indstillingerne kunne ikke ændres. Genindlæs siden, og prøv igen.",
+  snapshot_failed: "Listen kunne ikke gemmes til gennemgang. Prøv igen.",
+  streaming_choice_expired: "Valget er udløbet. Opdatér listen over udgivelser, og vælg igen.",
+  streaming_preparation_failed: "AltMount kunne ikke klargøre den valgte udgivelse. Vælg en anden.",
+  streaming_preparation_timeout: "Klargøringen i AltMount blev ikke færdig i tide. Opdatér listen og prøv igen.",
+  streaming_preparation_unavailable: "Klargøring af udgivelser er ikke sat op.",
+  streaming_release_ambiguous: "AltMount fandt ikke præcis én afspillelig videofil i udgivelsen. Vælg en anden.",
+  streaming_release_dead: "Dele af udgivelsen mangler hos Usenet. Vælg en anden udgivelse.",
+  streaming_retrieval_unavailable: "Den valgte udgivelse kunne ikke hentes. Prøv igen senere.",
+  streaming_search_unavailable: "Søgningen kunne ikke gennemføres. Prøv igen om lidt.",
+  streaming_unavailable: "Streaming er ikke tilgængeligt lige nu.",
+  support_unavailable: "Fejlrapporterne kunne ikke læses lige nu.",
+  tmdb_identity_required: "Opdatering af titeloplysninger kræver et bekræftet TMDB-id.",
+  unarchive_refused: "Titlen ligger i papirkurven. Gendan den derfra.",
+  undo_failed: "Den automatiske handling kunne ikke fortrydes.",
+  upgrades_disabled: "Kvalitetsprofilen leder ikke efter bedre udgaver.",
+  usenet_server_rejected: "AltMount afviste ændringen. Tjek felterne, og prøv igen.",
+  workflow_already_open: "Der er allerede et åbent arbejde for dette afsnit eller denne sæson.",
+  workflow_create_failed: "Arbejdet kunne ikke oprettes. Prøv igen.",
+  workflow_not_searchable: "Der kan ikke søges for arbejdet i dets nuværende tilstand.",
+}
+
+export const ownerAttentionLimitMessage = (limit: number): string =>
+  `Der er for mange sager, der kræver din handling (mere end ${limit}). Prøv igen senere.`
+
+export const supportBundleErrorMessage = (status: number): string =>
+  `Supportfilen kunne ikke hentes (HTTP ${status}). Prøv igen om lidt.`
+
+/** Headline for an attention code, in plain Danish. */
+export function attentionHeadlineText(code: string | undefined, state?: string): { label: string; tone: "warn" | "bad" } {
+  const value = code ?? ""
+  if (value.startsWith("subtitle") || value.includes("verification") || value === "output_inspection_failed") return { label: "Kontrollen fejlede", tone: "warn" }
+  if (value.startsWith("round_exhausted") || value === "no_acceptable_release" || value === "no_eligible_candidate") return { label: "Ingen egnet udgivelse", tone: "warn" }
+  if (value.startsWith("altmount") || value === "infrastructure_attention") return { label: "Download kræver dig", tone: "warn" }
+  if (value === "season_expectation_missing") return { label: "Sæsondetaljer mangler", tone: "warn" }
+  if (state === "quarantined" || state === "transport_unknown") return { label: "Du skal handle", tone: "bad" }
+  return { label: "Kræver din beslutning", tone: "warn" }
+}
+
+const retryDateFormat = new Intl.DateTimeFormat("da-DK", { weekday: "short", day: "numeric", month: "short" })
+
+/** When Media Manager will try again on its own, in plain Danish. */
+export function retryPlanText(workflow: { retry_discovery_state?: string; next_rescan_at?: string } | undefined, now = Date.now()): string {
+  if (!workflow) return "Prøver ikke automatisk igen"
+  if (workflow.retry_discovery_state === "ready") return "Ny udgivelse fundet · venter på din godkendelse"
+  if (workflow.next_rescan_at) {
+    const minutes = Math.round((new Date(workflow.next_rescan_at).getTime() - now) / 60000)
+    if (minutes <= 0) return "Prøver automatisk igen nu"
+    if (minutes < 60) return `Prøver igen om ${minutes} min`
+    const hours = Math.floor(minutes / 60)
+    if (hours < 48) return minutes % 60 === 0 ? `Prøver igen om ${hours} t` : `Prøver igen om ${hours} t ${minutes % 60} min`
+    return `Prøver igen ${retryDateFormat.format(new Date(workflow.next_rescan_at))}`
+  }
+  if (workflow.retry_discovery_state === "waiting") return "Venter på en ny egnet udgivelse"
+  return "Prøver ikke automatisk igen"
 }
 
 /** A replacement request is an acquisition attempt, never proof of a new file. */

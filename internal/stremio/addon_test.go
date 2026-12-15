@@ -213,15 +213,15 @@ func TestStreamsForLibraryMovieAndEpisode(t *testing.T) {
 		t.Fatalf("episode stream: %s", body)
 	}
 	_, body = get(t, server.URL+"/"+testToken+"/stream/series/tt0388595:1:2.json")
-	if !strings.Contains(body, "Season 1: Waiting for a release") || !strings.Contains(body, "externalUrl") {
+	if !strings.Contains(body, "Sæson 1: Venter på en udgivelse") || !strings.Contains(body, "externalUrl") {
 		t.Fatalf("waiting season should show status: %s", body)
 	}
 	_, body = get(t, server.URL+"/"+testToken+"/stream/series/tt0388595:6:1.json")
-	if !strings.Contains(body, "Request season 6") || !strings.Contains(body, "/request/series/tt0388595:6:1") {
+	if !strings.Contains(body, "Anmod om sæson 6") || !strings.Contains(body, "/request/series/tt0388595:6:1") {
 		t.Fatalf("missing season should offer a request: %s", body)
 	}
 	_, body = get(t, server.URL+"/"+testToken+"/stream/movie/tt9999999.json")
-	if !strings.Contains(body, "Request this movie") {
+	if !strings.Contains(body, "Anmod om denne film") {
 		t.Fatalf("unknown movie should offer a request: %s", body)
 	}
 }
@@ -278,7 +278,7 @@ func TestRequestPageNeverCreatesAndPostCreatesSeason(t *testing.T) {
 	server, _ := newTestAddon(t, mm, root)
 	pageURL := server.URL + "/" + testToken + "/request/series/tt0388595:6:1"
 	response, body := get(t, pageURL)
-	if response.StatusCode != http.StatusOK || !strings.Contains(body, "Request season 6") || response.Header.Get("Referrer-Policy") != "no-referrer" {
+	if response.StatusCode != http.StatusOK || !strings.Contains(body, "Anmod om sæson 6") || response.Header.Get("Referrer-Policy") != "no-referrer" {
 		t.Fatalf("page: %d %s", response.StatusCode, body)
 	}
 	if len(mm.workflows) != 0 || len(mm.created) != 0 {
@@ -290,7 +290,7 @@ func TestRequestPageNeverCreatesAndPostCreatesSeason(t *testing.T) {
 	}
 	postBody, _ := io.ReadAll(post.Body)
 	post.Body.Close()
-	if !strings.Contains(string(postBody), "Requested season 6") {
+	if !strings.Contains(string(postBody), "Anmodet om sæson 6") {
 		t.Fatalf("post: %s", postBody)
 	}
 	calls := mm.workflows["m-emhe"]
@@ -309,7 +309,7 @@ func TestRequestCreatesMovieWithMatchingIdentity(t *testing.T) {
 	mm.discovery["movie/603"] = map[string]any{"kind": "movie", "title": "The Matrix", "year": 1999, "tmdb_id": 603, "metadata": map[string]any{"overview": "Neo."}, "identities": []any{map[string]any{"namespace": "tmdb", "value": "603", "source": "seerr_metadata"}, map[string]any{"namespace": "imdb", "value": "tt0133093", "source": "seerr_metadata"}}}
 	_, a := newTestAddon(t, mm, root)
 	message, err := a.request(t.Context(), target{Kind: "movie", IMDb: "tt0133093"})
-	if err != nil || !strings.Contains(message, "Requested") {
+	if err != nil || !strings.Contains(message, "Anmodet") {
 		t.Fatalf("request: %q %v", message, err)
 	}
 	if len(mm.created) != 1 {
@@ -327,7 +327,7 @@ func TestRequestCreatesMovieWithMatchingIdentity(t *testing.T) {
 func TestRequestRefusesMismatchedIMDb(t *testing.T) {
 	mm, root := fixture(t)
 	_, a := newTestAddon(t, mm, root)
-	if _, err := a.request(t.Context(), target{Kind: "movie", IMDb: "tt0000666"}); err == nil || !strings.Contains(err.Error(), "belongs to tt7777777") {
+	if _, err := a.request(t.Context(), target{Kind: "movie", IMDb: "tt0000666"}); err == nil || !strings.Contains(err.Error(), "hører til tt7777777") {
 		t.Fatalf("expected mismatch refusal, got %v", err)
 	}
 	if len(mm.created) != 0 {
@@ -339,7 +339,7 @@ func TestRequestDoesNothingForAvailableMovie(t *testing.T) {
 	mm, root := fixture(t)
 	_, a := newTestAddon(t, mm, root)
 	message, err := a.request(t.Context(), target{Kind: "movie", IMDb: "tt0133093"})
-	if err != nil || !strings.Contains(message, "already has this") || len(mm.created)+len(mm.workflows) != 0 {
+	if err != nil || !strings.Contains(message, "allerede denne") || len(mm.created)+len(mm.workflows) != 0 {
 		t.Fatalf("got %q %v", message, err)
 	}
 }
@@ -381,7 +381,7 @@ func TestSeasonPackStreamsThroughHTTP(t *testing.T) {
 		t.Fatalf("pack episode should stream: %s", body)
 	}
 	_, body = get(t, server.URL+"/"+testToken+"/stream/series/tt0388595:1:9.json")
-	if !strings.Contains(body, "has no file for episode 9") {
+	if !strings.Contains(body, "har ingen fil til afsnit 9") {
 		t.Fatalf("missing pack episode should say so: %s", body)
 	}
 }
@@ -488,11 +488,11 @@ func TestRequestAnswersJSONWhenAsked(t *testing.T) {
 		return out
 	}
 	status := ask("GET")
-	if status["canRequest"] != true || status["subject"] != "season 6" || status["available"] != false || status["poster"] != "https://images.example.test/emhe.jpg" || len(mm.workflows) != 0 {
+	if status["canRequest"] != true || status["subject"] != "sæson 6" || status["available"] != false || status["poster"] != "https://images.example.test/emhe.jpg" || len(mm.workflows) != 0 {
 		t.Fatalf("status: %v (workflows %v)", status, mm.workflows)
 	}
 	result := ask("POST")
-	if result["canRequest"] != false || result["submitted"] != true || !strings.Contains(result["message"].(string), "Requested season 6") || len(mm.workflows["m-emhe"]) != 1 {
+	if result["canRequest"] != false || result["submitted"] != true || !strings.Contains(result["message"].(string), "Anmodet om sæson 6") || len(mm.workflows["m-emhe"]) != 1 {
 		t.Fatalf("result: %v", result)
 	}
 }

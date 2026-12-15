@@ -201,19 +201,19 @@ test("adding a season from the title page is refused or needs confirmation when 
   // An active workflow for the same season is refused outright.
   const blocked = check(2, 8);
   assert.equal(blocked.status, "blocked");
-  assert.match(blocked.message, /Season 2 already has an active workflow \(held\)/);
+  assert.match(blocked.message, /Sæson 2 har allerede et aktivt arbejde \(Afventer\)/);
   // A season already in Plex needs an explicit confirmation.
   const inPlex = check(1, 8);
   assert.equal(inPlex.status, "confirm");
-  assert.match(inPlex.message, /Season 1 is already in Plex/);
+  assert.match(inPlex.message, /Sæson 1 ligger allerede i Plex/);
   // Every expected episode confirmed individually also counts as in Plex.
-  assert.match(check(3, 2).message, /Season 3 is already in Plex \(2 of 2 episodes\)/);
+  assert.match(check(3, 2).message, /Sæson 3 ligger allerede i Plex \(2 af 2 afsnit\)/);
   // Some episodes in Plex: partial, still needs confirmation.
   const partial = check(3, 8);
   assert.equal(partial.status, "confirm");
-  assert.match(partial.message, /partly in Plex \(2 of 8 episodes\)/);
+  assert.match(partial.message, /delvist i Plex \(2 af 8 afsnit\)/);
   // Episode work in progress needs confirmation too.
-  assert.match(check(4, 6).message, /1 episode workflow in progress/);
+  assert.match(check(4, 6).message, /1 afsnit i gang/);
   // A cancelled workflow does not hold the season; an untouched season is ready.
   assert.deepEqual(check(5, 6), { status: "ready" });
   assert.deepEqual(check(6, 10), { status: "ready" });

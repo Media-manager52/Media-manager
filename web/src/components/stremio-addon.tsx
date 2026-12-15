@@ -70,7 +70,7 @@ export function StremioAddonSection() {
     return (
       <Card>
         <Empty title="Tilføjelsen til Stremio og Nuvio er slået fra">
-          Med den kan du se dit bibliotek og afspille film og serier fra Usenet direkte i Stremio og Nuvio. Installeret fra Cosmos-markedet: installér Media Manager igen med <b>Stremio and Nuvio addon</b> slået til (dine data bliver). Ellers: sæt <code>STREMIO_ENABLED=true</code> og <code>STREMIO_PUBLIC_BASE_URL</code> og giv tilføjelsen en adresse uden login (port 7000). Se vejledningen deploy/stremio/README.md.
+          Med den kan du se dit bibliotek og afspille film og serier fra Usenet direkte i Stremio og Nuvio. Installeret fra Cosmos-markedet: installér Media Manager igen med <b>Stremio- og Nuvio-tilføjelsen</b> slået til (dine data bliver). Ellers: sæt <code>STREMIO_ENABLED=true</code> og <code>STREMIO_PUBLIC_BASE_URL</code> og giv tilføjelsen en adresse uden login (port 7000). Se vejledningen deploy/stremio/README.md.
         </Empty>
       </Card>
     )

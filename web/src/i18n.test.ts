@@ -1,4 +1,7 @@
 import { ApiError } from "@/api/client"
+import { readdirSync, readFileSync } from "node:fs"
+import { join } from "node:path"
+import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
 
 import { actionLabel, activityActorLabel, activityLabel, attentionLabel, catalogLintRowLabel, catalogLintSummary, catalogLintWarningText, componentOutcomeLabel, errorMessage, humanize, indexerROIAmbiguousNameHint, indexerROIVerdictLabel, indexerROIVerdictTone, notificationDeliveryLabel, notificationDeliveryTone, queueEventLabel, releaseBlockScopeLabel, repairReasonLabel, stateLabel, stateTone, translateDetail, workflowDisplayState } from "@/i18n"
@@ -100,6 +103,40 @@ describe("errorMessage", () => {
   it("translates the most common waiting reason", () => {
     expect(translateDetail("Releases were observed but none satisfied the required release evidence; a paced retry is scheduled.")).toContain("ingen opfylder profilens krav")
     expect(translateDetail("Four candidates failed NZB retrieval in this round; owner review is required. Submission slots were not consumed by these failures.")).toMatch(/^Fire udgivelser/)
+  })
+})
+
+describe("API error codes", () => {
+  const walk = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const path = join(dir, entry.name)
+      if (entry.isDirectory()) return walk(path)
+      return entry.name.endsWith(".go") && !entry.name.endsWith("_test.go") ? [path] : []
+    })
+
+  const sourceCodes = (): Set<string> => {
+    const root = fileURLToPath(new URL("../../internal/", import.meta.url))
+    const codes = new Set<string>()
+    const add = (pattern: RegExp) => {
+      for (const file of [...walk(join(root, "httpapi")), ...walk(join(root, "postgres"))]) {
+        const source = readFileSync(file, "utf8")
+        for (const match of source.matchAll(pattern)) codes.add(match[1])
+      }
+    }
+    add(/writeError(?:Hint)?\([^,]+,\s*[^,]+,\s*"([a-z0-9_]+)"/g)
+    add(/writeConflict\([^,]+,\s*[^,]+,\s*"([a-z0-9_]+)"/g)
+    add(/(?:dbcore\.)?[Rr]efuse\(\s*"([a-z0-9_]+)"/g)
+    add(/\{\s*postgres\.Err\w+,\s*"([a-z0-9_]+)"/g)
+    add(/return \d+,\s*"([a-z0-9_]+)",\s*"/g)
+    add(/queueWorkflowAction\([^,]+,[^,]+,[^,]+,\s*"([a-z0-9_]+)"/g)
+    return codes
+  }
+
+  it("has Danish text for every API error code the server can send", () => {
+    const codes = sourceCodes()
+    expect(codes.size).toBeGreaterThan(200)
+    const missing = [...codes].filter((code) => errorMessage(new ApiError("server message", 500, code)) === "server message").sort()
+    expect(missing).toEqual([])
   })
 })
 

@@ -141,7 +141,7 @@ func TestUsenetInterruptedPreparationDoesNotRepeat(t *testing.T) {
 	dir := t.TempDir()
 	_ = os.WriteFile(filepath.Join(dir, choiceID+".json"), []byte(`{"at":"2026-10-25T00:00:00Z"}`), 0600)
 	a := newAddon(config{UsenetEnabled: true, UsenetStateDir: dir}, nil, cinemeta{})
-	if _, err := a.usenet.prepare(context.Background(), choiceID); err == nil || !strings.Contains(err.Error(), "interrupted") {
+	if _, err := a.usenet.prepare(context.Background(), choiceID); err == nil || !strings.Contains(err.Error(), "afbrudt") {
 		t.Fatalf("unexpected error %v", err)
 	}
 }
@@ -867,7 +867,7 @@ func TestUsenetPrepareOnlyKeepsReadableErrors(t *testing.T) {
 	for id, want := range map[string]struct {
 		code int
 		text string
-	}{choiceID: {503, "could not deliver"}, missingID: {502, "not readable on the AltMount mount"}} {
+	}{choiceID: {503, "kunne ikke levere"}, missingID: {502, "kan endnu ikke læses fra AltMount"}} {
 		r := httptest.NewRequest("GET", "/"+cfg.AddonToken+"/usenet/"+id, nil)
 		r.Header.Set("X-MM-Prepare", "1")
 		w := httptest.NewRecorder()

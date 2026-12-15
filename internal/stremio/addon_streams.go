@@ -86,9 +86,9 @@ type itemStatus struct {
 }
 
 func (a *addon) status(ctx context.Context, t target) (itemStatus, error) {
-	status := itemStatus{Subject: "this movie"}
+	status := itemStatus{Subject: "denne film"}
 	if t.Kind == "series" {
-		status.Subject = fmt.Sprintf("season %d", t.Season)
+		status.Subject = fmt.Sprintf("sæson %d", t.Season)
 	}
 	var item mediaItem
 	var found bool
@@ -138,7 +138,7 @@ func (a *addon) status(ctx context.Context, t target) (itemStatus, error) {
 	}
 	for _, wf := range detail.Workflows {
 		if wf.Variant == t.variant() && wf.TerminalAt == nil && !finishedStates[wf.State] {
-			status.Summary = fmt.Sprintf("Episode %d: %s", t.Episode, describe(wf.State, wf.AttentionDetail))
+			status.Summary = fmt.Sprintf("Afsnit %d: %s", t.Episode, describe(wf.State, wf.AttentionDetail))
 			return status, nil
 		}
 	}
@@ -148,9 +148,9 @@ func (a *addon) status(ctx context.Context, t target) (itemStatus, error) {
 			if state == "" {
 				state = season.State
 			}
-			status.Summary = fmt.Sprintf("Season %d: %s", t.Season, describe(state, season.WaitingReason))
+			status.Summary = fmt.Sprintf("Sæson %d: %s", t.Season, describe(state, season.WaitingReason))
 			if state == "plex_confirmed" {
-				status.Summary = fmt.Sprintf("Season %d is in Media Manager, but it has no file for episode %d", t.Season, t.Episode)
+				status.Summary = fmt.Sprintf("Sæson %d ligger i Media Manager, men har ingen fil til afsnit %d", t.Season, t.Episode)
 			}
 			return status, nil
 		}
@@ -308,7 +308,7 @@ func (a *addon) loadStreams(ctx context.Context, t target, load *streamLoad, pre
 		return streams, nil
 	}
 	pageURL := a.baseURL() + "/request/" + t.Kind + "/" + url.PathEscape(t.stremioID())
-	title := "➕ Request " + status.Subject + " in Media Manager"
+	title := "➕ Anmod om " + status.Subject + " i Media Manager"
 	if status.Summary != "" {
 		title = "⏳ " + status.Summary
 	}
