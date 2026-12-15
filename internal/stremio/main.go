@@ -269,6 +269,8 @@ type Options struct {
 	WatchlistBackend WatchlistBackend
 	// ReleaseBanBackend stores releases the owner banned from Nuvio/Stremio.
 	ReleaseBanBackend ReleaseBanBackend
+	// ReleaseFailureBackend stores releases that did not start for one title.
+	ReleaseFailureBackend ReleaseFailureBackend
 	// ReleaseHealthBackend persists Usenet release health in PostgreSQL when
 	// configured; when nil, release-health.json is used.
 	ReleaseHealthBackend ReleaseHealthBackend
@@ -342,6 +344,8 @@ func token(setting, file string) (string, error) {
 type Server struct {
 	// bans stores owner release bans (nil without PostgreSQL).
 	bans     ReleaseBanBackend
+	failures ReleaseFailureBackend
+	support  SupportBackend
 	profiles []*addon
 	ctx      context.Context
 	secrets  Secrets
@@ -535,9 +539,14 @@ func NewServer(ctx context.Context, options Options) (*Server, error) {
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       2 * time.Minute,
-	}, profiles: profiles, ctx: ctx, secrets: options.Secrets, Links: links, tracker: tracker, viewers: viewers, bases: bases, bans: options.ReleaseBanBackend}
+	}, profiles: profiles, ctx: ctx, secrets: options.Secrets, Links: links, tracker: tracker, viewers: viewers, bases: bases,
+		bans: options.ReleaseBanBackend, failures: options.ReleaseFailureBackend, support: options.SupportBackend}
 	if err := server.reloadReleaseBans(ctx); err != nil {
 		logf("release bans: %v", err)
 	}
+	if err := server.reloadReleaseFailures(ctx); err != nil {
+		logf("release failures: %v", err)
+	}
+	viewers.healSupport = server.healSupportReport
 	return server, nil
 }

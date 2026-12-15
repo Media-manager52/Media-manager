@@ -144,14 +144,15 @@ func serve(store *postgres.Store) error {
 		return websiteSecret(ctx, store, resolveSecret, "mdblist")
 	}
 	backends := stremioBackends{
-		Viewers:       newPGViewerBackend(store, integrationSecrets),
-		Playback:      newPGPlaybackBackend(store),
-		ReleaseHealth: newPGReleaseHealthBackend(store),
-		Library:       newPGLibraryBackend(store),
-		Support:       pgSupportBackend{store: store},
-		Watchlist:     pgWatchlistBackend{store: store},
-		ReleaseBans:   pgReleaseBanBackend{store: store},
-		Insights:      newPGMeasurementInsightsBackend(store),
+		Viewers:         newPGViewerBackend(store, integrationSecrets),
+		Playback:        newPGPlaybackBackend(store),
+		ReleaseHealth:   newPGReleaseHealthBackend(store),
+		Library:         newPGLibraryBackend(store),
+		Support:         pgSupportBackend{store: store},
+		Watchlist:       pgWatchlistBackend{store: store},
+		ReleaseBans:     pgReleaseBanBackend{store: store},
+		ReleaseFailures: pgReleaseFailureBackend{store: store},
+		Insights:        newPGMeasurementInsightsBackend(store),
 	}
 	serveErr := serveHTTP(api, ownerToken, playerToken, stremio.Secrets{TMDBToken: metadata.TMDB.AccessToken, MDBListKey: mdblistKey}, backends, stremioInfo, stopWorker)
 	stopWorker()

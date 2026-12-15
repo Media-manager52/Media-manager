@@ -26,8 +26,27 @@ type SupportStatus struct {
 // SupportBackend stores reports in PostgreSQL when wired by cmd/media-manager.
 // Without it Min side offers no report button.
 type SupportBackend interface {
-	Report(ctx context.Context, report SupportReport) error
+	Report(ctx context.Context, report SupportReport) (ticketID string, err error)
 	ForViewer(ctx context.Context, viewerID, viewer, profile string) ([]SupportStatus, error)
+	AddAction(ctx context.Context, ticketID string, action SupportAction, reply string) error
+}
+
+// SupportAction is one automatic step taken on a report. Actions are stored
+// on the ticket so the owner can see what happened and undo it.
+type SupportAction struct {
+	ID         string     `json:"id"`
+	Kind       string     `json:"kind"`
+	Status     string     `json:"status"`
+	Release    string     `json:"release,omitempty"`
+	ReleaseKey string     `json:"release_key,omitempty"`
+	ScopeKey   string     `json:"scope_key,omitempty"`
+	ScopeKind  string     `json:"scope_kind,omitempty"`
+	ScopeIMDb  string     `json:"scope_imdb,omitempty"`
+	ScopeTitle string     `json:"scope_title,omitempty"`
+	Detail     string     `json:"detail,omitempty"`
+	UndoKey    string     `json:"undo_key,omitempty"`
+	CreatedAt  time.Time  `json:"created_at"`
+	UndoneAt   *time.Time `json:"undone_at,omitempty"`
 }
 
 // ErrSupportLimit is returned when a person reported too much today.
@@ -36,11 +55,19 @@ var ErrSupportLimit = errors.New("too many reports today")
 // supportCategories are the choices on Min side, in display order.
 var supportCategories = []struct{ Code, Label string }{
 	{"danish_audio", "Mangler dansk tale"},
+	{"wrong_language", "Forkert sprog"},
 	{"danish_subtitles", "Mangler danske undertekster"},
+	{"wont_start", "Starter ikke"},
 	{"stutters", "Hakker eller stopper"},
 	{"wrong_title", "Forkert film eller afsnit"},
 	{"poor_quality", "Dårlig billedkvalitet"},
 	{"other", "Andet"},
+}
+
+// supportLanguageCategories are the reports that mean the wrong spoken
+// language was played. They get the same safe language check.
+func supportLanguageCategory(code string) bool {
+	return code == "danish_audio" || code == "wrong_language"
 }
 
 func supportCategoryLabel(code string) string {

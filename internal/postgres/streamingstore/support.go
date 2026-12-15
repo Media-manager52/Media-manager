@@ -26,14 +26,33 @@ type SupportTicket struct {
 	Category   string
 	Message    string
 	Telemetry  map[string]any
+	Actions    []SupportAction
 	Status     string
 	Reply      string
 	CreatedAt  time.Time
 	ResolvedAt *time.Time
 }
 
+// SupportAction is one automatic step taken on a report. The owner sees it
+// on the report and can undo a ban or failure.
+type SupportAction struct {
+	ID         string     `json:"id"`
+	Kind       string     `json:"kind"`
+	Status     string     `json:"status"`
+	Release    string     `json:"release,omitempty"`
+	ReleaseKey string     `json:"release_key,omitempty"`
+	ScopeKey   string     `json:"scope_key,omitempty"`
+	ScopeKind  string     `json:"scope_kind,omitempty"`
+	ScopeIMDb  string     `json:"scope_imdb,omitempty"`
+	ScopeTitle string     `json:"scope_title,omitempty"`
+	Detail     string     `json:"detail,omitempty"`
+	UndoKey    string     `json:"undo_key,omitempty"`
+	CreatedAt  time.Time  `json:"created_at"`
+	UndoneAt   *time.Time `json:"undone_at,omitempty"`
+}
+
 // SupportCategories are the problems a person can pick.
-var SupportCategories = []string{"danish_audio", "danish_subtitles", "stutters", "wrong_title", "poor_quality", "other"}
+var SupportCategories = []string{"danish_audio", "danish_subtitles", "stutters", "wrong_title", "poor_quality", "wrong_language", "wont_start", "other"}
 
 // MaxSupportTicketsPerDay limits reports per person, so a page left open or
 // a stuck button cannot flood the owner's list.
@@ -43,6 +62,7 @@ var (
 	ErrSupportTicketInvalid  = errors.New("a report needs a title and a known category, and texts of at most 500 characters")
 	ErrSupportTicketNotFound = errors.New("no report with that id")
 	ErrSupportTicketLimit    = errors.New("too many reports today")
+	ErrSupportActionNotFound = errors.New("no automatic action with that id")
 )
 
 func validSupportCategory(category string) bool {
@@ -54,14 +74,14 @@ func validSupportCategory(category string) bool {
 	return false
 }
 
-const supportColumns = `id::text, COALESCE(viewer_id::text,''), viewer, profile, session_id, title, imdb_id, kind, season, episode, category, message, telemetry, status, reply, created_at, resolved_at`
+const supportColumns = `id::text, COALESCE(viewer_id::text,''), viewer, profile, session_id, title, imdb_id, kind, season, episode, category, message, telemetry, actions, status, reply, created_at, resolved_at`
 
 func scanSupportTicket(row pgx.Row) (SupportTicket, error) {
 	var ticket SupportTicket
 	var id string
-	var telemetry []byte
+	var telemetry, actions []byte
 	if err := row.Scan(&id, &ticket.ViewerID, &ticket.Viewer, &ticket.Profile, &ticket.SessionID, &ticket.Title, &ticket.IMDb, &ticket.Kind,
-		&ticket.Season, &ticket.Episode, &ticket.Category, &ticket.Message, &telemetry, &ticket.Status, &ticket.Reply, &ticket.CreatedAt, &ticket.ResolvedAt); err != nil {
+		&ticket.Season, &ticket.Episode, &ticket.Category, &ticket.Message, &telemetry, &actions, &ticket.Status, &ticket.Reply, &ticket.CreatedAt, &ticket.ResolvedAt); err != nil {
 		return SupportTicket{}, err
 	}
 	parsed, err := uuid.Parse(id)
@@ -70,6 +90,10 @@ func scanSupportTicket(row pgx.Row) (SupportTicket, error) {
 	}
 	ticket.ID = parsed
 	_ = json.Unmarshal(telemetry, &ticket.Telemetry)
+	ticket.Actions = []SupportAction{}
+	if len(actions) > 0 {
+		_ = json.Unmarshal(actions, &ticket.Actions)
+	}
 	return ticket, nil
 }
 
@@ -100,6 +124,7 @@ func (store *Streaming) CreateSupportTicket(ctx context.Context, ticket SupportT
 		return SupportTicket{}, err
 	}
 	ticket.ID = uuid.NewV7()
+	ticket.Actions = []SupportAction{}
 	ticket.Status = "open"
 	ticket.CreatedAt = now.UTC()
 	_, err = store.Pool.Exec(ctx, `INSERT INTO support_tickets (id, viewer_id, viewer, profile, session_id, title, imdb_id, kind, season, episode, category, message, telemetry, status, created_at)
@@ -107,6 +132,102 @@ func (store *Streaming) CreateSupportTicket(ctx context.Context, ticket SupportT
 		ticket.ID.String(), ticket.ViewerID, ticket.Viewer, ticket.Profile, ticket.SessionID, ticket.Title, ticket.IMDb, ticket.Kind,
 		ticket.Season, ticket.Episode, ticket.Category, ticket.Message, telemetry, ticket.CreatedAt)
 	return ticket, err
+}
+
+// GetSupportTicket returns one report by id.
+func (store *Streaming) GetSupportTicket(ctx context.Context, id uuid.UUID) (SupportTicket, error) {
+	ticket, err := scanSupportTicket(store.Pool.QueryRow(ctx, `SELECT `+supportColumns+` FROM support_tickets WHERE id=$1`, id.String()))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return SupportTicket{}, ErrSupportTicketNotFound
+	}
+	return ticket, err
+}
+
+// AddSupportAction appends an automatic action to a report and, when the
+// report has no reply yet, stores the plain-Danish message the person sees.
+func (store *Streaming) AddSupportAction(ctx context.Context, id uuid.UUID, action SupportAction, reply string, now time.Time) (SupportTicket, error) {
+	action.ID = strings.TrimSpace(action.ID)
+	if action.ID == "" {
+		action.ID = uuid.NewV7().String()
+	}
+	action.Kind, action.Status = strings.TrimSpace(action.Kind), strings.TrimSpace(action.Status)
+	if action.Status == "" {
+		action.Status = "applied"
+	}
+	action.Detail = strings.TrimSpace(action.Detail)
+	reply = strings.TrimSpace(reply)
+	if action.Kind == "" || len(action.Kind) > 80 || len(action.Status) > 40 || len(action.Release) > 500 || len(action.ReleaseKey) > 600 ||
+		len(action.ScopeKey) > 200 || len(action.ScopeKind) > 50 || len(action.ScopeIMDb) > 100 || len(action.ScopeTitle) > 300 ||
+		len([]rune(action.Detail)) > 500 || len(action.UndoKey) > 600 || len([]rune(reply)) > 500 {
+		return SupportTicket{}, ErrSupportTicketInvalid
+	}
+	if now.IsZero() {
+		now = time.Now()
+	}
+	action.CreatedAt = now.UTC()
+	raw, err := json.Marshal(action)
+	if err != nil {
+		return SupportTicket{}, err
+	}
+	ticket, err := scanSupportTicket(store.Pool.QueryRow(ctx, `UPDATE support_tickets
+		SET actions = actions || jsonb_build_array($2::jsonb), reply = CASE WHEN reply = '' THEN $3 ELSE reply END
+		WHERE id=$1 RETURNING `+supportColumns, id.String(), raw, reply))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return SupportTicket{}, ErrSupportTicketNotFound
+	}
+	return ticket, err
+}
+
+// MarkSupportActionUndone records that the owner lifted one automatic step.
+// Marking it again is a no-op.
+func (store *Streaming) MarkSupportActionUndone(ctx context.Context, id uuid.UUID, actionID string, now time.Time) (SupportTicket, error) {
+	actionID = strings.TrimSpace(actionID)
+	if now.IsZero() {
+		now = time.Now()
+	}
+	tx, err := store.Pool.Begin(ctx)
+	if err != nil {
+		return SupportTicket{}, err
+	}
+	defer tx.Rollback(ctx)
+	ticket, err := scanSupportTicket(tx.QueryRow(ctx, `SELECT `+supportColumns+` FROM support_tickets WHERE id=$1 FOR UPDATE`, id.String()))
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return SupportTicket{}, ErrSupportTicketNotFound
+		}
+		return SupportTicket{}, err
+	}
+	found := false
+	changed := false
+	for i := range ticket.Actions {
+		if ticket.Actions[i].ID != actionID {
+			continue
+		}
+		found = true
+		if ticket.Actions[i].Status != "undone" {
+			at := now.UTC()
+			ticket.Actions[i].Status = "undone"
+			ticket.Actions[i].UndoneAt = &at
+			changed = true
+		}
+		break
+	}
+	if !found {
+		return SupportTicket{}, ErrSupportActionNotFound
+	}
+	if changed {
+		raw, err := json.Marshal(ticket.Actions)
+		if err != nil {
+			return SupportTicket{}, err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE support_tickets SET actions=$2 WHERE id=$1`, id.String(), raw); err != nil {
+			return SupportTicket{}, err
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return SupportTicket{}, err
+	}
+	return ticket, nil
 }
 
 // ListSupportTickets returns reports newest first; status "" lists all.

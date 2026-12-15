@@ -692,3 +692,22 @@ const releaseBlockScopes: Record<string, string> = {
 export function releaseBlockScopeLabel(scope: string): string {
   return releaseBlockScopes[scope] ?? humanize(scope)
 }
+
+const supportActionStatuses: Record<string, string> = {
+  applied: "Udført",
+  undone: "Fortrudt",
+  no_change: "Intet at ændre",
+  skipped: "Ikke udført",
+  failed: "Kunne ikke udføres",
+}
+
+export function supportActionStatusLabel(status: string): string {
+  return supportActionStatuses[status] ?? humanize(status)
+}
+
+export function supportActionStatusTone(status: string): Tone {
+  if (status === "applied") return "good"
+  if (status === "failed") return "bad"
+  if (status === "undone") return "neutral"
+  return "warn"
+}

@@ -80,6 +80,8 @@ type viewerStore struct {
 	backend ViewerBackend
 	// support receives problem reports from Min side (nil: no button).
 	support SupportBackend
+	// healSupport runs the safe automatic step for a saved report (nil: off).
+	healSupport func(ctx context.Context, report SupportReport, ticketID string, profile *addon)
 
 	writeMu             sync.Mutex // serializes mutations without blocking hot token reads on DB I/O
 	mu                  sync.RWMutex

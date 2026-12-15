@@ -147,7 +147,7 @@ func servePortal(w http.ResponseWriter, r *http.Request, viewers *viewerStore, t
 	}
 	saved, failed := "", ""
 	if r.Method == http.MethodPost && r.PostFormValue("action") == "report" {
-		saved, failed = portalReport(r, viewers, tracker, viewer)
+		saved, failed = portalReport(r, viewers, tracker, viewer, profile)
 	} else if r.Method == http.MethodPost && strings.HasPrefix(r.PostFormValue("action"), "watch_") {
 		saved, failed = portalWatchlistChange(r, profile, viewer)
 	} else if r.Method == http.MethodPost {
@@ -287,7 +287,7 @@ func portalSessionID(s PlaybackSession) string {
 
 // portalReport files a report about one of the person's own playbacks. The
 // details come from the server's record; the form only says which one.
-func portalReport(r *http.Request, viewers *viewerStore, tracker *playbackTracker, viewer Viewer) (saved, failed string) {
+func portalReport(r *http.Request, viewers *viewerStore, tracker *playbackTracker, viewer Viewer, profile *addon) (saved, failed string) {
 	if viewers.support == nil || tracker == nil {
 		return "", "Det kan ikke lade sig gøre lige nu."
 	}
@@ -307,11 +307,18 @@ func portalReport(r *http.Request, viewers *viewerStore, tracker *playbackTracke
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 		defer cancel()
-		switch err := viewers.support.Report(ctx, report); {
+		ticketID, err := viewers.support.Report(ctx, report)
+		switch {
 		case errors.Is(err, ErrSupportLimit):
 			return "", "Du har sendt mange beskeder i dag. Prøv igen i morgen."
 		case err != nil:
 			return "", "Beskeden kunne ikke sendes lige nu. Prøv igen om lidt."
+		}
+		if viewers.healSupport != nil {
+			// Measuring a release can take a minute; the person gets their
+			// confirmation now and the automatic result on Min side.
+			working := report
+			go viewers.healSupport(context.Background(), working, ticketID, profile)
 		}
 		return "Tak! Vi har fået din besked om " + s.Title + ".", ""
 	}

@@ -2,12 +2,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Ban, CheckCircle2, MessageSquareWarning, Undo2 } from "lucide-react"
 import { useState } from "react"
 
-import { banRelease, loadReleaseBans, loadSupportTickets, resolveSupportTicket, unbanRelease, type APISupportTicket } from "@/api/client"
+import { banRelease, loadReleaseBans, loadSupportTickets, resolveSupportTicket, unbanRelease, undoSupportAction, type APISupportTicket } from "@/api/client"
 import { useToast } from "@/components/toast"
 import { Badge, Button, Card, Empty, ErrorBox, ListSkeleton, PageHeader, Segmented } from "@/components/ui"
 import { formatDateTime, formatRelative } from "@/format"
-import { errorMessage } from "@/i18n"
-import { supportAdvice, supportCategoryLabels, supportFacts } from "@/lib/support"
+import { errorMessage, supportActionStatusLabel, supportActionStatusTone } from "@/i18n"
+import { supportActionUndoable, supportAdvice, supportCategoryLabels, supportFacts } from "@/lib/support"
 
 type Filter = "open" | "resolved" | ""
 
@@ -32,6 +32,15 @@ function TicketCard({ ticket }: { ticket: APISupportTicket }) {
     },
     onError: (error) => toast("bad", errorMessage(error)),
   })
+  const undo = useMutation({
+    mutationFn: (actionID: string) => undoSupportAction(ticket.id, actionID),
+    onSuccess: () => {
+      toast("good", "Handlingen er fortrudt.")
+      void client.invalidateQueries({ queryKey: ["support"] })
+      void client.invalidateQueries({ queryKey: ["release-bans"] })
+    },
+    onError: (error) => toast("bad", errorMessage(error)),
+  })
   const episode = ticket.season || ticket.episode ? ` · S${ticket.season ?? 0}E${ticket.episode ?? 0}` : ""
   const facts = supportFacts(ticket)
   return (
@@ -46,6 +55,35 @@ function TicketCard({ ticket }: { ticket: APISupportTicket }) {
         </div>
         <p className="font-medium">{supportCategoryLabels[ticket.category]}{ticket.message ? <span className="font-normal text-text-2"> — “{ticket.message}”</span> : null}</p>
         <p className="rounded-lg bg-surface-2 px-3 py-2 text-sm text-text-2">{supportAdvice[ticket.category]}</p>
+        {(ticket.actions ?? []).length > 0 ? (
+          <div className="rounded-lg border border-line p-3" aria-label={`Automatiske handlinger for ${ticket.title}`}>
+            <h3 className="text-sm font-semibold">Automatiske handlinger</h3>
+            <ul className="mt-2 space-y-2">
+              {(ticket.actions ?? []).map((action) => (
+                <li key={action.id} className="flex flex-wrap items-start justify-between gap-2 text-sm">
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge tone={supportActionStatusTone(action.status)}>{supportActionStatusLabel(action.status)}</Badge>
+                      {action.release ? <span className="break-all font-mono text-xs text-text-2">{action.release}</span> : null}
+                    </div>
+                    {action.detail ? <p className="text-text-2">{action.detail}</p> : null}
+                  </div>
+                  {supportActionUndoable(action) ? (
+                    <Button
+                      variant="ghost"
+                      className="h-8 text-xs"
+                      busy={undo.isPending && undo.variables === action.id}
+                      onClick={() => undo.mutate(action.id)}
+                      aria-label={`Fortryd automatisk handling for ${action.release || ticket.title}`}
+                    >
+                      <Undo2 aria-hidden className="size-3.5" />Fortryd
+                    </Button>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
         {facts.length > 0 ? (
           <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[max-content_1fr]">
             {facts.map(([label, value]) => (
@@ -118,12 +156,12 @@ function ReleaseBans() {
     <Card>
       <div className="p-5 pb-2">
         <h2 className="font-semibold">Spærrede udgivelser</h2>
-        <p className="text-sm text-text-2">Vises ikke i Nuvio for nogen, uanset indexer.</p>
+        <p className="text-sm text-text-2">Vises ikke i Nuvio for nogen, uanset indexer. En spærring fra en fejlrapport gælder kun den titel, rapporten gjaldt.</p>
       </div>
       <ul className="divide-y divide-line" aria-label="Spærrede udgivelser">
         {bans.data.map((ban) => (
           <li key={ban.key} className="flex flex-wrap items-center justify-between gap-3 px-5 py-2 text-sm">
-            <span className="min-w-0"><span className="block break-all font-mono text-xs">{ban.release}</span><span className="text-xs text-text-3">{ban.reason || "Spærret"} · {formatRelative(ban.created_at)}</span></span>
+            <span className="min-w-0"><span className="block break-all font-mono text-xs">{ban.release}</span><span className="text-xs text-text-3">{ban.reason || "Spærret"}{ban.scope ? ` · Kun for ${ban.scope.title || ban.scope.imdb || ban.scope.kind}` : ""} · {formatRelative(ban.created_at)}</span></span>
             <Button variant="ghost" className="h-8 text-xs" busy={lift.isPending && lift.variables === ban.key} onClick={() => lift.mutate(ban.key)} aria-label={`Fjern spærring af ${ban.release}`}><Undo2 aria-hidden className="size-3.5" />Fjern spærring</Button>
           </li>
         ))}
