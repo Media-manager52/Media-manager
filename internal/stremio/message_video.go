@@ -25,7 +25,7 @@ const (
 	concurrentLimitFailure = "concurrent_stream_limit"
 	playbackMessageSeconds = 3
 	messageVideoMaxBytes   = 4 << 20
-	messageVideoTimeout    = 10 * time.Second
+	messageVideoTimeout    = 30 * time.Second
 	messageVideoCacheMax   = 16
 )
 
