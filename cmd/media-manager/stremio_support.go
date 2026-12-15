@@ -8,6 +8,7 @@ import (
 
 	"github.com/media-manager/media-manager/internal/postgres"
 	"github.com/media-manager/media-manager/internal/postgres/streamingstore"
+	"github.com/media-manager/media-manager/internal/settings"
 	"github.com/media-manager/media-manager/internal/stremio"
 )
 
@@ -180,4 +181,13 @@ func (b pgMeasurementInsightsBackend) MeasurementInsights(ctx context.Context) (
 		out.Groups = append(out.Groups, stremio.ReleaseGroupInsight{Name: group.Name, Measured: group.Measured, DanishAudio: group.DanishAudio})
 	}
 	return out, nil
+}
+
+// pgLanePauseBackend reads the owner's paused background lanes from
+// runtime_settings so the addon schedulers skip paused lanes at once and
+// across restarts.
+type pgLanePauseBackend struct{ store *postgres.Store }
+
+func (b pgLanePauseBackend) LanePaused(ctx context.Context, lane string) (bool, error) {
+	return settings.LanePaused(ctx, b.store, lane)
 }

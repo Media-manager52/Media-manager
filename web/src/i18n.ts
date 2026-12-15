@@ -550,6 +550,7 @@ const errorCodes: Record<string, string> = {
   catalog_start_failed: "Byggeriet kunne ikke startes.",
   catalog_unavailable: "Katalogstatus kunne ikke læses.",
   stremio_off: "Tilføjelsen til Stremio og Nuvio kører ikke.",
+  lane_protected: "Backup, beskeder og oprydning af databasen kan aldrig sættes på pause.",
   metadata_unavailable: "Titelsøgning er ikke sat op. Log ind med Plex (eller tilføj TMDB) under Indstillinger → Forbindelser.",
   seerr_unavailable: "Seerr svarer ikke lige nu. Prøv igen om lidt.",
   invalid_configuration: "Biblioteket og kvalitetsprofilen passer ikke sammen, eller et af dem er slået fra.",
@@ -1006,4 +1007,35 @@ export function supportActionStatusTone(status: string): Tone {
   if (status === "failed") return "bad"
   if (status === "undone") return "neutral"
   return "warn"
+}
+
+const backgroundLaneNames: Record<string, string> = {
+  premeasure: "Nattekørsel",
+  explore: "Udforskning af udgaver",
+  catalog_refresh: "Katalogbygning",
+  backup: "Backup",
+  notification: "Beskeder",
+  cleanup: "Oprydning af databasen",
+}
+
+export function backgroundLaneName(id: string): string {
+  return backgroundLaneNames[id] ?? humanize(id)
+}
+
+const backgroundLaneHelpText: Record<string, string> = {
+  premeasure: "Måler og gør titler klar om natten, så de kan afspilles med det samme.",
+  explore: "Prøver også udgaver uden dansk spor i navnet, når der ikke er et oplagt valg.",
+  catalog_refresh: "Bygger kataloget til Stremio og Nuvio hver nat.",
+  backup: "Sikkerhedskopiering kører altid og kan ikke sættes på pause.",
+  notification: "Beskeder kører altid og kan ikke sættes på pause.",
+  cleanup: "Oprydning i databasen kører altid og kan ikke sættes på pause.",
+}
+
+export function backgroundLaneHelp(id: string): string {
+  return backgroundLaneHelpText[id] ?? ""
+}
+
+export function backgroundLaneStatus(lane: { paused: boolean; pausable: boolean }): string {
+  if (!lane.pausable) return "Kører altid"
+  return lane.paused ? "Sat på pause" : "Kører"
 }

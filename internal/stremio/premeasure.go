@@ -248,7 +248,7 @@ func (a *addon) premeasureOneWith(ctx context.Context, film premeasureFilm, forc
 	danishOriginal := strings.EqualFold(film.Language, "da")
 	tried := map[string]bool{}
 	rejected := 0
-	explored := false
+	explored, explorePaused := false, false
 	for {
 		if ctx.Err() != nil {
 			result.Outcome, result.Reason = premeasureMissing, "Natjobbet blev afbrudt"
@@ -276,12 +276,20 @@ func (a *addon) premeasureOneWith(ctx context.Context, film premeasureFilm, forc
 			// that most often have it anyway, within tonight's budget.
 			// Exploring is the most speculative background measurement, so it
 			// waits for the Playback Shield before spending any budget.
-			if !a.waitForPlaybackShield(ctx, time.Time{}) {
-				result.Outcome, result.Reason = premeasureMissing, "Natjobbet blev afbrudt"
-				return result
-			}
-			if candidate, found := u.pickExploreCandidate(t, entries, tried); found && u.takeExplore() {
-				next, ok, explored = candidate, true, true
+			if a.lanePaused(ctx, LaneExplore) {
+				explorePaused = true
+				logf("premeasure: udforskning er sat på pause; måler ikke %s", film.Name)
+			} else {
+				if !a.waitForPlaybackShield(ctx, time.Time{}) {
+					result.Outcome, result.Reason = premeasureMissing, "Natjobbet blev afbrudt"
+					return result
+				}
+				if a.lanePaused(ctx, LaneExplore) {
+					explorePaused = true
+					logf("premeasure: udforskning er sat på pause; måler ikke %s", film.Name)
+				} else if candidate, found := u.pickExploreCandidate(t, entries, tried); found && u.takeExplore() {
+					next, ok, explored = candidate, true, true
+				}
 			}
 		}
 		if !ok && u.pickCandidate(t, entries, tried, danishOriginal, false) {
@@ -292,7 +300,12 @@ func (a *addon) premeasureOneWith(ctx context.Context, film premeasureFilm, forc
 			return result
 		}
 		if !ok {
-			result.Outcome, result.Reason = premeasureMissing, premeasureMissingReason(entries, result.Attempts, u.readyUnmeasured(t, entries, danishOriginal))
+			result.Outcome = premeasureMissing
+			if explorePaused {
+				result.Reason = "Udforskning er sat på pause"
+			} else {
+				result.Reason = premeasureMissingReason(entries, result.Attempts, u.readyUnmeasured(t, entries, danishOriginal))
+			}
 			if result.Limited {
 				result.Reason += " (en indexer svarede ikke, var langsom eller havde nået sin grænse, eller en klargøring fejlede; prøves igen i morgen)"
 			}

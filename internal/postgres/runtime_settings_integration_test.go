@@ -36,3 +36,38 @@ func TestRuntimeSettingsRoundTrip(t *testing.T) {
 		t.Fatal("invalid key accepted")
 	}
 }
+
+// TestBackgroundLanePauseFlagRoundTripsThroughRuntimeSettings proves the
+// per-lane pause flag survives a write and read through runtime_settings.
+func TestBackgroundLanePauseFlagRoundTripsThroughRuntimeSettings(t *testing.T) {
+	databaseURL := os.Getenv("MEDIA_MANAGER_TEST_DATABASE_URL")
+	if databaseURL == "" {
+		t.Skip("MEDIA_MANAGER_TEST_DATABASE_URL is not set")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	store := subtitleIntegrationStore(t, ctx, databaseURL)
+	defer store.Close()
+
+	type lanes struct {
+		Paused map[string]bool `json:"paused"`
+	}
+	want := lanes{Paused: map[string]bool{"premeasure": true, "explore": false, "catalog_refresh": true}}
+	if err := store.SetRuntimeSetting(ctx, "background_lanes", want, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	var got lanes
+	if found, err := store.RuntimeSetting(ctx, "background_lanes", &got); err != nil || !found ||
+		!got.Paused["premeasure"] || got.Paused["explore"] || !got.Paused["catalog_refresh"] {
+		t.Fatalf("lane flag round-trip found=%v err=%v got=%+v", found, err, got)
+	}
+	want.Paused["premeasure"] = false
+	if err := store.SetRuntimeSetting(ctx, "background_lanes", want, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	got = lanes{}
+	if found, err := store.RuntimeSetting(ctx, "background_lanes", &got); err != nil || !found ||
+		got.Paused["premeasure"] || !got.Paused["catalog_refresh"] {
+		t.Fatalf("lane flag update found=%v err=%v got=%+v", found, err, got)
+	}
+}

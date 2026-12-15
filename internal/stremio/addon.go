@@ -83,6 +83,8 @@ type addon struct {
 	premeasureGate sync.Mutex
 	// clock drives the night scheduler; nil uses the system clock.
 	clock scheduleTimerClock
+	// lanes reports which background lanes the owner paused; nil means none.
+	lanes LanePauseBackend
 }
 
 type streamCacheEntry struct {

@@ -171,6 +171,14 @@ func (a *addon) runCatalogRefresh(ctx context.Context, secrets Secrets) {
 		if !sleepContext(ctx, wait) {
 			return
 		}
+		if a.lanePaused(ctx, LaneCatalogRefresh) {
+			logf("catalog refresh: katalogbygningen er sat på pause; springer kørslen over")
+			wait = time.Until(nextPremeasure(time.Now(), at))
+			if wait <= 0 {
+				wait = catalogRetry
+			}
+			continue
+		}
 		if a.refreshScheduledCatalog(ctx, script, secrets, due) {
 			tried = time.Now()
 		} else if ctx.Err() != nil {
@@ -184,7 +192,18 @@ func (a *addon) runCatalogRefresh(ctx context.Context, secrets Secrets) {
 // Shield allows background work. due is checked again after waiting because
 // an owner-requested build may have finished meanwhile.
 func (a *addon) refreshScheduledCatalog(ctx context.Context, script string, secrets Secrets, due func() bool) bool {
-	if !a.waitForPlaybackShield(ctx, time.Time{}) || !due() {
+	if a.lanePaused(ctx, LaneCatalogRefresh) {
+		logf("catalog refresh: katalogbygningen er sat på pause; springer kørslen over")
+		return false
+	}
+	if !a.waitForPlaybackShield(ctx, time.Time{}) {
+		return false
+	}
+	if a.lanePaused(ctx, LaneCatalogRefresh) {
+		logf("catalog refresh: katalogbygningen er sat på pause; springer kørslen over")
+		return false
+	}
+	if !due() {
 		return false
 	}
 	a.refreshCatalog(ctx, script, secrets)

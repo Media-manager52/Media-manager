@@ -285,6 +285,8 @@ type Options struct {
 	// MeasurementInsightsBackend reads measured upload statistics from
 	// PostgreSQL when configured; when nil, exploring keeps its name-hint order.
 	MeasurementInsightsBackend MeasurementInsightsBackend
+	// LanePauseBackend reports which background lanes the owner paused.
+	LanePauseBackend LanePauseBackend
 }
 
 // Secrets read Media Manager's current provider keys, from its environment
@@ -537,6 +539,7 @@ func NewServer(ctx context.Context, options Options) (*Server, error) {
 		if profile != nil {
 			profile.watchlist = options.WatchlistBackend
 			profile.insights = options.MeasurementInsightsBackend
+			profile.lanes = options.LanePauseBackend
 		}
 	}
 	tracker, err := newPlaybackTrackerWithBackend(ctx, dataPath("playback-history.json"), options.PlaybackBackend)

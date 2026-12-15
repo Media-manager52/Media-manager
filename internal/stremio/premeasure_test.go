@@ -18,15 +18,16 @@ import (
 // preparation that registers the upload with "AltMount" (a file under root)
 // and the measurement that follows it.
 type premeasureMM struct {
-	mu       sync.Mutex
-	root     string
-	releases []usenetRelease
-	audio    map[string][]string // release id -> audio of its file, once prepared
-	failing  map[string]bool
-	measured map[string]string // release id -> prepared path
-	prepares []string
-	files    []map[string]any // library files of the film
-	budgets  []indexerBudget
+	mu        sync.Mutex
+	root      string
+	releases  []usenetRelease
+	audio     map[string][]string // release id -> audio of its file, once prepared
+	failing   map[string]bool
+	measured  map[string]string // release id -> prepared path
+	prepares  []string
+	files     []map[string]any // library files of the film
+	budgets   []indexerBudget
+	onPrepare func(id string) // test hook after a prepare request
 }
 
 func (m *premeasureMM) handler(t *testing.T) http.Handler {
@@ -63,6 +64,9 @@ func (m *premeasureMM) handler(t *testing.T) http.Handler {
 		case r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/api/v1/streaming/releases/"):
 			id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api/v1/streaming/releases/"), "/prepare")
 			m.prepares = append(m.prepares, id)
+			if m.onPrepare != nil {
+				m.onPrepare(id)
+			}
 			if m.failing[id] {
 				w.WriteHeader(http.StatusUnprocessableEntity)
 				return

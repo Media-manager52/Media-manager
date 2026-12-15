@@ -196,7 +196,11 @@ func (a *addon) runPremeasure(ctx context.Context) {
 		}
 		next := nextPremeasure(a.scheduleNow(), at)
 		if runNow {
-			a.premeasurePass(ctx, next)
+			if a.lanePaused(ctx, LanePremeasure) {
+				logf("premeasure: nattekørslen er sat på pause; springer kørslen over")
+			} else {
+				a.premeasurePass(ctx, next)
+			}
 		}
 		timer := a.premeasureNewTimer(next.Sub(a.scheduleNow()))
 		select {
@@ -447,6 +451,10 @@ func coveredOutcome(outcome string) bool {
 func (a *addon) premeasurePass(ctx context.Context, until time.Time) {
 	a.premeasureGate.Lock()
 	defer a.premeasureGate.Unlock()
+	if a.lanePaused(ctx, LanePremeasure) {
+		logf("premeasure: nattekørslen er sat på pause; springer kørslen over")
+		return
+	}
 	u := a.usenet
 	u.exploreLeft.Store(premeasureExplorePerRun)
 	u.exploreGroups = a.loadExploreGroups(ctx)
@@ -476,6 +484,10 @@ func (a *addon) premeasurePass(ctx context.Context, until time.Time) {
 	save := func(final bool) {
 		saving.Lock()
 		defer saving.Unlock()
+		interruptedReason := "Kørslen blev afbrudt, før filmen kom til"
+		if final && a.lanePaused(ctx, LanePremeasure) {
+			interruptedReason = "Nattekørslen er sat på pause"
+		}
 		mu.Lock()
 		snapshot := report
 		snapshot.Films = nil
@@ -485,7 +497,7 @@ func (a *addon) premeasurePass(ctx context.Context, until time.Time) {
 					continue
 				}
 				result = premeasureResultFor(films[i])
-				result.Outcome, result.Reason = premeasureMissing, "Kørslen blev afbrudt, før filmen kom til"
+				result.Outcome, result.Reason = premeasureMissing, interruptedReason
 			}
 			snapshot.Films = append(snapshot.Films, result)
 		}
@@ -539,8 +551,18 @@ func (a *addon) premeasureRun(ctx context.Context, films []premeasureFilm, index
 	var wg sync.WaitGroup
 	var active atomic.Int32
 	freed := make(chan struct{}, 1)
+	paused := func() bool {
+		if !a.lanePaused(ctx, LanePremeasure) {
+			return false
+		}
+		logf("premeasure: nattekørslen er sat på pause; stopper efter den igangværende film")
+		return true
+	}
 	for _, i := range indexes {
 		if ctx.Err() != nil || !until.IsZero() && a.scheduleNow().After(until) {
+			break
+		}
+		if paused() {
 			break
 		}
 		if earlier, ok := a.usenet.premeasureShortcut(films[i], a.scheduleNow()); ok {
@@ -556,6 +578,9 @@ func (a *addon) premeasureRun(ctx context.Context, films []premeasureFilm, index
 		if !a.waitForPlaybackShield(ctx, until) {
 			break
 		}
+		if paused() {
+			break
+		}
 		for int(active.Load()) >= premeasureParallelNow(a.scheduleNow()) {
 			select {
 			case <-ctx.Done():
@@ -564,6 +589,9 @@ func (a *addon) premeasureRun(ctx context.Context, films []premeasureFilm, index
 			case <-freed:
 			case <-time.After(premeasureSlotPoll):
 			}
+		}
+		if paused() {
+			break
 		}
 		if !until.IsZero() && a.scheduleNow().After(until) {
 			break

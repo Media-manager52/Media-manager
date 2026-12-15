@@ -12,6 +12,7 @@ import (
 	"github.com/media-manager/media-manager/internal/postgres"
 	"github.com/media-manager/media-manager/internal/quicksetup"
 	"github.com/media-manager/media-manager/internal/releases"
+	"github.com/media-manager/media-manager/internal/settings"
 	"github.com/media-manager/media-manager/internal/stremio"
 )
 
@@ -190,6 +191,8 @@ func (server *Server) apiOperations() []apiOperation {
 		{Method: "GET", Path: "/api/v1/system/queue", Handler: s.systemQueue, Auth: owner, Effect: effectRead, Tag: "system", Summary: "Background queue: due, scheduled, leased and retrying events per type, plus recent throughput", Description: "background_tasks_enabled reports whether this API runs its queue worker. A disabled worker retains queued events.", Response: queueResponse{}},
 		{Method: "GET", Path: "/api/v1/indexers", Handler: s.listIndexerUsage, Auth: owner, Effect: effectRead, Tag: "system", Summary: "Every indexer's effective budget, rolling-window usage, remaining requests, pacing and 24h search outcomes", Description: "new_uploads is the state of the newest-uploads reader: when the indexer's list was last read, when it is read next, the last outcome (ok, deferred or a failure code) and how many uploads matched a waiting title in the last 24 hours. It is absent until the list has been read once.", Response: []postgres.IndexerUsage{}},
 		{Method: "GET", Path: "/api/v1/system/tasks", Handler: s.listTasks, Auth: owner, Effect: effectRead, Tag: "system", Summary: "Background tasks"},
+		{Method: "GET", Path: "/api/v1/system/lanes", Handler: s.listBackgroundLanes, Auth: owner, Effect: effectRead, Tag: "system", Summary: "Background lanes the owner can pause", Response: []settings.Lane{}, Description: "The night premeasure, explore measuring and catalog refresh lanes can be paused and resumed. Backup, notification and DB cleanup are listed as not pausable and can never be paused."},
+		{Method: "PATCH", Path: "/api/v1/system/lanes/{lane}", Handler: s.setBackgroundLane, Auth: owner, Effect: effectWrite, Tag: "system", Summary: "Pause or resume one background lane", Body: lanePauseInput{}, Required: []string{"paused"}, Response: settings.Lane{}, Description: "paused=true pauses the lane; a running lane finishes its current item before pausing. paused=false resumes it; resuming does not start an immediate extra run. 409 lane_protected for backup, notification and cleanup, which can never be paused; 404 not_found for an unknown lane."},
 		{Method: "GET", Path: "/api/v1/system/info", Handler: s.systemInfo, Auth: owner, Effect: effectRead, Tag: "system", Summary: "Version, commit and schema"},
 		{Method: "GET", Path: "/api/v1/backups", Handler: s.listBackups, Auth: owner, Effect: effectRead, Tag: "system", Summary: "Encrypted in-app backups"},
 		{Method: "POST", Path: "/api/v1/backups", Handler: s.createBackup, Auth: owner, Effect: effectWrite, Tag: "system", Summary: "Queue an encrypted backup with isolated restore verification"},

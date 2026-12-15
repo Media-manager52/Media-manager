@@ -1335,6 +1335,14 @@
         },
         "type": "object"
       },
+      "LanePauseInput": {
+        "properties": {
+          "paused": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "MediaTitleGuessInput": {
         "properties": {
           "title": {
@@ -3910,6 +3918,20 @@
           },
           "query_limit": {
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "Settings_Lane": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "pausable": {
+            "type": "boolean"
+          },
+          "paused": {
+            "type": "boolean"
           }
         },
         "type": "object"
@@ -13351,6 +13373,128 @@
         ],
         "x-mm-auth": "owner",
         "x-mm-effect": "read"
+      }
+    },
+    "/api/v1/system/lanes": {
+      "get": {
+        "description": "The night premeasure, explore measuring and catalog refresh lanes can be paused and resumed. Backup, notification and DB cleanup are listed as not pausable and can never be paused.\n\nNo state change and no provider contact. Always safe.",
+        "operationId": "listBackgroundLanes",
+        "responses": {
+          "2XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "items": {
+                            "$ref": "#/components/schemas/Settings_Lane"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success. 202 means the work was queued; 204 means an idempotent no-op."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error with a stable code."
+          }
+        },
+        "summary": "Background lanes the owner can pause",
+        "tags": [
+          "system"
+        ],
+        "x-mm-auth": "owner",
+        "x-mm-effect": "read"
+      }
+    },
+    "/api/v1/system/lanes/{lane}": {
+      "patch": {
+        "description": "paused=true pauses the lane; a running lane finishes its current item before pausing. paused=false resumes it; resuming does not start an immediate extra run. 409 lane_protected for backup, notification and cleanup, which can never be paused; 404 not_found for an unknown lane.\n\nChanges Media Manager state or queues local work. Audited.",
+        "operationId": "setBackgroundLane",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "lane",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/LanePauseInput"
+                  }
+                ],
+                "required": [
+                  "paused"
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "2XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Settings_Lane"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success. 202 means the work was queued; 204 means an idempotent no-op."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error with a stable code."
+          }
+        },
+        "summary": "Pause or resume one background lane",
+        "tags": [
+          "system"
+        ],
+        "x-mm-auth": "owner",
+        "x-mm-effect": "write"
       }
     },
     "/api/v1/system/logs": {

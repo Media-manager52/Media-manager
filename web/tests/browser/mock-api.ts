@@ -332,6 +332,14 @@ export async function mockApi(page: Page, options: { shortTitles?: boolean; supp
   const supportTickets = (options.supportTickets ?? []).map((ticket) => ({ ...ticket, actions: ticket.actions?.map((action) => ({ ...action })) }))
   let releaseBans = (options.releaseBans ?? []).map((ban) => ({ ...ban }))
   const stremioViewers = (options.stremioViewers ?? []).map((viewer) => ({ ...viewer }))
+  const backgroundLanes = [
+    { id: "premeasure", pausable: true, paused: false },
+    { id: "explore", pausable: true, paused: false },
+    { id: "catalog_refresh", pausable: true, paused: false },
+    { id: "backup", pausable: false, paused: false },
+    { id: "notification", pausable: false, paused: false },
+    { id: "cleanup", pausable: false, paused: false },
+  ]
   await page.route("**/api/**", async (route) => {
     const request: Request = route.request()
     const url = new URL(request.url())
@@ -356,9 +364,20 @@ export async function mockApi(page: Page, options: { shortTitles?: boolean; supp
     if (request.method() === "GET" && url.pathname === "/api/v1/settings/stremio/viewers") {
       return route.fulfill({ json: { data: stremioViewers } })
     }
+    if (request.method() === "GET" && url.pathname === "/api/v1/system/lanes") {
+      return route.fulfill({ json: { data: backgroundLanes } })
+    }
     if (request.method() !== "GET") {
       const body = request.postData() ? JSON.parse(request.postData()!) : null
       writes.push({ method: request.method(), path: url.pathname, body })
+      const backgroundLane = url.pathname.match(/^\/api\/v1\/system\/lanes\/([^/]+)$/)
+      if (backgroundLane && request.method() === "PATCH") {
+        const lane = backgroundLanes.find((item) => item.id === decodeURIComponent(backgroundLane[1] ?? ""))
+        if (!lane) return route.fulfill({ status: 404, json: { error: { code: "not_found", message: "unknown background lane" } } })
+        if (!lane.pausable) return route.fulfill({ status: 409, json: { error: { code: "lane_protected", message: "backup, notification and cleanup lanes can never be paused" } } })
+        lane.paused = Boolean((body as { paused?: boolean } | null)?.paused)
+        return route.fulfill({ json: { data: lane } })
+      }
       if (url.pathname === "/api/v1/system/streaming/premeasure" && request.method() === "POST") {
         const payload = (body ?? {}) as { imdb?: string; kind?: "movie" | "series"; season?: number; episode?: number }
         return route.fulfill({ json: { data: {

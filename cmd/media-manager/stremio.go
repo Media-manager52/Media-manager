@@ -83,6 +83,7 @@ type stremioBackends struct {
 	Insights        stremio.MeasurementInsightsBackend
 	Sharing         stremio.SharingBackend
 	LimitRefusals   stremio.StreamLimitRefusalBackend
+	Lanes           stremio.LanePauseBackend
 }
 
 // startStremioAddon runs the built-in addon on its own listener when
@@ -114,6 +115,7 @@ func startStremioAddon(ctx context.Context, api http.Handler, ownerToken, player
 		LibraryBackend:             backends.Library,
 		MeasurementInsightsBackend: backends.Insights,
 		SharingBackend:             backends.Sharing,
+		LanePauseBackend:           backends.Lanes,
 	})
 	if err != nil {
 		return nil, func() {}, err

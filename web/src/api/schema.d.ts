@@ -2816,6 +2816,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/lanes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Background lanes the owner can pause
+         * @description The night premeasure, explore measuring and catalog refresh lanes can be paused and resumed. Backup, notification and DB cleanup are listed as not pausable and can never be paused.
+         *
+         *     No state change and no provider contact. Always safe.
+         */
+        get: operations["listBackgroundLanes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/lanes/{lane}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Pause or resume one background lane
+         * @description paused=true pauses the lane; a running lane finishes its current item before pausing. paused=false resumes it; resuming does not start an immediate extra run. 409 lane_protected for backup, notification and cleanup, which can never be paused; 404 not_found for an unknown lane.
+         *
+         *     Changes Media Manager state or queues local work. Audited.
+         */
+        patch: operations["setBackgroundLane"];
+        trace?: never;
+    };
     "/api/v1/system/logs": {
         parameters: {
             query?: never;
@@ -4026,6 +4070,9 @@ export interface components {
             adopted_replacement_confirmation?: string;
             confirmation?: string;
         };
+        LanePauseInput: {
+            paused?: boolean;
+        };
         MediaTitleGuessInput: {
             title?: string;
             year?: number;
@@ -4944,6 +4991,11 @@ export interface components {
         SetOldBoysBudgetInput: {
             grab_limit?: number;
             query_limit?: number;
+        };
+        Settings_Lane: {
+            id?: string;
+            pausable?: boolean;
+            paused?: boolean;
         };
         SetupStatus: {
             complete?: boolean;
@@ -10489,6 +10541,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope"];
+                };
+            };
+            /** @description Error with a stable code. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listBackgroundLanes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. 202 means the work was queued; 204 means an idempotent no-op. */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"] & {
+                        data?: components["schemas"]["Settings_Lane"][];
+                    };
+                };
+            };
+            /** @description Error with a stable code. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    setBackgroundLane: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lane: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": WithRequired<components["schemas"]["LanePauseInput"], "paused">;
+            };
+        };
+        responses: {
+            /** @description Success. 202 means the work was queued; 204 means an idempotent no-op. */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"] & {
+                        data?: components["schemas"]["Settings_Lane"];
+                    };
                 };
             };
             /** @description Error with a stable code. */
