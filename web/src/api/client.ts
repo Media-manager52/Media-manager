@@ -567,6 +567,11 @@ export type APIHost = {
 export const loadHost = (signal?: AbortSignal) => requestJSON<APIHost>("/api/v1/system/host", { signal })
 
 export type CatalogLint = { errors: string[]; warnings: string[]; rows: number }
+export type CatalogLintRow = { id: string; name: string; library: string }
+export type CatalogLintWarning = {
+  code: string; rows: CatalogLintRow[]; count?: number; limit?: number; percent?: number; age_limit?: number; titles?: string[]
+}
+export type CatalogLintReport = { errors: string[]; warnings: CatalogLintWarning[]; rows: number }
 export type CatalogStudio = { profile: string; config: CatalogConfigDoc; follows_builtin: boolean; versions: Array<{ id: string; note: string; created_at: string }> }
 export type CatalogConfigRow = { id?: string; name: string; enabled?: boolean; home?: boolean; [key: string]: unknown }
 export type CatalogConfigLibrary = { id: string; name: string; type: "movie" | "series"; teen?: boolean; rows: CatalogConfigRow[]; [key: string]: unknown }
@@ -574,6 +579,8 @@ export type CatalogConfigDoc = { libraries: CatalogConfigLibrary[]; [key: string
 export const loadCatalogStudio = (profile: string, signal?: AbortSignal) => requestJSON<CatalogStudio>(`/api/v1/system/catalogs/${profile}/config`, { signal })
 export const checkCatalogStudio = (profile: string, config: CatalogConfigDoc) =>
   requestJSON<{ lint: CatalogLint }>(`/api/v1/system/catalogs/${profile}/config/check`, { method: "POST", body: JSON.stringify({ config }) })
+export const lintCatalogStudio = (profile: string, config: CatalogConfigDoc) =>
+  requestJSON<{ lint: CatalogLintReport }>(`/api/v1/system/catalogs/${profile}/lint`, { method: "POST", body: JSON.stringify({ config }) })
 export const saveCatalogStudio = (profile: string, config: CatalogConfigDoc, note: string) =>
   requestJSON<{ lint: CatalogLint }>(`/api/v1/system/catalogs/${profile}/config`, { method: "PUT", body: JSON.stringify({ config, note }) })
 export const restoreBuiltinCatalog = (profile: string) => requestJSON<{ lint: CatalogLint }>(`/api/v1/system/catalogs/${profile}/config/builtin`, { method: "POST" })

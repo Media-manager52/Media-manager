@@ -34,6 +34,10 @@ type catalogSaveResult struct {
 	Lint stremio.CatalogLint `json:"lint"`
 }
 
+type catalogLintResult struct {
+	Lint stremio.CatalogLintReport `json:"lint"`
+}
+
 const maxCatalogConfigBytes = 2 << 20
 
 func catalogErrorStatus(w http.ResponseWriter, err error) bool {
@@ -85,6 +89,25 @@ func (s *Server) checkCatalogConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, dataEnvelope{Data: catalogSaveResult{Lint: lint}})
+}
+
+// lintCatalogConfig runs the advisory catalog linter against the proposed
+// settings. Warnings never block saving; errors are reported for the UI to
+// show before anything is written.
+func (s *Server) lintCatalogConfig(w http.ResponseWriter, r *http.Request) {
+	if !s.requireStremio(w) {
+		return
+	}
+	var input catalogConfigInput
+	if err := decodeJSON(r, &input, maxCatalogConfigBytes); err != nil || len(input.Config) == 0 {
+		writeError(w, http.StatusBadRequest, "invalid_json", "request body must be {\"config\": {...}}")
+		return
+	}
+	lint, err := s.stremio.LintCatalogConfig(r.PathValue("profile"), input.Config)
+	if catalogErrorStatus(w, err) {
+		return
+	}
+	writeJSON(w, http.StatusOK, dataEnvelope{Data: catalogLintResult{Lint: lint}})
 }
 
 // saveCatalog saves raw as the profile's settings, keeping the old ones as a

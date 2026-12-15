@@ -33,6 +33,10 @@ type catalogSnapshotItem struct {
 	Description string   `json:"description"`
 	// Language is the original language (ISO 639-1), when the snapshot has it.
 	Language string `json:"language,omitempty"`
+	// Age is the youngest age the title is rated for. It is nil when the
+	// snapshot predates the age field or the title has no rating; the catalog
+	// linter uses it to flag kids rows above their age limit.
+	Age *int `json:"age,omitempty"`
 }
 
 func loadCatalogSnapshot(path string) (*catalogSnapshot, error) {

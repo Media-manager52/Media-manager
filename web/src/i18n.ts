@@ -3,6 +3,7 @@
  * the only place they become words, so a new code shows up here or falls back
  * to a readable form of the code itself — never to a guess.
  */
+import type { CatalogLintRow, CatalogLintWarning } from "@/api/client"
 import type { Tone } from "@/lib/tone"
 
 export const streamDevices = { "": "Automatisk", "4k": "4K-tv", hd: "HD-tv", mobile: "Mobil" }
@@ -618,6 +619,54 @@ const catalogLabels: Record<string, string> = {
   unchanged: "Gennemført · samme indhold", held: "Tilbageholdt · for mange rækker eller titler forsvandt", failed: "Byggeriet mislykkedes",
 }
 export const catalogLabel = (code: string) => catalogLabels[code] ?? humanize(code)
+
+/** "Ingen advarsler", "1 advarsel" or "3 advarsler" for Katalogstudie. */
+export function catalogLintSummary(count: number): string {
+  if (count <= 0) return "Ingen advarsler"
+  return count === 1 ? "1 advarsel" : `${count} advarsler`
+}
+
+export function catalogLintRowLabel(row: CatalogLintRow): string {
+  const name = row.name.trim()
+  const library = row.library.trim()
+  return library && !name.startsWith(`${library} · `) ? `${library} · ${name}` : name
+}
+
+function quoted(values: string[]): string {
+  return values.map((value) => `"${value}"`).join(", ")
+}
+
+/** Plain-Danish explanation of one catalog linter warning. */
+export function catalogLintWarningText(warning: CatalogLintWarning): string {
+  const labels = warning.rows.map(catalogLintRowLabel)
+  const titles = warning.titles?.filter(Boolean) ?? []
+  const sample = titles.length > 0 ? ` (fx ${quoted(titles)})` : ""
+  const count = warning.count ?? 0
+  const plural = count === 1 ? "titel" : "titler"
+  switch (warning.code) {
+    case "catalog_rows_overlap":
+      return `Rækkerne ${labels.map((label) => `"${label}"`).join(" og ")} viser næsten de samme titler (${warning.percent ?? 0} % af titlerne går igen).`
+    case "catalog_row_empty":
+      return `Rækken "${labels[0] ?? ""}" er tom og viser ingen titler endnu.`
+    case "catalog_row_too_few":
+      return `Rækken "${labels[0] ?? ""}" viser kun ${count} ${plural} (færre end ${warning.limit ?? 5}).`
+    case "catalog_row_duplicate_name": {
+      const library = warning.rows[0]?.library.trim() ?? ""
+      const names = [...new Set(warning.rows.map((row) => row.name.trim()))]
+      const total = warning.count ?? warning.rows.length
+      if (names.length === 1) return `Biblioteket "${library}" har ${total} rækker med samme navn: "${names[0]}".`
+      return `Biblioteket "${library}" har rækker med samme navn: ${quoted(names)}.`
+    }
+    case "catalog_kids_talk_soap":
+      return `Rækken "${labels[0] ?? ""}" indeholder ${count} ${plural}, der er talkshow eller sæbeopera${sample}.`
+    case "catalog_kids_age_above_limit":
+      return `Rækken "${labels[0] ?? ""}" indeholder ${count} ${plural} over aldersgrænsen på ${warning.age_limit ?? 0} år${sample}.`
+    case "catalog_snapshot_missing":
+      return "Kataloget er ikke bygget endnu, så rækkerne kan ikke tjekkes for titler, overlap og alder."
+    default:
+      return humanize(warning.code)
+  }
+}
 
 const notificationDeliveryStates: Record<string, string> = {
   pending: "Afventer",

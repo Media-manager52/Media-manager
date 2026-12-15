@@ -662,6 +662,14 @@
         },
         "type": "object"
       },
+      "CatalogLintResult": {
+        "properties": {
+          "lint": {
+            "$ref": "#/components/schemas/Stremio_CatalogLintReport"
+          }
+        },
+        "type": "object"
+      },
       "CatalogSaveResult": {
         "properties": {
           "lint": {
@@ -3710,6 +3718,72 @@
             "type": "integer"
           },
           "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "Stremio_CatalogLintReport": {
+        "properties": {
+          "errors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "rows": {
+            "type": "integer"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/Stremio_CatalogLintWarning"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "Stremio_CatalogLintRow": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "library": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Stremio_CatalogLintWarning": {
+        "properties": {
+          "age_limit": {
+            "type": "integer"
+          },
+          "code": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "percent": {
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/Stremio_CatalogLintRow"
+            },
+            "type": "array"
+          },
+          "titles": {
             "items": {
               "type": "string"
             },
@@ -11832,7 +11906,7 @@
     },
     "/api/v1/system/catalogs/{profile}/config/check": {
       "post": {
-        "description": "Errors block saving (invalid JSON, missing names, duplicate ids, bad types); warnings point at rows that were empty or mostly the same titles at the last build.\n\nNo state change and no provider contact. Always safe.",
+        "description": "Errors block saving (invalid JSON, missing names, duplicate ids, bad types); warnings cover empty or small rows, heavy overlap, duplicate row names and kids content at the last build. POST …/lint returns the same findings with the affected rows.\n\nNo state change and no provider contact. Always safe.",
         "operationId": "checkCatalogConfig",
         "parameters": [
           {
@@ -11889,6 +11963,72 @@
           }
         },
         "summary": "Check catalog settings without saving them",
+        "tags": [
+          "system"
+        ],
+        "x-mm-auth": "owner",
+        "x-mm-effect": "read"
+      }
+    },
+    "/api/v1/system/catalogs/{profile}/lint": {
+      "post": {
+        "description": "Advisory warnings with the affected rows: rows that share more than 60 % of their titles, rows that are empty or show fewer than 5 titles, duplicate row names, talk shows or soap operas in kids rows, and kids titles above the age limit. Warnings never block saving; errors do.\n\nNo state change and no provider contact. Always safe.",
+        "operationId": "lintCatalogConfig",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "profile",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogConfigInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "2XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/CatalogLintResult"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success. 202 means the work was queued; 204 means an idempotent no-op."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error with a stable code."
+          }
+        },
+        "summary": "Lint catalog settings before saving them",
         "tags": [
           "system"
         ],

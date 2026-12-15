@@ -1,7 +1,7 @@
 import { ApiError } from "@/api/client"
 import { describe, expect, it } from "vitest"
 
-import { actionLabel, activityActorLabel, activityLabel, attentionLabel, componentOutcomeLabel, errorMessage, humanize, notificationDeliveryLabel, notificationDeliveryTone, queueEventLabel, releaseBlockScopeLabel, repairReasonLabel, stateLabel, stateTone, translateDetail, workflowDisplayState } from "@/i18n"
+import { actionLabel, activityActorLabel, activityLabel, attentionLabel, catalogLintRowLabel, catalogLintSummary, catalogLintWarningText, componentOutcomeLabel, errorMessage, humanize, notificationDeliveryLabel, notificationDeliveryTone, queueEventLabel, releaseBlockScopeLabel, repairReasonLabel, stateLabel, stateTone, translateDetail, workflowDisplayState } from "@/i18n"
 
 describe("labels", () => {
   it("translates known workflow states and keeps unknown codes readable", () => {
@@ -135,5 +135,33 @@ describe("the texts a full walk of the site found in English", () => {
     expect(activityLabel("subtitle.output_reverification_failed")).toBe("Sprogkontrol fejlede")
     expect(activityLabel("release.unblocked")).toBe("Blokering fjernet")
     expect(activityLabel("workflow.published_release_rejected")).toBe("Udgivelse kasseret")
+  })
+})
+
+describe("catalog linter wording", () => {
+  const row = (id: string, name: string, library = "Film") => ({ id, name, library })
+
+  it("summarises the warning count in Danish", () => {
+    expect(catalogLintSummary(0)).toBe("Ingen advarsler")
+    expect(catalogLintSummary(1)).toBe("1 advarsel")
+    expect(catalogLintSummary(3)).toBe("3 advarsler")
+  })
+
+  it("names the affected rows in plain Danish", () => {
+    expect(catalogLintRowLabel(row("a", "Populære"))).toBe("Film · Populære")
+    expect(catalogLintRowLabel(row("a", "Film · Populære"))).toBe("Film · Populære")
+    expect(catalogLintWarningText({ code: "catalog_rows_overlap", rows: [row("a", "Populære"), row("b", "Nye")], percent: 75 }))
+      .toBe('Rækkerne "Film · Populære" og "Film · Nye" viser næsten de samme titler (75 % af titlerne går igen).')
+    expect(catalogLintWarningText({ code: "catalog_row_empty", rows: [row("a", "Tom")] }))
+      .toBe('Rækken "Film · Tom" er tom og viser ingen titler endnu.')
+    expect(catalogLintWarningText({ code: "catalog_row_too_few", rows: [row("a", "Kort")], count: 3, limit: 5 }))
+      .toBe('Rækken "Film · Kort" viser kun 3 titler (færre end 5).')
+    expect(catalogLintWarningText({ code: "catalog_row_duplicate_name", rows: [row("a", "Populære"), row("b", "Populære")], count: 2 }))
+      .toBe('Biblioteket "Film" har 2 rækker med samme navn: "Populære".')
+    expect(catalogLintWarningText({ code: "catalog_kids_talk_soap", rows: [row("a", "Populære", "Børnefilm")], count: 1, titles: ["The Tonight Show"] }))
+      .toBe('Rækken "Børnefilm · Populære" indeholder 1 titel, der er talkshow eller sæbeopera (fx "The Tonight Show").')
+    expect(catalogLintWarningText({ code: "catalog_kids_age_above_limit", rows: [row("a", "Populære", "Børnefilm")], count: 2, age_limit: 7, titles: ["Otte", "Ti"] }))
+      .toBe('Rækken "Børnefilm · Populære" indeholder 2 titler over aldersgrænsen på 7 år (fx "Otte", "Ti").')
+    expect(catalogLintWarningText({ code: "something_new", rows: [] })).toBe("Something new")
   })
 })

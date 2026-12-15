@@ -51,6 +51,7 @@ type StremioControl interface {
 	CatalogConfig(profile string) (stremio.CatalogConfig, error)
 	BuiltinCatalogConfig(profile string) ([]byte, error)
 	CheckCatalogConfig(profile string, raw []byte) (stremio.CatalogLint, error)
+	LintCatalogConfig(profile string, raw []byte) (stremio.CatalogLintReport, error)
 	SaveCatalogConfig(profile string, raw []byte, audit func(previous []byte) error) (stremio.CatalogLint, error)
 	Playback(liveOnly bool) (live, history []stremio.PlaybackSession)
 	PlaybackShield() stremio.PlaybackShieldStatus
