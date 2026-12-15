@@ -345,7 +345,10 @@ func TestPortalShowsDinUgeBox(t *testing.T) {
 }
 
 func TestPortalHistoryShowsTenOwnPlaysFiveCollapsedWithProgressAndReport(t *testing.T) {
-	now := time.Now()
+	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+	previous := portalNow
+	portalNow = func() time.Time { return now }
+	defer func() { portalNow = previous }()
 	viewers := newViewerStore(filepath.Join(t.TempDir(), "viewers.json"))
 	liv, err := viewers.add("Liv", "kids", nil)
 	if err != nil {

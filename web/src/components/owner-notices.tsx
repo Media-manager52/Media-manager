@@ -1,10 +1,10 @@
 import { useQuery } from "@tanstack/react-query"
-import { ChevronRight, X } from "lucide-react"
+import { AlertTriangle, ChevronRight, X } from "lucide-react"
 import { useState } from "react"
 import { Link } from "react-router"
 
 import { loadNotices, type APINotice } from "@/api/client"
-import { Card, CardHeader, Dot } from "@/components/ui"
+import { Card, CardHeader, cx } from "@/components/ui"
 
 const dismissedPrefix = "mm-notice-dismissed:"
 
@@ -36,18 +36,20 @@ export function OwnerNotices() {
     setRevision((value) => value + 1)
   }
   return (
-    <Card className="mb-6">
+    <Card>
       <CardHeader title="Værd at vide" description="Ting i systemet, der kræver din opmærksomhed." />
       <ul className="divide-y divide-line">
         {notices.map((notice) => (
-          <li key={`${notice.code}-${notice.detail}`} className="flex items-start gap-3 px-5 py-3 text-sm">
-            <span className="mt-1.5"><Dot tone={notice.level === "error" ? "bad" : "warn"} /></span>
+          <li key={`${notice.code}-${notice.detail}`} className="flex items-start gap-3.5 px-6 py-4 text-sm">
+            <span aria-hidden className={cx("mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-[10px]", notice.level === "error" ? "bg-bad-soft text-bad" : "bg-warn-soft text-warn")}>
+              <AlertTriangle className="size-4" />
+            </span>
             <div className="min-w-0 flex-1">
-              <div className="font-medium">{notice.title}</div>
-              <div className="text-text-2">{notice.detail}</div>
+              <div className="font-semibold">{notice.title}</div>
+              <div className="mt-0.5 text-text-2">{notice.detail}</div>
             </div>
             {notice.href ? (
-              <Link to={notice.href} className="inline-flex shrink-0 items-center gap-1 font-medium text-accent-strong hover:underline">
+              <Link to={notice.href} className="inline-flex min-h-10 shrink-0 items-center gap-1 font-medium text-accent-strong hover:underline">
                 Se mere<ChevronRight aria-hidden className="size-4" />
               </Link>
             ) : null}

@@ -40,17 +40,20 @@ export function WhatsNewCard() {
     setHidden(true)
   }
   return (
-    <Card className="mb-6">
-      <div className="flex items-start justify-between gap-3 px-5 pt-4">
-        <h2 className="flex items-center gap-2 font-semibold"><Sparkles aria-hidden className="size-4 text-accent-strong" />Nyt i Media Manager</h2>
-        <button type="button" onClick={close} aria-label="Luk nyheder" className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg text-text-3 hover:bg-surface-2 hover:text-text"><X className="size-4" /></button>
+    <Card className="p-5 sm:p-6">
+      <div className="flex items-start justify-between gap-3">
+        <h2 className="flex items-center gap-2.5 text-base font-semibold">
+          <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-accent-soft text-accent-strong"><Sparkles className="size-4" /></span>
+          Nyt i Media Manager
+        </h2>
+        <button type="button" onClick={close} aria-label="Luk nyheder" className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg text-text-3 hover:bg-surface-2 hover:text-text"><X aria-hidden className="size-4" /></button>
       </div>
-      <ul className="grid gap-3 px-5 pb-5 pt-3 sm:grid-cols-2 xl:grid-cols-4">
+      <ul className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {news.map((item) => (
           <li key={item.title}>
-            <Link to={item.to} className="block h-full rounded-xl border border-line bg-surface-2/50 p-3 transition-colors hover:bg-surface-2">
+            <Link to={item.to} className="block h-full rounded-xl border border-line bg-surface-2/50 p-4 transition-colors hover:border-text-3/40 hover:bg-surface-2">
               <span className="block text-sm font-semibold">{item.title}</span>
-              <span className="mt-0.5 block text-xs text-text-2">{item.text}</span>
+              <span className="mt-1 block text-xs leading-relaxed text-text-2">{item.text}</span>
             </Link>
           </li>
         ))}

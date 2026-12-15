@@ -213,6 +213,9 @@ ul.w{list-style:none;padding:0;margin:0}ul.w li{display:flex;justify-content:spa
 {{if .Cases}}<section aria-labelledby="cases"><h2 id="cases">Dine sager</h2><ul class="w">{{range .Cases}}<li><div style="flex:1"><div style="display:flex;justify-content:space-between;gap:12px"><span><strong>{{.Title}}</strong> <span class="muted">{{.Category}}</span></span><span class="muted">{{if .Resolved}}Løst{{else}}Vi kigger på det{{end}} · {{.When}}</span></div>{{if .Reply}}<p>{{.Reply}}</p>{{end}}</div></li>{{end}}</ul></section>{{end}}
 </main><script>{{.Script}}</script></html>`))
 
+// portalNow is the clock behind Min side; tests pin it to stay date-independent.
+var portalNow = time.Now
+
 // servePortal answers <base>/<personal token>/min-side for one person.
 func servePortal(w http.ResponseWriter, r *http.Request, viewers *viewerStore, tracker *playbackTracker, viewer Viewer, profile *addon, token string) {
 	switch r.Method {
@@ -281,7 +284,7 @@ func servePortal(w http.ResponseWriter, r *http.Request, viewers *viewerStore, t
 	if profile.cat() != nil {
 		view.CollectionsURL = base + "/collections.json"
 	}
-	now := time.Now()
+	now := portalNow()
 	activeStreams := 0
 	if tracker != nil {
 		view.Week = portalWeekSummary(tracker, viewer, now)

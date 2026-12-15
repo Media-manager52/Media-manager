@@ -1,13 +1,13 @@
 import { useQuery } from "@tanstack/react-query"
-import { Stethoscope } from "lucide-react"
-import { Link } from "react-router"
+import { AlertTriangle, Stethoscope } from "lucide-react"
 
 import { loadPlayback } from "@/api/client"
 import { OwnerNotices } from "@/components/owner-notices"
+import { MoreLink } from "@/components/overview-ui"
 import { NowPlayingCard } from "@/components/playback"
 import { StreamingSummaryCard } from "@/components/streaming-summary"
 import { WhatsNewCard } from "@/components/whats-new"
-import { Card, CardHeader, ErrorBox, PageHeader } from "@/components/ui"
+import { Card, CardHeader, cx, ErrorBox, PageHeader } from "@/components/ui"
 import { formatPlayTime } from "@/lib/playback"
 import { diagnose, topTitles } from "@/lib/playback-stats"
 import { greeting } from "@/lib/overview-tiles"
@@ -23,39 +23,47 @@ export function StreamingOverview() {
   return (
     <>
       <PageHeader title="Oversigt" eyebrow={greeting(new Date())} description="Hvad der sker i Nuvio og Stremio lige nu, og hvad der kræver dig." />
-      {playback.error ? <ErrorBox error={playback.error} retry={() => playback.refetch()} /> : null}
-      <OwnerNotices />
-      <WhatsNewCard />
-      <NowPlayingCard />
-      <StreamingSummaryCard />
-      <div className="mt-6 grid gap-6 xl:grid-cols-2">
-        <Card>
-          <CardHeader title="Mest sete denne uge" description="Efter tid set. En serie tæller som én titel." action={<Link to="/afspilning" className="inline-flex min-h-10 min-w-10 items-center justify-center text-sm font-medium text-accent-strong hover:underline">Se alt</Link>} />
-          {top.length === 0 ? <p className="px-5 pb-5 text-sm text-text-2">Ingen har set noget de sidste 7 dage.</p> : (
-            <ol className="space-y-3 px-5 pb-5">
-              {top.map((title, index) => (
-                <li key={title.key} className="flex items-center gap-3">
-                  <span className="w-4 text-right text-sm font-semibold text-text-3">{index + 1}</span>
-                  {title.poster ? <img src={title.poster} alt="" loading="lazy" className="h-14 w-10 rounded-md object-cover shadow-poster" /> : <span className="h-14 w-10 rounded-md bg-surface-2" />}
-                  <span className="min-w-0"><span className="block truncate font-medium">{title.title}</span><span className="text-xs text-text-2">{formatPlayTime(title.seconds) || "0 min"} · {title.people} {title.people === 1 ? "person" : "personer"}</span></span>
-                </li>
-              ))}
-            </ol>
-          )}
-        </Card>
-        <Card>
-          <CardHeader title={<span className="flex items-center gap-2"><Stethoscope aria-hidden className="size-4 text-accent-strong" />Stream-tjek</span>} description="Afspilninger med problemer de sidste 7 dage." action={<Link to="/afspilning" className="inline-flex min-h-10 min-w-10 items-center justify-center text-sm font-medium text-accent-strong hover:underline">Se alle</Link>} />
-          {problems.length === 0 ? <p className="px-5 pb-5 text-sm text-text-2">Ingen problemer fundet.</p> : (
-            <ul className="divide-y divide-line">
-              {problems.slice(0, 5).map(({ session, findings }) => (
-                <li key={session.id} className="px-5 py-2.5 text-sm">
-                  <span className="font-medium">{session.title}</span> <span className="text-text-3">· {session.viewer || "fælles link"}</span>
-                  <p className="text-text-2"><span className="font-medium text-bad">Problem:</span> {findings.find((finding) => finding.level === "bad")?.title}</p>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
+      <div className="flex flex-col gap-6">
+        {playback.error ? <ErrorBox error={playback.error} retry={() => playback.refetch()} /> : null}
+        <OwnerNotices />
+        <WhatsNewCard />
+        <NowPlayingCard />
+        <StreamingSummaryCard />
+        <div className="grid gap-6 xl:grid-cols-2">
+          <Card>
+            <CardHeader title="Mest sete denne uge" description="Efter tid set. En serie tæller som én titel." action={<MoreLink to="/afspilning">Se alt</MoreLink>} />
+            {top.length === 0 ? <p className="px-6 py-5 text-sm text-text-2">Ingen har set noget de sidste 7 dage.</p> : (
+              <ol className="px-6 py-2">
+                {top.map((title, index) => (
+                  <li key={title.key} className="flex items-center gap-3.5 border-t border-line py-3 first:border-t-0">
+                    <span className={cx("w-6 shrink-0 text-center text-lg font-semibold tabular", index === 0 ? "text-accent-strong" : "text-text-3")}>{index + 1}</span>
+                    {title.poster ? <img src={title.poster} alt="" loading="lazy" className="h-16 w-11 shrink-0 rounded-lg object-cover shadow-poster" /> : <span className="h-16 w-11 shrink-0 rounded-lg bg-surface-2" />}
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-semibold">{title.title}</span>
+                      <span className="mt-1 block truncate text-xs text-text-3">{formatPlayTime(title.seconds) || "0 min"} · {title.people} {title.people === 1 ? "person" : "personer"}</span>
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </Card>
+          <Card>
+            <CardHeader title={<span className="flex items-center gap-2"><Stethoscope aria-hidden className="size-4 text-text-3" />Stream-tjek</span>} description="Afspilninger med problemer de sidste 7 dage." action={<MoreLink to="/afspilning">Se alle</MoreLink>} />
+            {problems.length === 0 ? <p className="px-6 py-5 text-sm text-text-2">Ingen problemer fundet.</p> : (
+              <ul className="divide-y divide-line">
+                {problems.slice(0, 5).map(({ session, findings }) => (
+                  <li key={session.id} className="flex items-start gap-3.5 px-6 py-3.5 text-sm">
+                    <span aria-hidden className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-bad-soft text-bad"><AlertTriangle className="size-4" /></span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-medium">{session.title} <span className="font-normal text-text-3">· {session.viewer || "fælles link"}</span></span>
+                      <p className="mt-0.5 text-text-2"><span className="font-medium text-bad">Problem:</span> {findings.find((finding) => finding.level === "bad")?.title}</p>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        </div>
       </div>
     </>
   )
