@@ -1016,6 +1016,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/notices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Owner notices for disk, backup, indexers, AltMount, nightly catalogs and certificates
+         * @description Plain Danish notice list shown at the top of Oversigt. Each notice says what the owner can do. The same notice is also sent through the existing notification destinations as audit action notice.<code>, at most once per day per notice.
+         *
+         *     Sends or queues requests to indexers, Seerr, Plex or metadata services; can spend provider budget.
+         */
+        get: operations["listNotices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/notifications/deliveries": {
         parameters: {
             query?: never;
@@ -3946,6 +3968,18 @@ export interface components {
         };
         ModulesSetting: {
             plex_library?: boolean;
+        };
+        Notices_Feed: {
+            /** Format: date-time */
+            checked_at?: string;
+            notices?: components["schemas"]["Notices_Notice"][];
+        };
+        Notices_Notice: {
+            code?: string;
+            detail?: string;
+            href?: string;
+            level?: string;
+            title?: string;
         };
         NuvioSyncInput: {
             mode?: string;
@@ -7041,6 +7075,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope"];
+                };
+            };
+            /** @description Error with a stable code. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listNotices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. 202 means the work was queued; 204 means an idempotent no-op. */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"] & {
+                        data?: components["schemas"]["Notices_Feed"];
+                    };
                 };
             };
             /** @description Error with a stable code. */

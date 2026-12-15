@@ -1365,6 +1365,41 @@
         },
         "type": "object"
       },
+      "Notices_Feed": {
+        "properties": {
+          "checked_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "notices": {
+            "items": {
+              "$ref": "#/components/schemas/Notices_Notice"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "Notices_Notice": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "href": {
+            "type": "string"
+          },
+          "level": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "NuvioSyncInput": {
         "properties": {
           "mode": {
@@ -7907,6 +7942,52 @@
           "media"
         ],
         "x-mm-auth": "owner_or_player",
+        "x-mm-effect": "provider"
+      }
+    },
+    "/api/v1/notices": {
+      "get": {
+        "description": "Plain Danish notice list shown at the top of Oversigt. Each notice says what the owner can do. The same notice is also sent through the existing notification destinations as audit action notice.\u003ccode\u003e, at most once per day per notice.\n\nSends or queues requests to indexers, Seerr, Plex or metadata services; can spend provider budget.",
+        "operationId": "listNotices",
+        "responses": {
+          "2XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Notices_Feed"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success. 202 means the work was queued; 204 means an idempotent no-op."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error with a stable code."
+          }
+        },
+        "summary": "Owner notices for disk, backup, indexers, AltMount, nightly catalogs and certificates",
+        "tags": [
+          "overview"
+        ],
+        "x-mm-auth": "owner",
         "x-mm-effect": "provider"
       }
     },
