@@ -81,7 +81,8 @@ func TestStreamListsCarryStremioContractFields(t *testing.T) {
 	if hints["notWebReady"] != true {
 		t.Errorf("notWebReady for an MKV should be true: %v", hints)
 	}
-	if filename, _ := hints["filename"].(string); filename != "The.Matrix.1999.mkv" {
+	// fileStream names the file after its published, Plex-safe destination.
+	if filename, _ := hints["filename"].(string); filename != "The Matrix (1999) [1080p].mkv" {
 		t.Errorf("filename=%q", filename)
 	}
 	// The binge group matches how fileStream derives it from the measured facts.
