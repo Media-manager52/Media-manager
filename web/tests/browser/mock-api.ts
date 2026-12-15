@@ -292,6 +292,7 @@ export type Recorded = { method: string; path: string; body: unknown }
 export type MockSupportAction = { id: string; kind: string; status: string; release?: string; release_key?: string; scope_key?: string; scope_kind?: string; scope_imdb?: string; scope_title?: string; detail?: string; undo_key?: string; created_at: string; undone_at?: string }
 export type MockSupportTicket = { id: string; viewer: string; profile: string; title: string; imdb?: string; kind?: string; season?: number; episode?: number; category: string; message: string; telemetry: Record<string, unknown>; actions?: MockSupportAction[]; status: "open" | "resolved"; reply: string; created_at: string; resolved_at?: string }
 export type MockReleaseBan = { key: string; release: string; reason: string; created_at: string; scope?: Record<string, unknown> }
+export type MockStremioViewer = { name: string; profile: "main" | "teen" | "kids"; manifest_url: string; portal_url?: string; created_at: string; expires_at?: string; device?: string; dolby_vision?: "yes" | "no" | ""; max_concurrent_streams?: number }
 
 const fixtureTitles = new Set(["Testfilmen", "Testserien", "Far skal giftes"])
 
@@ -313,10 +314,11 @@ function withShortTitles(value: unknown): unknown {
 }
 
 /** Serves the mock API and records every write the page sends. */
-export async function mockApi(page: Page, options: { shortTitles?: boolean; supportTickets?: MockSupportTicket[]; releaseBans?: MockReleaseBan[] } = {}): Promise<Recorded[]> {
+export async function mockApi(page: Page, options: { shortTitles?: boolean; supportTickets?: MockSupportTicket[]; releaseBans?: MockReleaseBan[]; stremioViewers?: MockStremioViewer[] } = {}): Promise<Recorded[]> {
   const writes: Recorded[] = []
   const supportTickets = (options.supportTickets ?? []).map((ticket) => ({ ...ticket, actions: ticket.actions?.map((action) => ({ ...action })) }))
   let releaseBans = (options.releaseBans ?? []).map((ban) => ({ ...ban }))
+  const stremioViewers = (options.stremioViewers ?? []).map((viewer) => ({ ...viewer }))
   await page.route("**/api/**", async (route) => {
     const request: Request = route.request()
     const url = new URL(request.url())
@@ -338,9 +340,72 @@ export async function mockApi(page: Page, options: { shortTitles?: boolean; supp
     if (request.method() === "GET" && url.pathname === "/api/v1/streaming/release-bans") {
       return route.fulfill({ json: { data: options.shortTitles ? withShortTitles(releaseBans) : releaseBans } })
     }
+    if (request.method() === "GET" && url.pathname === "/api/v1/settings/stremio/viewers") {
+      return route.fulfill({ json: { data: stremioViewers } })
+    }
     if (request.method() !== "GET") {
       const body = request.postData() ? JSON.parse(request.postData()!) : null
       writes.push({ method: request.method(), path: url.pathname, body })
+      if (url.pathname === "/api/v1/settings/stremio/viewers" && request.method() === "POST") {
+        const payload = (body ?? {}) as { name?: string; profile?: MockStremioViewer["profile"]; expires_in_hours?: number }
+        const name = (payload.name ?? "").trim()
+        if (!name) return route.fulfill({ status: 400, json: { error: { code: "invalid_viewer", message: "a viewer needs a name" } } })
+        if (stremioViewers.some((viewer) => viewer.name === name)) return route.fulfill({ status: 409, json: { error: { code: "viewer_exists", message: "a viewer with that name already exists" } } })
+        const hours = Number(payload.expires_in_hours ?? 0)
+        const viewer: MockStremioViewer = {
+          name,
+          profile: payload.profile ?? "main",
+          manifest_url: `https://stremio.example.test/${encodeURIComponent(name)}/manifest.json`,
+          portal_url: `https://stremio.example.test/${encodeURIComponent(name)}/min-side`,
+          created_at: new Date().toISOString(),
+          ...(hours ? { expires_at: new Date(Date.now() + hours * 3_600_000).toISOString() } : {}),
+        }
+        stremioViewers.push(viewer)
+        return route.fulfill({ status: 201, json: { data: viewer } })
+      }
+      const viewerItem = url.pathname.match(/^\/api\/v1\/settings\/stremio\/viewers\/([^/]+)$/)
+      if (viewerItem && request.method() === "PATCH") {
+        const name = decodeURIComponent(viewerItem[1] ?? "")
+        const viewer = stremioViewers.find((item) => item.name === name)
+        if (!viewer) return route.fulfill({ status: 404, json: { error: { code: "not_found", message: "no viewer with that name" } } })
+        const payload = (body ?? {}) as Record<string, unknown>
+        if (typeof payload.name === "string" && payload.name.trim()) viewer.name = payload.name.trim()
+        if (payload.profile === "teen" || payload.profile === "kids") viewer.profile = payload.profile
+        if ("expires_in_hours" in payload) {
+          const hours = Number(payload.expires_in_hours)
+          if (hours > 0) viewer.expires_at = new Date(Date.now() + hours * 3_600_000).toISOString()
+          else delete viewer.expires_at
+        }
+        if ("max_concurrent_streams" in payload) {
+          const limit = Number(payload.max_concurrent_streams)
+          if (limit > 0) viewer.max_concurrent_streams = limit
+          else delete viewer.max_concurrent_streams
+        }
+        if ("device" in payload) {
+          if (payload.device) viewer.device = String(payload.device)
+          else delete viewer.device
+        }
+        if ("dolby_vision" in payload) {
+          if (payload.dolby_vision) viewer.dolby_vision = payload.dolby_vision as MockStremioViewer["dolby_vision"]
+          else delete viewer.dolby_vision
+        }
+        return route.fulfill({ json: { data: viewer } })
+      }
+      if (viewerItem && request.method() === "DELETE") {
+        const name = decodeURIComponent(viewerItem[1] ?? "")
+        const index = stremioViewers.findIndex((item) => item.name === name)
+        if (index < 0) return route.fulfill({ status: 404, json: { error: { code: "not_found", message: "no viewer with that name" } } })
+        stremioViewers.splice(index, 1)
+        return route.fulfill({ status: 204 })
+      }
+      const viewerRotate = url.pathname.match(/^\/api\/v1\/settings\/stremio\/viewers\/([^/]+)\/rotate$/)
+      if (viewerRotate && request.method() === "POST") {
+        const name = decodeURIComponent(viewerRotate[1] ?? "")
+        const viewer = stremioViewers.find((item) => item.name === name) ?? { name, profile: "main" as const, manifest_url: "", created_at: now }
+        viewer.manifest_url = "https://stremio.example.test/new/manifest.json"
+        viewer.portal_url = "https://stremio.example.test/new/min-side"
+        return route.fulfill({ json: { data: viewer } })
+      }
       const resolveTicket = url.pathname.match(/^\/api\/v1\/support\/tickets\/([^/]+)\/resolve$/)
       if (request.method() === "POST" && resolveTicket) {
         const ticket = supportTickets.find((item) => item.id === decodeURIComponent(resolveTicket[1] ?? ""))
@@ -388,10 +453,6 @@ export async function mockApi(page: Page, options: { shortTitles?: boolean; supp
         return route.fulfill({ json: { data: { container: "altmount", current_image: "ghcr.io/kipsilabs/altmount:latest", current_version: "v0.4.0", new_image: "ghcr.io/media-manager52/altmount:mm-stable", base_version: "0.4.0", already_media_manager: false, applied: apply, new_version: apply ? "v0.4.0-mm.3" : undefined } } })
       }
       if (url.pathname === "/api/v1/media") return route.fulfill({ status: 201, json: { data: { media: { ...media[0], id: ids.movie }, workflows: [] } } })
-      if (request.method() === "POST" && /^\/api\/v1\/settings\/stremio\/viewers\/[^/]+\/rotate$/.test(url.pathname)) {
-        const name = decodeURIComponent(url.pathname.split("/")[6] ?? "")
-        return route.fulfill({ json: { data: { name, profile: "main", manifest_url: "https://stremio.example.test/new/manifest.json", created_at: now } } })
-      }
       return route.fulfill({ status: 202, json: { data: { status: "queued", id: ids.attention } } })
     }
     const match = routes.find(([pattern]) => pattern.test(url.pathname))

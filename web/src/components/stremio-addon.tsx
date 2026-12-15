@@ -225,6 +225,15 @@ function ViewersCard({ kids }: { kids: boolean }) {
       toast("bad", "Browseren tillod ikke kopiering.")
     }
   }
+  const copyMinSide = async (viewer: APIStremioViewer) => {
+    if (!viewer.portal_url) return
+    try {
+      await navigator.clipboard.writeText(viewer.portal_url)
+      toast("good", `${viewer.name}s Min side-link er kopieret.`)
+    } catch {
+      toast("bad", "Browseren tillod ikke kopiering.")
+    }
+  }
   const share = async (viewer: APIStremioViewer) => {
     try {
       await navigator.share({ title: `Media Manager · ${viewer.name}`, url: viewer.manifest_url })
@@ -361,17 +370,28 @@ function ViewersCard({ kids }: { kids: boolean }) {
                       <span className="hidden xl:inline">Stremio</span>
                     </a>
                     {viewer.portal_url ? (
-                      <a
-                        href={viewer.portal_url}
-                        target="_blank"
-                        rel="noreferrer"
-                        aria-label={`Åbn ${viewer.name}s egen side`}
-                        title="Personens egen side: hjælp til at installere, tv-valg og hvad de har set. Send linket til personen."
-                        className="inline-flex min-h-10 items-center gap-1 rounded-lg border border-line bg-surface px-2.5 text-xs font-medium text-text hover:bg-surface-2"
-                      >
-                        <ExternalLink aria-hidden className="size-3.5" />
-                        Min side
-                      </a>
+                      <>
+                        <a
+                          href={viewer.portal_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          aria-label={`Åbn ${viewer.name}s egen side`}
+                          title="Personens egen side: hjælp til at installere, tv-valg og hvad de har set. Send linket til personen."
+                          className="inline-flex min-h-10 items-center gap-1 rounded-lg border border-line bg-surface px-2.5 text-xs font-medium text-text hover:bg-surface-2"
+                        >
+                          <ExternalLink aria-hidden className="size-3.5" />
+                          Min side
+                        </a>
+                        <button
+                          type="button"
+                          aria-label={`Kopiér ${viewer.name}s Min side-link`}
+                          title="Kopiér Min side-link"
+                          onClick={() => void copyMinSide(viewer)}
+                          className="rounded-lg p-2 text-text-3 hover:bg-surface-2 hover:text-text"
+                        >
+                          <Copy aria-hidden className="size-4" />
+                        </button>
+                      </>
                     ) : null}
                     {canShare ? (
                       <button type="button" aria-label={`Del ${viewer.name}s adresse`} title="Del adresse" onClick={() => void share(viewer)} className="rounded-lg p-2 text-text-3 hover:bg-surface-2 hover:text-text"><Share2 className="size-4" /></button>
