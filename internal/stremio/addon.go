@@ -223,10 +223,10 @@ func (a *addon) routeMux() http.Handler {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok\n")) })
 	mux.HandleFunc("GET /assets/logo.png", a.assetFile("assets/logo.png"))
 	mux.HandleFunc("GET /assets/badges/{file}", a.assetFile(""))
-	mux.HandleFunc("GET /{token}/manifest.json", a.authorized(a.manifest))
+	mux.HandleFunc("GET /{token}/manifest.json", a.authorized(cacheResponse(a.manifest, responseCacheManifest)))
 	mux.HandleFunc("GET /{token}/configure", a.authorized(a.configure))
 	mux.HandleFunc("GET /{token}/sources", a.authorized(a.sources))
-	mux.HandleFunc("GET /{token}/catalog/{type}/{rest...}", a.authorized(a.catalog))
+	mux.HandleFunc("GET /{token}/catalog/{type}/{rest...}", a.authorized(cacheResponse(a.catalog, responseCacheCatalog)))
 	mux.HandleFunc("GET /{token}/collections.json", a.authorized(a.collections))
 	mux.HandleFunc("GET /{token}/art/{file}", a.authorized(a.artFile))
 	// The same collection as a download named the way NuvioTV's "From File"
