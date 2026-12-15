@@ -112,7 +112,7 @@ func TestPremeasureRunsSavedTitlesFirst(t *testing.T) {
 	a := newTeenKidsAddon(t)
 	a.watchlist = &memoryWatchlist{items: map[string][]WatchItem{"x": {{IMDb: "tt0388595", Kind: "series"}, {IMDb: "tt9999999", Kind: "movie"}}}}
 	films := a.premeasureFilms()
-	if len(films) == 0 || films[0].ID != "tt0388595" || films[0].Places[0] != "Min liste #1" || films[0].Phase != phaseFirstScreen {
+	if len(films) == 0 || films[0].ID != "tt0388595" || films[0].Places[0] != "Min liste #1" || films[0].Phase != phasePersonal {
 		t.Fatalf("films = %+v", films)
 	}
 	for _, film := range films {

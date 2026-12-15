@@ -104,6 +104,7 @@ const routes: Array<[RegExp, (url: URL) => unknown]> = [
   [/^\/api\/v1\/system\/catalogs$/, () => [{ profile: "kids", mdblist: false, outcome: "held", running: false, last_attempt: now, snapshot_at: now, next_night: now, log: ["unchanged"], shrunk: { films: "40 → 1" }, rows: [{ id: "films", name: "Ugens film", library: "Børnefilm", title_count: 1, titles: [] }] }]],
   [/^\/api\/v1\/system\/catalogs\/kids\/rows\/films$/, () => ({ id: "films", name: "Ugens film", library: "Børnefilm", title_count: 1, titles: [{ name: "Prøvefilmen", year: "2025", poster: "" }] })],
   [/^\/api\/v1\/system\/playback$/, () => ({ live: [], history: [], shield: { enabled: true, active: false, live_streams: 0 } })],
+  [/^\/api\/v1\/system\/playback$/, () => ({ live: [], history: [], sharing_alerts: [] })],
   [/^\/api\/v1\/calendar$/, () => [{ media_id: ids.series, media_kind: "series", media_title: "Testserien", workflow_id: ids.season, variant: "season:2:episode:1", season: 2, episode: 1, episode_title: "Pilot", air_date: recentDay(-2), monitored: true, workflow_state: "waiting" }]],
   [/^\/api\/v1\/media$/, (url) => {
     const tmdbIDs = url.searchParams.get("tmdb_ids")?.split(",").map((id) => id.trim()).filter(Boolean)
@@ -306,6 +307,10 @@ export async function mockApi(page: Page): Promise<Recorded[]> {
         return route.fulfill({ json: { data: { container: "altmount", current_image: "ghcr.io/kipsilabs/altmount:latest", current_version: "v0.4.0", new_image: "ghcr.io/media-manager52/altmount:mm-stable", base_version: "0.4.0", already_media_manager: false, applied: apply, new_version: apply ? "v0.4.0-mm.3" : undefined } } })
       }
       if (url.pathname === "/api/v1/media") return route.fulfill({ status: 201, json: { data: { media: { ...media[0], id: ids.movie }, workflows: [] } } })
+      if (request.method() === "POST" && /^\/api\/v1\/settings\/stremio\/viewers\/[^/]+\/rotate$/.test(url.pathname)) {
+        const name = decodeURIComponent(url.pathname.split("/")[6] ?? "")
+        return route.fulfill({ json: { data: { name, profile: "main", manifest_url: "https://stremio.example.test/new/manifest.json", created_at: now } } })
+      }
       return route.fulfill({ status: 202, json: { data: { status: "queued", id: ids.attention } } })
     }
     const match = routes.find(([pattern]) => pattern.test(url.pathname))

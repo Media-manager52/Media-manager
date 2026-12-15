@@ -12,12 +12,14 @@ import (
 	"time"
 )
 
-// A pre-measuring run goes through the kids films in this order:
+// A pre-measuring run goes through the titles in this order:
 //
-//  0. the first screen of the home rows (the first STREMIO_KIDS_PREMEASURE_
+//  0. personal titles: everything on a viewer's Min liste and the next
+//     episode of a series someone watched in the last 14 days;
+//  1. the first screen of the home rows (the first STREMIO_KIDS_PREMEASURE_
 //     DEPTH films of each row in STREMIO_KIDS_PREMEASURE_ROWS), each film once;
-//  1. the rest of those rows;
-//  2. with STREMIO_KIDS_PREMEASURE_SCOPE=catalog, every other film of the
+//  2. the rest of those rows;
+//  3. with STREMIO_KIDS_PREMEASURE_SCOPE=catalog, every other film of the
 //     catalog, row by row (teen rows last).
 //
 // The first screen is checked in full every run (unless it was checked and
@@ -43,10 +45,18 @@ const (
 	phaseFirstScreen = 0
 	phaseHomeRows    = 1
 	phaseCatalog     = 2
+	// phasePersonal is run before all row phases, but keeps its own
+	// number so older reports and the first-screen measure set keep their
+	// meaning.
+	phasePersonal = 3
 )
 
-// premeasureFilm is one kids film or series in the order of a run. A series
-// is measured at its first episode, the one a child opens first.
+func premeasurePriorityPhase(phase int) bool {
+	return phase == phasePersonal || phase == phaseFirstScreen
+}
+
+// premeasureFilm is one title in the order of a run. A generic series is
+// measured at its first episode; a personal continuation names its next one.
 type premeasureFilm struct {
 	ID       string
 	Kind     string // "movie" (default) or "series"
@@ -54,6 +64,14 @@ type premeasureFilm struct {
 	Language string
 	Places   []string // "row #position"
 	Phase    int
+	// Season and Episode name the exact episode of a personal series; 0/0
+	// means the series' first episode, as for the generic rows.
+	Season   int
+	Episode  int
+	Personal bool
+	// FirstScreen also marks a personal title that is on one of the home
+	// rows' first screens, so that coverage still counts every such title.
+	FirstScreen bool
 }
 
 // premeasureParallelNow is how many films are worked on at once.
@@ -224,7 +242,7 @@ func (a *addon) premeasureFilms() []premeasureFilm {
 	}
 	index := map[string]int{}
 	var films []premeasureFilm
-	add := func(row string, position int, item catalogSnapshotItem, phase int) {
+	add := func(row string, position int, item catalogSnapshotItem, film premeasureFilm) {
 		kind := item.Type
 		if kind == "" {
 			kind = "movie"
@@ -234,7 +252,10 @@ func (a *addon) premeasureFilms() []premeasureFilm {
 		}
 		place := fmt.Sprintf("%s #%d", row, position+1)
 		if i, ok := index[item.ID]; ok {
-			if phase == phaseFirstScreen || films[i].Phase != phaseFirstScreen {
+			if film.Phase == phaseFirstScreen {
+				films[i].FirstScreen = true
+			}
+			if premeasurePriorityPhase(film.Phase) || !premeasurePriorityPhase(films[i].Phase) {
 				films[i].Places = append(films[i].Places, place)
 			}
 			return
@@ -242,18 +263,40 @@ func (a *addon) premeasureFilms() []premeasureFilm {
 		if !a.kidsAllowed(target{Kind: kind, IMDb: item.ID}) {
 			return
 		}
+		film.ID, film.Kind, film.Name, film.Language = item.ID, kind, item.Name, item.Language
+		film.FirstScreen = film.Phase == phaseFirstScreen
 		index[item.ID] = len(films)
-		films = append(films, premeasureFilm{ID: item.ID, Kind: kind, Name: item.Name, Language: item.Language, Places: []string{place}, Phase: phase})
+		film.Places = []string{place}
+		films = append(films, film)
 	}
-	// Titles people saved on Min liste come first: they asked for them.
+	// Personal titles come first: Min liste before the next episode of a
+	// series someone is watching. A saved series that is already being
+	// watched uses its next episode rather than its first one.
+	continuations := a.premeasureContinueWatching(snapshot)
+	byID := make(map[string]premeasureContinuation, len(continuations))
+	for _, next := range continuations {
+		byID[next.Item.ID] = next
+	}
 	for position, item := range a.premeasureFavorites(snapshot) {
-		add("Min liste", position, item, phaseFirstScreen)
+		film := premeasureFilm{Phase: phasePersonal, Personal: true}
+		if item.Type == "series" {
+			if next, ok := byID[item.ID]; ok {
+				film.Season, film.Episode = next.Season, next.Episode
+			}
+		}
+		add("Min liste", position, item, film)
+	}
+	for position, next := range continuations {
+		if _, exists := index[next.Item.ID]; exists {
+			continue
+		}
+		add("Fortsæt serie", position, next.Item, premeasureFilm{Phase: phasePersonal, Personal: true, Season: next.Season, Episode: next.Episode})
 	}
 	rows := a.premeasureRows()
 	for _, row := range rows {
 		for position, item := range snapshot.Catalogs[row] {
 			if position < depth {
-				add(row, position, item, phaseFirstScreen)
+				add(row, position, item, premeasureFilm{Phase: phaseFirstScreen})
 			}
 		}
 	}
@@ -263,7 +306,7 @@ func (a *addon) premeasureFilms() []premeasureFilm {
 		for _, row := range rows {
 			for position, item := range snapshot.Catalogs[row] {
 				if position >= depth {
-					add(row, position, item, phaseHomeRows)
+					add(row, position, item, premeasureFilm{Phase: phaseHomeRows})
 				}
 			}
 		}
@@ -278,7 +321,7 @@ func (a *addon) premeasureFilms() []premeasureFilm {
 				continue
 			}
 			for position, item := range snapshot.Catalogs[row] {
-				add(row, position, item, phaseCatalog)
+				add(row, position, item, premeasureFilm{Phase: phaseCatalog})
 			}
 		}
 	}
@@ -305,6 +348,7 @@ type premeasureReport struct {
 	CoveredThisRun int               `json:"covered_this_run"`
 	Missing        int               `json:"missing"`
 	FirstScreen    premeasureCount   `json:"first_screen"`
+	Personal       premeasureCount   `json:"personal"`
 	MeasureSet     premeasureMeasure `json:"measure_set"`
 	// Preparations are the uploads tried in this run, also those that
 	// failed: each is at most one grab (none when Media Manager's NZB cache
@@ -332,6 +376,8 @@ type premeasureResult struct {
 	Name    string   `json:"name"`
 	Places  []string `json:"places"`
 	Phase   int      `json:"phase"`
+	Season  int      `json:"season,omitempty"`
+	Episode int      `json:"episode,omitempty"`
 	Outcome string   `json:"outcome"`
 	Reason  string   `json:"reason"`
 	Release string   `json:"release,omitempty"`
@@ -355,8 +401,8 @@ func coveredOutcome(outcome string) bool {
 	return outcome == premeasureLibrary || outcome == premeasureReady || outcome == premeasureCovered
 }
 
-// premeasurePass is one run. It checks the whole first screen, then takes
-// further films until the next run is due.
+// premeasurePass is one run. It checks personal titles and the whole first
+// screen, then takes further films until the next run is due.
 func (a *addon) premeasurePass(ctx context.Context, until time.Time) {
 	u := a.usenet
 	u.exploreLeft.Store(premeasureExplorePerRun)
@@ -364,17 +410,24 @@ func (a *addon) premeasurePass(ctx context.Context, until time.Time) {
 	films := a.premeasureFilms()
 	report := premeasureReport{Started: time.Now().UTC(), Running: true, Catalog: a.cfg.PremeasureCatalog, Rows: a.premeasureRows(),
 		Depth: a.cfg.PremeasureDepth, Total: len(films), PreparationsByIndexer: map[string]int{}}
-	var first, rest []int
+	var first, priority, rest, measureSet []int
 	for i, film := range films {
-		if film.Phase == phaseFirstScreen {
+		if film.Phase == phaseFirstScreen || film.FirstScreen {
+			measureSet = append(measureSet, i)
+		}
+		switch {
+		case film.Personal || film.Phase == phasePersonal:
+			priority = append(priority, i)
+		case film.Phase == phaseFirstScreen:
 			first = append(first, i)
-		} else {
+		default:
 			rest = append(rest, i)
 		}
 	}
-	logf("premeasure: run started: %d films, %d on the first screen", len(films), len(first))
+	priority = append(priority, first...)
+	logf("premeasure: run started: %d films, %d personal, %d on the first screen", len(films), len(priority)-len(first), len(measureSet))
 	// The first run's first screen becomes the measure set.
-	u.startMeasureSet(films, first)
+	u.startMeasureSet(films, measureSet)
 	results := make([]premeasureResult, len(films))
 	var mu, saving sync.Mutex
 	save := func(final bool) {
@@ -388,8 +441,8 @@ func (a *addon) premeasurePass(ctx context.Context, until time.Time) {
 				if !final {
 					continue
 				}
-				result = premeasureResult{IMDb: films[i].ID, Name: films[i].Name, Places: films[i].Places, Phase: films[i].Phase,
-					Outcome: premeasureMissing, Reason: "Kørslen blev afbrudt, før filmen kom til"}
+				result = premeasureResultFor(films[i])
+				result.Outcome, result.Reason = premeasureMissing, "Kørslen blev afbrudt, før filmen kom til"
 			}
 			snapshot.Films = append(snapshot.Films, result)
 		}
@@ -418,17 +471,17 @@ func (a *addon) premeasurePass(ctx context.Context, until time.Time) {
 		finished++
 		count := finished
 		mu.Unlock()
-		if result.Phase == phaseFirstScreen && result.Checked.IsZero() {
+		if (films[i].Phase == phaseFirstScreen || films[i].FirstScreen) && result.Checked.IsZero() {
 			u.rememberMeasureBefore(result)
 		}
-		if len(result.Attempts) > 0 || result.Phase == phaseFirstScreen {
+		if len(result.Attempts) > 0 || premeasurePriorityPhase(result.Phase) {
 			logf("premeasure: %s (%s): %s, %s", result.Name, result.IMDb, result.Outcome, result.Reason)
 		}
 		if count%20 == 0 {
 			save(false)
 		}
 	}
-	a.premeasureRun(ctx, films, first, time.Time{}, done)
+	a.premeasureRun(ctx, films, priority, time.Time{}, done)
 	if ctx.Err() == nil {
 		save(false)
 		a.premeasureRun(ctx, films, rest, until, done)
@@ -502,9 +555,15 @@ func (u *usenetService) summarizePremeasure(report *premeasureReport, films []pr
 	report.Done, report.Covered, report.CoveredThisRun, report.Missing, report.Preparations = 0, 0, 0, 0, 0
 	report.PreparationsByIndexer = map[string]int{}
 	report.FirstScreen = premeasureCount{}
+	report.Personal = premeasureCount{}
+	firstScreen := map[string]bool{}
 	for _, film := range films {
-		if film.Phase == phaseFirstScreen {
+		if film.Phase == phaseFirstScreen || film.FirstScreen {
 			report.FirstScreen.Films++
+			firstScreen[film.ID] = true
+		}
+		if film.Phase == phasePersonal {
+			report.Personal.Films++
 		}
 	}
 	outcomes := map[string]string{}
@@ -523,8 +582,11 @@ func (u *usenetService) summarizePremeasure(report *premeasureReport, films []pr
 		default:
 			report.Missing++
 		}
-		if result.Phase == phaseFirstScreen && coveredOutcome(result.Outcome) {
+		if firstScreen[result.IMDb] && coveredOutcome(result.Outcome) {
 			report.FirstScreen.Covered++
+		}
+		if result.Phase == phasePersonal && coveredOutcome(result.Outcome) {
+			report.Personal.Covered++
 		}
 		for _, attempt := range result.Attempts {
 			report.Preparations++
@@ -535,10 +597,18 @@ func (u *usenetService) summarizePremeasure(report *premeasureReport, films []pr
 	report.FirstLists = u.firstListsSince(time.Now().Add(-24 * time.Hour))
 }
 
-// target is what a run measures: the film, or a series' first episode.
+// target is what a run measures: the film, or the chosen episode of a
+// series (its first when no episode was chosen).
 func (film premeasureFilm) target() target {
 	if film.Kind == "series" {
-		return target{Kind: "series", IMDb: film.ID, Season: 1, Episode: 1}
+		season, episode := film.Season, film.Episode
+		if season < 1 {
+			season = 1
+		}
+		if episode < 1 {
+			episode = 1
+		}
+		return target{Kind: "series", IMDb: film.ID, Season: season, Episode: episode}
 	}
 	return target{Kind: "movie", IMDb: film.ID}
 }

@@ -21,6 +21,7 @@ type fakeStremioControl struct {
 	maxStreams    int
 	terminatedID  string
 	lintReport    stremio.CatalogLintReport
+	sharingAlerts []stremio.ViewerSharingAlert
 }
 
 func (f *fakeStremioControl) Playback(liveOnly bool) ([]stremio.PlaybackSession, []stremio.PlaybackSession) {
@@ -30,6 +31,7 @@ func (f *fakeStremioControl) Playback(liveOnly bool) ([]stremio.PlaybackSession,
 	}
 	return live, []stremio.PlaybackSession{{ID: "finished", StartedAt: time.Now()}}
 }
+func (f *fakeStremioControl) SharingAlerts() []stremio.ViewerSharingAlert { return f.sharingAlerts }
 func (f *fakeStremioControl) PlaybackShield() stremio.PlaybackShieldStatus {
 	return stremio.PlaybackShieldStatus{Enabled: true, Active: true, LiveStreams: 1}
 }
@@ -277,7 +279,9 @@ func TestPlaybackAndCatalogReadModes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.SetStremio(&fakeStremioControl{})
+	s.SetStremio(&fakeStremioControl{sharingAlerts: []stremio.ViewerSharingAlert{{
+		ViewerID: "11111111-1111-4111-8111-111111111111", Viewer: "Thor", Profile: "main", Addresses: []string{"198.51.100.7", "203.0.113.5"},
+	}}})
 	for _, tc := range []struct {
 		path     string
 		code     int
@@ -286,6 +290,7 @@ func TestPlaybackAndCatalogReadModes(t *testing.T) {
 		{"playback?live_only=true", 200, `"history":[]`},
 		{"playback?live_only=true", 200, `"id":"watching"`},
 		{"playback?days=1", 200, `"id":"finished"`},
+		{"playback?days=1", 200, `"sharing_alerts":[{"viewer_id":"11111111-1111-4111-8111-111111111111"`},
 		{"catalogs/kids/rows/films", 200, `"name":"Film"`},
 		{"catalogs/main/rows/films", 404, "catalog_missing"},
 	} {

@@ -2873,7 +2873,7 @@ export interface paths {
         };
         /**
          * Who watches what through the Stremio/Nuvio addon, live and recently
-         * @description live lists active and paused sessions (state playing or paused, smoothed bits_per_second while playing); history lists finished sessions, newest first, at most 1000. viewer is empty for the profile's shared link. shield reports the live Playback Shield state when live_only is false. Empty lists when the addon is off.
+         * @description live lists active and paused sessions (state playing or paused, smoothed bits_per_second while playing); history lists finished sessions, newest first, at most 1000. viewer is empty for the profile's shared link. shield reports the live Playback Shield QoS state when live_only is false. sharing_alerts lists personal links that streamed at the same time from two different public IP addresses; it is a gentle owner-only hint and never stops playback. Empty lists when the addon is off.
          *
          *     No state change and no provider contact. Always safe.
          */
@@ -2961,7 +2961,7 @@ export interface paths {
         };
         /**
          * How ready each Nuvio/Stremio profile's catalog is to play at once, and its latest searches
-         * @description Per profile: the live Playback Shield state (the same global snapshot on every profile), the latest night premeasure run (titles with a measured Danish choice, from the library, missing and why, up to 100 missing titles) and the last 50 searches per indexer. Reads only; starts no search.
+         * @description Per profile: the live Playback Shield state (the same global snapshot on every profile), the latest night premeasure run (titles with a measured Danish choice, personal Min liste and next-episode titles ready, from the library, missing and why, up to 100 missing titles) and the last 50 searches per indexer. Reads only; starts no search.
          *
          *     No state change and no provider contact. Always safe.
          */
@@ -3984,6 +3984,7 @@ export interface components {
         PlaybackView: {
             history?: components["schemas"]["Stremio_PlaybackSession"][];
             live?: components["schemas"]["Stremio_PlaybackSession"][];
+            sharing_alerts?: components["schemas"]["Stremio_ViewerSharingAlert"][];
             shield?: components["schemas"]["Stremio_PlaybackShieldStatus"];
         };
         PlexAccessInput: {
@@ -5040,6 +5041,7 @@ export interface components {
             missing?: number;
             missing_reasons?: components["schemas"]["Stremio_ReasonCount"][];
             missing_titles?: components["schemas"]["Stremio_MissingTitle"][];
+            personal?: components["schemas"]["Stremio_premeasureCount"];
             running?: boolean;
             /** Format: date-time */
             started?: string;
@@ -5097,6 +5099,17 @@ export interface components {
             name?: string;
             portal_url?: string;
             profile?: string;
+        };
+        Stremio_ViewerSharingAlert: {
+            addresses?: string[];
+            /** Format: date-time */
+            first_seen?: string;
+            /** Format: date-time */
+            last_seen?: string;
+            profile?: string;
+            titles?: string[];
+            viewer?: string;
+            viewer_id?: string;
         };
         Stremio_premeasureCount: {
             covered?: number;

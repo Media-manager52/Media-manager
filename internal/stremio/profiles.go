@@ -182,10 +182,7 @@ func newProfileHandler(viewers *viewerStore, tracker *playbackTracker, profiles 
 		// Video answers feed the playback dashboard.
 		if rest := strings.TrimPrefix(strings.TrimPrefix(r.URL.Path, "/"+token+"/"), noTeenSegment+"/"); tracker != nil && isMediaPath(rest) && r.Method == http.MethodGet && r.Header.Get(prepareOnlyHeader) != "1" {
 			viewer := viewerFrom(r.Context())
-			key := playbackKey(viewer, rest)
-			if viewer.ID != "" {
-				key += fmt.Sprintf("|%x", sha256.Sum256([]byte(clientAddress(r))))
-			}
+			key := playbackRequestKey(viewer, rest, r)
 			info := playbackInfo{}
 			if !tracker.known(key) {
 				info = profiles[selected].describePlayback(r.Context(), rest)
@@ -244,4 +241,14 @@ func newProfileHandler(viewers *viewerStore, tracker *playbackTracker, profiles 
 		}
 		handlers[selected].ServeHTTP(w, r)
 	})), nil
+}
+
+// playbackRequestKey keeps two public addresses on one personal link as
+// separate live sessions, so the sharing hint can see them at the same time.
+func playbackRequestKey(viewer requestViewer, rest string, r *http.Request) string {
+	key := playbackKey(viewer, rest)
+	if viewer.ID != "" || viewer.Name != "" {
+		key += fmt.Sprintf("|%x", sha256.Sum256([]byte(clientAddress(r))))
+	}
+	return key
 }

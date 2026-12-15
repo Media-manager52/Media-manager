@@ -128,6 +128,7 @@ func (tracker *playbackTracker) snapshotFor(liveOnly bool) (live, history []Play
 	tracker.mu.Lock()
 	tracker.loadLocked()
 	write := tracker.expireLocked(now)
+	tracker.observeSharingLocked(now)
 	var candidates []liveCandidate
 	for _, session := range tracker.sessions {
 		if session.BytesSent == 0 || (session.BytesSent < playbackMinimumBytes && session.open == 0) {

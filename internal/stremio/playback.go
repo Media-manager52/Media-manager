@@ -107,6 +107,7 @@ type playbackTracker struct {
 	idleWait        chan struct{}
 	loaded          bool
 	dirty           bool
+	sharing         sharingState
 	// historyVersion is guarded by mu; historyWriter serializes file writes
 	// captured under mu and writes them outside the lock.
 	historyVersion uint64
@@ -306,6 +307,7 @@ func (tracker *playbackTracker) admit(key string, viewer requestViewer, info pla
 			if bps := sessionBitrate(session, at); bps > session.PeakBitsPerSecond {
 				session.PeakBitsPerSecond = bps
 			}
+			tracker.observeSharingLocked(at)
 			if session.BytesSent >= playbackMinimumBytes && (retireCheckedAt.IsZero() || at.Sub(retireCheckedAt) >= playbackRetireCheckEvery) {
 				retireCheckedAt = at
 				retired = tracker.retireSupersededLocked(key, session)

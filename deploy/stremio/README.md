@@ -152,7 +152,9 @@ Renaming a person keeps their address; removing a person stops it at once. Playb
 "Børn (fælles link)". The people are kept in `viewers.json` and the history in
 `playback-history.json` (90 days, at most 2000 sessions) in the data folder. A stream counts after
 1 MB, so a player's quick look at a file is not a session; a stream nobody reads for ten minutes
-ends.
+ends. If one personal address streams at the same time from two different public IP addresses,
+Afspilning records a gentle owner-only hint and offers **Lav ny adresse**; it never stops playback.
+Private, loopback and carrier-NAT addresses are ignored, as are profile-wide shared links.
 
 ## Notes and limits
 
@@ -555,8 +557,10 @@ does not fetch an open list again. `STREMIO_KIDS_PREMEASURE_AT=HH:MM`
 and series ahead of time: once when the addon starts and then every day at that
 time. A series is measured at its first episode (season 1, episode 1), the one
 a child opens first; a season pack covers the whole season with one grab and is
-measured from that one episode. A run
-goes first through the first screen of the home rows (the first
+measured from that one episode. A personal title on Min liste, or a series a
+viewer watched in the last 14 days, is prepared at its next episode instead and
+comes before the generic rows. A run goes first through those personal titles
+and then the first screen of the home rows (the first
 `STREMIO_KIDS_PREMEASURE_DEPTH`, default 8, films of each row in
 `STREMIO_KIDS_PREMEASURE_ROWS`, comma-separated catalog ids; default the
 catalog's home movie and series rows outside teen libraries), then the rest of

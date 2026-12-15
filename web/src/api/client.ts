@@ -297,7 +297,8 @@ export type APIPlaybackSession = {
   state: "playing" | "paused" | "stopped"; device?: string; address?: string; started_at: string; last_activity: string; ended_at?: string
 }
 export type APIPlaybackShield = { enabled: boolean; active: boolean; live_streams: number }
-export type APIPlayback = { live: APIPlaybackSession[]; history: APIPlaybackSession[]; shield?: APIPlaybackShield }
+export type APIViewerSharingAlert = { viewer_id: string; viewer: string; profile: string; addresses: string[]; titles?: string[]; first_seen: string; last_seen: string }
+export type APIPlayback = { live: APIPlaybackSession[]; history: APIPlaybackSession[]; shield?: APIPlaybackShield; sharing_alerts?: APIViewerSharingAlert[] }
 export const loadLivePlayback = (signal?: AbortSignal) => requestJSON<APIPlayback>("/api/v1/system/playback?live_only=true", { signal })
 export const loadPlayback = (days = 30, signal?: AbortSignal) => requestJSON<APIPlayback>(`/api/v1/system/playback?days=${days}`, { signal })
 export const terminatePlayback = (sessionID: string) => requestJSON<{ terminated: boolean; cancelled_requests: number }>("/api/v1/system/playback/terminate", { method: "POST", body: JSON.stringify({ session_id: sessionID }) })
@@ -617,6 +618,7 @@ export type APIReadiness = {
   premeasure?: {
     started: string; finished?: string; running: boolean; total: number; covered: number; from_library: number; missing: number; covered_tonight: number
     first_screen: { films: number; covered: number }
+    personal?: { films: number; covered: number }
     missing_reasons: Array<{ reason: string; count: number }>
     missing_titles: Array<{ imdb: string; name: string; reason: string }>
   }

@@ -284,3 +284,22 @@ test("Skærmtid shows each child's watch time per day", async ({ page }) => {
   await expect(table).not.toContainText("Far")
   await expect(table.getByRole("row").filter({ hasText: "Liv" }).getByRole("cell").last()).toHaveText("1 t 0 min")
 })
+
+test("a sharing hint can make a new personal address in one click", async ({ page }) => {
+  const writes = await mockApi(page)
+  const alert = {
+    viewer_id: "11111111-1111-4111-8111-111111111111", viewer: "Thor", profile: "main",
+    addresses: ["198.51.100.7", "203.0.113.5"], titles: ["Frost"],
+    first_seen: new Date().toISOString(), last_seen: new Date().toISOString(),
+  }
+  await page.route("**/api/v1/system/playback**", (route) => route.fulfill({ json: { data: { live: [], history: [], sharing_alerts: [alert] } } }))
+  await page.goto("/afspilning")
+  const notice = page.getByRole("list", { name: "Mulig deling" })
+  await expect(notice).toContainText("Thor har afspillet fra to forskellige internetadresser på samme tid")
+  await expect(notice).toContainText("Det gjaldt Frost")
+  await notice.getByRole("button", { name: "Lav ny adresse" }).click()
+  await expect.poll(() => writes.at(-1)).toEqual({ method: "POST", path: "/api/v1/settings/stremio/viewers/Thor/rotate", body: null })
+  const dialog = page.getByRole("dialog", { name: "Ny adresse til Thor" })
+  await expect(dialog).toContainText("Den gamle adresse holder op med at virke med det samme")
+  await expect(dialog.getByLabel("Ny personlig adresse")).toHaveValue("https://stremio.example.test/new/manifest.json")
+})

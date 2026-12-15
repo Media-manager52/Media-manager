@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Activity, Clock, Film, Gauge, Link2Off, Pause, Play, Radio, Trash2, Tv, Users, X } from "lucide-react"
+import { Activity, Clock, Film, Gauge, Link2Off, Pause, Play, Radio, RefreshCw, ShieldAlert, Trash2, Tv, Users, X } from "lucide-react"
 import { useState, type ReactNode } from "react"
 import { Link } from "react-router"
 
-import { clearSharedPlaybackHistory, loadLivePlayback, loadPlayback, terminatePlayback, type APIPlaybackSession } from "@/api/client"
+import { clearSharedPlaybackHistory, loadLivePlayback, loadPlayback, rotateStremioViewer, terminatePlayback, type APIPlaybackSession, type APIStremioViewer } from "@/api/client"
 import { chipColor, initials } from "@/components/icon-chip"
 import { PlaybackStats } from "@/components/playback-stats"
 import { useToast } from "@/components/toast"
@@ -259,6 +259,7 @@ export function PlaybackSection() {
   const [person, setPerson] = useState("")
   const [search, setSearch] = useState("")
   const [confirmClearShared, setConfirmClearShared] = useState(false)
+  const [newAddress, setNewAddress] = useState<APIStremioViewer | null>(null)
 
   const query = useQuery({
     queryKey: ["playback", Number(days)],
@@ -289,8 +290,20 @@ export function PlaybackSection() {
     onError: (error) => toast("bad", errorMessage(error)),
   })
 
+  const rotate = useMutation({
+    mutationFn: rotateStremioViewer,
+    onSuccess: (viewer) => {
+      setNewAddress(viewer)
+      void queryClient.invalidateQueries({ queryKey: ["playback"] })
+      void queryClient.invalidateQueries({ queryKey: ["stremio-viewers"] })
+      toast("good", `Ny adresse til ${viewer.name} er lavet.`)
+    },
+    onError: (error) => toast("bad", errorMessage(error)),
+  })
+
   const live = query.data?.live ?? []
   const history = query.data?.history ?? []
+  const sharingAlerts = query.data?.sharing_alerts ?? []
   const needle = search.trim().toLowerCase()
   const filtered = history.filter((session) => {
     if (person && viewerKey(session) !== person) return false
@@ -351,6 +364,39 @@ export function PlaybackSection() {
         <MetricCard label="Personer" value={String(namedPeople.length)} detail={viewersDetail} icon={<Users className="size-4" />} />
       </div>
 
+      {sharingAlerts.length > 0 ? (
+        <Card>
+          <CardHeader
+            title="Mulig deling af en personlig adresse"
+            description="Vi stopper ikke afspilningen. Se om det stemmer, og lav en ny adresse, hvis den er kommet videre end beregnet."
+          />
+          <ul aria-label="Mulig deling" className="divide-y divide-line">
+            {sharingAlerts.map((alert) => (
+              <li key={alert.viewer_id || `${alert.profile}:${alert.viewer}`} className="flex flex-wrap items-start justify-between gap-4 px-5 py-4">
+                <div className="flex min-w-0 flex-1 items-start gap-3">
+                  <span aria-hidden className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl bg-warn-soft text-warn">
+                    <ShieldAlert className="size-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="font-medium">
+                      {alert.viewer} har afspillet fra to forskellige internetadresser på samme tid.
+                    </div>
+                    <div className="mt-0.5 text-sm text-text-2">
+                      Det kan være en telefon og en enhed derhjemme, eller en adresse der er delt med andre.
+                      {alert.titles && alert.titles.length > 0 ? ` Det gjaldt ${alert.titles.join(", ")}.` : ""}
+                    </div>
+                  </div>
+                </div>
+                <Button variant="secondary" busy={rotate.isPending && rotate.variables === alert.viewer} disabled={rotate.isPending} onClick={() => rotate.mutate(alert.viewer)}>
+                  <RefreshCw aria-hidden className="size-4" />
+                  Lav ny adresse
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      ) : null}
+
       <section aria-label="Ser lige nu">
         <div className="mb-3 flex items-center justify-between gap-3">
           <h2 className="flex items-center gap-2 text-lg font-semibold">
@@ -378,6 +424,29 @@ export function PlaybackSection() {
       </section>
 
       <PlaybackStats history={history} days={Number(days)} windowLabel={windowLabels[days]} />
+
+      <Dialog
+        open={newAddress !== null}
+        onClose={() => setNewAddress(null)}
+        title={newAddress ? `Ny adresse til ${newAddress.name}` : "Ny adresse"}
+        footer={<Button variant="primary" onClick={() => setNewAddress(null)}>Luk</Button>}
+      >
+        {newAddress ? (
+          <div className="space-y-3">
+            <p>Den gamle adresse holder op med at virke med det samme. {newAddress.name} beholder sine indstillinger, Min liste og historik, men den nye adresse skal installeres på personens enheder.</p>
+            <label className="block text-sm font-medium" htmlFor="playback-new-address">Ny personlig adresse</label>
+            <input id="playback-new-address" readOnly value={newAddress.manifest_url} onFocus={(event) => event.currentTarget.select()} className="w-full rounded-lg border border-line bg-surface-2 px-3 py-2 font-mono text-xs" />
+            <Button
+              variant="secondary"
+              onClick={() => {
+                void navigator.clipboard.writeText(newAddress.manifest_url)
+                  .then(() => toast("good", "Adressen er kopieret."))
+                  .catch(() => toast("bad", "Browseren tillod ikke kopiering. Markér adressen og kopiér den selv."))
+              }}
+            >Kopiér adressen</Button>
+          </div>
+        ) : null}
+      </Dialog>
 
       {people.length > 0 ? (
         <Card>
