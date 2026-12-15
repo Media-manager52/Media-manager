@@ -41,6 +41,10 @@ type portalContinue struct {
 	Title, Detail, Progress string
 }
 
+type portalStream struct {
+	ID, Title, Device, Playing string
+}
+
 type portalTitle struct {
 	IMDb, Title, Detail, Poster string
 	Saved                       bool
@@ -80,6 +84,8 @@ type portalView struct {
 	Ends                                       string
 	Watches                                    []portalWatch
 	Continue                                   []portalContinue
+	Streams                                    []portalStream
+	StreamUsage                                string
 	HistoryDays                                int
 	CanReport                                  bool
 	Categories                                 []struct{ Code, Label string }
@@ -126,6 +132,13 @@ ul.w{list-style:none;padding:0;margin:0}ul.w li{display:flex;justify-content:spa
 <p>Du har set <strong>{{.Watched}}</strong> denne uge.</p>
 {{if .Titles}}<p class="muted">Det har du set mest:</p><ul class="w">{{range .Titles}}<li><strong>{{.Title}}</strong><span class="muted">{{.Count}}</span></li>{{end}}</ul>{{else}}<p class="muted">Du har ikke set nogen titler endnu denne uge.</p>{{end}}
 </section>{{end}}
+
+<section aria-labelledby="streams"><h2 id="streams">Du ser lige nu</h2>
+{{if .StreamUsage}}<p class="muted">{{.StreamUsage}}</p>{{end}}
+{{if .Streams}}<ul class="w" aria-label="Dine aktive streams">{{range .Streams}}<li><div style="flex:1"><strong>{{.Title}}</strong> <span class="muted">{{.Device}}</span><div class="muted">{{.Playing}}</div></div>
+<details style="flex:none"><summary class="btn" style="margin-top:0;padding:6px 12px;list-style:none">Stop</summary><form method="post" style="margin-top:8px;text-align:right"><p class="muted" style="margin:0 0 6px">Er du sikker på, at du vil stoppe {{.Title}}?</p><input type="hidden" name="action" value="stream_stop"><input type="hidden" name="session" value="{{.ID}}"><button class="btn" style="margin-top:0;padding:6px 12px" type="submit">Ja, stop</button></form></details>
+</li>{{end}}</ul>{{else}}<p class="muted">Ingen er i gang.</p>{{end}}
+</section>
 
 <section aria-labelledby="install"><h2 id="install">Sådan kommer du i gang</h2>
 <ol><li>Åbn <strong>Nuvio</strong> (eller Stremio) på din profil.</li>
@@ -206,6 +219,17 @@ func servePortal(w http.ResponseWriter, r *http.Request, viewers *viewerStore, t
 	saved, failed := "", ""
 	if r.Method == http.MethodPost && r.PostFormValue("action") == "report" {
 		saved, failed = portalReport(r, viewers, tracker, viewer, profile)
+	} else if r.Method == http.MethodPost && r.PostFormValue("action") == "stream_stop" {
+		id := strings.TrimSpace(r.PostFormValue("session"))
+		found := false
+		if tracker != nil && id != "" {
+			found, _ = tracker.terminateOwn(viewer, id)
+		}
+		if !found {
+			http.Error(w, "Den afspilning kunne ikke findes.", http.StatusNotFound)
+			return
+		}
+		saved = "Streamen er stoppet."
 	} else if r.Method == http.MethodPost && strings.HasPrefix(r.PostFormValue("action"), "watch_") {
 		saved, failed = portalWatchlistChange(r, profile, viewer)
 	} else if r.Method == http.MethodPost {
@@ -235,13 +259,19 @@ func servePortal(w http.ResponseWriter, r *http.Request, viewers *viewerStore, t
 		view.CollectionsURL = base + "/collections.json"
 	}
 	now := time.Now()
+	activeStreams := 0
 	if tracker != nil {
 		view.Week = portalWeekSummary(tracker, viewer, now)
 		view.Watches = portalWatches(tracker, viewer, now)
 		view.Continue = portalContinueItems(tracker, viewer, now)
 		view.History = portalHistoryView(tracker, viewer, now)
+		view.Streams = portalStreams(tracker, viewer, now)
+		activeStreams = len(view.Streams)
 	} else {
 		view.History = &portalHistory{Error: "Kunne ikke hente din historik lige nu. Prøv igen om lidt."}
+	}
+	if viewer.MaxConcurrentStreams > 0 {
+		view.StreamUsage = fmt.Sprintf("%d af %d i brug", activeStreams, viewer.MaxConcurrentStreams)
 	}
 	if profile.watchlist != nil {
 		view.CanList = true
@@ -324,6 +354,39 @@ func portalHistoryItems(tracker *playbackTracker, viewer Viewer, now time.Time) 
 		}
 	}
 	return items
+}
+
+// portalStreams lists the person's own active streams with a title fallback,
+// a device hint and how long each has been playing.
+func portalStreams(tracker *playbackTracker, viewer Viewer, now time.Time) []portalStream {
+	if tracker == nil {
+		return nil
+	}
+	live, _ := tracker.snapshotFor(true)
+	var streams []portalStream
+	for _, s := range live {
+		if s.Kind == playbackKindMessage || !s.belongsTo(viewer.ID, viewer.Name) {
+			continue
+		}
+		title := strings.TrimSpace(s.Title)
+		if title == "" {
+			title = "Ukendt titel"
+		}
+		device := s.Device
+		if device == "" {
+			device = "Ukendt enhed"
+		}
+		started := s.StartedAt
+		if started.IsZero() {
+			started = s.LastActivity
+		}
+		elapsed := max(now.Sub(started), time.Duration(0))
+		streams = append(streams, portalStream{
+			ID: s.ID, Title: title, Device: device,
+			Playing: "I gang i " + danishDuration(int64(elapsed.Seconds())),
+		})
+	}
+	return streams
 }
 
 // portalWatches lists the person's own playback of the last days, newest

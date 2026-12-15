@@ -75,7 +75,16 @@ func portalA11yFixtures() map[string]portalView {
 		Title: "Bluey", Detail: "sæson 2, afsnit 3", Progress: "8 min af 20 min",
 	}}
 
-	return map[string]portalView{"empty": empty, "history": history, "playing": playing}
+	streams := base()
+	streams.Week = &portalWeek{Watched: "8 min"}
+	streams.History = &portalHistory{}
+	streams.Streams = []portalStream{
+		{ID: "live-1", Title: "Bluey", Device: "Nuvio", Playing: "I gang i 8 min"},
+		{ID: "live-2", Title: "Ukendt titel", Device: "Ukendt enhed", Playing: "I gang i under 1 min"},
+	}
+	streams.StreamUsage = "2 af 2 i brug"
+
+	return map[string]portalView{"empty": empty, "history": history, "playing": playing, "streams": streams}
 }
 
 func renderPortalFixture(t *testing.T, view portalView) string {

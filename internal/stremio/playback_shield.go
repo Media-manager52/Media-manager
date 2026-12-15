@@ -265,6 +265,19 @@ func (tracker *playbackTracker) registerCancelLocked(key string, cancel context.
 // concurrent stream in its merged live watch group), sets a brief reconnect
 // cooldown, and retires eligible sessions to history as terminated_by_admin.
 func (tracker *playbackTracker) terminate(sessionID string) (bool, int) {
+	return tracker.terminateScoped(sessionID, "", "", false, "terminated_by_admin")
+}
+
+// terminateOwn cancels active transfers for sessionID only when the live
+// session belongs to viewer. Another person's session id is refused untouched.
+func (tracker *playbackTracker) terminateOwn(viewer Viewer, sessionID string) (bool, int) {
+	if viewer.ID == "" && viewer.Name == "" {
+		return false, 0
+	}
+	return tracker.terminateScoped(sessionID, viewer.ID, viewer.Name, true, "")
+}
+
+func (tracker *playbackTracker) terminateScoped(sessionID, viewerID, viewerName string, scoped bool, failureCode string) (bool, int) {
 	if tracker == nil || strings.TrimSpace(sessionID) == "" {
 		return false, 0
 	}
@@ -274,7 +287,7 @@ func (tracker *playbackTracker) terminate(sessionID string) (bool, int) {
 	write := tracker.expireLocked(now)
 
 	target, ok := tracker.sessions[sessionID]
-	if !ok {
+	if !ok || (scoped && (target.isMessage() || !target.belongsTo(viewerID, viewerName))) {
 		tracker.mu.Unlock()
 		tracker.writeHistory(write)
 		return false, 0
@@ -282,6 +295,9 @@ func (tracker *playbackTracker) terminate(sessionID string) (bool, int) {
 	targetWatch := playbackWatchKey(target.PlaybackSession)
 	var keys []string
 	for k, s := range tracker.sessions {
+		if scoped && (s.isMessage() || !s.belongsTo(viewerID, viewerName)) {
+			continue
+		}
 		if k == sessionID || playbackWatchKey(s.PlaybackSession) == targetWatch {
 			keys = append(keys, k)
 		}
@@ -304,7 +320,7 @@ func (tracker *playbackTracker) terminate(sessionID string) (bool, int) {
 			if !s.isMessage() && s.BytesSent >= playbackMinimumBytes {
 				ended := now
 				finished := s.PlaybackSession
-				finished.EndedAt, finished.State, finished.BitsPerSecond, finished.FailureCode = &ended, "stopped", 0, "terminated_by_admin"
+				finished.EndedAt, finished.State, finished.BitsPerSecond, finished.FailureCode = &ended, "stopped", 0, failureCode
 				retired = append(retired, finished)
 			}
 		}
