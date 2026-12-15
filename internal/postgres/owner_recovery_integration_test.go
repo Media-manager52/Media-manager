@@ -119,6 +119,9 @@ func TestRevivePreSubmissionRejectionsFreesSlotAndRelease(t *testing.T) {
 	if fixture.count(t, `SELECT count(*) FROM workflow_release_exclusions WHERE workflow_id=$1 AND failure_kind='archive_unsupported'`, workflow.ID.String()) != 1 {
 		t.Fatal("fixture did not record the pre-upload archive exclusion")
 	}
+	if summary, err := fixture.store.WorkflowSummary(fixture.ctx, workflow.ID); err != nil || summary.RevivableArchiveRejections != 1 {
+		t.Fatalf("pre-upload archive rejection not offered: %+v err=%v", summary.RevivableArchiveRejections, err)
+	}
 
 	revived, err := fixture.store.RevivePreSubmissionRejections(fixture.ctx, workflow.ID, time.Now().UTC())
 	if err != nil {
@@ -126,6 +129,9 @@ func TestRevivePreSubmissionRejectionsFreesSlotAndRelease(t *testing.T) {
 	}
 	if revived != 1 {
 		t.Fatalf("revived=%d, want 1", revived)
+	}
+	if summary, err := fixture.store.WorkflowSummary(fixture.ctx, workflow.ID); err != nil || summary.RevivableArchiveRejections != 0 {
+		t.Fatalf("revived archive rejection still offered: %+v err=%v", summary.RevivableArchiveRejections, err)
 	}
 	for query, name := range map[string]string{
 		`SELECT count(*) FROM altmount_jobs WHERE workflow_id=$1`:               "jobs",

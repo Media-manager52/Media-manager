@@ -122,11 +122,11 @@ const actionLabels: Record<string, { label: string; help: string }> = {
   reject_published_release: { label: "Kassér udgivelsen og søg igen", help: "Fjerner filen fra biblioteket, kasserer udgivelsen og prøver en anden. Brug den, når udgivelsen er ødelagt eller forkert." },
   cancel: { label: "Annullér", help: "Stopper arbejdet. Filer, der allerede ligger i biblioteket, bliver liggende." },
   retry_access_rejected_release: { label: "Prøv afvist udgivelse igen", help: "Prøver den udgivelse, som indexeren afviste med 401/403." },
-  recover_altmount_submission: { label: "Afklar afsendelse", help: "Afklarer en afsendelse til AltMount med ukendt udfald." },
-  reverify_retained_output: { label: "Kontrollér gemt fil igen", help: "Kører undertekst-kontrollen igen på en gemt fil." },
-  reinspect_retained_movie: { label: "Undersøg film igen", help: "Undersøger den seneste uklare film én gang til." },
-  revive_rejected_archives: { label: "Genoplív afviste arkiver", help: "Giver udgivelser afvist som arkiver en ny chance." },
-  relocate_links: { label: "Flyt til andet bibliotek", help: "Flytter de udgivne links til en anden biblioteksmappe." },
+  recover_altmount_submission: { label: "Afklar afsendelse", help: "Tjekker en afsendelse til AltMount, der ikke fik svar. Den sender ikke filen igen." },
+  reverify_retained_output: { label: "Kontrollér gemt fil igen", help: "Kører sprogkontrollen igen på en gemt fil. Henter ikke noget nyt." },
+  reinspect_retained_movie: { label: "Undersøg film igen", help: "Undersøger den seneste uklare filmfil én gang til. Henter ikke noget nyt." },
+  revive_rejected_archives: { label: "Genoplív afviste arkiver", help: "Giver udgivelser, der blev afvist som arkiver, en ny chance." },
+  relocate_links: { label: "Flyt til andet bibliotek", help: "Flytter de udgivne links til en anden biblioteksmappe. Selve filen bliver ikke rørt." },
 }
 
 export function actionLabel(action: string): { label: string; help: string } {
