@@ -257,9 +257,11 @@ func sourceRankFromValue(value string) int {
 	return 0
 }
 
+var audioRankReplacer = strings.NewReplacer(".", " ", "_", " ", "-", " ")
+
 func audioRankFromValue(value string) int {
 	value = strings.ToLower(strings.TrimSpace(value))
-	value = strings.NewReplacer(".", " ", "_", " ", "-", " ").Replace(value)
+	value = audioRankReplacer.Replace(value)
 	switch {
 	case strings.Contains(value, "truehd_atmos"), strings.Contains(value, "truehd atmos"), strings.Contains(value, "dts_x"), strings.Contains(value, "dts-x"), strings.Contains(value, "dts x"), strings.Contains(value, "dts:x"):
 		return 8
