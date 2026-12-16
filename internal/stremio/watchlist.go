@@ -98,20 +98,28 @@ func (a *addon) watchlistMeta(item WatchItem) map[string]any {
 // watchlistManifestRows are the personal rows for a person with at least one
 // visible saved title. An empty list shows no row at all.
 func (a *addon) watchlistManifestRows(ctx context.Context) []map[string]any {
+	rows, _ := a.watchlistManifestRowsResult(ctx)
+	return rows
+}
+
+func (a *addon) watchlistManifestRowsResult(ctx context.Context) ([]map[string]any, error) {
 	viewer := viewerFrom(ctx)
 	if a.watchlist == nil || viewer.ID == "" {
-		return nil
+		return nil, nil
 	}
 	queryCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	items, err := a.watchlist.List(queryCtx, viewer.ID)
 	cancel()
-	if err != nil || len(a.watchlistVisibleItems(viewer, items)) == 0 {
-		return nil
+	if err != nil {
+		return nil, err
+	}
+	if len(a.watchlistVisibleItems(viewer, items)) == 0 {
+		return nil, nil
 	}
 	return []map[string]any{
 		{"type": "movie", "id": watchlistCatalogID, "name": "Min liste"},
 		{"type": "series", "id": watchlistCatalogID, "name": "Min liste"},
-	}
+	}, nil
 }
 
 // watchlistCatalog serves the person's own list as a catalog row, in the same
@@ -126,13 +134,15 @@ func (a *addon) watchlistCatalog(w http.ResponseWriter, r *http.Request, kind, c
 		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 		items, err := a.watchlist.List(ctx, viewer.ID)
 		cancel()
-		if err == nil {
-			for _, item := range a.watchlistVisibleItems(viewer, items) {
-				if item.Kind != kind {
-					continue
-				}
-				metas = append(metas, a.watchlistMeta(item))
+		if err != nil {
+			a.catalogRowFailure(w, r, watchlistCatalogID, err)
+			return true
+		}
+		for _, item := range a.watchlistVisibleItems(viewer, items) {
+			if item.Kind != kind {
+				continue
 			}
+			metas = append(metas, a.watchlistMeta(item))
 		}
 	}
 	a.queueTitlePages(r.Context(), kind, metas)

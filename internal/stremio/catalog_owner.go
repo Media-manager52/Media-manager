@@ -27,6 +27,8 @@ type CatalogRowView struct {
 	Library    string         `json:"library"`
 	TitleCount int            `json:"title_count"`
 	Titles     []CatalogTitle `json:"titles"`
+	// Failing is true while the row's last build failed and was left out.
+	Failing bool `json:"failing,omitempty"`
 }
 type CatalogProfile struct {
 	Profile     string            `json:"profile"`
@@ -103,10 +105,10 @@ func (s *Server) CatalogProfiles(ctx context.Context, summary bool) ([]CatalogPr
 					continue
 				}
 				if d.Playback != "" {
-					p.Rows = append(p.Rows, a.familyPopularRowView(d, summary))
+					p.Rows = append(p.Rows, a.withHealth(a.familyPopularRowView(d, summary)))
 					continue
 				}
-				p.Rows = append(p.Rows, catalogRowView(d, snap, summary))
+				p.Rows = append(p.Rows, a.withHealth(catalogRowView(d, snap, summary)))
 			}
 		}
 		profiles = append(profiles, p)
@@ -124,9 +126,9 @@ func (s *Server) CatalogRow(profile, id string) (CatalogRowView, bool) {
 		for _, d := range a.cat().defs {
 			if d.ID == id && !d.Search && d.Episodes == "" {
 				if d.Playback != "" {
-					return a.familyPopularRowView(d, false), true
+					return a.withHealth(a.familyPopularRowView(d, false)), true
 				}
-				return catalogRowView(d, a.currentSnapshot(), false), true
+				return a.withHealth(catalogRowView(d, a.currentSnapshot(), false)), true
 			}
 		}
 	}

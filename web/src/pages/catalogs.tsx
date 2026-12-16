@@ -73,6 +73,7 @@ function CatalogRows({ profile, filter }: { profile: CatalogProfile; filter: str
               </span>
               <span className="flex shrink-0 items-center gap-2.5 text-xs text-text-2">
                 <span className="tabular">{count} {count === 1 ? "titel" : "titler"}</span>
+                {row.failing ? <Badge tone="bad">Fejler</Badge> : null}
                 {profile.snapshot_at && !count ? <Badge tone="warn">Tom række</Badge> : null}
                 <ChevronDown aria-hidden className={cx("size-4 shrink-0 text-text-3 transition-transform", isOpen && "rotate-180")} />
               </span>

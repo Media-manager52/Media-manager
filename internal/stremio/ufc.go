@@ -152,13 +152,15 @@ func (a *addon) ufcEvents(ctx context.Context) ([]ufcEvent, error) {
 	work, cancel := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Second)
 	defer cancel()
 	err := c.getJSON(work, address, &body)
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
 	parsed := parseUFCEvents(body.Parse.Wikitext)
 	if err == nil && len(parsed) == 0 {
 		err = errors.New("the UFC event list had no cards")
 	}
 	ttl := ufcRowTTL
 	if err != nil {
-		logf("ufc events: %v", err)
 		ttl = ufcErrorTTL
 		parsed = events // keep the last good list through an outage
 	}
@@ -515,7 +517,12 @@ func (a *addon) ufcManifestRows() []map[string]any {
 // ufcRow lists a tab's aired cards, newest first. complete is false while
 // some artwork is still being fetched.
 func (a *addon) ufcRow(ctx context.Context, fightNights bool, now time.Time) ([]map[string]any, bool) {
-	events, _ := a.ufcEvents(ctx)
+	metas, complete, _ := a.ufcRowWithError(ctx, fightNights, now)
+	return metas, complete
+}
+
+func (a *addon) ufcRowWithError(ctx context.Context, fightNights bool, now time.Time) ([]map[string]any, bool, error) {
+	events, err := a.ufcEvents(ctx)
 	today := ufcAiredToday(now)
 	limit := ufcBigEventLimit
 	if fightNights {
@@ -534,7 +541,7 @@ func (a *addon) ufcRow(ctx context.Context, fightNights bool, now time.Time) ([]
 		complete = complete && known
 		metas = append(metas, meta)
 	}
-	return metas, complete
+	return metas, complete, err
 }
 
 func (a *addon) ufcCatalog(w http.ResponseWriter, r *http.Request, kind, catalogID, extraRaw string) bool {
@@ -547,13 +554,21 @@ func (a *addon) ufcCatalog(w http.ResponseWriter, r *http.Request, kind, catalog
 	}
 	extra, _ := url.ParseQuery(extraRaw)
 	skip, _ := strconv.Atoi(extra.Get("skip"))
-	metas, complete := a.ufcRow(r.Context(), catalogID == ufcFightNightRowID(), time.Now())
+	metas, complete, err := a.ufcRowWithError(r.Context(), catalogID == ufcFightNightRowID(), time.Now())
 	if skip > 0 {
 		metas = []map[string]any{} // each tab is one page
 	}
 	maxAge := int(time.Hour.Seconds())
 	if !complete {
 		maxAge = int(ufcPendingTTL.Seconds())
+	}
+	if err != nil {
+		if r.Context().Err() != nil {
+			markInternalHeader(w, noStoreHeader)
+			maxAge = 0
+		} else if a.catalogRowDegraded(w, r, catalogID, err) {
+			maxAge = rowFailureMaxAge
+		}
 	}
 	writeJSON(w, http.StatusOK, maxAge, map[string]any{"metas": metas})
 	return true

@@ -597,7 +597,7 @@ export const loadWorkflowsByState = async ({ state, active, limit, offset, signa
   await requestJSON<APIWorkflow[] | null>(`/api/v1/workflows?state=${encodeURIComponent(state)}&active=${active}&limit=${limit}&offset=${offset}`, { signal }) ?? []
 
 export type CatalogTitle = { name: string; poster: string; year: string }
-export type CatalogRow = { id: string; library: string; name: string; title_count: number; titles: CatalogTitle[] }
+export type CatalogRow = { id: string; library: string; name: string; title_count: number; titles: CatalogTitle[]; failing?: boolean }
 export type CatalogProfile = {
   profile: string; snapshot_at: string; last_attempt: string; outcome: string; next_night?: string
   running: boolean; mdblist: boolean; log: string[]; shrunk: Record<string, string>

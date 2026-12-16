@@ -2,6 +2,7 @@ package stremio
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -125,7 +126,7 @@ func (a *addon) wrestlingCatalog(w http.ResponseWriter, r *http.Request, kind, c
 	}
 	extra, _ := url.ParseQuery(extraRaw)
 	skip, _ := strconv.Atoi(extra.Get("skip"))
-	metas := a.wrestlingMetas(r.Context(), p, rowKind)
+	metas, err := a.wrestlingMetasWithError(r.Context(), p, rowKind)
 	if skip > 0 {
 		// Each row is one page; Nuvio asks for more only past its end.
 		metas = nil
@@ -133,13 +134,23 @@ func (a *addon) wrestlingCatalog(w http.ResponseWriter, r *http.Request, kind, c
 	if metas == nil {
 		metas = []map[string]any{}
 	}
-	writeJSON(w, http.StatusOK, int(time.Hour.Seconds()), map[string]any{"metas": metas})
+	maxAge := int(time.Hour.Seconds())
+	if err != nil {
+		if r.Context().Err() != nil {
+			markInternalHeader(w, noStoreHeader)
+			maxAge = 0
+		} else if a.catalogRowDegraded(w, r, catalogID, err) {
+			maxAge = rowFailureMaxAge
+		}
+	}
+	writeJSON(w, http.StatusOK, maxAge, map[string]any{"metas": metas})
 	return true
 }
 
 type wrestlingRowEntry struct {
-	metas []map[string]any
-	until time.Time
+	metas  []map[string]any
+	until  time.Time
+	reason string
 }
 
 type wrestlingCache struct {
@@ -152,6 +163,14 @@ type wrestlingCache struct {
 }
 
 func (a *addon) wrestlingMetas(ctx context.Context, p wrestlingPromotion, kind string) []map[string]any {
+	metas, err := a.wrestlingMetasWithError(ctx, p, kind)
+	if err != nil {
+		logf("wrestling %s %s: %v", p.ID, kind, err)
+	}
+	return metas
+}
+
+func (a *addon) wrestlingMetasWithError(ctx context.Context, p wrestlingPromotion, kind string) ([]map[string]any, error) {
 	key := p.ID + ":" + kind
 	lock, _ := a.wrestling.locks.LoadOrStore(key, &sync.Mutex{})
 	lock.(*sync.Mutex).Lock()
@@ -160,7 +179,10 @@ func (a *addon) wrestlingMetas(ctx context.Context, p wrestlingPromotion, kind s
 	cached, ok := a.wrestling.rows[key]
 	a.wrestling.mu.Unlock()
 	if ok && time.Now().Before(cached.until) {
-		return cached.metas
+		if cached.reason != "" {
+			return cached.metas, errors.New(cached.reason)
+		}
+		return cached.metas, nil
 	}
 	build, cancel := context.WithTimeout(context.WithoutCancel(ctx), 45*time.Second)
 	defer cancel()
@@ -171,10 +193,18 @@ func (a *addon) wrestlingMetas(ctx context.Context, p wrestlingPromotion, kind s
 	} else {
 		metas, err = a.wrestlingWeekly(build, p)
 	}
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	reason := ""
 	ttl := wrestlingRowTTL
 	if err != nil || len(metas) == 0 {
-		logf("wrestling %s %s: %d titles, err=%v", p.ID, kind, len(metas), err)
 		ttl = wrestlingErrorTTL
+		if err != nil {
+			reason = err.Error()
+		} else {
+			reason = "no titles"
+		}
 		if ok && len(cached.metas) > 0 {
 			metas = cached.metas // keep the last good row through a TMDB outage
 		}
@@ -183,9 +213,12 @@ func (a *addon) wrestlingMetas(ctx context.Context, p wrestlingPromotion, kind s
 	if a.wrestling.rows == nil {
 		a.wrestling.rows = map[string]wrestlingRowEntry{}
 	}
-	a.wrestling.rows[key] = wrestlingRowEntry{metas: metas, until: time.Now().Add(ttl)}
+	a.wrestling.rows[key] = wrestlingRowEntry{metas: metas, until: time.Now().Add(ttl), reason: reason}
 	a.wrestling.mu.Unlock()
-	return metas
+	if reason != "" {
+		return metas, errors.New(reason)
+	}
+	return metas, nil
 }
 
 type tmdbEventResult struct {

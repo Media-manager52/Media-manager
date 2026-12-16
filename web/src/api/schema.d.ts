@@ -5130,6 +5130,7 @@ export interface components {
             titles?: components["schemas"]["Stremio_CatalogTitle"][];
         };
         Stremio_CatalogRowView: {
+            failing?: boolean;
             id?: string;
             library?: string;
             name?: string;

@@ -1,6 +1,7 @@
 package stremio
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -52,7 +53,8 @@ func (a *addon) shareCatalog(w http.ResponseWriter, r *http.Request, kind, extra
 		if isTimeout(ctx, err) {
 			warnTimeout("Plex")
 		}
-		logf("share catalog: %v", err)
+		a.catalogRowFailure(w, r, "share-"+kind, err)
+		return
 	}
 	if metas == nil {
 		metas = []map[string]any{}
@@ -95,20 +97,16 @@ func (a *addon) snapshotCatalog(w http.ResponseWriter, r *http.Request, catalogI
 	genre := strings.TrimSpace(extra.Get("genre"))
 	items := []catalogSnapshotItem{}
 	seen := map[string]bool{}
+	failedRows := 0
 	for _, catalogID := range catalogIDs {
 		if searchOnly && search == "" {
 			break
 		}
-		for _, item := range a.currentSnapshot().Catalogs[catalogID] {
-			if item.Type != "" && item.Type != kind || seen[item.ID] {
-				continue
-			}
-			if search != "" && !strings.Contains(strings.ToLower(item.Name), search) {
-				continue
-			}
-			if genre != "" && !hasGenre(item.Genres, genre) {
-				continue
-			}
+		rowItems, failed := a.snapshotRowItemsFor(r.Context(), catalogID, kind, search, genre, seen)
+		if failed {
+			failedRows++
+		}
+		for _, item := range rowItems {
 			seen[item.ID] = true
 			items = append(items, item)
 		}
@@ -150,5 +148,51 @@ func (a *addon) snapshotCatalog(w http.ResponseWriter, r *http.Request, catalogI
 	if !searchOnly && extraRaw == "" {
 		a.queueTitlePages(r.Context(), kind, metas)
 	}
+	if r.Context().Err() != nil {
+		markInternalHeader(w, noStoreHeader)
+		writeJSON(w, http.StatusOK, 0, map[string]any{"metas": metas})
+		return
+	}
+	if failedRows > 0 {
+		markInternalHeader(w, degradedHeader)
+		writeJSON(w, http.StatusOK, rowFailureMaxAge, map[string]any{"metas": metas})
+		return
+	}
 	writeJSON(w, http.StatusOK, 300, map[string]any{"metas": metas})
+}
+
+// snapshotRowItemsFor collects one snapshot row without letting a mapping
+// failure drop the other rows of the same catalog answer.
+func (a *addon) snapshotRowItemsFor(ctx context.Context, catalogID, kind, search, genre string, seen map[string]bool) (items []catalogSnapshotItem, failed bool) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			items, failed = nil, true
+			a.rowFailed(ctx, "catalog", catalogID, recovered)
+		}
+	}()
+	if a.rowHook != nil {
+		a.rowHook("snapshot:" + catalogID)
+	}
+	if ctx.Err() != nil {
+		return nil, false
+	}
+	local := map[string]bool{}
+	for _, item := range a.currentSnapshot().Catalogs[catalogID] {
+		if item.Type != "" && item.Type != kind || seen[item.ID] || local[item.ID] {
+			continue
+		}
+		if search != "" && !strings.Contains(strings.ToLower(item.Name), search) {
+			continue
+		}
+		if genre != "" && !hasGenre(item.Genres, genre) {
+			continue
+		}
+		local[item.ID] = true
+		items = append(items, item)
+	}
+	if ctx.Err() != nil {
+		return nil, false
+	}
+	a.rowHealth.clear(catalogID)
+	return items, false
 }

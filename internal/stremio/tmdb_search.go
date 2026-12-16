@@ -57,8 +57,7 @@ func (a *addon) tmdbSearchCatalog(w http.ResponseWriter, r *http.Request, kind, 
 		if isTimeout(ctx, err) {
 			warnTimeout("TMDb")
 		}
-		logf("TMDB search %s %q: %v", kind, query, err)
-		writeJSON(w, http.StatusOK, 0, map[string]any{"metas": []any{}})
+		a.catalogRowFailure(w, r, catalogID, err)
 		return true
 	}
 	writeJSON(w, http.StatusOK, int(tmdbSearchTTL.Seconds()), map[string]any{"metas": metas})

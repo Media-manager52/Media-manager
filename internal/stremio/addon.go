@@ -52,6 +52,11 @@ type addon struct {
 	snapshotReloadMu sync.Mutex
 	snapshotStamp    string
 
+	// rowHealth records rows whose last build failed; rowHook lets a test
+	// make a named manifest row builder fail.
+	rowHealth rowHealth
+	rowHook   func(name string)
+
 	filesMu   sync.Mutex
 	files     map[string]cachedFile
 	kidsMedia map[string]cachedMediaTarget
@@ -309,47 +314,68 @@ func (a *addon) snapshotCatalogServed(id string) bool {
 
 func (a *addon) manifest(w http.ResponseWriter, r *http.Request) {
 	extra := []map[string]any{{"name": "search"}, {"name": "skip"}}
-	catalogs := []map[string]any{}
+	run := a.newRowRun(r.Context())
 	snapshotMode := a.currentSnapshot() != nil && a.cat() != nil
-	if snapshotMode {
-		for _, entry := range a.cat().Manifest(a.currentSnapshot().Genres()) {
-			id, _ := entry["id"].(string)
-			if a.snapshotCatalogHasTitles(id) || len(a.snapshotSearchRows(id)) > 0 || a.episodeRowServed(id) {
-				catalogs = append(catalogs, entry)
-			}
-		}
-	} else if !a.cfg.KidsMode { // kids without a snapshot (yet) list no library rows
-		if a.cat() != nil {
-			counts, genres := map[string]int{}, map[string][]string{}
-			loaded := false
-			if library, err := a.mm.Library(r.Context()); err == nil {
-				counts, genres = catalogCounts(a.cat(), library)
-				loaded = true
-			} else {
-				logf("manifest: catalog counts: %v", err)
-			}
-			for _, entry := range a.cat().Manifest(genres) {
+	catalogs, _ := run.build("library", func() ([]map[string]any, error) {
+		rows := []map[string]any{}
+		if snapshotMode {
+			for _, entry := range a.cat().Manifest(a.currentSnapshot().Genres()) {
 				id, _ := entry["id"].(string)
-				if !loaded || counts[id] > 0 {
-					catalogs = append(catalogs, entry)
+				if run.allowed(id, func() bool {
+					return a.snapshotCatalogHasTitles(id) || len(a.snapshotSearchRows(id)) > 0 || a.episodeRowServed(id)
+				}) {
+					rows = append(rows, entry)
 				}
 			}
+		} else if !a.cfg.KidsMode { // kids without a snapshot (yet) list no library rows
+			if a.cat() != nil {
+				if a.mm == nil {
+					return nil, errors.New("Media Manager library is unavailable")
+				}
+				library, err := a.mm.Library(r.Context())
+				if err != nil {
+					return nil, err
+				}
+				counts, genres := catalogCounts(a.cat(), library)
+				for _, entry := range a.cat().Manifest(genres) {
+					id, _ := entry["id"].(string)
+					if run.allowed(id, func() bool { return counts[id] > 0 }) {
+						rows = append(rows, entry)
+					}
+				}
+			}
+			rows = append(rows,
+				map[string]any{"type": "movie", "id": "mm-movies", "name": "Alle film", "extra": extra},
+				map[string]any{"type": "series", "id": "mm-series", "name": "Alle serier", "extra": extra},
+			)
 		}
-		catalogs = append(catalogs,
-			map[string]any{"type": "movie", "id": "mm-movies", "name": "Alle film", "extra": extra},
-			map[string]any{"type": "series", "id": "mm-series", "name": "Alle serier", "extra": extra},
-		)
+		return rows, nil
+	})
+	catalogs = append(run.rows("family-popular", a.familyPopularManifestRows), catalogs...)
+	watchlist, _ := run.build("watchlist/mm-min-liste", func() ([]map[string]any, error) {
+		return a.watchlistManifestRowsResult(r.Context())
+	})
+	catalogs = append(watchlist, catalogs...)
+	catalogs = append(catalogs, run.rows("ready-for-you", func() []map[string]any { return a.readyForYouManifestRows(r.Context()) })...)
+	catalogs = append(catalogs, run.rows("continue-watching", func() []map[string]any { return a.continueWatchingManifestRows(r.Context()) })...)
+	catalogs = append(catalogs, run.rows("episodes", a.episodeManifestRows)...)
+	catalogs = append(catalogs, run.rows("live", func() []map[string]any { return a.liveManifestRows(r.Context()) })...)
+	catalogs = append(catalogs, run.rows("tmdb-search", a.tmdbSearchManifestRows)...)
+	catalogs = append(catalogs, run.rows("wrestling", a.wrestlingManifestRows)...)
+	catalogs = append(catalogs, run.rows("ufc", a.ufcManifestRows)...)
+	catalogs = append(catalogs, run.rows("boxing", a.boxingManifestRows)...)
+	maxAge := 60
+	if r.Context().Err() != nil {
+		// A cancelled request must never be cached as an empty manifest.
+		markInternalHeader(w, noStoreHeader)
+		maxAge = 0
+	} else if run.failed > 0 {
+		markInternalHeader(w, degradedHeader)
+		maxAge = rowFailureMaxAge
 	}
-	catalogs = append(a.familyPopularManifestRows(), catalogs...)
-	catalogs = append(a.watchlistManifestRows(r.Context()), catalogs...)
-	catalogs = append(catalogs, a.readyForYouManifestRows(r.Context())...)
-	catalogs = append(catalogs, a.continueWatchingManifestRows(r.Context())...)
-	catalogs = append(catalogs, a.episodeManifestRows()...)
-	catalogs = append(catalogs, a.liveManifestRows(r.Context())...)
-	catalogs = append(catalogs, a.tmdbSearchManifestRows()...)
-	catalogs = append(catalogs, a.wrestlingManifestRows()...)
-	catalogs = append(catalogs, a.ufcManifestRows()...)
-	catalogs = append(catalogs, a.boxingManifestRows()...)
+	if catalogs == nil {
+		catalogs = []map[string]any{}
+	}
 	description := "Udvalgte film- og serierækker med streaming af Usenet-udgivelser. Når du vælger en titel, søger Media Manager hos dine indexere."
 	name := "Media Manager"
 	if a.cfg.KidsMode {
@@ -365,19 +391,24 @@ func (a *addon) manifest(w http.ResponseWriter, r *http.Request) {
 	if a.share != nil && !snapshotMode {
 		description += " Udgaver på " + a.share.name + " tilbydes som ekstra streams."
 		for _, kind := range []string{"movie", "series"} {
-			libraries := []string{}
-			if sections, err := a.share.sectionsFor(r.Context(), kind); err == nil {
+			row, ok := run.buildRow("share-"+kind, func() (map[string]any, error) {
+				sections, err := a.share.sectionsFor(r.Context(), kind)
+				if err != nil {
+					return nil, err
+				}
+				libraries := []string{}
 				for _, section := range sections {
 					libraries = append(libraries, section.Title)
 				}
-			} else {
-				logf("manifest: %v", err)
+				shareExtra := []map[string]any{{"name": "search"}, {"name": "skip"}}
+				if len(libraries) > 1 {
+					shareExtra = append(shareExtra, map[string]any{"name": "genre", "options": libraries})
+				}
+				return map[string]any{"type": kind, "id": "share-" + kind, "name": a.share.name, "extra": shareExtra}, nil
+			})
+			if ok {
+				catalogs = append(catalogs, row)
 			}
-			shareExtra := []map[string]any{{"name": "search"}, {"name": "skip"}}
-			if len(libraries) > 1 {
-				shareExtra = append(shareExtra, map[string]any{"name": "genre", "options": libraries})
-			}
-			catalogs = append(catalogs, map[string]any{"type": kind, "id": "share-" + kind, "name": a.share.name, "extra": shareExtra})
 		}
 	}
 	resources := []any{
@@ -389,7 +420,7 @@ func (a *addon) manifest(w http.ResponseWriter, r *http.Request) {
 	resources = append(resources, map[string]any{"name": "meta", "types": []string{"movie", "series"}, "idPrefixes": a.idPrefixes()})
 	// A short cache: Nuvio keeps a manifest in its HTTP cache for as long as
 	// allowed, so new rows would stay invisible on the TV for an hour.
-	writeJSON(w, http.StatusOK, 60, map[string]any{
+	writeJSON(w, http.StatusOK, maxAge, map[string]any{
 		"id":            a.manifestID(),
 		"version":       addonVersion,
 		"name":          name,
@@ -403,7 +434,7 @@ func (a *addon) manifest(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (a *addon) catalog(w http.ResponseWriter, r *http.Request) {
+func (a *addon) catalogDispatch(w http.ResponseWriter, r *http.Request) {
 	kind := r.PathValue("type")
 	rest := strings.TrimSuffix(r.PathValue("rest"), ".json")
 	catalogID, extraRaw, _ := strings.Cut(rest, "/")
@@ -489,8 +520,7 @@ func (a *addon) catalog(w http.ResponseWriter, r *http.Request) {
 	skip, _ := strconv.Atoi(extra.Get("skip"))
 	library, err := a.mm.Library(r.Context())
 	if err != nil {
-		logf("catalog: %v", err)
-		writeJSON(w, http.StatusOK, 0, map[string]any{"metas": []any{}})
+		a.catalogRowFailure(w, r, catalogID, err)
 		return
 	}
 	items := make([]mediaItem, 0, len(library.items))

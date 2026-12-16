@@ -631,8 +631,7 @@ func (a *addon) curatedCatalog(w http.ResponseWriter, r *http.Request, def catal
 	genre := strings.TrimSpace(extra.Get("genre"))
 	library, err := a.mm.Library(r.Context())
 	if err != nil {
-		logf("catalog %s: %v", def.ID, err)
-		writeJSON(w, http.StatusOK, 0, map[string]any{"metas": []any{}})
+		a.catalogRowFailure(w, r, def.ID, err)
 		return
 	}
 	items := make([]mediaItem, 0, len(library.items))

@@ -4286,6 +4286,9 @@
       },
       "Stremio_CatalogRowView": {
         "properties": {
+          "failing": {
+            "type": "boolean"
+          },
           "id": {
             "type": "string"
           },

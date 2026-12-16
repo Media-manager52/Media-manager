@@ -1,0 +1,1 @@
+- Nuvio/Stremio: én fejlende katalogrække vælter ikke hele listen

@@ -39,6 +39,16 @@ func cacheResponse(next http.HandlerFunc, kind responseCacheKind) http.HandlerFu
 		header := recorder.header
 		header.Set("ETag", etag)
 		header.Set("Cache-Control", cacheControlFor(kind))
+		noStore := header.Get(noStoreHeader) != ""
+		degraded := header.Get(degradedHeader) != ""
+		header.Del(noStoreHeader)
+		header.Del(degradedHeader)
+		if noStore {
+			header.Set("Cache-Control", "no-store")
+		} else if degraded {
+			// A partial answer is cached no longer than the failure window.
+			header.Set("Cache-Control", "private, max-age="+strconv.Itoa(rowFailureMaxAge))
+		}
 		// Replace any cache metadata the JSON helper added.
 		header.Del("Expires")
 		header.Del("Pragma")

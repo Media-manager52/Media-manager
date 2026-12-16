@@ -320,6 +320,9 @@ func (a *addon) readyCandidates(ctx context.Context, kind string) []readyCandida
 		}
 		return list[i].imdb < list[j].imdb
 	})
+	if ctx.Err() != nil {
+		return list
+	}
 	a.readyMu.Lock()
 	if a.readyCache == nil {
 		a.readyCache = map[string]readyCacheEntry{}
