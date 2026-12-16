@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Trash2 } from "lucide-react"
 import { useState } from "react"
-import { Link, useParams } from "react-router"
+import { Link, NavLink, useParams } from "react-router"
 
 import {
   applyQualityProfilePolicy, ApiError, deleteLibraryRoot, deleteQualityProfile, deleteSeerrRoute, loadIntegrations, loadLibraryRoots, loadMediaStatus, loadNotificationDeliveries, loadNotificationDestinations, loadQualityProfiles, loadSeerrRouting, saveSeerrRoute,
@@ -14,7 +14,7 @@ import { AddNotificationDialog, AddProfileDialog, AddRootDialog, ConnectionsSect
 import { useToast } from "@/components/toast"
 import { StremioAddonSection } from "@/components/stremio-addon"
 import { UsenetServersSection } from "@/components/usenet-servers"
-import { Badge, Button, Card, CardHeader, cx, Dialog, Empty, ErrorBox, PageHeader, PillNav, ShowMore, ListSkeleton } from "@/components/ui"
+import { Badge, Button, Card, CardHeader, cx, Dialog, Empty, ErrorBox, PageHeader, ShowMore, ListSkeleton } from "@/components/ui"
 import { ModulesSection } from "@/components/modules-section"
 import { formatDateTime, formatNumber, formatRelative, pluralize } from "@/format"
 import { activityLabel, errorMessage, kindLabel, languageName, notificationDeliveryLabel, notificationDeliveryTone } from "@/i18n"
@@ -41,8 +41,23 @@ export function SettingsPage() {
   const visibleSections = sections.filter((entry) => plex || !entry.plex)
   return (
     <>
-      <PageHeader title="Indstillinger" description="Hvordan Media Manager vælger udgivelser, og hvor filerne havner." />
-      <PillNav label="Indstillinger" items={visibleSections.map((entry) => ({ to: `/indstillinger/${entry.id}`, label: entry.label }))} />
+      <PageHeader eyebrow="Indstillinger" title="Indstillinger" description="Hvordan Media Manager vælger udgivelser, og hvor filerne havner." />
+      <nav aria-label="Indstillinger" className="mb-6 flex gap-5 overflow-x-auto border-b border-line sm:gap-7">
+        {visibleSections.map((entry) => (
+          <NavLink
+            key={entry.id}
+            to={`/indstillinger/${entry.id}`}
+            className={({ isActive }) => cx(
+              "relative inline-flex min-h-10 shrink-0 items-center pb-1 text-sm transition-colors",
+              isActive
+                ? "font-semibold text-text after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:rounded-full after:bg-text"
+                : "font-medium text-text-2 hover:text-text",
+            )}
+          >
+            {entry.label}
+          </NavLink>
+        ))}
+      </nav>
       {section === "profiler" ? <Profiles /> : null}
       {section === "biblioteker" && plex ? <Roots /> : null}
       {section === "seerr" && plex ? <SeerrRoutes /> : null}
@@ -139,41 +154,51 @@ function Profiles() {
         )
       })() : null}
       {groups.map(([title, profiles]) => (
-        <Card key={title}>
-          <CardHeader title={title} />
-          <ul className="divide-y divide-line">
+        <section key={title} className="flex flex-col gap-3">
+          <h2 className="text-base font-semibold tracking-tight">{title}</h2>
+          <div className="grid gap-4 md:grid-cols-2">
             {profiles.sort((a, b) => a.name.localeCompare(b.name, "da")).map((profile) => {
               const policy = profile.policy as { rules?: RuleRecord[]; required_subtitle_languages?: string[]; required_audio_languages?: string[]; preferred_subtitle_languages?: string[] }
               const rules = policy.rules ?? []
               const subs = languages(policy.required_subtitle_languages)
               const audio = languages(policy.required_audio_languages)
               const preferredSubs = languages(policy.preferred_subtitle_languages)
+              const ruleItems: Array<[string, string]> = [
+                ["Opløsning", danishRuleLabel(resolutionLabel(rules))],
+                ["Lyd", danishRuleLabel(audioLabel(rules))],
+                ["Kræver tekst eller tale", subs || "Ingen"],
+                ["Krævet tale", audio || "Ingen"],
+                ...(preferredSubs ? [["Foretrukne undertekster", preferredSubs] as [string, string]] : []),
+              ]
               return (
-                <li key={profile.id} className="px-5 py-4">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-medium">{profile.name}</span>
-                    {profile.is_default ? <Badge tone="info">Standard</Badge> : null}
-                    {!profile.enabled ? <Badge>Slået fra</Badge> : null}
-                    {profile.upgrades_enabled ? <Badge tone="good">Opgraderer</Badge> : null}
-                    <div className="ml-auto flex flex-wrap gap-2">
-                      <Button aria-label={`Rediger ${profile.name}`} className="h-8 text-xs" onClick={() => setEditing(profile)}>Rediger</Button>
-                      <Button aria-label={`Kopier ${profile.name}`} variant="ghost" className="h-8 text-xs" onClick={() => setCopying(profile)}>Kopier</Button>
-                      <Button aria-label={`Brug ${profile.name} på ventende opgaver`} variant="ghost" className="h-8 text-xs" onClick={() => setApplying(profile)}>Brug på ventende</Button>
-                      {!profile.is_default ? <Button aria-label={`Slet ${profile.name}`} variant="ghost" className="h-8 text-xs" onClick={() => { remove.reset(); setReplacement(""); setDeleting(profile) }}>Slet</Button> :<span aria-hidden className="invisible inline-flex h-8 items-center px-3.5 text-xs font-medium">Slet</span>}
+                <Card key={profile.id} className="flex min-w-0 flex-col p-5">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <h3 className="min-w-0 text-[15px] font-semibold tracking-tight">{profile.name}</h3>
+                    <div className="flex flex-wrap gap-1.5">
+                      {profile.is_default ? <Badge tone="info">Standard</Badge> : null}
+                      {!profile.enabled ? <Badge>Slået fra</Badge> : null}
+                      {profile.upgrades_enabled ? <Badge tone="good">Opgraderer</Badge> : null}
                     </div>
                   </div>
-                  <dl className="mt-2 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
-                    <div><dt className="inline text-text-3">Opløsning: </dt><dd className="inline">{danishRuleLabel(resolutionLabel(rules))}</dd></div>
-                    <div><dt className="inline text-text-3">Lyd: </dt><dd className="inline">{danishRuleLabel(audioLabel(rules))}</dd></div>
-                    <div><dt className="inline text-text-3">Kræver tekst eller tale: </dt><dd className="inline">{subs || "Ingen"}</dd></div>
-                    <div><dt className="inline text-text-3">Krævet tale: </dt><dd className="inline">{audio || "Ingen"}</dd></div>
-                    {preferredSubs ? <div><dt className="inline text-text-3">Foretrukne undertekster: </dt><dd className="inline">{preferredSubs}</dd></div> : null}
+                  <dl className="mt-4 grid gap-x-5 gap-y-2.5 sm:grid-cols-2">
+                    {ruleItems.map(([label, value]) => (
+                      <div key={label} className="min-w-0">
+                        <dt className="text-[11px] font-medium text-text-3">{label}:</dt>
+                        <dd className="mt-0.5 text-sm font-medium">{value}</dd>
+                      </div>
+                    ))}
                   </dl>
-                </li>
+                  <div className="mt-4 flex flex-wrap gap-2 border-t border-line pt-3">
+                    <Button aria-label={`Rediger ${profile.name}`} className="h-8 text-xs" onClick={() => setEditing(profile)}>Rediger</Button>
+                    <Button aria-label={`Kopier ${profile.name}`} variant="ghost" className="h-8 text-xs" onClick={() => setCopying(profile)}>Kopier</Button>
+                    <Button aria-label={`Brug ${profile.name} på ventende opgaver`} variant="ghost" className="h-8 text-xs" onClick={() => setApplying(profile)}>Brug på ventende</Button>
+                    {!profile.is_default ? <Button aria-label={`Slet ${profile.name}`} variant="ghost" className="h-8 text-xs hover:bg-bad-soft hover:text-bad" onClick={() => { remove.reset(); setReplacement(""); setDeleting(profile) }}>Slet</Button> : <span aria-hidden className="invisible inline-flex h-8 items-center px-3.5 text-xs font-medium">Slet</span>}
+                  </div>
+                </Card>
               )
             })}
-          </ul>
-        </Card>
+          </div>
+        </section>
       ))}
     </div>
   )

@@ -1,12 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Check, ChevronDown, Copy, ExternalLink, Eye, EyeOff, Pencil, RefreshCw, Share2, Trash2 } from "lucide-react"
+import { Check, ChevronDown, Clock, Copy, ExternalLink, Eye, EyeOff, Pencil, RefreshCw, Share2, Trash2 } from "lucide-react"
 import { useEffect, useRef, useState, type FormEvent } from "react"
 
 import { createStremioViewer, deleteStremioViewer, loadPlayback, loadStremioAddon, rotateStremioViewer, loadStremioViewers, renameStremioViewer, setStremioPlayback, type StreamDevice, updateStremioSettings, type APIStremioViewer } from "@/api/client"
 import { chipColor, initials } from "@/components/icon-chip"
+import { SettingsCard, HintBox, SwitchRow } from "@/components/settings-design"
 import { fieldClass } from "@/components/setup-forms"
 import { useToast } from "@/components/toast"
-import { Badge, Button, Card, CardHeader, Dialog, Empty, ErrorBox, ListSkeleton } from "@/components/ui"
+import { Badge, Button, Card, Dialog, Empty, ErrorBox, ListSkeleton } from "@/components/ui"
 import { StreamingSettingsCard } from "@/components/streaming-settings"
 import { errorMessage, streamDevices } from "@/i18n"
 import { networksPerViewer, sharedAddressNetworks } from "@/lib/playback"
@@ -18,6 +19,7 @@ export function stremioAppLink(manifestURL: string): string {
 
 function AddonLinks({ title, description, manifest, configure }: { title: string; description: string; manifest: string; configure?: string }) {
   const toast = useToast()
+  const inputId = `${title}-url`
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(manifest)
@@ -27,19 +29,20 @@ function AddonLinks({ title, description, manifest, configure }: { title: string
     }
   }
   return (
-    <Card>
-      <CardHeader title={title} description={description} />
-      <div className="space-y-3 px-5 pb-5 pt-4">
-        <label className="block text-sm font-medium" htmlFor={`${title}-url`}>Adresse til at installere tilføjelsen</label>
-        <input id={`${title}-url`} readOnly value={manifest} onFocus={(event) => event.currentTarget.select()} className="w-full rounded-lg border border-line bg-surface-2 px-3 py-2 font-mono text-xs" />
-        <div className="flex flex-wrap gap-2">
-          <Button variant="primary" onClick={() => void copy()}>Kopiér adressen</Button>
-          <a href={stremioAppLink(manifest)} className="inline-flex min-h-10 items-center rounded-lg border border-line px-3 py-2 text-sm font-medium hover:bg-surface-2">Åbn i Stremio</a>
-          {configure ? <a href={configure} target="_blank" rel="noreferrer noopener" className="inline-flex min-h-10 items-center rounded-lg border border-line px-3 py-2 text-sm font-medium hover:bg-surface-2">Flere links (samlinger)</a> : null}
-        </div>
-        <p className="text-sm text-text-2">I Nuvio: Indstillinger → Tilføjelser → indsæt adressen. I Stremio: indsæt den i søgefeltet under Tilføjelser, eller tryk Åbn i Stremio. Adressen virker som en adgangskode: del den kun med dem, der må se med.</p>
+    <div className="border-t border-line py-3.5 first:border-t-0 first:pt-0">
+      <div className="text-[13px] font-semibold">{title}</div>
+      <p className="mt-0.5 text-xs leading-relaxed text-text-3">{description}</p>
+      <label htmlFor={inputId} className="mt-2.5 block text-xs font-semibold text-text-2">Adresse til at installere tilføjelsen</label>
+      <div className="mt-1.5 flex flex-col gap-2 sm:flex-row sm:items-center">
+        <input id={inputId} readOnly value={manifest} onFocus={(event) => event.currentTarget.select()} className="min-w-0 w-full flex-1 rounded-lg border border-line bg-surface-2 px-3 font-mono text-xs" />
+        <Button variant="secondary" className="shrink-0" onClick={() => void copy()}>Kopiér adressen</Button>
       </div>
-    </Card>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <a href={stremioAppLink(manifest)} className="inline-flex min-h-10 min-w-10 items-center rounded-lg border border-line bg-surface px-3 py-2 text-sm font-medium hover:bg-surface-2">Åbn i Stremio</a>
+        {configure ? <a href={configure} target="_blank" rel="noreferrer noopener" className="inline-flex min-h-10 min-w-10 items-center rounded-lg border border-line bg-surface px-3 py-2 text-sm font-medium hover:bg-surface-2">Flere links (samlinger)</a> : null}
+      </div>
+      <p className="mt-2 text-sm leading-relaxed text-text-2">I Nuvio: Indstillinger → Tilføjelser → indsæt adressen. I Stremio: indsæt den i søgefeltet under Tilføjelser, eller tryk Åbn i Stremio. Adressen virker som en adgangskode: del den kun med dem, der må se med.</p>
+    </div>
   )
 }
 
@@ -79,13 +82,12 @@ export function StremioAddonSection() {
   const sharedEnabled = addon.shared_links_enabled !== false
 
   return (
-    <div className="space-y-6">
+    <div className="flex flex-col gap-5">
       <ViewersCard kids={Boolean(addon.kids_manifest_url)} />
-      <StreamingSettingsCard />
-      <Card>
-        <CardHeader
+      <div className="grid items-start gap-5 md:grid-cols-2">
+        <SettingsCard
           title={(
-            <span className="inline-flex items-center gap-2">
+            <span className="inline-flex flex-wrap items-center gap-2">
               Fælles adresser
               <Badge tone={sharedEnabled ? "good" : "neutral"}>{sharedEnabled ? "Slået til" : "Slået fra"}</Badge>
             </span>
@@ -100,19 +102,26 @@ export function StremioAddonSection() {
               {sharedEnabled ? "Slå fælles adresser fra" : "Slå fælles adresser til"}
             </Button>
           )}
-        />
-        {!sharedEnabled ? (
-          <div className="px-5 py-4 text-sm text-text-2">
-            De fælles adresser til voksen- og børneprofilen er slået fra. Alle personlige adresser i listen ovenfor virker som normalt.
-          </div>
-        ) : null}
-      </Card>
-      {sharedEnabled ? (
-        <>
-          <AddonLinks title="Stremio og Nuvio (fælles voksen-adresse)" description={`Dit bibliotek, kataloger og udgivelser fra Usenet afspillet gennem AltMount. Version ${addon.version ?? ""}.`} manifest={addon.manifest_url} configure={addon.configure_url} />
-          {addon.kids_manifest_url ? <AddonLinks title="Børneprofil (fælles børne-adresse)" description="Kun titler fra børnekataloget; installér den på børnenes profil." manifest={addon.kids_manifest_url} configure={addon.kids_configure_url} /> : null}
-        </>
-      ) : null}
+        >
+          <SwitchRow
+            id="shared-links"
+            title="Del én adresse med hele huset"
+            help="Adressen virker som en adgangskode: del den kun med dem, der må se med."
+            checked={sharedEnabled}
+            onChange={(enabled) => toggleShared.mutate(enabled)}
+            disabled={toggleShared.isPending}
+          />
+          {!sharedEnabled ? (
+            <p className="mt-3 border-t border-line pt-3 text-sm leading-relaxed text-text-2">De fælles adresser til voksen- og børneprofilen er slået fra. Alle personlige adresser i listen ovenfor virker som normalt.</p>
+          ) : (
+            <div className="mt-3">
+              <AddonLinks title="Stremio og Nuvio (fælles voksen-adresse)" description={`Dit bibliotek, kataloger og udgivelser fra Usenet afspillet gennem AltMount. Version ${addon.version ?? ""}.`} manifest={addon.manifest_url} configure={addon.configure_url} />
+              {addon.kids_manifest_url ? <AddonLinks title="Børneprofil (fælles børne-adresse)" description="Kun titler fra børnekataloget; installér den på børnenes profil." manifest={addon.kids_manifest_url} configure={addon.kids_configure_url} /> : null}
+            </div>
+          )}
+        </SettingsCard>
+        <StreamingSettingsCard />
+      </div>
     </div>
   )
 }
@@ -252,42 +261,47 @@ function ViewersCard({ kids }: { kids: boolean }) {
     if (renaming && trimmed && trimmed !== renaming.name) rename.mutate({ viewer: renaming, newName: trimmed })
   }
   return (
-    <Card>
-      <CardHeader title="Personer" description="Giv hver person sin egen adresse, så Afspilning viser præcis hvem der ser hvad. Installér adressen i personens Nuvio-profil i stedet for den fælles adresse." />
-      {viewers.error ? <div className="px-5 pb-3 pt-3"><ErrorBox error={viewers.error} retry={() => viewers.refetch()} /></div> : null}
-      {(viewers.data ?? []).length > 0 ? (
-        <p className="border-b border-line bg-surface-2/50 px-5 py-2.5 text-xs text-text-2">
-          <strong className="font-medium text-text">Enhed</strong> ændrer rækkefølgen for alle, der bruger adressen. Automatisk følger profilens normale rækkefølge. 4K-tv foretrækker høj opløsning, HD-tv foretrækker 1080p og Mobil mindre HD-filer. Børneprofiler prioriterer stadig dansk tale.
+    <SettingsCard title="Personer" description="Giv hver person sin egen adresse, så Afspilning viser præcis hvem der ser hvad. Installér adressen i personens Nuvio-profil i stedet for den fælles adresse.">
+      {viewers.error ? <div className="pb-3"><ErrorBox error={viewers.error} retry={() => viewers.refetch()} /></div> : null}
+      {(viewers.data ?? []).length > 0 || kids ? (
+        <HintBox>
+          <strong>Enhed</strong> ændrer rækkefølgen for alle, der bruger adressen. Automatisk følger profilens normale rækkefølge. 4K-tv foretrækker høj opløsning, HD-tv foretrækker 1080p og Mobil mindre HD-filer. Børneprofiler prioriterer stadig dansk tale.
           <br />Vælg <em>Nej</em> under Dolby Vision, hvis dit tv viser forkerte farver. Så skjules filer, som kræver Dolby Vision, når der er andre valg.
-        </p>
+        </HintBox>
       ) : null}
-      <ul className="divide-y divide-line">
+      <ul className="mt-3">
         {(viewers.data ?? []).map((viewer) => {
           const isCopied = copiedName === viewer.name
           const isRevealed = revealedName === viewer.name
           const isOpen = openName === viewer.name
-          const iconButton = "inline-flex size-10 items-center justify-center rounded-lg text-text-3 hover:bg-surface-2 hover:text-text"
+          const expired = Boolean(viewer.expires_at && guestPassEnded(viewer.expires_at))
+          const deviceLabel = streamDevices[viewer.device ?? ""] ?? "Automatisk"
+          const iconButton = "inline-flex min-h-10 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-text-2 hover:bg-surface hover:text-text"
+          const fieldBox = "flex min-w-[132px] flex-1 flex-col text-xs font-semibold text-text-2"
           return (
-            <li key={viewer.name} className="px-5 py-3">
-              <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
-                <div className="flex min-w-0 flex-1 items-center gap-3">
-                  <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white" style={{ background: chipColor(viewer.name) }}>{initials(viewer.name)}</span>
+            <li key={viewer.name} className="border-t border-line py-3 first:border-t-0 first:pt-2">
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="flex min-w-[200px] flex-1 items-center gap-2.5">
+                  <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white" style={{ background: chipColor(viewer.name) }}>{initials(viewer.name)}</span>
                   <div className="min-w-0 flex-1">
-                    <div className="truncate font-medium">{viewer.name}</div>
-                    <div className="text-xs text-text-3">
-                      {viewerProfiles[viewer.profile] ?? "Voksenprofil"}
+                    <div className="flex flex-wrap items-center gap-2 text-sm font-semibold">
+                      <span className="truncate">{viewer.name}</span>
+                      {viewer.expires_at ? <Badge tone={expired ? "bad" : "warn"}><Clock aria-hidden className="size-3" />Gæstepas</Badge> : null}
+                    </div>
+                    <div className="mt-0.5 text-xs text-text-3">
+                      {viewerProfiles[viewer.profile] ?? "Voksenprofil"} · {deviceLabel}
                       {viewer.expires_at ? (
-                        guestPassEnded(viewer.expires_at)
-                          ? <span className="ml-1 font-medium text-bad">· Gæstepas udløbet</span>
-                          : <span className="ml-1">· Gæstepas til {guestPassEnd(viewer.expires_at)}</span>
+                        expired
+                          ? <span className="font-medium text-bad"> · Gæstepas udløbet</span>
+                          : <span> · Gæstepas til {guestPassEnd(viewer.expires_at)}</span>
                       ) : null}
                       {(networks.get(viewer.name) ?? 0) >= sharedAddressNetworks ? (
-                        <span className="ml-1 font-medium text-warn">· Brugt fra {networks.get(viewer.name)} steder de sidste 7 dage – er adressen delt?</span>
+                        <span className="font-medium text-warn"> · Brugt fra {networks.get(viewer.name)} steder de sidste 7 dage – er adressen delt?</span>
                       ) : null}
                     </div>
                   </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-2 xl:justify-end">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <Button className="h-8 text-xs" onClick={() => void copy(viewer)}>
                     {isCopied ? <Check aria-hidden className="size-3.5 text-good" /> : <Copy aria-hidden className="size-3.5" />}
                     {isCopied ? "Kopieret" : "Kopiér adresse"}
@@ -308,7 +322,7 @@ function ViewersCard({ kids }: { kids: boolean }) {
                       rel="noreferrer"
                       aria-label={`Min side for ${viewer.name}`}
                       title="Personens egen side: hjælp til at installere, tv-valg og hvad de har set. Send linket til personen."
-                      className="inline-flex min-h-10 items-center gap-1 rounded-lg border border-line bg-surface px-2.5 text-xs font-medium text-text hover:bg-surface-2"
+                      className="inline-flex min-h-10 min-w-10 items-center gap-1 rounded-lg border border-line bg-surface px-2.5 text-xs font-medium text-text hover:bg-surface-2"
                     >
                       <ExternalLink aria-hidden className="size-3.5" />
                       Min side
@@ -327,17 +341,17 @@ function ViewersCard({ kids }: { kids: boolean }) {
                 </div>
               </div>
               {isOpen ? (
-                <div className="mt-3 rounded-xl border border-line bg-surface-2/50 p-3">
+                <div className="mt-3 flex flex-col gap-3 rounded-xl border border-line bg-surface-2 p-3.5">
                   <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
                     {viewer.profile !== "main" ? (
-                      <label className="text-xs text-text-3">
-                        Profil
+                      <label className={fieldBox}>
+                        <span>Profil</span>
                         <select
                           aria-label={`Profil for ${viewer.name}`}
                           value={viewer.profile}
                           disabled={playback.isPending}
                           onChange={(event) => playback.mutate({ viewer, setting: { profile: event.target.value as "teen" | "kids" } })}
-                          className="ml-2 h-10 rounded-lg border border-line bg-surface px-2 text-sm text-text"
+                          className={fieldClass}
                         >
                           <option value="teen">Unge</option>
                           <option value="kids">Børn</option>
@@ -345,14 +359,14 @@ function ViewersCard({ kids }: { kids: boolean }) {
                       </label>
                     ) : null}
                     {viewer.expires_at ? (
-                      <label className="text-xs text-text-3">
-                        Forlæng
+                      <label className={fieldBox}>
+                        <span>Forlæng</span>
                         <select
                           aria-label={`Forlæng ${viewer.name}s adgang`}
                           value=""
                           disabled={playback.isPending}
                           onChange={(event) => { if (event.target.value !== "") playback.mutate({ viewer, setting: { expires_in_hours: Number(event.target.value) } }) }}
-                          className="ml-2 h-10 rounded-lg border border-line bg-surface px-2 text-sm text-text"
+                          className={fieldClass}
                         >
                           <option value="">Vælg</option>
                           {guestPassChoices.filter((choice) => choice.hours).map((choice) => <option key={choice.hours} value={choice.hours}>{choice.label} fra nu</option>)}
@@ -360,39 +374,39 @@ function ViewersCard({ kids }: { kids: boolean }) {
                         </select>
                       </label>
                     ) : null}
-                    <label className="text-xs text-text-3">
-                      Samtidige streams
+                    <label className={fieldBox}>
+                      <span>Samtidige streams</span>
                       <select
                         aria-label={`Samtidige streams for ${viewer.name}`}
                         value={viewer.max_concurrent_streams ?? 0}
                         disabled={playback.isPending}
                         onChange={(event) => playback.mutate({ viewer, setting: { max_concurrent_streams: Number(event.target.value) } })}
-                        className="ml-2 h-10 rounded-lg border border-line bg-surface px-2 text-sm text-text"
+                        className={fieldClass}
                       >
                         <option value="0">Ubegrænset</option>
                         {Array.from({ length: 5 }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
                       </select>
                     </label>
-                    <label className="text-xs text-text-3">
-                      Enhed
+                    <label className={fieldBox}>
+                      <span>Enhed</span>
                       <select
                         aria-label={`Enhed for ${viewer.name}`}
                         value={viewer.device ?? ""}
                         disabled={playback.isPending}
                         onChange={(event) => playback.mutate({ viewer, setting: { device: event.target.value as StreamDevice } })}
-                        className="ml-2 h-10 rounded-lg border border-line bg-surface px-2 text-sm text-text"
+                        className={fieldClass}
                       >
                         {Object.entries(streamDevices).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
                       </select>
                     </label>
-                    <label className="text-xs text-text-3">
-                      Dolby Vision-tv
+                    <label className={fieldBox}>
+                      <span>Dolby Vision-tv</span>
                       <select
                         aria-label={`Kan ${viewer.name}s tv vise Dolby Vision?`}
                         value={viewer.dolby_vision ?? ""}
                         disabled={playback.isPending}
                         onChange={(event) => playback.mutate({ viewer, setting: { dolby_vision: event.target.value as "yes" | "no" | "" } })}
-                        className="ml-2 h-10 rounded-lg border border-line bg-surface px-2 text-sm text-text"
+                        className={fieldClass}
                       >
                         <option value="">Ved ikke</option>
                         <option value="yes">Ja</option>
@@ -400,9 +414,9 @@ function ViewersCard({ kids }: { kids: boolean }) {
                       </select>
                     </label>
                   </div>
-                  <div className="mt-3 flex flex-wrap items-center gap-1 border-t border-line pt-3">
+                  <div className="flex flex-wrap items-center gap-1 border-t border-line pt-3">
                     {canShare ? (
-                      <button type="button" aria-label={`Del ${viewer.name}s adresse`} title="Del adresse" onClick={() => void share(viewer)} className={iconButton}><Share2 className="size-4" /></button>
+                      <button type="button" aria-label={`Del ${viewer.name}s adresse`} title="Del adresse" onClick={() => void share(viewer)} className={iconButton}><Share2 aria-hidden className="size-4" /><span>Del</span></button>
                     ) : null}
                     {viewer.portal_url ? (
                       <button
@@ -413,36 +427,40 @@ function ViewersCard({ kids }: { kids: boolean }) {
                         className={iconButton}
                       >
                         <Copy aria-hidden className="size-4" />
+                        <span>Kopiér {viewer.name}s Min side-link</span>
                       </button>
                     ) : null}
                     <button type="button" aria-label={isRevealed ? `Skjul ${viewer.name}s adresse` : `Vis ${viewer.name}s adresse`} aria-expanded={isRevealed} title={isRevealed ? "Skjul adresse" : "Vis adresse"} onClick={() => setRevealedName(isRevealed ? null : viewer.name)} className={iconButton}>
-                      {isRevealed ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                      {isRevealed ? <EyeOff aria-hidden className="size-4" /> : <Eye aria-hidden className="size-4" />}
+                      <span>{isRevealed ? `Skjul ${viewer.name}s adresse` : `Vis ${viewer.name}s adresse`}</span>
                     </button>
-                    <button type="button" aria-label={`Omdøb ${viewer.name}`} title="Omdøb" onClick={() => { setRenaming(viewer); setRenameText(viewer.name) }} className={iconButton}><Pencil className="size-4" /></button>
-                    <button type="button" aria-label={`Ny adresse til ${viewer.name}`} title="Ny adresse (den gamle holder op med at virke)" onClick={() => setRotating(viewer)} className={iconButton}><RefreshCw className="size-4" /></button>
-                    <button type="button" aria-label={`Slet ${viewer.name}`} title="Slet" onClick={() => setRemoving(viewer)} className={`${iconButton} hover:text-bad`}><Trash2 className="size-4" /></button>
+                    <button type="button" aria-label={`Omdøb ${viewer.name}`} title="Omdøb" onClick={() => { setRenaming(viewer); setRenameText(viewer.name) }} className={iconButton}><Pencil aria-hidden className="size-4" /><span>Omdøb</span></button>
+                    <button type="button" aria-label={`Ny adresse til ${viewer.name}`} title="Ny adresse (den gamle holder op med at virke)" onClick={() => setRotating(viewer)} className={iconButton}><RefreshCw aria-hidden className="size-4" /><span>Ny adresse</span></button>
+                    <button type="button" aria-label={`Slet ${viewer.name}`} title="Slet" onClick={() => setRemoving(viewer)} className={`${iconButton} hover:bg-bad-soft hover:text-bad`}><Trash2 aria-hidden className="size-4" /><span>Slet</span></button>
                   </div>
+                  {isRevealed ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        readOnly
+                        aria-label={`${viewer.name}s personlige adresse`}
+                        value={viewer.manifest_url}
+                        onFocus={(event) => event.currentTarget.select()}
+                        className="min-w-0 w-full flex-1 rounded-lg border border-line bg-surface-2 px-3 font-mono text-xs text-text-2 sm:w-auto"
+                      />
+                    </div>
+                  ) : null}
                 </div>
-              ) : null}
-              {isRevealed ? (
-                <input
-                  readOnly
-                  aria-label={`${viewer.name}s personlige adresse`}
-                  value={viewer.manifest_url}
-                  onFocus={(event) => event.currentTarget.select()}
-                  className="mt-2.5 h-9 w-full rounded-lg border border-line bg-surface-2 px-3 font-mono text-xs text-text-2"
-                />
               ) : null}
             </li>
           )
         })}
       </ul>
-      <form onSubmit={submit} className="flex flex-wrap items-end gap-3 border-t border-line px-5 py-4">
-        <label className="min-w-40 flex-1 text-sm font-medium">Navn<input value={name} onChange={(event) => setName(event.target.value)} maxLength={40} placeholder="Fx Mor eller Liv" className={fieldClass} /></label>
+      <form onSubmit={submit} className="mt-4 flex flex-wrap items-end gap-x-3 gap-y-2.5 border-t border-line pt-3.5">
+        <label className="flex min-w-[140px] flex-[1.6] flex-col text-xs font-semibold text-text-2"><span>Navn</span><input value={name} onChange={(event) => setName(event.target.value)} maxLength={40} placeholder="Fx Mor eller Liv" className={fieldClass} /></label>
         {kids ? (
-          <label className="text-sm font-medium">Profil<select value={profile} onChange={(event) => setProfile(event.target.value)} className={fieldClass}><option value="main">Voksen</option><option value="teen">Unge</option><option value="kids">Børn</option></select></label>
+          <label className="flex min-w-[130px] flex-1 flex-col text-xs font-semibold text-text-2"><span>Profil</span><select value={profile} onChange={(event) => setProfile(event.target.value)} className={fieldClass}><option value="main">Voksen</option><option value="teen">Unge</option><option value="kids">Børn</option></select></label>
         ) : null}
-        <label className="text-sm font-medium">Adgang<select value={access} onChange={(event) => setAccess(Number(event.target.value))} className={fieldClass}>{guestPassChoices.map((choice) => <option key={choice.hours} value={choice.hours}>{choice.hours ? `Gæstepas, ${choice.label}` : choice.label}</option>)}</select></label>
+        <label className="flex min-w-[130px] flex-1 flex-col text-xs font-semibold text-text-2"><span>Adgang</span><select value={access} onChange={(event) => setAccess(Number(event.target.value))} className={fieldClass}>{guestPassChoices.map((choice) => <option key={choice.hours} value={choice.hours}>{choice.hours ? `Gæstepas, ${choice.label}` : choice.label}</option>)}</select></label>
         <Button variant="primary" type="submit" busy={add.isPending} disabled={!name.trim()}>Tilføj person</Button>
       </form>
       <Dialog
@@ -459,7 +477,7 @@ function ViewersCard({ kids }: { kids: boolean }) {
         {renaming ? (
           <form onSubmit={submitRename}>
             <p className="mb-3">Adressen i Nuvio eller Stremio ændrer sig ikke; fremtidige afspilninger vises under det nye navn.</p>
-            <label className="block text-sm font-medium text-text">Nyt navn<input autoFocus value={renameText} onChange={(event) => setRenameText(event.target.value)} maxLength={40} className={fieldClass} /></label>
+            <label className="block text-xs font-semibold text-text-2"><span>Nyt navn</span><input autoFocus value={renameText} onChange={(event) => setRenameText(event.target.value)} maxLength={40} className={fieldClass} /></label>
           </form>
         ) : null}
       </Dialog>
@@ -489,7 +507,7 @@ function ViewersCard({ kids }: { kids: boolean }) {
       >
         {rotating ? `Den nuværende adresse holder op med at virke med det samme. ${rotating.name} beholder sine indstillinger, Min liste og historik, men den nye adresse skal installeres på personens enheder. Brug det, hvis adressen er blevet delt med nogen.` : null}
       </Dialog>
-    </Card>
+    </SettingsCard>
   )
 }
 

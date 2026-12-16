@@ -2,23 +2,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
 
 import { loadStreamingSettings, saveStreamingSettings, type APIStreamingSettings } from "@/api/client"
+import { SettingsCard, SwitchRow } from "@/components/settings-design"
 import { useToast } from "@/components/toast"
-import { Button, Card, CardHeader, ErrorBox, ListSkeleton, Switch } from "@/components/ui"
+import { Button, ErrorBox, ListSkeleton } from "@/components/ui"
 import { errorMessage } from "@/i18n"
 
 const profileNames: Record<string, string> = { main: "Voksen", kids: "Børn og Unge" }
-
-function SettingSwitch({ id, label, help, checked, onChange }: { id: string; label: string; help: string; checked: boolean; onChange: (value: boolean) => void }) {
-  return (
-    <div className="flex items-start justify-between gap-4 py-3">
-      <div>
-        <div id={id} className="text-sm font-medium">{label}</div>
-        <p id={`${id}-help`} className="text-xs text-text-2">{help}</p>
-      </div>
-      <Switch checked={checked} onChange={onChange} labelledBy={id} describedBy={`${id}-help`} />
-    </div>
-  )
-}
 
 function Editor({ initial }: { initial: APIStreamingSettings }) {
   const toast = useToast()
@@ -36,27 +25,43 @@ function Editor({ initial }: { initial: APIStreamingSettings }) {
     setDraft({ ...draft, profiles: { ...draft.profiles, [id]: { ...draft.profiles[id], ...change } } })
   const changed = JSON.stringify(draft) !== JSON.stringify(initial)
   return (
-    <div className="px-5 pb-5">
+    <div className="flex flex-col gap-4">
+      <SwitchRow
+        id="shield"
+        title="Afspilningsskjold"
+        help="Klargøring, målinger og katalogbygning i baggrunden holder pause, mens nogen ser noget, så afspilningen får forbindelsen og disken for sig selv."
+        checked={draft.playback_shield}
+        onChange={(value) => setDraft({ ...draft, playback_shield: value })}
+      />
+      <div className="border-t border-line pt-4">
+        <h3 className="text-sm font-semibold">Måling og klargøring</h3>
+        <p className="mt-1 max-w-2xl text-sm leading-relaxed text-text-2">Indstillinger, der før krævede ændringer på serveren. De gælder med det samme og huskes ved genstart.</p>
+      </div>
       <div className="divide-y divide-line">
-        <SettingSwitch id="shield" label="Afspilningsskjold" help="Klargøring, målinger og katalogbygning i baggrunden holder pause, mens nogen ser noget, så afspilningen får forbindelsen og disken for sig selv." checked={draft.playback_shield} onChange={(value) => setDraft({ ...draft, playback_shield: value })} />
         {Object.entries(draft.profiles).map(([id, profile]) => (
           <div key={id} className="py-2">
-            <h3 className="pt-2 text-sm font-semibold">{profileNames[id] ?? id}</h3>
-            <SettingSwitch id={`measure-${id}`} label="Mål valgene, når en liste åbnes" help="Tjekker sprog og undertekster på de øverste valg, så de bedste står først. Bruger lidt af indexernes kvote." checked={profile.measure_on_open} onChange={(value) => setProfile(id, { measure_on_open: value })} />
-            <div className="flex flex-wrap items-center justify-between gap-3 py-3">
-              <div>
-                <label htmlFor={`night-${id}`} className="text-sm font-medium">Gør klar om natten</label>
-                <p className="text-xs text-text-2">Måler og gør film klar, så de starter med det samme. Tom = slået fra. Ændringen flytter kun næste kørsel.</p>
+            <h4 className="pt-2 text-sm font-semibold">{profileNames[id] ?? id}</h4>
+            <SwitchRow
+              id={`measure-${id}`}
+              title="Mål valgene, når en liste åbnes"
+              help="Tjekker sprog og undertekster på de øverste valg, så de bedste står først. Bruger lidt af indexernes kvote."
+              checked={profile.measure_on_open}
+              onChange={(value) => setProfile(id, { measure_on_open: value })}
+            />
+            <div className="flex flex-wrap items-start justify-between gap-3 py-3">
+              <div className="min-w-0">
+                <label htmlFor={`night-${id}`} className="text-sm font-semibold">Gør klar om natten</label>
+                <p className="mt-0.5 max-w-[66ch] text-xs leading-relaxed text-text-2">Måler og gør film klar, så de starter med det samme. Tom = slået fra. Ændringen flytter kun næste kørsel.</p>
               </div>
-              <div className="flex items-center gap-2">
-                <input id={`night-${id}`} type="time" value={profile.premeasure_at} onChange={(event) => setProfile(id, { premeasure_at: event.target.value })} className="h-9 rounded-lg border border-line bg-surface px-2 text-sm" />
+              <div className="flex flex-wrap items-center gap-2">
+                <input id={`night-${id}`} type="time" value={profile.premeasure_at} onChange={(event) => setProfile(id, { premeasure_at: event.target.value })} className="w-auto rounded-lg border border-line bg-surface px-2 text-sm" />
                 {profile.premeasure_at ? <Button variant="ghost" className="h-9 text-xs" onClick={() => setProfile(id, { premeasure_at: "" })}>Slå fra</Button> : null}
               </div>
             </div>
           </div>
         ))}
       </div>
-      <div className="flex flex-wrap items-center gap-3 pt-2">
+      <div className="flex flex-wrap items-center gap-3 border-t border-line pt-3">
         <Button variant="primary" busy={save.isPending} disabled={!changed} onClick={() => save.mutate()}>Gem</Button>
         <span className="text-xs text-text-3">{initial.saved ? "Dine egne indstillinger bruges." : "Serverens standardindstillinger bruges, til du gemmer."}</span>
       </div>
@@ -68,11 +73,13 @@ function Editor({ initial }: { initial: APIStreamingSettings }) {
 export function StreamingSettingsCard() {
   const settings = useQuery({ queryKey: ["streaming-settings"], queryFn: ({ signal }) => loadStreamingSettings(signal) })
   return (
-    <Card>
-      <CardHeader title="Måling og klargøring" description="Indstillinger, der før krævede ændringer på serveren. De gælder med det samme og huskes ved genstart." />
-      {settings.error ? <div className="px-5 pb-5"><ErrorBox error={settings.error} retry={() => settings.refetch()} /></div> : null}
+    <SettingsCard
+      title="Afspilningsskjold"
+      description="Indstillinger, der før krævede ændringer på serveren. De gælder med det samme og huskes ved genstart."
+    >
+      {settings.error ? <ErrorBox error={settings.error} retry={() => settings.refetch()} /> : null}
       {!settings.data && !settings.error ? <ListSkeleton rows={3} /> : null}
       {settings.data ? <Editor key={JSON.stringify(settings.data)} initial={settings.data} /> : null}
-    </Card>
+    </SettingsCard>
   )
 }

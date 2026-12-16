@@ -16,7 +16,7 @@ import { indexerPresetFor, indexerPresets } from "@/lib/indexers"
 import { deriveSelections, mergeQualityRules, type AudioRequirement, type ResolutionRequirement, type RuleRecord } from "@/lib/quality-profile-rules"
 import { checkText, samePath, suggestDestination, suggestSourceRoot } from "@/lib/setup"
 
-export const fieldClass = "mt-1 h-9 w-full rounded-lg border border-line bg-surface px-3 text-text"
+export const fieldClass = "mt-1 w-full rounded-lg border border-line bg-surface px-3 text-sm text-text"
 
 export function errorText(error: unknown): string {
   return errorMessage(error)
@@ -24,10 +24,10 @@ export function errorText(error: unknown): string {
 
 function Field({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
   return (
-    <label className="block">
-      {label}
+    <label className="block text-xs font-semibold text-text-2">
+      <span>{label}</span>
       {children}
-      {hint ? <span className="mt-1 block text-xs text-text-3">{hint}</span> : null}
+      {hint ? <span className="mt-1 block text-xs font-normal text-text-3">{hint}</span> : null}
     </label>
   )
 }
