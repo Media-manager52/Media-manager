@@ -1,0 +1,1 @@
+- Ret staticcheck-fejl i stremio-test

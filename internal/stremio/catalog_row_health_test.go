@@ -193,7 +193,7 @@ func TestManifestOmitsWatchlistErrorAndKeepsOtherRows(t *testing.T) {
 	a.watchlist = healthyList
 	rec = httptest.NewRecorder()
 	a.routes().ServeHTTP(rec, req(t.Context()))
-	if string(rec.Body.Bytes()) != string(healthyBody) {
+	if rec.Body.String() != string(healthyBody) {
 		t.Fatal("healthy manifest changed after a partial failure")
 	}
 }
@@ -267,7 +267,7 @@ func TestSnapshotSearchKeepsHealthyRowsWhenOneRowFails(t *testing.T) {
 	a.rowHook = nil
 	rec = httptest.NewRecorder()
 	a.routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, url, nil))
-	if string(rec.Body.Bytes()) != string(healthy) {
+	if rec.Body.String() != string(healthy) {
 		t.Fatalf("healthy answer changed:\nwant %s\ngot  %s", healthy, rec.Body.String())
 	}
 }
