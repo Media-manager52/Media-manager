@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"regexp"
 	"strings"
+	"sync"
+	"time"
 	"unicode/utf8"
 )
 
@@ -54,11 +56,43 @@ func logf(format string, args ...any) {
 	message := boundLogMessage(redactLogMessage(fmt.Sprintf(format, args...)))
 	lower := strings.ToLower(message)
 	level := slog.LevelInfo
-	for _, word := range []string{"error", "failed", "could not", "cannot", "unavailable", "panic"} {
+	for _, word := range []string{"error", "failed", "could not", "cannot", "unavailable", "panic", "timeout", "tidsgrænse"} {
 		if strings.Contains(lower, word) {
 			level = slog.LevelWarn
 			break
 		}
 	}
 	slog.Log(context.Background(), level, message, "component", "stremio")
+}
+
+const timeoutWarningInterval = time.Minute
+
+var timeoutWarnings = struct {
+	sync.Mutex
+	last map[string]time.Time
+}{last: map[string]time.Time{}}
+
+// warnTimeout logs one short Danish warning for a dependency that missed its
+// deadline. Each dependency is mentioned at most once a minute, so a stuck API
+// cannot fill the log.
+func warnTimeout(dependency string) {
+	now := time.Now()
+	timeoutWarnings.Lock()
+	if timeoutWarnings.last == nil {
+		timeoutWarnings.last = map[string]time.Time{}
+	}
+	if last, ok := timeoutWarnings.last[dependency]; ok && now.Sub(last) < timeoutWarningInterval {
+		timeoutWarnings.Unlock()
+		return
+	}
+	timeoutWarnings.last[dependency] = now
+	timeoutWarnings.Unlock()
+	logf("Tidsgrænse overskredet for %s – bruger cachede data", dependency)
+}
+
+// resetTimeoutWarnings clears the rate limiter; tests only.
+func resetTimeoutWarnings() {
+	timeoutWarnings.Lock()
+	timeoutWarnings.last = map[string]time.Time{}
+	timeoutWarnings.Unlock()
 }

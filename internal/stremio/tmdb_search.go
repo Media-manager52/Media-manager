@@ -50,8 +50,13 @@ func (a *addon) tmdbSearchCatalog(w http.ResponseWriter, r *http.Request, kind, 
 		writeJSON(w, http.StatusOK, 0, map[string]any{"metas": []any{}})
 		return true
 	}
-	metas, err := a.tmdb.Search(r.Context(), kind, query)
+	ctx, cancel := withBudget(r.Context(), catalogResponseBudget)
+	defer cancel()
+	metas, err := a.tmdb.Search(ctx, kind, query)
 	if err != nil {
+		if isTimeout(ctx, err) {
+			warnTimeout("TMDb")
+		}
 		logf("TMDB search %s %q: %v", kind, query, err)
 		writeJSON(w, http.StatusOK, 0, map[string]any{"metas": []any{}})
 		return true
@@ -78,16 +83,21 @@ func (r *tmdbResolver) Search(ctx context.Context, kind, query string) ([]map[st
 	cached, ok := r.searches[key]
 	r.mu.Unlock()
 	if !ok || !time.Now().Before(cached.until) {
-		var err error
-		if cached, err = r.searchMulti(ctx, query); err != nil {
-			return nil, err
+		fresh, err := r.searchMulti(ctx, query)
+		if err != nil {
+			if !ok {
+				return nil, err
+			}
+			// Keep the stale answer rather than lose the whole row.
+		} else {
+			cached = fresh
+			r.mu.Lock()
+			if r.searches == nil || len(r.searches) >= 2000 {
+				r.searches = map[string]tmdbSearchEntry{}
+			}
+			r.searches[key] = cached
+			r.mu.Unlock()
 		}
-		r.mu.Lock()
-		if r.searches == nil || len(r.searches) >= 2000 {
-			r.searches = map[string]tmdbSearchEntry{}
-		}
-		r.searches[key] = cached
-		r.mu.Unlock()
 	}
 	metas := make([]map[string]any, 0, len(cached.metas))
 	for _, meta := range cached.metas {

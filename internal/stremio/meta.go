@@ -94,6 +94,9 @@ func (c *tvdbClient) login(ctx context.Context) (string, error) {
 	request.Header.Set("Content-Type", "application/json")
 	response, err := c.client.Do(request)
 	if err != nil {
+		if isTimeout(ctx, err) {
+			warnTimeout("TVDB")
+		}
 		return "", fmt.Errorf("TVDB login: %w", err)
 	}
 	defer response.Body.Close()
@@ -117,6 +120,8 @@ func (c *tvdbClient) login(ctx context.Context) (string, error) {
 }
 
 func (c *tvdbClient) get(ctx context.Context, path string, into any) error {
+	ctx, cancel := withBudget(ctx, metaFetchTimeout)
+	defer cancel()
 	for attempt := 0; attempt < 2; attempt++ {
 		token, err := c.login(ctx)
 		if err != nil {
@@ -129,6 +134,9 @@ func (c *tvdbClient) get(ctx context.Context, path string, into any) error {
 		request.Header.Set("Authorization", "Bearer "+token)
 		response, err := c.client.Do(request)
 		if err != nil {
+			if isTimeout(ctx, err) {
+				warnTimeout("TVDB")
+			}
 			return fmt.Errorf("TVDB: %w", err)
 		}
 		if response.StatusCode == http.StatusUnauthorized && attempt == 0 {
@@ -164,6 +172,8 @@ func (c *tvdbClient) Episodes(ctx context.Context, imdb string) ([]tvdbEpisode, 
 	if ok && time.Now().Before(cached.until) && (cached.err != nil || time.Until(cached.until) > titleRefreshAhead) {
 		return cached.episodes, cached.err
 	}
+	ctx, cancel := withBudget(ctx, metaFetchTimeout)
+	defer cancel()
 	episodes, err := c.fetchEpisodes(ctx, imdb)
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
@@ -256,6 +266,8 @@ func (c cinemeta) RawMeta(ctx context.Context, kind, imdb string) (map[string]an
 	if c.base == "" || c.client == nil {
 		return nil, errors.New("Cinemeta is not configured")
 	}
+	ctx, cancel := withBudget(ctx, metaFetchTimeout)
+	defer cancel()
 	endpoint := strings.TrimRight(c.base, "/") + "/meta/" + url.PathEscape(kind) + "/" + url.PathEscape(imdb) + ".json"
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
@@ -264,6 +276,9 @@ func (c cinemeta) RawMeta(ctx context.Context, kind, imdb string) (map[string]an
 	request.Header.Set("User-Agent", "Stremio/1.0")
 	response, err := c.client.Do(request)
 	if err != nil {
+		if isTimeout(ctx, err) {
+			warnTimeout("Cinemeta")
+		}
 		return nil, fmt.Errorf("Cinemeta is unreachable: %w", err)
 	}
 	defer response.Body.Close()

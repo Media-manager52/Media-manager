@@ -37,16 +37,21 @@ func metaPreview(item mediaItem) map[string]any {
 func (a *addon) shareCatalog(w http.ResponseWriter, r *http.Request, kind, extraRaw string) {
 	extra, _ := url.ParseQuery(extraRaw)
 	skip, _ := strconv.Atoi(extra.Get("skip"))
+	ctx, cancel := withBudget(r.Context(), catalogResponseBudget)
+	defer cancel()
 	var metas []map[string]any
 	var err error
 	if search := strings.TrimSpace(extra.Get("search")); search != "" {
 		if skip == 0 {
-			metas, err = a.share.Search(r.Context(), kind, search)
+			metas, err = a.share.Search(ctx, kind, search)
 		}
 	} else {
-		metas, err = a.share.Catalog(r.Context(), kind, extra.Get("genre"), skip)
+		metas, err = a.share.Catalog(ctx, kind, extra.Get("genre"), skip)
 	}
 	if err != nil {
+		if isTimeout(ctx, err) {
+			warnTimeout("Plex")
+		}
 		logf("share catalog: %v", err)
 	}
 	if metas == nil {

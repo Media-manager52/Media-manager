@@ -108,25 +108,57 @@ func (cfg config) tmdbResolver() *tmdbResolver {
 	return &tmdbResolver{base: base, token: token, tokenSource: source, client: client, cache: map[string]tmdbCacheEntry{}}
 }
 
+// cancelReadCloser keeps the request's deadline context alive until the body
+// is closed, so a slow body read is bounded too.
+type cancelReadCloser struct {
+	io.ReadCloser
+	cancel context.CancelFunc
+}
+
+func (c *cancelReadCloser) Close() error {
+	err := c.ReadCloser.Close()
+	c.cancel()
+	return err
+}
+
 func (r *tmdbResolver) do(req *http.Request) (*http.Response, error) {
+	ctx, cancel := withBudget(req.Context(), min(tmdbRequestBudget, dependencyBudget()))
+	req = req.WithContext(ctx)
 	token := r.token
 	if token == "" {
-		value, err := r.tokenSource(req.Context())
+		value, err := r.tokenSource(ctx)
 		token = strings.TrimSpace(value)
 		if err != nil || token == "" {
+			cancel()
+			if isTimeout(ctx, err) {
+				warnTimeout("TMDb")
+			}
 			return nil, fmt.Errorf("TMDB credential unavailable")
 		}
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Accept", "application/json")
-	if err := r.gate.wait(req.Context()); err != nil {
+	if err := r.gate.wait(ctx); err != nil {
+		cancel()
+		if isTimeout(ctx, err) {
+			warnTimeout("TMDb")
+		}
 		return nil, err
 	}
 	response, err := r.client.Do(req)
 	if err != nil {
+		cancel()
+		if isTimeout(ctx, err) {
+			warnTimeout("TMDb")
+		}
 		return nil, err
 	}
 	r.gate.answered(response.StatusCode == http.StatusTooManyRequests)
+	if response.Body == nil {
+		cancel()
+	} else {
+		response.Body = &cancelReadCloser{ReadCloser: response.Body, cancel: cancel}
+	}
 	return response, nil
 }
 
