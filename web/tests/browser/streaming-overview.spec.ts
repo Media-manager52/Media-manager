@@ -38,7 +38,9 @@ test("with the Plex module off the overview is about streaming", async ({ page }
   await expect(page.getByText("Problem: Afspilningen fejlede")).toBeVisible()
   await expect(page.getByRole("link", { name: "Tilføj titel" })).toHaveCount(0)
   if (test.info().project.name === "mobile") {
-    await expect(page.getByRole("navigation", { name: "Genveje" }).getByRole("link", { name: "Afspilning" })).toBeVisible()
+    await page.getByRole("button", { name: "Åbn menu" }).click()
+    const menu = page.getByRole("dialog", { name: "Menu" })
+    await expect(menu.getByRole("link", { name: /^Afspilning/ })).toBeVisible()
   }
 })
 

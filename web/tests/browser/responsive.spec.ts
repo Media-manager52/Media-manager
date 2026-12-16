@@ -452,13 +452,16 @@ test("Indstillinger/Stremio at phone size keeps people, switches and tabs usable
   await mockApi(page)
   await page.route("**/api/v1/settings/stremio/viewers", (route) => route.fulfill({ json: { data: [
     { name: "Mor", profile: "main", device: "hd", dolby_vision: "no", max_concurrent_streams: 2, manifest_url: "https://stremio.example.test/v/mor/manifest.json", portal_url: "https://stremio.example.test/min-side/mor", created_at: now.toISOString() },
-    { name: "Liv", profile: "kids", device: "mobile", dolby_vision: "", manifest_url: "https://stremio.example.test/v/liv/manifest.json", created_at: now.toISOString(), expires_at: "2027-01-01T00:00:00Z" },
+    { name: "Liv", profile: "kids", device: "mobile", dolby_vision: "", language: "danish_audio", max_concurrent_streams: 2, manifest_url: "https://stremio.example.test/v/liv/manifest.json", portal_url: "https://stremio.example.test/min-side/liv", created_at: now.toISOString(), expires_at: "2027-01-01T00:00:00Z" },
   ] } }))
   await page.goto("/indstillinger/stremio")
   await expect(page.getByRole("heading", { level: 1, name: "Indstillinger" })).toBeVisible()
   await expect(page.getByRole("heading", { name: "Personer" })).toBeVisible()
   await page.getByRole("button", { name: "Indstillinger for Liv" }).click()
-  await expect(page.getByLabel("Enhed for Liv")).toBeVisible()
+  await expect(page.getByLabel("Samtidige streams for Liv")).toBeVisible()
+  await expect(page.getByLabel("Enhed for Liv")).toHaveCount(0)
+  await expect(page.getByLabel("Kan Livs tv vise Dolby Vision?")).toHaveCount(0)
+  await expect(page.getByRole("link", { name: "Min side for Liv" })).toHaveAttribute("href", "https://stremio.example.test/min-side/liv")
   await page.waitForLoadState("networkidle")
   const tabs = page.getByRole("navigation", { name: "Indstillinger" })
   await expect(tabs.getByRole("link", { name: "Stremio og Nuvio" })).toBeVisible()

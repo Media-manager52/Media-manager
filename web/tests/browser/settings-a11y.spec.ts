@@ -60,7 +60,7 @@ for (const [viewportName, viewport] of viewports) {
         await expect(page.getByRole("heading", { name: section })).toBeVisible()
         if (path === "/indstillinger/stremio") {
           await page.getByRole("button", { name: "Indstillinger for Liv" }).click()
-          await expect(page.getByLabel("Enhed for Liv")).toBeVisible()
+          await expect(page.getByLabel("Samtidige streams for Liv")).toBeVisible()
         }
         if (path === "/indstillinger/notifikationer") {
           await expect(page.getByText("Telegram til familien").first()).toBeVisible()

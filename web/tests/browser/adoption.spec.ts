@@ -33,9 +33,9 @@ async function open(page: Page, current: () => object, path = "/indstillinger/ov
 
 test("the scan only reads and sends no search", async ({ page }) => {
   const sent = await open(page, () => batch({}), "/indstillinger/overtag")
-  await page.getByRole("button", { name: /^Bibliotek/ }).click()
+  await page.getByRole("main").getByRole("button", { name: /^Bibliotek/ }).click()
   await page.getByRole("radio", { name: /Film/ }).click()
-  await page.getByRole("button", { name: /^Kvalitetsprofil/ }).click()
+  await page.getByRole("main").getByRole("button", { name: /^Kvalitetsprofil/ }).click()
   await page.getByRole("radio", { name: /Dansk/ }).click()
   await expect(page.getByRole("textbox", { name: "Mappe" })).toHaveValue("/libraries/movies")
   await page.getByRole("button", { name: "Find filer" }).click()
