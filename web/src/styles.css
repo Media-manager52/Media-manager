@@ -1,101 +1,121 @@
 @import "tailwindcss";
-@import "@fontsource-variable/inter";
 
-/* Design tokens. Light is the default; dark follows the system unless the
-   owner picked a theme (data-theme on <html>).
-   Surface, text, status and shadow values are adapted from HolyArrs
-   (https://github.com/HolyArrs/HolyArrs, AGPL-3.0-only, see
-   THIRD_PARTY_NOTICES.md); Media Manager uses its own green accent, and the dark theme
-   has dark green surfaces with a faint green glow. */
+@font-face {
+  font-family: "DM Sans";
+  src: url("/fonts/dmsans.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Instrument Serif";
+  src: url("/fonts/instrument-serif.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Instrument Serif";
+  src: url("/fonts/instrument-serif-italic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
+/* Design tokens for the light design system. Light is the default; dark
+   follows the system unless the owner picked a theme (data-theme on <html>).
+   Contrast-critical colors (text-3, good, warn and dark text-3) are tuned to
+   stay WCAG AA against all surfaces. */
 :root {
-  --bg: #ffffff;
-  --sidebar: #f6f6f7;
+  --bg: #f5f6f8;
+  --sidebar: #ffffff;
   --surface: #ffffff;
-  --surface-2: #f2f2f4;
-  --surface-3: #e9e9ec;
-  --line: #e4e4e8;
-  --text: #1d1d1f;
-  --text-2: #515154;
-  --text-3: #5f5f64;
-  --accent: #1c7349;
-  --accent-strong: #145c3a;
-  --accent-soft: #dcf1e5;
-  --good: #1a6e2e;
-  --good-soft: #e3f4e7;
-  --warn: #8f4000;
-  --warn-soft: #fdf0e0;
-  --bad: #b3000f;
-  --bad-soft: #fde6e8;
-  --info: #0068d1;
+  --surface-2: #f1f3f6;
+  --surface-3: #e8ebf0;
+  --line: #e4e7ed;
+  --text: #0e1525;
+  --text-2: #4d5768;
+  --text-3: #5f6a7d;
+  --accent: #2f52e0;
+  --accent-strong: #2340bf;
+  --accent-soft: #edf1ff;
+  --good: #097551;
+  --good-soft: #e6f5ee;
+  --warn: #9a5208;
+  --warn-soft: #fdf2e3;
+  --bad: #c42f2f;
+  --bad-soft: #fdeeee;
+  --info: #1b5fc1;
   --info-soft: #e5f0fd;
-  --focus: #0068d1;
-  --shadow: 0 1px 2px rgb(0 0 0 / 6%), 0 4px 12px rgb(0 0 0 / 6%);
-  --shadow-lift: 0 2px 4px rgb(0 0 0 / 8%), 0 12px 28px rgb(0 0 0 / 14%);
-  --poster-shadow: 0 1px 2px rgb(20 24 40 / 6%), 0 18px 32px -18px rgb(20 24 40 / 38%);
+  --focus: #2f52e0;
+  --shadow: 0 1px 2px rgb(14 21 37 / 4%), 0 1px 3px rgb(14 21 37 / 3%);
+  --shadow-lift: 0 12px 32px -14px rgb(14 21 37 / 22%), 0 2px 6px rgb(14 21 37 / 5%);
+  --poster-shadow: 0 1px 2px rgb(14 21 37 / 6%), 0 18px 32px -18px rgb(14 21 37 / 38%);
   --glow: none;
+  --serif: "Instrument Serif", Georgia, serif;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #090e0c;
-    --sidebar: #0f1714;
-    --surface: #111a16;
-    --surface-2: #17231e;
-    --surface-3: #213029;
-    --line: #22332b;
-    --text: #f1f6f3;
-    --text-2: #a3b5ac;
-    --text-3: #9bada4;
-    --accent: #3fbf7f;
-    --accent-strong: #74dba6;
-    --accent-soft: #12301f;
-    --good: #30d158;
-    --good-soft: #11301c;
-    --warn: #ffb340;
-    --warn-soft: #3a2a10;
-    --bad: #ff6961;
-    --bad-soft: #3a1716;
-    --info: #409cff;
+    --bg: #0b0e15;
+    --sidebar: #0f141f;
+    --surface: #121722;
+    --surface-2: #181f2d;
+    --surface-3: #202a3c;
+    --line: #232c3d;
+    --text: #f2f4f9;
+    --text-2: #a8b2c4;
+    --text-3: #8b96ab;
+    --accent: #8ea3ff;
+    --accent-strong: #b6c3ff;
+    --accent-soft: #1a2445;
+    --good: #3ddc9a;
+    --good-soft: #0f2c22;
+    --warn: #ffb35c;
+    --warn-soft: #33240f;
+    --bad: #ff7d7d;
+    --bad-soft: #351919;
+    --info: #7db4ff;
     --info-soft: #142a45;
-    --focus: #409cff;
-    --shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 4px 12px rgb(0 0 0 / 28%);
-    --shadow-lift: 0 2px 4px rgb(0 0 0 / 34%), 0 12px 28px rgb(0 0 0 / 44%);
+    --focus: #8ea3ff;
+    --shadow: 0 1px 2px rgb(0 0 0 / 25%);
+    --shadow-lift: 0 14px 36px -14px rgb(0 0 0 / 60%);
     --poster-shadow: 0 1px 2px rgb(0 0 0 / 40%), 0 18px 32px -18px rgb(0 0 0 / 85%);
-    --glow: radial-gradient(80rem 46rem at 45% -18%, rgb(63 191 127 / 16%), transparent 64%), radial-gradient(60rem 40rem at 104% 108%, rgb(42 157 143 / 10%), transparent 62%);
+    --glow: radial-gradient(80rem 46rem at 45% -18%, rgb(142 163 255 / 12%), transparent 64%), radial-gradient(60rem 40rem at 104% 108%, rgb(47 82 224 / 10%), transparent 62%);
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
-  --bg: #090e0c;
-  --sidebar: #0f1714;
-  --surface: #111a16;
-  --surface-2: #17231e;
-  --surface-3: #213029;
-  --line: #22332b;
-  --text: #f1f6f3;
-  --text-2: #a3b5ac;
-  --text-3: #9bada4;
-  --accent: #3fbf7f;
-  --accent-strong: #74dba6;
-  --accent-soft: #12301f;
-  --good: #30d158;
-  --good-soft: #11301c;
-  --warn: #ffb340;
-  --warn-soft: #3a2a10;
-  --bad: #ff6961;
-  --bad-soft: #3a1716;
-  --info: #409cff;
+  --bg: #0b0e15;
+  --sidebar: #0f141f;
+  --surface: #121722;
+  --surface-2: #181f2d;
+  --surface-3: #202a3c;
+  --line: #232c3d;
+  --text: #f2f4f9;
+  --text-2: #a8b2c4;
+  --text-3: #8b96ab;
+  --accent: #8ea3ff;
+  --accent-strong: #b6c3ff;
+  --accent-soft: #1a2445;
+  --good: #3ddc9a;
+  --good-soft: #0f2c22;
+  --warn: #ffb35c;
+  --warn-soft: #33240f;
+  --bad: #ff7d7d;
+  --bad-soft: #351919;
+  --info: #7db4ff;
   --info-soft: #142a45;
-  --focus: #409cff;
-  --shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 4px 12px rgb(0 0 0 / 28%);
-  --shadow-lift: 0 2px 4px rgb(0 0 0 / 34%), 0 12px 28px rgb(0 0 0 / 44%);
+  --focus: #8ea3ff;
+  --shadow: 0 1px 2px rgb(0 0 0 / 25%);
+  --shadow-lift: 0 14px 36px -14px rgb(0 0 0 / 60%);
   --poster-shadow: 0 1px 2px rgb(0 0 0 / 40%), 0 18px 32px -18px rgb(0 0 0 / 85%);
-  --glow: radial-gradient(80rem 46rem at 45% -18%, rgb(63 191 127 / 16%), transparent 64%), radial-gradient(60rem 40rem at 104% 108%, rgb(42 157 143 / 10%), transparent 62%);
+  --glow: radial-gradient(80rem 46rem at 45% -18%, rgb(142 163 255 / 12%), transparent 64%), radial-gradient(60rem 40rem at 104% 108%, rgb(47 82 224 / 10%), transparent 62%);
   color-scheme: dark;
 }
 
 @theme inline {
-  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --color-bg: var(--bg);
   --color-sidebar: var(--sidebar);
   --color-surface: var(--surface);
