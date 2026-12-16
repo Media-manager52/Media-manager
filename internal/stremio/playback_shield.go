@@ -269,12 +269,43 @@ func (tracker *playbackTracker) terminate(sessionID string) (bool, int) {
 }
 
 // terminateOwn cancels active transfers for sessionID only when the live
-// session belongs to viewer. Another person's session id is refused untouched.
+// session belongs to viewer. Stopping an already-ended stream of the same
+// viewer is an idempotent success. Another person's session id is refused
+// untouched.
 func (tracker *playbackTracker) terminateOwn(viewer Viewer, sessionID string) (bool, int) {
 	if viewer.ID == "" && viewer.Name == "" {
 		return false, 0
 	}
-	return tracker.terminateScoped(sessionID, viewer.ID, viewer.Name, true, "")
+	if found, cancelled := tracker.terminateScoped(sessionID, viewer.ID, viewer.Name, true, ""); found {
+		return true, cancelled
+	}
+	return tracker.endedOwn(viewer, sessionID), 0
+}
+
+// endedOwn reports whether sessionID is a finished stream owned by viewer.
+func (tracker *playbackTracker) endedOwn(viewer Viewer, sessionID string) bool {
+	if tracker == nil || strings.TrimSpace(sessionID) == "" {
+		return false
+	}
+	now := tracker.now()
+	tracker.mu.Lock()
+	tracker.loadLocked()
+	write := tracker.expireLocked(now)
+	found := false
+	for _, past := range tracker.history {
+		if past.ID == sessionID && past.belongsTo(viewer.ID, viewer.Name) {
+			found = true
+			break
+		}
+	}
+	if !found {
+		if owner, ok := tracker.terminatedOwners[sessionID]; ok && owner.matches(viewer) {
+			found = true
+		}
+	}
+	tracker.mu.Unlock()
+	tracker.writeHistory(write)
+	return found
 }
 
 func (tracker *playbackTracker) terminateScoped(sessionID, viewerID, viewerName string, scoped bool, failureCode string) (bool, int) {
@@ -307,8 +338,14 @@ func (tracker *playbackTracker) terminateScoped(sessionID, viewerID, viewerName 
 	}
 	var toCancel []context.CancelFunc
 	var retired []PlaybackSession
+	if scoped && tracker.terminatedOwners == nil {
+		tracker.terminatedOwners = map[string]terminatedOwner{}
+	}
 	for _, k := range keys {
 		tracker.terminatedUntil[k] = now.Add(terminatedCooldown)
+		if scoped {
+			tracker.terminatedOwners[k] = terminatedOwner{id: viewerID, name: viewerName}
+		}
 		if group := tracker.cancels[k]; group != nil {
 			for _, fn := range group {
 				toCancel = append(toCancel, fn)

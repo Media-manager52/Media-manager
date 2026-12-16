@@ -254,6 +254,7 @@ func (tracker *playbackTracker) expireLocked(now time.Time) historyWrite {
 	for k, until := range tracker.terminatedUntil {
 		if !now.Before(until) {
 			delete(tracker.terminatedUntil, k)
+			delete(tracker.terminatedOwners, k)
 		}
 	}
 	var expired []PlaybackSession

@@ -81,6 +81,17 @@ type rateSample struct {
 	bytes int64
 }
 
+type terminatedOwner struct {
+	id, name string
+}
+
+func (owner terminatedOwner) matches(viewer Viewer) bool {
+	if owner.id != "" || viewer.ID != "" {
+		return owner.id != "" && owner.id == viewer.ID
+	}
+	return strings.EqualFold(owner.name, viewer.Name)
+}
+
 type liveSession struct {
 	PlaybackSession
 	tailStart, tailEnd int64
@@ -107,10 +118,13 @@ type playbackTracker struct {
 	cancels         map[string]map[uint64]context.CancelFunc
 	nextCancelID    uint64
 	terminatedUntil map[string]time.Time
-	idleWait        chan struct{}
-	loaded          bool
-	dirty           bool
-	sharing         sharingState
+	// terminatedOwners remembers who owned a recently stopped session so a
+	// repeated stop from the same personal link is idempotent.
+	terminatedOwners map[string]terminatedOwner
+	idleWait         chan struct{}
+	loaded           bool
+	dirty            bool
+	sharing          sharingState
 	// historyVersion is guarded by mu; historyWriter serializes file writes
 	// captured under mu and writes them outside the lock.
 	historyVersion uint64
