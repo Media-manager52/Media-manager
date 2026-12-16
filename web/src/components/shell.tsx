@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query"
 import {
-  Activity, AlertTriangle, Bug, CalendarDays, Clapperboard, FileStack, Film, Gauge, Home, Inbox, Layers, LibraryBig, ListChecks, ListPlus, Menu, MessageSquareWarning, Monitor, Moon, PlayCircle, Plus, Radio, Search, SearchCheck, Server, Settings, Sun, Tv, X,
+  Activity, AlertTriangle, Bug, CalendarDays, ChevronDown, Clapperboard, FileStack, Film, Gauge, Home, Inbox, Layers, LibraryBig, ListChecks, ListPlus, Menu, MessageSquareWarning, Monitor, Moon, PlayCircle, Plus, Radio, Search, SearchCheck, Server, Settings, Sun, Tv, X,
 } from "lucide-react"
-import { Suspense, useEffect, useRef, useState, type ReactNode } from "react"
+import { Suspense, useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { Link, NavLink, Outlet, useLocation } from "react-router"
 
 import { loadDashboard, loadLivePlayback, loadSupportTickets } from "@/api/client"
@@ -59,21 +59,6 @@ const groups: NavGroup[] = [
   ] },
 ]
 
-const mobileBarPlex: NavItem[] = [
-  { to: "/", label: "Oversigt", icon: Home, end: true },
-  { to: "/bibliotek", label: "Bibliotek", icon: Clapperboard },
-  { to: "/handling", label: "Kræver handling", icon: AlertTriangle, badge: "attention" },
-  { to: "/anmodninger", label: "Anmodninger", icon: Inbox },
-]
-
-const mobileBarStreaming: NavItem[] = [
-  { to: "/", label: "Oversigt", icon: Home, end: true },
-  { to: "/afspilning", label: "Afspilning", icon: PlayCircle, badge: "live" },
-  { to: "/fejlrapporter", label: "Rapporter", icon: MessageSquareWarning, badge: "reports" },
-  { to: "/kataloger", label: "Kataloger", icon: Clapperboard },
-]
-
-
 function visibleGroups(plex: boolean): NavGroup[] {
   return groups.map((group) => ({ ...group, items: group.items.filter((item) => plex || !item.plex) })).filter((group) => group.items.length > 0)
 }
@@ -103,7 +88,37 @@ function libraryEntryActive(item: NavItem, pathname: string, search: string): bo
   return pathname === "/bibliotek" && (new URLSearchParams(search).get("type") ?? "") === item.type
 }
 
-function NavEntry({ item, counts, onNavigate }: { item: NavItem; counts: Counts; onNavigate?: () => void }) {
+function itemMatchesPath(item: NavItem, pathname: string, search: string): boolean {
+  if (item.type !== undefined) return libraryEntryActive(item, pathname, search)
+  const path = item.to.split("?")[0]
+  if (item.end) return pathname === path
+  return pathname === path || pathname.startsWith(`${path}/`)
+}
+
+type NavEntryVariant = "desktop" | "dropdown" | "menu"
+
+function navEntryClass(variant: NavEntryVariant, active: boolean): string {
+  if (variant === "desktop") {
+    return cx(
+      "inline-flex h-9 items-center gap-1 whitespace-nowrap rounded-[9px] px-0.5 text-[12px] transition-colors",
+      active
+        ? "bg-surface font-semibold text-text shadow-[inset_0_0_0_1px_var(--line),var(--shadow)]"
+        : "font-medium text-text-2 hover:bg-surface/70 hover:text-text",
+    )
+  }
+  if (variant === "dropdown") {
+    return cx(
+      "flex min-h-10 items-center gap-2.5 rounded-lg px-2.5 text-[13px] transition-colors",
+      active ? "bg-surface-2 font-semibold text-text" : "font-medium text-text-2 hover:bg-surface-2 hover:text-text",
+    )
+  }
+  return cx(
+    "flex min-h-[46px] items-center gap-2.5 rounded-[10px] px-3 text-[14.5px] transition-colors",
+    active ? "bg-surface-2 font-semibold text-text" : "font-medium text-text-2 hover:bg-surface-2 hover:text-text",
+  )
+}
+
+function NavEntry({ item, counts, onNavigate, variant }: { item: NavItem; counts: Counts; onNavigate?: () => void; variant: NavEntryVariant }) {
   const Icon = item.icon
   const location = useLocation()
   const countValue = item.count ? counts[item.count] : undefined
@@ -116,12 +131,7 @@ function NavEntry({ item, counts, onNavigate }: { item: NavItem; counts: Counts;
         const active = item.type !== undefined
           ? libraryEntryActive(item, location.pathname, location.search)
           : isActive
-        return cx(
-          "group relative flex min-h-10 items-center gap-2.5 rounded-xl px-3 text-sm transition-all",
-          active
-            ? "bg-accent-soft/80 font-semibold text-text shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--accent)_22%,transparent)] before:absolute before:bottom-2 before:left-1 before:top-2 before:w-0.5 before:rounded-full before:bg-accent"
-            : "font-medium text-text-2 hover:bg-surface-2/80 hover:text-text",
-        )
+        return navEntryClass(variant, active)
       }}
     >
       {({ isActive }) => {
@@ -130,27 +140,88 @@ function NavEntry({ item, counts, onNavigate }: { item: NavItem; counts: Counts;
           : isActive
         return (
           <>
-            <Icon aria-hidden className={cx("size-4 shrink-0 transition-colors", active ? "text-accent-strong" : "text-text-3 group-hover:text-text")} />
-            <span className="flex-1 truncate">{item.label}</span>
+            {variant !== "desktop" ? (
+              <Icon aria-hidden className={cx("size-4 shrink-0 transition-colors", active ? "text-accent-strong" : "text-text-3 group-hover:text-text")} />
+            ) : null}
+            <span className={variant === "desktop" ? "whitespace-nowrap" : "flex-1 truncate"}>{item.label}</span>
             {item.badge === "live" && counts.live ? (
-              <span className="tabular inline-flex items-center gap-1 rounded-full bg-good-soft px-2 py-0.5 text-xs font-semibold text-good">
+              <span className="tabular inline-flex shrink-0 items-center gap-1 rounded-full bg-good-soft px-2 py-0.5 text-xs font-semibold text-good">
                 <span aria-hidden className="size-1.5 rounded-full bg-good animate-pulse" />
                 {formatNumber(counts.live)}
               </span>
             ) : null}
             {item.badge === "reports" && counts.reports ? (
-              <span className="tabular rounded-full bg-warn-soft px-2 py-0.5 text-xs font-semibold text-warn">{formatNumber(counts.reports)}<span className="sr-only"> åbne</span></span>
+              <span className="tabular shrink-0 rounded-full bg-warn-soft px-2 py-0.5 text-xs font-semibold text-warn">{formatNumber(counts.reports)}<span className="sr-only"> åbne</span></span>
             ) : null}
             {item.badge === "attention" && counts.attention ? (
-              <span className="tabular rounded-full bg-warn-soft px-2 py-0.5 text-xs font-semibold text-warn">{formatNumber(counts.attention)}</span>
+              <span className="tabular shrink-0 rounded-full bg-warn-soft px-2 py-0.5 text-xs font-semibold text-warn">{formatNumber(counts.attention)}</span>
             ) : null}
             {item.count && countValue !== undefined ? (
-              <span className="tabular rounded-md bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-text-3">{formatNumber(countValue)}</span>
+              <span className="tabular shrink-0 rounded-md bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-text-3">{formatNumber(countValue)}</span>
             ) : null}
           </>
         )
       }}
     </NavLink>
+  )
+}
+
+function NavDropdown({ label, items, counts }: { label: string; items: NavItem[]; counts: Counts }) {
+  const id = useId()
+  const ref = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const location = useLocation()
+  const locationKey = `${location.pathname}${location.search}`
+  const [openKey, setOpenKey] = useState<string | null>(null)
+  const open = openKey === locationKey
+  const close = () => setOpenKey(null)
+  const active = items.some((item) => itemMatchesPath(item, location.pathname, location.search))
+
+  useEffect(() => {
+    if (!open) return
+    const onPointerDown = (event: PointerEvent) => {
+      if (!ref.current?.contains(event.target as Node)) close()
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return
+      close()
+      triggerRef.current?.focus()
+    }
+    document.addEventListener("pointerdown", onPointerDown)
+    document.addEventListener("keydown", onKeyDown)
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown)
+      document.removeEventListener("keydown", onKeyDown)
+    }
+  }, [open])
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-haspopup="true"
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => setOpenKey((current) => (current === locationKey ? null : locationKey))}
+        className={cx(
+          "inline-flex h-9 items-center gap-0.5 whitespace-nowrap rounded-[9px] px-0.5 text-[12px] transition-colors",
+          open || active
+            ? "bg-surface font-semibold text-text shadow-[inset_0_0_0_1px_var(--line),var(--shadow)]"
+            : "font-medium text-text-2 hover:bg-surface/70 hover:text-text",
+        )}
+      >
+        {label}
+        <ChevronDown aria-hidden className={cx("size-3 shrink-0 transition-transform", open && "rotate-180")} />
+      </button>
+      {open ? (
+        <div id={id} className="absolute left-0 top-full z-50 mt-1.5 w-60 rounded-xl border border-line bg-surface p-1.5 shadow-lift">
+          {items.map((item) => (
+            <NavEntry key={item.to} item={item} counts={counts} variant="dropdown" onNavigate={close} />
+          ))}
+        </div>
+      ) : null}
+    </div>
   )
 }
 
@@ -165,7 +236,7 @@ function readTheme(): Theme {
   }
 }
 
-function ThemeSwitch() {
+function useThemeChoice() {
   const [theme, setTheme] = useState<Theme>(readTheme)
   useEffect(() => {
     if (theme === "system") delete document.documentElement.dataset.theme
@@ -175,13 +246,17 @@ function ThemeSwitch() {
       else localStorage.setItem("mm-theme", theme)
     } catch { /* storage blocked: the choice lasts for this page only */ }
   }, [theme])
+  return [theme, setTheme] as const
+}
+
+function ThemeSwitch({ theme, onChange, className, compact = false }: { theme: Theme; onChange: (theme: Theme) => void; className?: string; compact?: boolean }) {
   const options: Array<{ value: Theme; label: string; icon: typeof Sun }> = [
     { value: "light", label: "Lyst tema", icon: Sun },
     { value: "system", label: "Følg systemet", icon: Monitor },
     { value: "dark", label: "Mørkt tema", icon: Moon },
   ]
   return (
-    <div role="radiogroup" aria-label="Tema" className="flex gap-1 rounded-xl border border-line/70 bg-surface-2/80 p-1">
+    <div role="radiogroup" aria-label="Tema" className={cx("flex rounded-[10px] border border-line bg-surface-2/70", compact ? "gap-0 p-0" : "gap-0.5 p-0.5", className)}>
       {options.map(({ value, label, icon: Icon }) => (
         <button
           key={value}
@@ -190,8 +265,9 @@ function ThemeSwitch() {
           aria-checked={theme === value}
           aria-label={label}
           title={label}
-          onClick={() => setTheme(value)}
-          className={cx("flex min-h-10 flex-1 items-center justify-center rounded-lg transition-colors", theme === value ? "bg-surface text-text shadow-sm" : "text-text-3 hover:text-text")}
+          onClick={() => onChange(value)}
+          style={compact ? { minWidth: 36, minHeight: 36 } : undefined}
+          className={cx("flex min-h-10 min-w-10 flex-1 items-center justify-center rounded-lg transition-colors", theme === value ? "bg-surface text-text shadow-sm" : "text-text-3 hover:text-text")}
         >
           <Icon aria-hidden className="size-3.5" />
         </button>
@@ -200,47 +276,66 @@ function ThemeSwitch() {
   )
 }
 
-function Brand() {
+function mobileThemeIsDark(theme: Theme): boolean {
+  if (theme === "dark") return true
+  if (theme === "light") return false
+  return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-color-scheme: dark)").matches
+}
+
+function BrandMark() {
   return (
-    <div className="flex items-center gap-3 px-2 pt-0.5">
-      <div className="flex size-8 shrink-0 items-center justify-center rounded-xl border border-line bg-surface p-1 shadow-sm">
-        <img src="/favicon.svg" alt="" className="size-6" />
-      </div>
-      <div className="min-w-0">
-        <div className="truncate text-[15px] font-semibold leading-tight tracking-tight">Media Manager</div>
-        <div className="truncate text-[11px] font-medium text-text-3">Medieserver</div>
-      </div>
-    </div>
+    <svg viewBox="0 0 32 32" aria-hidden className="size-7 shrink-0 rounded-[9px] shadow-[0_2px_6px_rgba(35,64,191,0.28)]">
+      <defs>
+        <linearGradient id="mm-brand-mark" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#2f52e0" />
+          <stop offset="1" stopColor="#6f86ff" />
+        </linearGradient>
+      </defs>
+      <rect width="32" height="32" rx="9" fill="url(#mm-brand-mark)" />
+      <path d="M9 22V10l7 6 7-6v12" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   )
 }
 
-function Sidebar({ counts, onNavigate }: { counts: Counts; onNavigate?: () => void }) {
-  const plex = usePlexModule()
+function Brand() {
   return (
-    <nav aria-label="Hovedmenu" className="flex h-full flex-col gap-5 overflow-y-auto px-3 py-4">
-      <Brand />
-      {visibleGroups(plex).map((group, index) => (
-        <div key={group.label ?? index} className="flex flex-col gap-0.5">
-          {group.label ? <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-text-3">{group.label}</div> : null}
-          {group.items.map((item) => <NavEntry key={item.to} item={item} counts={counts} onNavigate={onNavigate} />)}
-        </div>
-      ))}
-      <div className="mt-auto border-t border-line/70 px-1 pt-3">
-        <ThemeSwitch />
-      </div>
-    </nav>
+    <Link to="/" aria-label="Media Manager, forside" className="inline-flex min-h-10 shrink-0 items-center gap-2.5">
+      <BrandMark />
+      <span className="hidden whitespace-nowrap [font-family:var(--serif)] text-[18px] leading-none tracking-[0.005em] min-[360px]:inline lg:hidden">Media <em className="italic text-accent-strong">Manager</em></span>
+      <span className="hidden whitespace-nowrap [font-family:var(--serif)] text-[20px] leading-none tracking-[0.005em] xl:inline">Media <em className="italic text-accent-strong">Manager</em></span>
+    </Link>
+  )
+}
+
+function Avatar() {
+  return (
+    <span aria-hidden title="Media Manager" className="hidden size-7 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[11px] font-bold tracking-[0.02em] text-accent-strong xl:inline-flex">
+      MM
+    </span>
   )
 }
 
 export function AppShell({ children }: { children?: ReactNode }) {
   const counts = useCounts()
   const plex = usePlexModule()
+  const navGroups = visibleGroups(plex)
+  const [theme, setTheme] = useThemeChoice()
   const [drawer, setDrawer] = useState(false)
   const [searching, setSearching] = useState(false)
   const drawerRef = useRef<HTMLDivElement>(null)
   const closeDrawerRef = useRef<HTMLButtonElement>(null)
   const returnFocusRef = useRef<HTMLElement | null>(null)
   const location = useLocation()
+
+  const primary = navGroups.find((group) => !group.label)?.items ?? []
+  const library = navGroups.find((group) => group.label === "Bibliotek")?.items ?? []
+  const taskItems = navGroups.find((group) => group.label === "Opgaver")?.items ?? []
+  const attention = taskItems.filter((item) => item.to === "/handling")
+  const taskMenu = taskItems.filter((item) => item.to !== "/handling")
+  const opsItems = navGroups.find((group) => group.label === "Drift")?.items ?? []
+  const settings = opsItems.filter((item) => item.to === "/indstillinger")
+  const opsMenu = opsItems.filter((item) => item.to !== "/indstillinger")
+
   useEffect(() => {
     window.scrollTo(0, 0)
   }, [location.pathname])
@@ -274,92 +369,124 @@ export function AppShell({ children }: { children?: ReactNode }) {
       if (returnFocusRef.current?.isConnected) returnFocusRef.current.focus()
     }
   }, [drawer])
+
+  const dark = mobileThemeIsDark(theme)
+  const MobileThemeIcon = dark ? Sun : Moon
+
   return (
     <div className="min-h-dvh">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-3 focus:py-2">
         Spring til indhold
       </a>
-      <aside className="fixed inset-y-0 left-0 hidden w-60 border-r border-line bg-sidebar lg:block">
-        <Sidebar counts={counts} />
-      </aside>
-      {drawer ? (
-        <div className="fixed inset-0 z-40 lg:hidden">
-          <div className="absolute inset-0 bg-black/50 backdrop-blur-[1px]" onClick={() => setDrawer(false)} aria-hidden />
-          <div ref={drawerRef} role="dialog" aria-modal="true" aria-label="Menu" className="absolute inset-y-0 left-0 w-72 max-w-[85vw] overflow-y-auto border-r border-line bg-sidebar shadow-lift">
-            <button ref={closeDrawerRef} type="button" onClick={() => setDrawer(false)} aria-label="Luk menu" className="absolute right-3 top-3 inline-flex size-10 items-center justify-center rounded-lg text-text-3 hover:bg-surface-2 hover:text-text">
-              <X className="size-5" />
+      <header className="sticky top-0 z-40 border-b border-line bg-bg/85 backdrop-blur-[14px] backdrop-saturate-[1.15]">
+        <div className="mx-auto flex h-[58px] max-w-[1300px] items-center gap-3 px-3.5 lg:h-16 lg:px-7">
+          <Brand />
+          <nav aria-label="Hovedmenu" className="ml-1 hidden min-w-0 items-center gap-0 lg:flex">
+            {primary.map((item) => <NavEntry key={item.to} item={item} counts={counts} variant="desktop" />)}
+            {library.length > 0 ? <NavDropdown label="Bibliotek" items={library} counts={counts} /> : null}
+            {taskMenu.length > 0 ? <NavDropdown label="Opgaver" items={taskMenu} counts={counts} /> : null}
+            {attention.map((item) => <NavEntry key={item.to} item={item} counts={counts} variant="desktop" />)}
+            {opsMenu.length > 0 ? <NavDropdown label="Drift" items={opsMenu} counts={counts} /> : null}
+            {settings.map((item) => <NavEntry key={item.to} item={item} counts={counts} variant="desktop" />)}
+          </nav>
+          <div className="ml-auto hidden items-center gap-2 lg:flex">
+            <div className="w-[90px] xl:w-[180px] max-xl:[&_input]:pr-3 max-xl:[&_kbd]:hidden">
+              <GlobalSearch shortcut />
+            </div>
+            <ThemeSwitch theme={theme} onChange={setTheme} compact />
+            <Avatar />
+          </div>
+          <div className="ml-auto flex items-center gap-1.5 lg:hidden">
+            {counts.live ? (
+              <Link
+                to="/afspilning"
+                aria-label={`${formatNumber(counts.live)} ser lige nu`}
+                className="tabular inline-flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-full bg-good-soft px-2.5 text-xs font-semibold text-good"
+              >
+                <span aria-hidden className="size-2 rounded-full bg-good animate-pulse" />
+                {formatNumber(counts.live)}
+              </Link>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => setSearching((value) => !value)}
+              aria-label={searching ? "Luk søgning" : "Søg i dine titler"}
+              aria-expanded={searching}
+              className="inline-flex size-10 items-center justify-center rounded-[10px] text-text-2 transition-colors hover:bg-surface-2 hover:text-text"
+            >
+              {searching ? <X aria-hidden className="size-[18px]" /> : <Search aria-hidden className="size-[18px]" />}
             </button>
-            <Sidebar counts={counts} onNavigate={() => setDrawer(false)} />
+            <button
+              type="button"
+              onClick={() => setTheme(dark ? "light" : "dark")}
+              aria-label="Skift mellem lyst og mørkt tema"
+              title="Skift tema"
+              className="inline-flex size-10 items-center justify-center rounded-[10px] text-text-2 transition-colors hover:bg-surface-2 hover:text-text"
+            >
+              <MobileThemeIcon aria-hidden className="size-[18px]" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setDrawer((value) => !value)}
+              aria-label={drawer ? "Luk menu" : "Åbn menu"}
+              aria-expanded={drawer}
+              aria-controls="mobile-menu"
+              className="inline-flex size-10 items-center justify-center rounded-[10px] text-text-2 transition-colors hover:bg-surface-2 hover:text-text"
+            >
+              {drawer ? <X aria-hidden className="size-5" /> : <Menu aria-hidden className="size-5" />}
+            </button>
+          </div>
+        </div>
+      </header>
+      {drawer ? (
+        <div
+          id="mobile-menu"
+          ref={drawerRef}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Menu"
+          className="fixed inset-x-0 bottom-0 top-[58px] z-30 overflow-y-auto bg-bg/70 p-2.5 backdrop-blur-sm sm:p-3.5 lg:hidden"
+        >
+          <div className="rounded-2xl border border-line bg-surface p-2 shadow-lift">
+            <div className="flex items-center justify-between px-1 pt-1">
+              <span className="px-2 text-[13px] font-semibold text-text-2">Menu</span>
+              <button
+                ref={closeDrawerRef}
+                type="button"
+                onClick={() => setDrawer(false)}
+                aria-label="Luk menu"
+                className="inline-flex size-10 items-center justify-center rounded-[10px] text-text-2 transition-colors hover:bg-surface-2 hover:text-text"
+              >
+                <X aria-hidden className="size-5" />
+              </button>
+            </div>
+            <nav aria-label="Hovedmenu" className="flex flex-col">
+              {navGroups.map((group, index) => (
+                <div key={group.label ?? index} className={cx("flex flex-col", group.label && "mt-1 border-t border-line/70 pt-1")}>
+                  {group.label ? <div className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-text-3">{group.label}</div> : null}
+                  {group.items.map((item) => (
+                    <NavEntry key={item.to} item={item} counts={counts} variant="menu" onNavigate={() => setDrawer(false)} />
+                  ))}
+                </div>
+              ))}
+            </nav>
+            <div className="mt-1 border-t border-line/70 px-1 pb-1 pt-3">
+              <div className="px-2 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-text-3">Tema</div>
+              <ThemeSwitch theme={theme} onChange={setTheme} className="w-full" />
+            </div>
           </div>
         </div>
       ) : null}
-      <div className="lg:pl-60">
-        <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-line bg-bg/90 px-4 backdrop-blur lg:hidden">
-          <button type="button" onClick={() => setDrawer(true)} aria-label="Åbn menu" className="-ml-2 rounded-lg p-2.5 text-text-2 hover:text-text">
-            <Menu className="size-5" />
-          </button>
-          <img src="/favicon.svg" alt="" className="size-6" />
-          <span className="flex-1 truncate font-semibold tracking-tight">Media Manager</span>
-          {counts.live ? (
-            <Link
-              to="/afspilning"
-              aria-label={`${formatNumber(counts.live)} ser lige nu`}
-              className="tabular inline-flex h-10 items-center gap-1.5 rounded-full bg-good-soft px-3 text-xs font-semibold text-good"
-            >
-              <span aria-hidden className="size-2 rounded-full bg-good animate-pulse" />
-              {formatNumber(counts.live)}
-            </Link>
-          ) : null}
-          <button type="button" onClick={() => setSearching((value) => !value)} aria-label={searching ? "Luk søgning" : "Søg i dine titler"} aria-expanded={searching} className="-mr-2 rounded-lg p-2.5 text-text-2 hover:text-text">
-            {searching ? <X className="size-5" /> : <Search className="size-5" />}
-          </button>
-        </header>
-        <header className="sticky top-0 z-30 hidden h-14 grid-cols-[1fr_minmax(0,28rem)_1fr] items-center gap-4 border-b border-line bg-bg/90 px-10 backdrop-blur lg:grid">
-          <div />
-          <div className="w-full">
-            <GlobalSearch shortcut />
-          </div>
-          <div className="flex justify-end">
-            {plex ? (
-              <Link to="/tilfoej" className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-xs font-semibold text-text hover:bg-surface-2">
-                <Plus aria-hidden className="size-3.5" />
-                Tilføj titel
-              </Link>
-            ) : null}
-          </div>
-        </header>
-        {searching ? (
-          <div className="sticky top-14 z-30 border-b border-line bg-bg px-3 py-3 lg:hidden">
-            <GlobalSearch autoFocus onNavigate={() => setSearching(false)} />
-          </div>
-        ) : null}
-        <main id="main" className="mx-auto w-full max-w-7xl px-4 pb-28 pt-6 sm:px-6 lg:px-10 lg:pb-12 lg:pt-8">
-          <Suspense fallback={<div className="rounded-2xl border border-line bg-surface"><ListSkeleton rows={6} /></div>}>
-            <PageBoundary resetKey={location.key}>{children ?? <Outlet />}</PageBoundary>
-          </Suspense>
-        </main>
-      </div>
-      <nav aria-label="Genveje" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
-        {(plex ? mobileBarPlex : mobileBarStreaming).map((item) => {
-          const Icon = item.icon
-          const badgeCount = item.badge === "live" ? counts.live : item.badge === "attention" ? counts.attention : item.badge === "reports" ? counts.reports : undefined
-          return (
-            <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => cx("relative flex h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium", isActive ? "text-accent-strong" : "text-text-2")}>
-              <Icon aria-hidden className="size-5" />
-              <span className="max-w-full truncate px-1">{({ "Kræver handling": "Handling", Anmodninger: "Ønsker" } as Record<string, string>)[item.label] ?? item.label}</span>
-              {badgeCount ? (
-                <span className={cx("tabular absolute right-[calc(50%-1.4rem)] top-1.5 rounded-full px-1 text-[10px] font-semibold", item.badge === "live" ? "bg-good text-bg" : "bg-warn text-bg")}>
-                  {badgeCount}
-                </span>
-              ) : null}
-            </NavLink>
-          )
-        })}
-        <button type="button" onClick={() => setDrawer(true)} className="flex h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-text-2">
-          <Menu aria-hidden className="size-5" />
-          Mere
-        </button>
-      </nav>
+      {searching ? (
+        <div className="sticky top-[58px] z-30 border-b border-line bg-bg/95 px-3 py-3 backdrop-blur lg:hidden">
+          <GlobalSearch autoFocus onNavigate={() => setSearching(false)} />
+        </div>
+      ) : null}
+      <main id="main" className="mx-auto w-full max-w-[1300px] px-3.5 pb-12 pt-[22px] sm:px-6 lg:px-7 lg:pb-14 lg:pt-9">
+        <Suspense fallback={<div className="rounded-2xl border border-line bg-surface"><ListSkeleton rows={6} /></div>}>
+          <PageBoundary resetKey={location.key}>{children ?? <Outlet />}</PageBoundary>
+        </Suspense>
+      </main>
     </div>
   )
 }

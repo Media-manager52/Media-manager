@@ -12,7 +12,10 @@ test("the error log explains a failure in plain Danish and copies it", async ({ 
   await page.goto("/")
   const openMenu = page.getByRole("button", { name: "Åbn menu" })
   if (await openMenu.isVisible()) await openMenu.click()
-  await page.getByRole("navigation", { name: "Hovedmenu" }).getByRole("link", { name: "Fejllog" }).click()
+  const menu = page.getByRole("navigation", { name: "Hovedmenu" })
+  const drift = menu.getByRole("button", { name: "Drift" })
+  if (await drift.isVisible()) await drift.click()
+  await menu.getByRole("link", { name: "Fejllog" }).click()
   await expect(page.getByRole("heading", { name: "Fejllog" })).toBeVisible()
   await expect(page.getByText("Filen havde ikke det sprog, profilen kræver.")).toBeVisible()
   await expect(page.getByRole("link", { name: "Testfilmen" })).toBeVisible()
@@ -39,10 +42,11 @@ test("the error log filters by area on the server", async ({ page }) => {
   expect(areas).toContain("backup")
 })
 
-test("the mobile shortcuts keep the library and wishes", async ({ page, isMobile }) => {
-  test.skip(!isMobile, "only the phone layout has the bottom bar")
+test("the mobile menu keeps the library and wishes", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "only the phone layout has the menu panel")
   await page.goto("/fejl")
-  const shortcuts = page.getByRole("navigation", { name: "Genveje" })
-  await expect(shortcuts.getByRole("link", { name: "Bibliotek" })).toBeVisible()
-  await expect(shortcuts.getByRole("link", { name: "Ønsker" })).toBeVisible()
+  await page.getByRole("button", { name: "Åbn menu" }).click()
+  const dialog = page.getByRole("dialog", { name: "Menu" })
+  await expect(dialog.getByRole("link", { name: /^Alle titler/ })).toBeVisible()
+  await expect(dialog.getByRole("link", { name: "Anmodninger" })).toBeVisible()
 })

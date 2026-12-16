@@ -72,8 +72,8 @@ for (const [path, heading] of pages) {
   })
 }
 
-test("every owner page in the sidebar can be opened from the menu", async ({ page }) => {
-  test.skip(test.info().project.name !== "desktop", "the sidebar is shown only on desktop")
+test("every owner page in the top menu can be opened from the menu", async ({ page }) => {
+  test.skip(test.info().project.name !== "desktop", "the desktop navigation is shown only on desktop")
   await mockApi(page)
   await page.goto("/")
   const menu = page.getByRole("navigation", { name: "Hovedmenu" })
@@ -101,7 +101,31 @@ test("every owner page in the sidebar can be opened from the menu", async ({ pag
     ["/system", "/system", "System"],
     ["/kom-i-gang", "/kom-i-gang", "Kom i gang"],
   ]
+  const dropdowns: Record<string, string> = {
+    "/bibliotek": "Bibliotek",
+    "/bibliotek?type=film": "Bibliotek",
+    "/bibliotek?type=serier": "Bibliotek",
+    "/bibliotek/mangler": "Bibliotek",
+    "/bibliotek/filer": "Bibliotek",
+    "/bibliotek/samlinger": "Bibliotek",
+    "/tilfoej": "Bibliotek",
+    "/kalender": "Bibliotek",
+    "/anmodninger": "Opgaver",
+    "/arbejde": "Opgaver",
+    "/lister": "Opgaver",
+    "/fejl": "Drift",
+    "/kilder": "Drift",
+    "/system": "Drift",
+    "/kom-i-gang": "Drift",
+  }
   for (const [href, pathname, heading] of destinations) {
+    const group = dropdowns[href]
+    if (group) {
+      const trigger = menu.getByRole("button", { name: group })
+      await expect(trigger).toHaveAttribute("aria-expanded", "false")
+      await trigger.click()
+      await expect(trigger).toHaveAttribute("aria-expanded", "true")
+    }
     await menu.locator(`a[href="${href}"]`).click()
     await expect(page).toHaveURL((url) => url.pathname === pathname && (href.includes("?") ? url.search === href.slice(href.indexOf("?")) : url.search === ""))
     await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible()
