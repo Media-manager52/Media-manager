@@ -14,22 +14,24 @@ import (
 )
 
 type fakeStremioControl struct {
-	sharedEnabled bool
-	sharedCleared int
-	dolbyVision   string
-	device        string
-	language      string
-	maxStreams    int
-	terminatedID  string
-	lintReport    stremio.CatalogLintReport
-	preview       stremio.CatalogRowPreview
-	previewFound  bool
-	sharingAlerts []stremio.ViewerSharingAlert
-	retryInput    stremio.PremeasureRetryInput
-	retryResult   stremio.PremeasureRetryResult
-	retryErr      error
-	tonightResult stremio.PremeasureTonightResult
-	tonightErr    error
+	sharedEnabled  bool
+	sharedCleared  int
+	dolbyVision    string
+	device         string
+	language       string
+	maxStreams     int
+	terminatedID   string
+	lintReport     stremio.CatalogLintReport
+	preview        stremio.CatalogRowPreview
+	previewFound   bool
+	sharingAlerts  []stremio.ViewerSharingAlert
+	retryInput     stremio.PremeasureRetryInput
+	retryResult    stremio.PremeasureRetryResult
+	retryErr       error
+	tonightResult  stremio.PremeasureTonightResult
+	tonightErr     error
+	readiness      []stremio.StreamingReadiness
+	readinessCalls int
 }
 
 func (f *fakeStremioControl) Playback(liveOnly bool) ([]stremio.PlaybackSession, []stremio.PlaybackSession) {
@@ -50,12 +52,15 @@ func (f *fakeStremioControl) TerminatePlayback(sessionID string) (bool, int) {
 	f.terminatedID = sessionID
 	return true, 2
 }
-func (f *fakeStremioControl) ClearSharedPlaybackHistory() int         { return f.sharedCleared }
-func (f *fakeStremioControl) Viewers() []stremio.ViewerLink           { return nil }
-func (f *fakeStremioControl) SharedLinksEnabled() bool                { return f.sharedEnabled }
-func (f *fakeStremioControl) SetSharedLinksEnabled(v bool) error      { f.sharedEnabled = v; return nil }
-func (f *fakeStremioControl) RemoveViewer(string) error               { return nil }
-func (f *fakeStremioControl) Readiness() []stremio.StreamingReadiness { return nil }
+func (f *fakeStremioControl) ClearSharedPlaybackHistory() int    { return f.sharedCleared }
+func (f *fakeStremioControl) Viewers() []stremio.ViewerLink      { return nil }
+func (f *fakeStremioControl) SharedLinksEnabled() bool           { return f.sharedEnabled }
+func (f *fakeStremioControl) SetSharedLinksEnabled(v bool) error { f.sharedEnabled = v; return nil }
+func (f *fakeStremioControl) RemoveViewer(string) error          { return nil }
+func (f *fakeStremioControl) Readiness() []stremio.StreamingReadiness {
+	f.readinessCalls++
+	return f.readiness
+}
 
 func (f *fakeStremioControl) RetryPremeasure(_ context.Context, input stremio.PremeasureRetryInput) (stremio.PremeasureRetryResult, error) {
 	f.retryInput = input

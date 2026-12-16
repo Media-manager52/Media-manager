@@ -484,7 +484,7 @@ func (a *addon) premeasurePass(ctx context.Context, until time.Time) {
 	save := func(final bool) {
 		saving.Lock()
 		defer saving.Unlock()
-		interruptedReason := "Kørslen blev afbrudt, før filmen kom til"
+		interruptedReason := premeasureInterruptedBeforeReason
 		if final && a.lanePaused(ctx, LanePremeasure) {
 			interruptedReason = "Nattekørslen er sat på pause"
 		}
@@ -558,7 +558,7 @@ func (a *addon) premeasureRun(ctx context.Context, films []premeasureFilm, index
 		logf("premeasure: nattekørslen er sat på pause; stopper efter den igangværende film")
 		return true
 	}
-	for _, i := range indexes {
+	for pos, i := range indexes {
 		if ctx.Err() != nil || !until.IsZero() && a.scheduleNow().After(until) {
 			break
 		}
@@ -576,6 +576,16 @@ func (a *addon) premeasureRun(ctx context.Context, films []premeasureFilm, index
 		// (including its ffprobe preparation) pauses and resumes after the
 		// last stream stops and the short grace period has passed.
 		if !a.waitForPlaybackShield(ctx, until) {
+			if ctx.Err() == nil && a.playbackShieldActive() {
+				// The shield held the run until it was due again: the rest
+				// of the titles wait for the next night and are recorded
+				// separately from failures.
+				for _, remaining := range indexes[pos:] {
+					result := premeasureResultFor(films[remaining])
+					result.Outcome, result.Reason = premeasureMissing, premeasureShieldDeferredReason
+					done(remaining, result)
+				}
+			}
 			break
 		}
 		if paused() {
@@ -639,7 +649,7 @@ func (u *usenetService) summarizePremeasure(report *premeasureReport, films []pr
 	}
 	outcomes := map[string]string{}
 	for _, result := range report.Films {
-		if result.Reason == "Kørslen blev afbrudt, før filmen kom til" {
+		if result.Reason == premeasureInterruptedBeforeReason {
 			continue
 		}
 		report.Done++

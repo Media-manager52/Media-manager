@@ -17,7 +17,10 @@ type StreamingReadiness struct {
 	// profile carries the same snapshot.
 	Shield     *PlaybackShieldStatus `json:"shield,omitempty"`
 	Premeasure *PremeasureSummary    `json:"premeasure,omitempty"`
-	Searches   []SearchReport        `json:"searches"`
+	// LastRun is the compact summary of the last night run, hidden until a
+	// run has been recorded.
+	LastRun  *PremeasureRunSummary `json:"last_run,omitempty"`
+	Searches []SearchReport        `json:"searches"`
 }
 
 // PremeasureSummary is the latest night run of measuring catalog titles.
@@ -157,7 +160,10 @@ func (server *Server) Readiness() []StreamingReadiness {
 		}
 		status := StreamingReadiness{Profile: profile.profileID(), Shield: shield, Searches: []SearchReport{}}
 		if u := profile.usenet; u != nil {
-			status.Premeasure = readPremeasureSummary(u.premeasurePath("report.json"))
+			if report, ok := readPremeasureReport(u.premeasurePath("report.json")); ok {
+				status.Premeasure = summarizePremeasureSummary(report)
+				status.LastRun = summarizePremeasureRun(report)
+			}
 			u.mu.Lock()
 			for _, report := range u.reports {
 				if !profile.kidsAllowed(report.Target) {
@@ -177,15 +183,27 @@ func (server *Server) Readiness() []StreamingReadiness {
 	return out
 }
 
-func readPremeasureSummary(path string) *PremeasureSummary {
+func readPremeasureReport(path string) (premeasureReport, bool) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return nil
+		return premeasureReport{}, false
 	}
 	var report premeasureReport
 	if json.Unmarshal(raw, &report) != nil {
+		return premeasureReport{}, false
+	}
+	return report, true
+}
+
+func readPremeasureSummary(path string) *PremeasureSummary {
+	report, ok := readPremeasureReport(path)
+	if !ok {
 		return nil
 	}
+	return summarizePremeasureSummary(report)
+}
+
+func summarizePremeasureSummary(report premeasureReport) *PremeasureSummary {
 	summary := &PremeasureSummary{
 		Started: report.Started, Running: report.Running, Total: report.Total, Covered: report.Covered, Missing: report.Missing,
 		CoveredTonight: report.CoveredThisRun, FirstScreen: report.FirstScreen, Personal: report.Personal, Reasons: []ReasonCount{}, MissingTitles: []MissingTitle{},

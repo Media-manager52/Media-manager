@@ -3071,7 +3071,7 @@ export interface paths {
         };
         /**
          * How ready each Nuvio/Stremio profile's catalog is to play at once, and its latest searches
-         * @description Per profile: the live Playback Shield state (the same global snapshot on every profile), the latest night premeasure run (titles with a measured Danish choice, personal Min liste and next-episode titles ready, from the library, missing and why, up to 100 missing titles) and the last 50 searches per indexer. next_premeasure adds, per profile, the profile's own configured night time as the next run in Danish time (Europe/Copenhagen) with the day word tonight, today or tomorrow, how many titles are still waiting and how many of those are on Min liste, and whether the Playback Shield is holding a run that is already due because viewers are streaming. It is read-only: no run is started and the schedule is never moved. Reads only; starts no search.
+         * @description Per profile: the live Playback Shield state (the same global snapshot on every profile), the latest night premeasure run (titles with a measured Danish choice, personal Min liste and next-episode titles ready, from the library, missing and why, up to 100 missing titles) and the last 50 searches per indexer. next_premeasure adds, per profile, the profile's own configured night time as the next run in Danish time (Europe/Copenhagen) with the day word tonight, today or tomorrow, how many titles are still waiting and how many of those are on Min liste, and whether the Playback Shield is holding a run that is already due because viewers are streaming. last_run is the last night run's compact summary (ready now, skipped by the Playback Shield, failed and when it finished), absent until a run has been recorded; its counts come from the same report as the waiting count. It is read-only: no run is started and the schedule is never moved. Reads only; starts no search.
          *
          *     No state change and no provider contact. Always safe.
          */
@@ -5243,6 +5243,14 @@ export interface components {
             release?: string;
             season?: number;
         };
+        Stremio_PremeasureRunSummary: {
+            failed?: number;
+            /** Format: date-time */
+            finished?: string;
+            ready?: number;
+            running?: boolean;
+            shield_skipped?: number;
+        };
         Stremio_PremeasureSchedule: {
             /** Format: date-time */
             at?: string;
@@ -5313,6 +5321,7 @@ export interface components {
             title?: string;
         };
         Stremio_StreamingReadiness: {
+            last_run?: components["schemas"]["Stremio_PremeasureRunSummary"];
             premeasure?: components["schemas"]["Stremio_PremeasureSummary"];
             profile?: string;
             searches?: components["schemas"]["Stremio_SearchReport"][];

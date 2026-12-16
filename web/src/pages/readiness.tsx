@@ -2,7 +2,7 @@ import { useMutation, useQuery } from "@tanstack/react-query"
 import { ChevronDown, Gauge, Shield } from "lucide-react"
 import { useState } from "react"
 
-import { loadIndexerROI, loadMeasurementInsights, loadReadiness, retryPremeasure, type APIIndexerROIRow, type APINextPremeasure, type APIReadiness } from "@/api/client"
+import { loadIndexerROI, loadMeasurementInsights, loadReadiness, retryPremeasure, type APIIndexerROIRow, type APILastRun, type APINextPremeasure, type APIReadiness } from "@/api/client"
 import { Badge, Button, Card, CardHeader, Dot, Empty, ErrorBox, ListSkeleton, PageHeader, Segmented } from "@/components/ui"
 import { formatDateTime, formatNumber, formatRelative } from "@/format"
 import { errorMessage, indexerROIAmbiguousNameHint, indexerROIVerdictLabel, indexerROIVerdictTone, nameHintLabel, premeasureRetryResultText } from "@/i18n"
@@ -29,6 +29,44 @@ export function nextPremeasureText(next: APINextPremeasure): string {
 }
 
 const percent = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 100) : 0)
+
+/** Plain Danish summary of what the last night run did. */
+export function lastRunExplanation(run: APILastRun): string {
+  if (run.running) return "Nattekørslen kører lige nu. Tallene nedenfor er det, den har nået indtil nu."
+  const ready = `${formatNumber(run.ready)} ${run.ready === 1 ? "titel er klar" : "titler er klar"} nu.`
+  const skipped = run.shield_skipped === 0
+    ? "Ingen blev sprunget over af afspilningsskjoldet."
+    : `${formatNumber(run.shield_skipped)} ${run.shield_skipped === 1 ? "titel blev sprunget over" : "titler blev sprunget over"}, fordi afspilningsskjoldet var aktivt.`
+  const failed = run.failed === 0
+    ? "Ingen fejlede."
+    : `${formatNumber(run.failed)} ${run.failed === 1 ? "titel fejlede" : "titler fejlede"}.`
+  return `${ready} ${skipped} ${failed}`
+}
+
+function LastRunMetric({ label, value, hint }: { label: string; value: string; hint?: string }) {
+  return (
+    <div className="rounded-xl border border-line bg-surface p-4">
+      <div className="text-xs font-medium text-text-2">{label}</div>
+      <div className="mt-1 text-2xl font-semibold tabular-nums">{value}</div>
+      {hint ? <div className="mt-1 text-xs text-text-3">{hint}</div> : null}
+    </div>
+  )
+}
+
+function LastRunCard({ run }: { run: APILastRun }) {
+  const finished = run.running ? "Kører lige nu" : run.finished ? formatRelative(run.finished) : "Ikke færdig"
+  return (
+    <Card>
+      <CardHeader title="Seneste nattekørsel" description={lastRunExplanation(run)} />
+      <div className="grid gap-3 px-5 pb-5 sm:grid-cols-2 xl:grid-cols-4">
+        <LastRunMetric label="Klar nu" value={formatNumber(run.ready)} />
+        <LastRunMetric label="Sprunget over af skjoldet" value={formatNumber(run.shield_skipped)} hint="Fordi afspilningsskjoldet var aktivt" />
+        <LastRunMetric label="Fejlede" value={formatNumber(run.failed)} />
+        <LastRunMetric label="Sidst færdig" value={finished} hint={run.finished ? formatDateTime(run.finished) : undefined} />
+      </div>
+    </Card>
+  )
+}
 
 /** Collapsed row for the detailed tables, with a chevron that points down when open. */
 function DetailSummary({ label }: { label: string }) {
@@ -163,6 +201,7 @@ function ProfileReadiness({ status }: { status: APIReadiness }) {
   const next = status.next_premeasure
   return (
     <div className="space-y-5">
+      {status.last_run ? <LastRunCard run={status.last_run} /> : null}
       {next ? <p className="text-sm text-text-2">{nextPremeasureText(next)}</p> : null}
       {run ? (
         <Card>

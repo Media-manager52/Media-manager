@@ -646,6 +646,14 @@ export type APINextPremeasure = {
   /** How many are watching while the run is held. */
   deferred_streams?: number
 }
+/** What the last night run did: ready now, skipped by the Playback Shield, failed and when it finished. */
+export type APILastRun = {
+  ready: number
+  shield_skipped: number
+  failed: number
+  running: boolean
+  finished?: string
+}
 export type APIReadiness = {
   profile: string
   /** The global Playback Shield state (same on every profile). */
@@ -657,6 +665,8 @@ export type APIReadiness = {
     missing_reasons: Array<{ reason: string; count: number }>
     missing_titles: APIMissingTitle[]
   }
+  /** Compact summary of the last night run; absent until one has been recorded. */
+  last_run?: APILastRun
   searches: Array<{ title: string; episode?: string; at: string; providers: Array<{ name: string; status: string; found: number; listed: number }> }>
   /** The profile's own configured night time as the next run, read-only. Absent when it has none. */
   next_premeasure?: APINextPremeasure

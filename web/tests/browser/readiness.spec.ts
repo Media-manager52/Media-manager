@@ -244,3 +244,45 @@ test("Klargøring says when the next night run is and follows a saved time", asy
   await page.reload()
   await expect(page.getByText("Næste klargøring: kl. 02.30 i nat. Ingen titler venter.")).toBeVisible()
 })
+
+
+test("Klargøring shows the last night run card only when a run is recorded", async ({ page }) => {
+  await mockApi(page)
+  const now = new Date().toISOString()
+  const entry = (lastRun?: Record<string, unknown>) => ({
+    profile: "main",
+    shield: { enabled: true, active: false, live_streams: 0 },
+    premeasure: { started: now, finished: now, running: false, total: 8, covered: 5, from_library: 1, missing: 3, covered_tonight: 1, first_screen: { films: 5, covered: 5 }, missing_reasons: [], missing_titles: [] },
+    searches: [],
+    ...(lastRun ? { last_run: lastRun } : {}),
+  })
+
+  // Ready: four values and a plain Danish explanation.
+  await page.route("**/api/v1/system/streaming", (route) => route.fulfill({ json: { data: [entry({ ready: 5, shield_skipped: 2, failed: 1, running: false, finished: now })] } }))
+  await page.goto("/klargoering")
+  await expect(page.getByRole("heading", { name: "Seneste nattekørsel" })).toBeVisible()
+  const card = page.locator("section").filter({ has: page.getByRole("heading", { name: "Seneste nattekørsel" }) })
+  await expect(card).toContainText("Klar nu")
+  await expect(card).toContainText("5")
+  await expect(card).toContainText("Sprunget over af skjoldet")
+  await expect(card).toContainText("2")
+  await expect(card).toContainText("Fejlede")
+  await expect(card).toContainText("1")
+  await expect(card).toContainText("Sidst færdig")
+  await expect(card).toContainText("5 titler er klar nu. 2 titler blev sprunget over, fordi afspilningsskjoldet var aktivt. 1 titel fejlede.")
+
+  // Empty: no recorded run renders nothing.
+  await page.unroute("**/api/v1/system/streaming")
+  await page.route("**/api/v1/system/streaming", (route) => route.fulfill({ json: { data: [entry()] } }))
+  await page.reload()
+  await expect(page.getByRole("heading", { name: "Seneste nattekørsel" })).toHaveCount(0)
+
+  // Busy: a running run shows what it has reached so far.
+  await page.unroute("**/api/v1/system/streaming")
+  await page.route("**/api/v1/system/streaming", (route) => route.fulfill({ json: { data: [entry({ ready: 3, shield_skipped: 0, failed: 0, running: true })] } }))
+  await page.reload()
+  await expect(page.getByRole("heading", { name: "Seneste nattekørsel" })).toBeVisible()
+  const busy = page.locator("section").filter({ has: page.getByRole("heading", { name: "Seneste nattekørsel" }) })
+  await expect(busy).toContainText("Nattekørslen kører lige nu.")
+  await expect(busy).toContainText("Kører lige nu")
+})
