@@ -146,11 +146,12 @@ func (u *usenetService) queriesReserved() string {
 // waitForQueries pauses pre-measuring while an indexer's queries are down to
 // the viewers' reserve. It reports false when ctx ended or until passed
 // (the next run is due; it checks the first screen without pausing).
-func (u *usenetService) waitForQueries(ctx context.Context, until time.Time) bool {
+// now is the night schedule's clock, the same clock until was computed from.
+func (u *usenetService) waitForQueries(ctx context.Context, until time.Time, now func() time.Time) bool {
 	logged := ""
 	for {
 		u.refreshReserve(ctx)
-		if time.Now().After(until) {
+		if now().After(until) {
 			return false
 		}
 		name := u.queriesReserved()
@@ -161,7 +162,7 @@ func (u *usenetService) waitForQueries(ctx context.Context, until time.Time) boo
 			logf("premeasure: pausing, %s has a quarter or less of its daily queries left for viewers", name)
 			logged = name
 		}
-		pause := min(premeasureReservePause, time.Until(until))
+		pause := min(premeasureReservePause, until.Sub(now()))
 		if pause <= 0 {
 			return false
 		}

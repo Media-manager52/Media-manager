@@ -569,7 +569,7 @@ func (a *addon) premeasureRun(ctx context.Context, films []premeasureFilm, index
 			done(i, earlier)
 			continue
 		}
-		if !until.IsZero() && !a.usenet.waitForQueries(ctx, until) {
+		if !until.IsZero() && !a.usenet.waitForQueries(ctx, until, a.scheduleNow) {
 			break
 		}
 		// Playback Shield: while anyone is streaming, nightly premeasure

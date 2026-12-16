@@ -665,7 +665,7 @@ func TestPremeasurePausesWhileAnIndexersQueriesAreLow(t *testing.T) {
 	t.Cleanup(func() { premeasureReservePause = 15 * time.Minute })
 	m := &premeasureMM{budgets: []indexerBudget{{Indexer: "Low", Enabled: true, Grabs: budgetCount{Limit: 100, Remaining: 100}, Queries: budgetCount{Limit: 5000, Remaining: 1000}}}}
 	a := newPremeasureAddon(t, m, "en")
-	if a.usenet.waitForQueries(context.Background(), time.Now().Add(-time.Second)) {
+	if a.usenet.waitForQueries(context.Background(), time.Now().Add(-time.Second), time.Now) {
 		t.Fatal("pre-measuring went on with an indexer's queries down to the reserve")
 	}
 	m.mu.Lock()
@@ -674,7 +674,7 @@ func TestPremeasurePausesWhileAnIndexersQueriesAreLow(t *testing.T) {
 	a.usenet.reserve.mu.Lock()
 	a.usenet.reserve.at = time.Time{}
 	a.usenet.reserve.mu.Unlock()
-	if !a.usenet.waitForQueries(context.Background(), time.Now().Add(time.Hour)) {
+	if !a.usenet.waitForQueries(context.Background(), time.Now().Add(time.Hour), time.Now) {
 		t.Fatal("pre-measuring did not go on once the queries were back")
 	}
 	// Claiming grabs stops at the reserve, also between two reads.
