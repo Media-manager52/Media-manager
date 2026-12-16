@@ -1,0 +1,389 @@
+{
+  "version": 1,
+  "pages": [
+    {
+      "name": "Oversigt",
+      "path": "/",
+      "expect": [
+        "Oversigt"
+      ]
+    },
+    {
+      "name": "Afspilning",
+      "path": "/afspilning",
+      "expect": [
+        "Afspilning",
+        "Periode",
+        "Personer og adresser"
+      ]
+    },
+    {
+      "name": "Fejllog",
+      "path": "/fejl",
+      "expect": [
+        "Fejllog",
+        "Kopiér listen",
+        "Hent som tekstfil"
+      ]
+    },
+    {
+      "name": "Fejlrapporter",
+      "path": "/fejlrapporter",
+      "expect": [
+        "Fejlrapporter",
+        "Spærrede udgivelser"
+      ]
+    },
+    {
+      "name": "Klargøring",
+      "path": "/klargoering",
+      "expect": [
+        "Klargøring",
+        "Hvor meget af kataloget der kan starte med det samme"
+      ]
+    },
+    {
+      "name": "Kataloger",
+      "path": "/kataloger",
+      "expect": [
+        "Kataloger",
+        "Ret rækker i Katalogstudie",
+        "Samlinger og billeder"
+      ]
+    },
+    {
+      "name": "Katalogstudie",
+      "path": "/kataloger/studie",
+      "expect": [
+        "Katalogstudie",
+        "Tilbage til Kataloger",
+        "Voksen",
+        "Børn og Unge"
+      ]
+    },
+    {
+      "name": "Samlinger",
+      "path": "/kataloger/samlinger",
+      "expect": [
+        "Samlinger",
+        "Tilbage til Kataloger",
+        "Voksen",
+        "Børn og Unge"
+      ]
+    },
+    {
+      "name": "Kilder",
+      "path": "/kilder",
+      "expect": [
+        "Kilder",
+        "Tilføj indexer"
+      ]
+    },
+    {
+      "name": "Kom i gang",
+      "path": "/kom-i-gang",
+      "expect": [
+        "Kom i gang",
+        "Grønt viser gemt opsætning"
+      ]
+    },
+    {
+      "name": "System",
+      "path": "/system",
+      "expect": [
+        "System",
+        "Status",
+        "Server",
+        "Log",
+        "AltMount",
+        "Baggrundskø",
+        "Opgaver",
+        "Backup",
+        "Reparationer",
+        "Papirkurv"
+      ]
+    }
+  ],
+  "api": [
+    {
+      "name": "Liveness",
+      "path": "/health/live",
+      "status": 200
+    },
+    {
+      "name": "Readiness",
+      "path": "/health/ready",
+      "status": 200
+    },
+    {
+      "name": "OpenAPI",
+      "path": "/api/v1/openapi.json",
+      "status": 200
+    },
+    {
+      "name": "Oversigt",
+      "path": "/api/v1/dashboard",
+      "status": 200
+    },
+    {
+      "name": "Ugens opsummering",
+      "path": "/api/v1/overview/weekly-summary",
+      "status": 200
+    },
+    {
+      "name": "Aktivitet",
+      "path": "/api/v1/activity",
+      "status": 200
+    },
+    {
+      "name": "Kalender",
+      "path": "/api/v1/calendar",
+      "status": 200
+    },
+    {
+      "name": "Ønskede titler",
+      "path": "/api/v1/wanted",
+      "status": 200
+    },
+    {
+      "name": "Medier",
+      "path": "/api/v1/media",
+      "status": 200
+    },
+    {
+      "name": "Bibliotek",
+      "path": "/api/v1/library",
+      "status": 200
+    },
+    {
+      "name": "Medie-status",
+      "path": "/api/v1/media/status",
+      "status": 200
+    },
+    {
+      "name": "Manglende medier",
+      "path": "/api/v1/media/gaps",
+      "status": 200
+    },
+    {
+      "name": "Seneste medier",
+      "path": "/api/v1/media/recent",
+      "status": 200
+    },
+    {
+      "name": "Arbejdsgange",
+      "path": "/api/v1/workflows",
+      "status": 200
+    },
+    {
+      "name": "Anmodninger",
+      "path": "/api/v1/requests",
+      "status": 200
+    },
+    {
+      "name": "Udgivelser",
+      "path": "/api/v1/intelligence/releases",
+      "status": 200
+    },
+    {
+      "name": "Hentningsbekræftelser",
+      "path": "/api/v1/acquisition-verifications",
+      "status": 200
+    },
+    {
+      "name": "Blokerede udgivelser",
+      "path": "/api/v1/blocklist",
+      "status": 200
+    },
+    {
+      "name": "Filer",
+      "path": "/api/v1/files",
+      "status": 200
+    },
+    {
+      "name": "Samlinger",
+      "path": "/api/v1/collections",
+      "status": 200
+    },
+    {
+      "name": "Papirkurv",
+      "path": "/api/v1/recycle",
+      "status": 200
+    },
+    {
+      "name": "Adoption",
+      "path": "/api/v1/adoption",
+      "status": 200
+    },
+    {
+      "name": "Kilder",
+      "path": "/api/v1/sources",
+      "status": 200
+    },
+    {
+      "name": "Importlister",
+      "path": "/api/v1/import-lists",
+      "status": 200
+    },
+    {
+      "name": "Systemstatus",
+      "path": "/api/v1/system/health",
+      "status": 200
+    },
+    {
+      "name": "Problemer",
+      "path": "/api/v1/problems",
+      "status": 200
+    },
+    {
+      "name": "Fejllog",
+      "path": "/api/v1/errors",
+      "status": 200
+    },
+    {
+      "name": "Supportfil",
+      "path": "/api/v1/problems/support",
+      "status": 200
+    },
+    {
+      "name": "Baggrundskø",
+      "path": "/api/v1/system/queue",
+      "status": 200
+    },
+    {
+      "name": "Indexere",
+      "path": "/api/v1/indexers",
+      "status": 200
+    },
+    {
+      "name": "Baggrundsopgaver",
+      "path": "/api/v1/system/tasks",
+      "status": 200
+    },
+    {
+      "name": "Baggrundsbaner",
+      "path": "/api/v1/system/lanes",
+      "status": 200
+    },
+    {
+      "name": "Systeminfo",
+      "path": "/api/v1/system/info",
+      "status": 200
+    },
+    {
+      "name": "Backups",
+      "path": "/api/v1/backups",
+      "status": 200
+    },
+    {
+      "name": "Notifikationsleveringer",
+      "path": "/api/v1/notifications/deliveries",
+      "status": 200
+    },
+    {
+      "name": "Forbindelser",
+      "path": "/api/v1/settings/integrations",
+      "status": 200
+    },
+    {
+      "name": "Katalogprofiler",
+      "path": "/api/v1/system/catalogs",
+      "status": 200
+    },
+    {
+      "name": "Nuvio-profiler",
+      "path": "/api/v1/system/nuvio-profiles",
+      "status": 200
+    },
+    {
+      "name": "Systemlog",
+      "path": "/api/v1/system/logs",
+      "status": 200
+    },
+    {
+      "name": "Serverbelastning",
+      "path": "/api/v1/system/host",
+      "status": 200
+    },
+    {
+      "name": "Streaming-indsigt",
+      "path": "/api/v1/system/streaming/insights",
+      "status": 200
+    },
+    {
+      "name": "Indexer-ROI",
+      "path": "/api/v1/system/streaming/indexer-roi",
+      "status": 200
+    },
+    {
+      "name": "Afspilning",
+      "path": "/api/v1/system/playback",
+      "status": 200
+    },
+    {
+      "name": "Streaming-beredskab",
+      "path": "/api/v1/system/streaming",
+      "status": 200
+    },
+    {
+      "name": "Streaming-budgetter",
+      "path": "/api/v1/streaming/budgets",
+      "status": 200
+    },
+    {
+      "name": "Streaming-spærringer",
+      "path": "/api/v1/streaming/release-bans",
+      "status": 200
+    },
+    {
+      "name": "Supportrapporter",
+      "path": "/api/v1/support/tickets",
+      "status": 200
+    },
+    {
+      "name": "Streaming-indstillinger",
+      "path": "/api/v1/settings/streaming",
+      "status": 200
+    },
+    {
+      "name": "Moduler",
+      "path": "/api/v1/settings/modules",
+      "status": 200
+    },
+    {
+      "name": "Opsætningsstatus",
+      "path": "/api/v1/setup/status",
+      "status": 200
+    },
+    {
+      "name": "OldBoys-nøgler",
+      "path": "/api/v1/settings/oldboys/credentials",
+      "status": 200
+    },
+    {
+      "name": "Reparationer",
+      "path": "/api/v1/repairs",
+      "status": 200
+    },
+    {
+      "name": "Biblioteksrødder",
+      "path": "/api/v1/settings/library-roots",
+      "status": 200
+    },
+    {
+      "name": "Kvalitetsprofiler",
+      "path": "/api/v1/settings/quality-profiles",
+      "status": 200
+    },
+    {
+      "name": "Kvalitetsprofiler-forvalg",
+      "path": "/api/v1/settings/quality-profile-presets",
+      "status": 200
+    },
+    {
+      "name": "Notifikationsdestinationer",
+      "path": "/api/v1/settings/notifications",
+      "status": 200
+    }
+  ]
+}
