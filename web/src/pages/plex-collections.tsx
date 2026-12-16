@@ -31,29 +31,29 @@ function NewCollection() {
   return (
     <Card>
       <CardHeader title="Ny samling" description="Saml titler fra biblioteket under ét navn." />
-      <div className="space-y-3 px-5 pb-5">
+      <div className="space-y-4 px-5 pb-5 sm:px-6">
         <div className="grid gap-3 sm:grid-cols-2">
-          <label className="text-sm font-medium">Navn<input value={name} onChange={(event) => setName(event.target.value)} maxLength={120} className="mt-1 h-9 w-full rounded-lg border border-line bg-surface px-3 text-sm" /></label>
-          <label className="text-sm font-medium">Beskrivelse (valgfri)<input value={description} onChange={(event) => setDescription(event.target.value)} maxLength={500} className="mt-1 h-9 w-full rounded-lg border border-line bg-surface px-3 text-sm" /></label>
+          <label className="text-sm font-medium">Navn<input value={name} onChange={(event) => setName(event.target.value)} maxLength={120} className="mt-1.5 h-10 w-full rounded-lg border border-line bg-surface px-3 text-sm" /></label>
+          <label className="text-sm font-medium">Beskrivelse (valgfri)<input value={description} onChange={(event) => setDescription(event.target.value)} maxLength={500} className="mt-1.5 h-10 w-full rounded-lg border border-line bg-surface px-3 text-sm" /></label>
         </div>
         <SearchField value={input} onChange={setInput} label="Find titler til samlingen" placeholder="Søg i biblioteket" />
         {query.length >= 2 ? (
-          <ul className="divide-y divide-line rounded-lg border border-line" aria-label="Søgeresultater">
+          <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface" aria-label="Søgeresultater">
             {(results.data ?? []).map((media) => (
-              <li key={media.id} className="flex items-center justify-between gap-3 px-3 py-1.5 text-sm">
-                <span>{media.title}{media.year ? ` (${media.year})` : ""}</span>
-                <Button className="h-8 text-xs" disabled={members.some((member) => member.id === media.id)} onClick={() => setMembers([...members, media])}>Tilføj {media.title}</Button>
+              <li key={media.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-2 text-sm">
+                <span className="min-w-0 break-words">{media.title}{media.year ? ` (${media.year})` : ""}</span>
+                <Button className="h-10 text-xs" disabled={members.some((member) => member.id === media.id)} onClick={() => setMembers([...members, media])}>Tilføj {media.title}</Button>
               </li>
             ))}
-            {results.data && results.data.length === 0 ? <li className="px-3 py-2 text-sm text-text-2">Ingen titler fundet.</li> : null}
+            {results.data && results.data.length === 0 ? <li className="px-4 py-2.5 text-sm text-text-2">Ingen titler fundet.</li> : null}
           </ul>
         ) : null}
         {members.length > 0 ? (
           <ul className="flex flex-wrap gap-2" aria-label="Titler i samlingen">
             {members.map((media) => (
-              <li key={media.id} className="inline-flex items-center gap-1 rounded-full bg-surface-2 py-1 pl-3 pr-1 text-xs">
+              <li key={media.id} className="inline-flex items-center gap-1 rounded-full border border-line bg-surface-2 pl-3 text-xs">
                 {media.title}
-                <button type="button" aria-label={`Fjern ${media.title}`} onClick={() => setMembers(members.filter((member) => member.id !== media.id))} className="rounded-full p-1 hover:bg-surface"><X className="size-3" /></button>
+                <button type="button" aria-label={`Fjern ${media.title}`} onClick={() => setMembers(members.filter((member) => member.id !== media.id))} className="inline-flex size-10 items-center justify-center rounded-full hover:bg-surface"><X className="size-3.5" /></button>
               </li>
             ))}
           </ul>
@@ -85,18 +85,20 @@ export function PlexCollectionsPage() {
       {collections.error ? <ErrorBox error={collections.error} retry={() => collections.refetch()} /> : null}
       {collections.isPending ? <Card><ListSkeleton rows={3} /></Card> : null}
       {collections.data && collections.data.length === 0 ? <Card><Empty title="Ingen samlinger endnu" /></Card> : null}
-      {(collections.data ?? []).map((collection) => (
-        <Card key={collection.id}>
-          <CardHeader
-            title={collection.name}
-            description={`${collection.description ? `${collection.description} · ` : ""}${collection.members.length} titler · ændret ${formatRelative(collection.updated_at)}`}
-            action={<Button variant="ghost" className="h-8 text-xs text-bad" onClick={() => setRemoving({ id: collection.id, name: collection.name })} aria-label={`Slet samlingen ${collection.name}`}><Trash2 aria-hidden className="size-3.5" />Slet</Button>}
-          />
-          <ul className="flex flex-wrap gap-2 px-5 pb-5">
-            {collection.members.map((media) => <li key={media.id}><Link to={titleHref(media.id)} className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-full bg-surface-2 px-3 text-xs hover:underline">{media.title}{media.year ? ` (${media.year})` : ""}</Link></li>)}
-          </ul>
-        </Card>
-      ))}
+      <div className="space-y-5">
+        {(collections.data ?? []).map((collection) => (
+          <Card key={collection.id}>
+            <CardHeader
+              title={collection.name}
+              description={`${collection.description ? `${collection.description} · ` : ""}${collection.members.length} titler · ændret ${formatRelative(collection.updated_at)}`}
+              action={<Button variant="ghost" className="h-10 px-2.5 text-xs text-bad" onClick={() => setRemoving({ id: collection.id, name: collection.name })} aria-label={`Slet samlingen ${collection.name}`}><Trash2 aria-hidden className="size-3.5" />Slet</Button>}
+            />
+            <ul className="flex flex-wrap gap-2 px-5 pb-5 sm:px-6">
+              {collection.members.map((media) => <li key={media.id}><Link to={titleHref(media.id)} className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-full border border-line bg-surface-2 px-3 text-xs hover:underline">{media.title}{media.year ? ` (${media.year})` : ""}</Link></li>)}
+            </ul>
+          </Card>
+        ))}
+      </div>
       <Dialog
         open={removing !== null}
         onClose={() => { if (!remove.isPending) setRemoving(null) }}

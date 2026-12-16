@@ -15,10 +15,10 @@ import { initialReorderState, moveRow, reorderReducer } from "@/lib/catalog-reor
 
 function LintBox({ lint }: { lint: CatalogLintReport }) {
   if (lint.errors.length === 0 && lint.warnings.length === 0) {
-    return <p className="rounded-lg bg-good-soft px-3 py-2 text-sm text-good" role="status">Ingen advarsler · {lint.rows} rækker.</p>
+    return <p className="rounded-xl bg-good-soft px-4 py-3 text-sm text-good" role="status">Ingen advarsler · {lint.rows} rækker.</p>
   }
   return (
-    <div className="space-y-2 rounded-lg border border-line px-3 py-2 text-sm" role="status">
+    <div className="space-y-2.5 rounded-xl border border-line bg-surface-2/40 px-4 py-3 text-sm" role="status">
       {lint.errors.map((error) => <p key={error}><span className="font-medium text-bad">Fejl:</span> {error}</p>)}
       {lint.errors.length > 0 ? <p className="text-xs text-text-3">Ret fejlene, før du gemmer.</p> : null}
       {lint.warnings.length > 0 ? (
@@ -32,7 +32,7 @@ function LintBox({ lint }: { lint: CatalogLintReport }) {
                   <p>{catalogLintWarningText(warning)}</p>
                   {labels.length > 0 ? (
                     <div className="flex flex-wrap gap-1">
-                      {labels.map((label) => <span key={label} className="rounded bg-warn-soft px-1.5 py-0.5 text-xs text-warn">{label}</span>)}
+                      {labels.map((label) => <span key={label} className="rounded-md bg-warn-soft px-2 py-0.5 text-xs font-medium text-warn">{label}</span>)}
                     </div>
                   ) : null}
                 </li>
@@ -172,9 +172,9 @@ function Editor({ profile, initial, followsBuiltin, running, versions, lint, set
 
       {advanced ? (
         <Card>
-          <label className="block p-4 text-sm font-medium">
+          <label className="block px-5 py-5 text-sm font-medium sm:px-6">
             Hele indstillingsfilen (filtre, sortering, sæsoner og alt andet)
-            <textarea value={json} onChange={(event) => setJson(event.target.value)} spellCheck={false} rows={28} className="mt-2 w-full rounded-lg border border-line bg-surface-2 p-3 font-mono text-xs" />
+            <textarea value={json} onChange={(event) => setJson(event.target.value)} spellCheck={false} rows={28} className="mt-2 w-full rounded-xl border border-line bg-surface-2 p-3.5 font-mono text-xs" />
           </label>
         </Card>
       ) : (
@@ -183,10 +183,10 @@ function Editor({ profile, initial, followsBuiltin, running, versions, lint, set
             const keys = rowKeys(library)
             return (
             <Card key={library.id || libraryIndex}>
-              <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-3">
-                <div>
-                  <h2 className="font-semibold">{library.name}</h2>
-                  <p className="text-xs text-text-3">{library.type === "movie" ? "Film" : "Serier"}{library.teen ? " · Unge-sektion" : ""} · {library.rows.length} rækker</p>
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4 sm:px-6">
+                <div className="min-w-0">
+                  <h2 className="text-base font-semibold tracking-tight">{library.name}</h2>
+                  <p className="mt-0.5 text-xs text-text-3">{library.type === "movie" ? "Film" : "Serier"}{library.teen ? " · Unge-sektion" : ""} · {library.rows.length} rækker</p>
                 </div>
                 <div className="flex gap-1">
                   <button type="button" className={iconButton} aria-label={`Flyt ${library.name} op`} disabled={locked || libraryIndex === 0} onClick={() => moveLibrary(libraryIndex, libraryIndex - 1)}><ArrowUp className="size-4" /></button>
@@ -197,18 +197,18 @@ function Editor({ profile, initial, followsBuiltin, running, versions, lint, set
                 {library.rows.map((row, rowIndex) => {
                   const enabled = row.enabled !== false
                   return (
-                    <li key={keys[rowIndex]} className={cx("flex flex-wrap items-center gap-3 px-5 py-2", !enabled && "bg-surface-2/50")}>
+                    <li key={keys[rowIndex]} className={cx("flex flex-wrap items-center gap-3 px-5 py-3 sm:px-6", !enabled && "bg-surface-2/50")}>
                       <input
                         aria-label={`Navn på rækken ${row.name}`}
                         value={row.name}
                         onChange={(event) => setLibrary(libraryIndex, (lib) => ({ ...lib, rows: lib.rows.map((r, i) => (i === rowIndex ? { ...r, name: event.target.value } : r)) }))}
-                        className="h-8 min-w-48 flex-1 rounded-lg border border-line bg-surface px-2 text-sm"
+                        className="h-10 min-w-48 flex-1 rounded-lg border border-line bg-surface px-3 text-sm"
                       />
-                      <label className="flex items-center gap-1.5 text-xs text-text-2">
+                      <label className="flex cursor-pointer select-none items-center gap-1.5 px-1 text-xs text-text-2">
                         <input type="checkbox" checked={enabled} onChange={(event) => setLibrary(libraryIndex, (lib) => ({ ...lib, rows: lib.rows.map((r, i) => (i === rowIndex ? { ...r, enabled: event.target.checked } : r)) }))} />
                         Vises
                       </label>
-                      <label className="flex items-center gap-1.5 text-xs text-text-2">
+                      <label className="flex cursor-pointer select-none items-center gap-1.5 px-1 text-xs text-text-2">
                         <input type="checkbox" checked={row.home === true} onChange={(event) => setLibrary(libraryIndex, (lib) => ({ ...lib, rows: lib.rows.map((r, i) => (i === rowIndex ? { ...r, home: event.target.checked } : r)) }))} />
                         På forsiden
                       </label>
@@ -228,11 +228,11 @@ function Editor({ profile, initial, followsBuiltin, running, versions, lint, set
       )}
 
       <Card>
-        <div className="space-y-3 p-5">
+        <div className="space-y-4 px-5 py-5 sm:px-6">
           {lint ? <LintBox lint={lint} /> : null}
           <label className="block text-sm font-medium">
             Hvad har du ændret? (valgfrit, vises i historikken)
-            <input value={note} onChange={(event) => setNote(event.target.value)} maxLength={200} className="mt-1 h-9 w-full rounded-lg border border-line bg-surface px-3 text-sm" />
+            <input value={note} onChange={(event) => setNote(event.target.value)} maxLength={200} className="mt-1.5 h-10 w-full rounded-lg border border-line bg-surface px-3 text-sm" />
           </label>
           <div className="flex flex-wrap gap-2">
             <Button busy={check.isPending} onClick={() => { const config = current(); if (config) check.mutate(config) }}>Tjek</Button>
@@ -247,7 +247,7 @@ function Editor({ profile, initial, followsBuiltin, running, versions, lint, set
         {versions.length === 0 ? <p className="px-5 pb-5 text-sm text-text-2">Ingen tidligere versioner endnu.</p> : (
           <ul className="divide-y divide-line">
             {versions.slice(0, 20).map((version) => (
-              <li key={version.id} className="flex flex-wrap items-center justify-between gap-2 px-5 py-2 text-sm">
+              <li key={version.id} className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-sm sm:px-6">
                 <span><span className="font-medium" title={formatDateTime(version.created_at)}>{formatRelative(version.created_at)}</span> <span className="text-text-2">{version.note}</span></span>
                 <Button variant="ghost" className="h-8 text-xs" onClick={() => setConfirm({ id: version.id, label: formatDateTime(version.created_at) })}>Gendan</Button>
               </li>
@@ -265,7 +265,7 @@ function Editor({ profile, initial, followsBuiltin, running, versions, lint, set
             preview.data.titles.length === 0 ? <p>Rækken viser ingen titler endnu.</p> : (
               <>
                 <p>Viser {preview.data.titles.length}{preview.data.title_count > preview.data.titles.length ? ` af ${preview.data.title_count}` : ""} titler.</p>
-                <ul className="grid grid-cols-3 gap-3 sm:grid-cols-4">
+                <ul className="grid grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-3.5">
                   {preview.data.titles.map((title, index) => (
                     <li key={`${index}-${title.name}`} className="space-y-1">
                       <img src={title.poster} alt={title.name} loading="lazy" className="aspect-[2/3] w-full rounded-lg bg-surface-2 object-cover" />

@@ -39,6 +39,7 @@ const bans: MockReleaseBan[] = [
 ]
 
 const pages: Array<[string, string, string]> = [
+  ["/kataloger", "Kataloger", "Ugens film"],
   ["/kataloger/studie", "Katalogstudie", "Film"],
   ["/kataloger/samlinger", "Samlinger", "Biblioteker"],
   ["/fejlrapporter", "Fejlrapporter", "Frost"],
@@ -61,6 +62,7 @@ for (const [viewportName, viewport] of viewports) {
         await page.route("**/api/v1/system/nuvio-collections/main", (route) => route.fulfill({ json: { data: collections } }))
         await page.goto(path)
         await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible()
+        if (path === "/kataloger") await expect(page.getByLabel("Søg i katalogrækker")).toBeVisible()
         if (path === "/kataloger/studie") await expect(page.getByLabel("Navn på rækken Populære")).toBeVisible()
         if (path === "/kataloger/samlinger") await expect(page.getByText("Biblioteker").first()).toBeVisible()
         if (path === "/fejlrapporter") await expect(page.getByText(section).first()).toBeVisible()
@@ -74,3 +76,21 @@ for (const [viewportName, viewport] of viewports) {
     }
   })
 }
+
+test("Kataloger shows the profile card with metadata grid, row accordion and build log", async ({ page }) => {
+  await mockApi(page)
+  await page.goto("/kataloger")
+  await expect(page.getByRole("heading", { level: 1, name: "Kataloger" })).toBeVisible()
+  await expect(page.getByRole("heading", { level: 2, name: "Børneprofil" })).toBeVisible()
+  for (const label of ["Aktivt katalog", "Næste natbyggeri", "Seneste forsøg", "MDBList-nøgle"]) {
+    await expect(page.getByText(label, { exact: true })).toBeVisible()
+  }
+  const row = page.getByRole("button", { name: /Ugens film/ })
+  await expect(row).toHaveAttribute("aria-expanded", "false")
+  await row.click()
+  await expect(row).toHaveAttribute("aria-expanded", "true")
+  await expect(page.getByText("Prøvefilmen", { exact: true })).toBeVisible()
+  await expect(page.getByText("uændret", { exact: true })).toBeHidden()
+  await page.getByText("Byggelog · seneste 50 linjer", { exact: true }).click()
+  await expect(page.getByText("uændret", { exact: true })).toBeVisible()
+})

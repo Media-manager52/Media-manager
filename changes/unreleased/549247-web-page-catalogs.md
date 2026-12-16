@@ -1,0 +1,1 @@
+- Web new design: Kataloger, Katalogstudie and collections editors

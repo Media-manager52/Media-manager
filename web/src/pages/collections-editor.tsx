@@ -33,7 +33,7 @@ function TileEditor({ profile, tile }: { profile: string; tile: NuvioTile }) {
     onError: (error) => toast("bad", errorMessage(error)),
   })
   const picker = (kind: "cover" | "logo") => (
-    <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 text-xs font-medium hover:bg-surface-2">
+    <label className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-xs font-medium hover:bg-surface-2">
       <ImagePlus aria-hidden className="size-3.5" />
       {kind === "cover" ? "Nyt billede (JPEG)" : "Nyt logo (PNG)"}
       <input
@@ -46,7 +46,7 @@ function TileEditor({ profile, tile }: { profile: string; tile: NuvioTile }) {
     </label>
   )
   return (
-    <li className="space-y-2">
+    <li className="space-y-2.5 rounded-2xl border border-line bg-surface p-3 shadow-card">
       <div className="relative aspect-video overflow-hidden rounded-xl border border-line bg-surface-2">
         {tile.cover ? <img src={tile.cover} alt="" className="size-full object-cover" /> : <span className="flex size-full items-center justify-center text-4xl" aria-hidden>{tile.emoji}</span>}
         {!tile.own_cover ? <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-3 pb-2 pt-6 text-sm font-semibold text-white">{tile.title}</span> : null}
@@ -55,13 +55,13 @@ function TileEditor({ profile, tile }: { profile: string; tile: NuvioTile }) {
       <div className="text-sm font-medium">{tile.title} <span className="font-normal text-text-3">· {tile.rows} rækker{tile.own_cover ? " · eget billede" : ""}</span></div>
       <div className="flex flex-wrap gap-1.5">
         {picker("cover")}
-        {tile.own_cover ? <Button variant="ghost" className="h-8 px-2 text-xs" onClick={() => remove.mutate("cover")} aria-label={`Fjern eget billede fra ${tile.title}`}><Trash2 aria-hidden className="size-3.5" />Billede</Button> : null}
+        {tile.own_cover ? <Button variant="ghost" className="h-10 px-2.5 text-xs" onClick={() => remove.mutate("cover")} aria-label={`Fjern eget billede fra ${tile.title}`}><Trash2 aria-hidden className="size-3.5" />Billede</Button> : null}
         {picker("logo")}
-        {tile.own_logo ? <Button variant="ghost" className="h-8 px-2 text-xs" onClick={() => remove.mutate("logo")} aria-label={`Fjern logo fra ${tile.title}`}><Trash2 aria-hidden className="size-3.5" />Logo</Button> : null}
+        {tile.own_logo ? <Button variant="ghost" className="h-10 px-2.5 text-xs" onClick={() => remove.mutate("logo")} aria-label={`Fjern logo fra ${tile.title}`}><Trash2 aria-hidden className="size-3.5" />Logo</Button> : null}
       </div>
       <div className="flex gap-1.5">
-        <input value={hero} onChange={(event) => setHero(event.target.value)} placeholder="Baggrund: https://…" aria-label={`Baggrund bag ${tile.title}`} className="h-8 min-w-0 flex-1 rounded-lg border border-line bg-surface px-2 text-xs" />
-        <Button className="h-8 px-2.5 text-xs" busy={saveHero.isPending} disabled={hero.trim() === (tile.hero ?? "")} onClick={() => saveHero.mutate()}>Gem</Button>
+        <input value={hero} onChange={(event) => setHero(event.target.value)} placeholder="Baggrund: https://…" aria-label={`Baggrund bag ${tile.title}`} className="h-10 min-w-0 flex-1 rounded-lg border border-line bg-surface px-2.5 text-xs" />
+        <Button className="h-10 px-3 text-xs" busy={saveHero.isPending} disabled={hero.trim() === (tile.hero ?? "")} onClick={() => saveHero.mutate()}>Gem</Button>
       </div>
     </li>
   )
@@ -81,14 +81,16 @@ export function CollectionsEditorPage() {
       <Segmented label="Profil" value={profile} onChange={setProfile} options={[{ value: "main", label: "Voksen" }, { value: "kids", label: "Børn og Unge" }]} />
       {collections.error ? <ErrorBox error={collections.error} retry={() => collections.refetch()} /> : null}
       {collections.isPending ? <Card><ListSkeleton rows={4} /></Card> : null}
-      {(collections.data ?? []).map((collection) => (
-        <Card key={collection.id}>
-          <CardHeader title={collection.title} description={`${collection.folders.length} fliser`} />
-          <ul className="grid gap-5 px-5 pb-5 sm:grid-cols-2 xl:grid-cols-3">
-            {collection.folders.map((tile) => <TileEditor key={tile.id} profile={profile} tile={tile} />)}
-          </ul>
-        </Card>
-      ))}
+      <div className="space-y-5">
+        {(collections.data ?? []).map((collection) => (
+          <Card key={collection.id}>
+            <CardHeader title={collection.title} description={`${collection.folders.length} fliser`} />
+            <ul className="grid gap-4 px-5 pb-5 sm:grid-cols-2 xl:grid-cols-3">
+              {collection.folders.map((tile) => <TileEditor key={tile.id} profile={profile} tile={tile} />)}
+            </ul>
+          </Card>
+        ))}
+      </div>
     </div>
   )
 }
