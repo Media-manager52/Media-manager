@@ -36,8 +36,8 @@ export function ProwlarrImportCard() {
   return (
     <Card>
       <CardHeader title="Hent indexere fra Prowlarr" description="Upload en Prowlarr-backup (.zip fra Prowlarr → System → Backup). Indexerne vises først, og de du vælger, tilføjes slået fra. API-nøglerne forlader aldrig serveren." />
-      <div className="space-y-3 px-5 pb-5">
-        <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-line bg-surface px-3 text-sm font-medium hover:bg-surface-2">
+      <div className="space-y-3 p-5">
+        <label className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-line bg-surface px-3 text-sm font-medium hover:bg-surface-2">
           <Upload aria-hidden className="size-4" />
           {upload.isPending ? "Læser backup…" : "Vælg Prowlarr-backup"}
           <input type="file" accept=".zip,application/zip" className="sr-only" aria-label="Prowlarr-backup" onChange={(event) => { const file = event.target.files?.[0]; if (file) upload.mutate(file); event.target.value = "" }} />

@@ -6,9 +6,9 @@ import { Link } from "react-router"
 import { deleteIntegration, deleteReleaseBlock, loadIndexers, loadOldBoysCredentialStatus, loadReleaseBlocks, saveOldBoysCredentials, updateIndexer, type APIIndexerUsage } from "@/api/client"
 import { BlockReleaseDialog } from "@/components/release-block"
 import { AddIndexerDialog, DeleteSettingDialog, IndexerSetupActions } from "@/components/setup-forms"
-import { chipColor, IconChip, initials } from "@/components/icon-chip"
+import { initials } from "@/components/icon-chip"
 import { useToast } from "@/components/toast"
-import { Badge, Button, Card, CardHeader, Dialog, Empty, ErrorBox, PageHeader, Progress, ShowMore, ListSkeleton } from "@/components/ui"
+import { Badge, Button, Card, CardHeader, cx, Dialog, Dot, Empty, ErrorBox, PageHeader, Progress, ShowMore, ListSkeleton } from "@/components/ui"
 import { ProwlarrImportCard } from "@/components/prowlarr-import"
 import { formatDateTime, formatNumber, formatRelative } from "@/format"
 import { errorMessage, releaseBlockScopeLabel } from "@/i18n"
@@ -25,19 +25,25 @@ export function SourcesPage() {
   const remainingQueries = items.filter((item) => item.enabled).reduce((sum, item) => sum + (item.effective_budget?.queries.remaining ?? item.usage.queries_remaining), 0)
   return (
     <>
-      <PageHeader title="Kilder" description="Indexerne, Media Manager søger hos, hvor meget af dagens grænse der er brugt, og hvor mange downloads fra hver der blev godkendt. Grænserne gælder et rullende døgn." actions={<Button variant="primary" onClick={() => setAdding(true)}>Tilføj indexer</Button>} />
+      <PageHeader eyebrow="Søgninger og kvoter" title="Kilder" description="Indexerne, Media Manager søger hos, hvor meget af dagens grænse der er brugt, og hvor mange downloads fra hver der blev godkendt. Grænserne gælder et rullende døgn." actions={<Button variant="primary" onClick={() => setAdding(true)}>Tilføj indexer</Button>} />
       {adding ? <AddIndexerDialog onClose={() => setAdding(false)} /> : null}
       {query.error ? <ErrorBox error={query.error} retry={() => query.refetch()} /> : null}
       {query.isPending ? <Card><ListSkeleton rows={6} /></Card> : null}
-      {items.length > 1 ? (
-        <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-2xl border border-line bg-surface-2 px-4 py-2.5 text-xs text-text-2">
+      {items.length > 0 ? (
+        <div className="mb-5 flex flex-wrap items-center gap-x-[22px] gap-y-2 rounded-xl border border-line bg-surface px-[18px] py-3 text-[12.5px] text-text-2 shadow-card">
           <span><strong className="font-semibold text-text">{formatNumber(activeCount)}</strong> aktive</span>
-          {issueCount > 0 ? <span className="text-warn"><strong className="font-semibold">{formatNumber(issueCount)}</strong> på pause eller med fejl</span> : null}
+          {issueCount > 0 ? (
+            <>
+              <span aria-hidden className="hidden h-3.5 w-px bg-line sm:inline-block" />
+              <span className="text-warn"><strong className="font-semibold text-warn">{formatNumber(issueCount)}</strong> på pause eller med fejl</span>
+            </>
+          ) : null}
+          <span aria-hidden className="hidden h-3.5 w-px bg-line sm:inline-block" />
           <span className="tabular"><strong className="font-semibold text-text">{formatNumber(remainingQueries)}</strong> søgninger tilbage i dag</span>
         </div>
       ) : null}
       {!query.isPending && !query.error && items.length === 0 ? <Card className="mb-4"><Empty title="Ingen indexere endnu">Tryk "Tilføj indexer" for at vælge en fra listen. Media Manager søger kun hos indexere, der er sat op her.</Empty></Card> : null}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-[18px] lg:grid-cols-2">
         {items.map((indexer) => <IndexerCard key={indexer.id} indexer={indexer} />)}
       </div>
       <OldBoysCard />
@@ -55,9 +61,19 @@ function IndexerCard({ indexer }: { indexer: APIIndexerUsage }) {
   const queries = indexer.effective_budget?.queries ?? { limit: budget.query_limit, used: usage.queries_used, remaining: usage.queries_remaining, blocked: usage.queries_remaining === 0 }
   const grabs = indexer.effective_budget?.grabs ?? { limit: budget.grab_limit, used: usage.grabs_used, remaining: usage.grabs_remaining, blocked: usage.grabs_remaining === 0 }
   const quotaBlocked = queries.blocked || grabs.blocked
-  const usedShare = queries.limit ? queries.used / queries.limit : 0
+  const queryShare = queries.limit ? queries.used / queries.limit : 0
+  const grabShare = grabs.limit ? grabs.used / grabs.limit : 0
+  const queryTone = queryShare > 0.9 ? "bad" : queryShare > 0.7 ? "warn" : "info"
+  const grabTone = grabShare > 0.9 ? "bad" : grabShare > 0.7 || grabs.blocked ? "warn" : "info"
   const failing = pacing.consecutive_failures > 0
   const cooling = isFuture(pacing.cooldown_until)
+  const status = !indexer.enabled
+    ? { tone: "neutral" as const, text: "Slået fra" }
+    : failing ? { tone: "bad" as const, text: `${pacing.consecutive_failures} fejl i træk` }
+      : quotaBlocked ? { tone: "warn" as const, text: "Kvote opbrugt" }
+        : cooling ? { tone: "warn" as const, text: "Holder pause" }
+          : { tone: "good" as const, text: "Kører" }
+  const muted = !indexer.enabled || status.tone === "bad"
   const outcomes = indexer.search_outcomes_24h ?? []
   const countOf = (state: string) => outcomes.filter((entry) => entry.state === state).reduce((sum, entry) => sum + entry.count, 0)
   const succeeded = countOf("succeeded")
@@ -68,73 +84,80 @@ function IndexerCard({ indexer }: { indexer: APIIndexerUsage }) {
   const newUploadsFailed = newUploads?.last_outcome != null && newUploads.last_outcome !== "ok" && newUploads.last_outcome !== "deferred"
   return (
     <Card className={!indexer.enabled ? "bg-surface-2/60" : undefined}>
-      <div className="flex flex-wrap items-start justify-between gap-3 px-5 pt-4">
-        <div className="flex min-w-0 items-start gap-3">
-          <IconChip color={chipColor(indexer.name)}>{initials(indexer.name)}</IconChip>
-          <div className="min-w-0">
-            <h2 className="font-semibold">{indexer.name.replace(/\s*\{DK\}\s*/i, "")}</h2>
-            <div className="mt-1 flex flex-wrap gap-1.5">
-              {!indexer.enabled ? <Badge>Slået fra</Badge> : failing ? <Badge tone="bad">{pacing.consecutive_failures} fejl i træk</Badge> : quotaBlocked ? <Badge tone="warn">Kvote opbrugt</Badge> : cooling ? <Badge tone="warn">Holder pause</Badge> : <Badge tone="good">Kører</Badge>}
-              {!indexer.commissioned && indexer.enabled ? <Badge tone="warn">Ikke godkendt</Badge> : null}
-              <Badge>{indexer.kind === "oldboys" ? "OldBoys" : "Newznab"}</Badge>
+      <div className="flex flex-col gap-3.5 p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <span aria-hidden className={cx("grid size-9 shrink-0 place-items-center rounded-[10px] text-[13px] font-bold", muted ? "bg-surface-2 text-text-2" : "bg-accent-soft text-accent-strong")}>{initials(indexer.name)}</span>
+            <div className="min-w-0">
+              <h2 className="break-words text-[14.5px] font-semibold tracking-[-0.01em]">{shownName}</h2>
+              <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11.5px] text-text-3">
+                <span>{indexer.kind === "oldboys" ? "OldBoys" : "Newznab"}</span>
+                {!indexer.commissioned && indexer.enabled ? <Badge tone="warn">Ikke godkendt</Badge> : null}
+              </div>
             </div>
           </div>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <Badge tone={status.tone}><Dot tone={status.tone} />{status.text}</Badge>
+            <IndexerSetupActions integration={indexer} commissioned={indexer.commissioned} />
+            <Button variant="ghost" className="h-10 text-xs sm:h-8" onClick={() => setEditing(true)}>Rediger</Button>
+            {!indexer.enabled ? <Button variant="ghost" className="h-10 text-xs sm:h-8" aria-label={`Slet ${shownName}`} onClick={() => setDeleting(true)}>Slet</Button> : null}
+          </div>
+          {deleting ? (
+            <DeleteSettingDialog title={`Slet indexeren ${shownName}?`} confirm="Slet indexer" done={`${shownName} er slettet.`} action={() => deleteIntegration(indexer.id)} onClose={() => setDeleting(false)}>
+              <p>Indexeren og dens gemte nøgle fjernes helt. Det kan kun lade sig gøre, når den aldrig har søgt eller leveret noget. En indexer, der har været i brug, kan slås fra, men ikke slettes.</p>
+            </DeleteSettingDialog>
+          ) : null}
         </div>
-        <div className="flex flex-wrap gap-2">
-          <IndexerSetupActions integration={indexer} commissioned={indexer.commissioned} />
-          <Button variant="ghost" className="h-10 text-xs sm:h-8" onClick={() => setEditing(true)}>Rediger</Button>
-          {!indexer.enabled ? <Button variant="ghost" className="h-10 text-xs sm:h-8" aria-label={`Slet ${shownName}`} onClick={() => setDeleting(true)}>Slet</Button> : null}
+        <div className="flex flex-col gap-3">
+          <div>
+            <div className="mb-1.5 flex justify-between gap-2.5 text-[12.5px]"><span className="text-text-2">Søgninger</span><span className="tabular font-medium">{formatNumber(queries.used)} / {formatNumber(queries.limit)}</span></div>
+            <Progress value={queries.used} max={queries.limit} tone={queryTone} label="Søgninger brugt" />
+          </div>
+          <div>
+            <div className="mb-1.5 flex justify-between gap-2.5 text-[12.5px]"><span className="text-text-2">Hentninger (NZB)</span><span className="tabular font-medium">{formatNumber(grabs.used)} / {formatNumber(grabs.limit)}</span></div>
+            <Progress value={grabs.used} max={grabs.limit} tone={grabTone} label="Hentninger brugt" />
+          </div>
+          {downloads ? (
+            <div>
+              <div className="mb-1.5 flex justify-between gap-3 text-[12.5px]">
+                <span className="text-text-2" title="Godkendt betyder, at filen blev hentet og bestod kontrollen af sprog og kvalitet.">Godkendte, 30 dage</span>
+                <span className="tabular whitespace-nowrap font-medium">{downloads.finished ? `${formatNumber(downloads.verified)} af ${formatNumber(downloads.finished)} (${formatNumber(Math.round((downloads.verified / downloads.finished) * 100))} %)` : "Ingen downloads"}</span>
+              </div>
+              {downloads.finished ? <Progress value={downloads.verified} max={downloads.finished} tone="good" label="Godkendte downloads de seneste 30 dage" /> : null}
+            </div>
+          ) : null}
         </div>
-        {deleting ? (
-          <DeleteSettingDialog title={`Slet indexeren ${shownName}?`} confirm="Slet indexer" done={`${shownName} er slettet.`} action={() => deleteIntegration(indexer.id)} onClose={() => setDeleting(false)}>
-            <p>Indexeren og dens gemte nøgle fjernes helt. Det kan kun lade sig gøre, når den aldrig har søgt eller leveret noget. En indexer, der har været i brug, kan slås fra, men ikke slettes.</p>
-          </DeleteSettingDialog>
-        ) : null}
-      </div>
-      <div className="space-y-3 px-5 py-4 text-sm">
-        <div>
-          <div className="mb-1 flex justify-between"><span className="text-text-2">Søgninger</span><span className="tabular">{formatNumber(queries.used)} / {formatNumber(queries.limit)}</span></div>
-          <Progress value={queries.used} max={queries.limit} tone={usedShare > 0.9 ? "bad" : usedShare > 0.7 ? "warn" : "info"} label="Søgninger brugt" />
-        </div>
-        <div>
-          <div className="mb-1 flex justify-between"><span className="text-text-2">Hentninger (NZB)</span><span className="tabular">{formatNumber(grabs.used)} / {formatNumber(grabs.limit)}</span></div>
-          <Progress value={grabs.used} max={grabs.limit} tone={grabs.blocked ? "warn" : "info"} label="Hentninger brugt" />
-        </div>
-        {indexer.effective_budget ? <p className="text-xs text-text-3">Tilbage nu: {formatNumber(queries.remaining)} søgninger · {formatNumber(grabs.remaining)} hentninger.</p> : null}
         {queries.blocked ? <p className="rounded-xl border border-warn/30 bg-warn-soft px-3 py-2 text-xs text-warn">Søgninger venter på ledig kvote{queries.retry_at ? ` · prøver tidligst ${formatDateTime(queries.retry_at)}` : ""}.</p> : null}
         {grabs.blocked ? <p className="rounded-xl border border-warn/30 bg-warn-soft px-3 py-2 text-xs text-warn">Hentninger venter på ledig kvote{grabs.retry_at ? ` · prøver tidligst ${formatDateTime(grabs.retry_at)}` : ""}.</p> : null}
-        {downloads ? (
-          <div>
-            <div className="mb-1 flex justify-between gap-3"><span className="text-text-2" title="Godkendt betyder, at filen blev hentet og bestod kontrollen af sprog og kvalitet.">Godkendte, 30 dage</span><span className="tabular whitespace-nowrap">{downloads.finished ? `${formatNumber(downloads.verified)} af ${formatNumber(downloads.finished)} (${formatNumber(Math.round((downloads.verified / downloads.finished) * 100))} %)` : "Ingen downloads"}</span></div>
-            {downloads.finished ? <Progress value={downloads.verified} max={downloads.finished} tone="good" label="Godkendte downloads de seneste 30 dage" /> : null}
-          </div>
-        ) : null}
-        <details className="group">
-          <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-2 border-t border-line pt-3 text-xs font-medium text-text-2 hover:text-text [&::-webkit-details-marker]:hidden">
-            Flere detaljer
-            <ChevronDown aria-hidden className="size-4 shrink-0 transition-transform group-open:rotate-180" />
-          </summary>
-          <div className="space-y-2 pt-3 text-xs text-text-3">
-            {indexer.effective_budget ? <p>Egne reservationer: {formatNumber(usage.queries_used)} søgninger · {formatNumber(usage.grabs_used)} hentninger.</p> : null}
-            {([ ["Søgninger", indexer.provider_counters?.queries], ["Hentninger", indexer.provider_counters?.grabs] ] as const).map(([label, counter]) => counter ? <p key={label}>{label} hos kilden: {counter.used == null ? "forbrug ikke oplyst" : formatNumber(counter.used)} / {formatNumber(counter.count_maximum ?? counter.maximum)}{counter.observed_at ? ` · aflæst ${formatRelative(counter.observed_at)}` : ` · grænse aflæst ${formatRelative(counter.maximum_observed_at)}`}{counter.observed_at && counter.observed_at !== counter.maximum_observed_at ? ` · seneste grænse ${formatNumber(counter.maximum)} aflæst ${formatRelative(counter.maximum_observed_at)}` : ""}</p> : null)}
-            <div className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
-              <span>Automatiske søgninger tilbage: {formatNumber(usage.background_queries_remaining)}</span>
-              {outcomes.length ? <span className="sm:col-span-2">Sidste døgn: {formatNumber(succeeded)} svar · {formatNumber(deferred)} udsat (grænse/pause){failed ? <> · <span className="font-medium text-bad">{formatNumber(failed)} fejl</span></> : ""}</span> : null}
-              {pacing.last_outcome_at ? <span>Seneste svar {formatRelative(pacing.last_outcome_at)}</span> : null}
-              {cooling ? <span>Pause til {formatDateTime(pacing.cooldown_until)}</span> : null}
-              {newUploads ? (
-                <span className={newUploadsFailed ? "text-warn sm:col-span-2" : "sm:col-span-2"} title="Media Manager læser listen over indexerens nyeste uploads. Passer en upload til en titel, der venter, søges titlen med det samme.">
-                  {newUploadsFailed ? `Nye uploads kunne ikke læses${newUploads.next_read_at ? ` (prøver igen ${formatRelative(newUploads.next_read_at)})` : ""}` : `Nye uploads læst ${newUploads.last_read_at ? formatRelative(newUploads.last_read_at) : "snart"}`}
-                  {newUploads.matches_24h ? ` · ${formatNumber(newUploads.matches_24h)} passede til ventende titler sidste døgn` : ""}
-                  {newUploads.gap_reads ? ` · ${formatNumber(newUploads.gap_reads)} af ${formatNumber(newUploads.reads ?? 0)} læsninger nåede ikke tilbage til forrige læsning` : ""}
-                </span>
-              ) : null}
+        <div className="border-t border-line pt-3">
+          <details className="group">
+            <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs font-semibold text-text-2 hover:text-text [&::-webkit-details-marker]:hidden">
+              <span className="min-w-0 break-words">Tilbage nu: {formatNumber(queries.remaining)} søgninger · {formatNumber(grabs.remaining)} hentninger.</span>
+              <span className="inline-flex shrink-0 items-center gap-1.5">Flere detaljer<ChevronDown aria-hidden className="size-4 shrink-0 transition-transform group-open:rotate-180" /></span>
+            </summary>
+            <div className="flex flex-col gap-1.5 pt-2.5 text-[11.5px] leading-relaxed text-text-3">
+              {indexer.effective_budget ? <p>Egne reservationer: {formatNumber(usage.queries_used)} søgninger · {formatNumber(usage.grabs_used)} hentninger.</p> : null}
+              {([ ["Søgninger", indexer.provider_counters?.queries], ["Hentninger", indexer.provider_counters?.grabs] ] as const).map(([label, counter]) => counter ? <p key={label}>{label} hos kilden: {counter.used == null ? "forbrug ikke oplyst" : formatNumber(counter.used)} / {formatNumber(counter.count_maximum ?? counter.maximum)}{counter.observed_at ? ` · aflæst ${formatRelative(counter.observed_at)}` : ` · grænse aflæst ${formatRelative(counter.maximum_observed_at)}`}{counter.observed_at && counter.observed_at !== counter.maximum_observed_at ? ` · seneste grænse ${formatNumber(counter.maximum)} aflæst ${formatRelative(counter.maximum_observed_at)}` : ""}</p> : null)}
+              <div className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
+                <span>Automatiske søgninger tilbage: {formatNumber(usage.background_queries_remaining)}</span>
+                {outcomes.length ? <span className="sm:col-span-2">Sidste døgn: {formatNumber(succeeded)} svar · {formatNumber(deferred)} udsat (grænse/pause){failed ? <> · <span className="font-medium text-bad">{formatNumber(failed)} fejl</span></> : ""}</span> : null}
+                {pacing.last_outcome_at ? <span>Seneste svar {formatRelative(pacing.last_outcome_at)}</span> : null}
+                {cooling ? <span>Pause til {formatDateTime(pacing.cooldown_until)}</span> : null}
+                {newUploads ? (
+                  <span className={newUploadsFailed ? "text-warn sm:col-span-2" : "sm:col-span-2"} title="Media Manager læser listen over indexerens nyeste uploads. Passer en upload til en titel, der venter, søges titlen med det samme.">
+                    {newUploadsFailed ? `Nye uploads kunne ikke læses${newUploads.next_read_at ? ` (prøver igen ${formatRelative(newUploads.next_read_at)})` : ""}` : `Nye uploads læst ${newUploads.last_read_at ? formatRelative(newUploads.last_read_at) : "snart"}`}
+                    {newUploads.matches_24h ? ` · ${formatNumber(newUploads.matches_24h)} passede til ventende titler sidste døgn` : ""}
+                    {newUploads.gap_reads ? ` · ${formatNumber(newUploads.gap_reads)} af ${formatNumber(newUploads.reads ?? 0)} læsninger nåede ikke tilbage til forrige læsning` : ""}
+                  </span>
+                ) : null}
+              </div>
             </div>
-          </div>
-        </details>
+          </details>
+        </div>
       </div>
       {editing ? <EditIndexer indexer={indexer} onClose={() => setEditing(false)} /> : null}
     </Card>
+
   )
 }
 
@@ -248,13 +271,13 @@ function ReleaseBlocklistCard() {
       ) : null}
       <ul className="divide-y divide-line">
         {shown.map((block) => (
-          <li key={block.id} className="flex flex-wrap items-start gap-3 px-5 py-3 text-sm">
+          <li key={block.id} className="flex flex-wrap items-start justify-between gap-3 px-5 py-3 text-sm">
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <Badge tone="warn">{releaseBlockScopeLabel(block.scope)}</Badge>
-                <span className="break-all font-medium">{block.release_title}</span>
+                <span className="break-all font-mono text-[11.5px] text-text">{block.release_title}</span>
               </div>
-              <div className="mt-1 text-xs text-text-3">
+              <div className="mt-1 text-[11.5px] text-text-3">
                 {block.media_title && block.media_id ? (
                   <>
                     <Link to={titleHref(block.media_id)} className="inline-flex min-h-10 min-w-10 items-center font-medium text-text-2 hover:underline">{block.media_title}</Link>
@@ -266,7 +289,7 @@ function ReleaseBlocklistCard() {
                 {" · oprettet "}
                 {formatRelative(block.created_at)}
               </div>
-              {block.reason ? <p className="mt-1 break-words text-xs text-text-2">{block.reason}</p> : null}
+              {block.reason ? <p className="mt-1 break-words text-[11.5px] text-text-2">{block.reason}</p> : null}
             </div>
             <Button
               variant="ghost"
