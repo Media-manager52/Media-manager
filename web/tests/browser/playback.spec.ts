@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test"
 
-import { mockApi, mockPlayback } from "./mock-api"
+import { mockApi, mockPlayback, recentDay } from "./mock-api"
 
 const live = {
   id: "kids|Liv|usenet/1", viewer: "Liv", profile: "kids", kind: "series", title: "Phineas and Ferb", year: 2007, season: 1, episode: 2,
@@ -239,7 +239,7 @@ test("a guest pass is created, shown with its end and can be extended", async ({
   await page.locator("form").getByLabel("Navn").fill("Gæst")
   await page.locator("form").getByLabel("Adgang").selectOption("48")
   await page.getByRole("button", { name: "Tilføj person" }).click()
-  expect(writes.at(-1)).toEqual({ method: "POST", path: "/api/v1/settings/stremio/viewers", body: { name: "Gæst", profile: "main", expires_in_hours: 48 } })
+  await expect.poll(() => writes.at(-1)).toEqual({ method: "POST", path: "/api/v1/settings/stremio/viewers", body: { name: "Gæst", profile: "main", expires_in_hours: 48 } })
   const row = page.getByRole("listitem").filter({ hasText: "Gæst" })
   await expect(row).toContainText("Gæstepas udløbet")
   await page.getByRole("button", { name: "Indstillinger for Gæst" }).click()
@@ -271,12 +271,7 @@ test("Afspilning shows trends, sources, top titles and Stream Doctor findings", 
 
 test("the daily chart shows the day's value on hover, tap and keyboard", async ({ page }) => {
   await mockApi(page)
-  const noon = (offset: number) => {
-    const date = new Date()
-    date.setHours(12, 0, 0, 0)
-    date.setDate(date.getDate() + offset)
-    return date.toISOString()
-  }
+  const noon = (offset: number) => `${recentDay(offset)}T12:00:00Z`
   const at = (id: string, dayOffset: number, viewer: string) => {
     const started = noon(dayOffset)
     return { ...finished, id, viewer, title: "Frost", started_at: started, last_activity: new Date(Date.parse(started) + 1_800_000).toISOString() }

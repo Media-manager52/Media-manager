@@ -324,6 +324,7 @@ test("Klargøring at phone size shows tables that scroll in place", async ({ pag
   await page.goto("/klargoering")
   await expect(page.getByRole("heading", { level: 1, name: "Klargøring" })).toBeVisible()
   await expect(page.getByText("Se manglende film")).toBeVisible()
+  await page.getByText("Detaljer om indexere").click()
   await page.getByText("Vis målinger pr. indexer").click()
   await page.getByText("Vis udbytte pr. indexer").click()
   await expect(page.getByRole("table")).toHaveCount(4)
@@ -351,6 +352,7 @@ test("Klargøring at 390x844 scrolls each indexer table in its own region and sh
   await page.goto("/klargoering")
   await expect(page.getByRole("heading", { level: 1, name: "Klargøring" })).toBeVisible()
   await expect(page.getByRole("status")).toContainText("Afspilningsskjold: klar – ingen ser noget lige nu")
+  await page.getByText("Detaljer om indexere").click()
   await page.getByText("Vis målinger pr. indexer").click()
   await page.getByText("Vis udbytte pr. indexer").click()
   for (const name of ["Indexere", "Navnemærker", "Udgivergrupper uden dansk mærke", "Indexer-ROI"]) {
@@ -380,6 +382,7 @@ test("Klargøring shows a Danish message when its API calls fail", async ({ page
   await page.route(/\/api\/v1\/system\/streaming(\/insights|\/indexer-roi)?$/, (route) =>
     route.fulfill({ status: 503, json: { error: { code: "database_error", message: "database unavailable" } } }))
   await page.goto("/klargoering")
+  await page.getByText("Detaljer om indexere").click()
   const alerts = page.getByRole("alert")
   await expect(alerts).toHaveCount(3)
   for (const alert of await alerts.all()) {

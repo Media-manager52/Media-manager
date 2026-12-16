@@ -216,7 +216,7 @@ function ScreenTimeCard({ screenTime }: { screenTime: ReturnType<typeof kidsScre
   if (children.length === 0) return null
   const minutes = (seconds: number) => (seconds < 60 ? (seconds > 0 ? "< 1 min" : "–") : formatPlayTime(seconds))
   return (
-    <Card>
+    <Card className="min-w-0">
       <CardHeader title="Skærmtid" description="Hvor længe børnene (Unge og Børn) har set noget hver dag den sidste uge. Tæller den dag, de startede." />
       <p className="px-5 pt-2 text-xs text-text-3 sm:hidden">Træk til siden for at se alle dage.</p>
       <div className="overflow-x-auto px-5 pb-5" tabIndex={0} role="region" aria-label="Skærmtid pr. barn">
