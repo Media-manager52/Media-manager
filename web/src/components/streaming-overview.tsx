@@ -29,8 +29,8 @@ export function StreamingOverview() {
         <WhatsNewCard />
         <NowPlayingCard />
         <StreamingSummaryCard />
-        <div className="grid gap-6 xl:grid-cols-2">
-          <Card>
+        <div className="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-2">
+          <Card className="min-w-0">
             <CardHeader title="Mest sete denne uge" description="Efter tid set. En serie tæller som én titel." action={<MoreLink to="/afspilning">Se alt</MoreLink>} />
             {top.length === 0 ? <p className="px-6 py-5 text-sm text-text-2">Ingen har set noget de sidste 7 dage.</p> : (
               <ol className="px-6 py-2">
@@ -47,7 +47,7 @@ export function StreamingOverview() {
               </ol>
             )}
           </Card>
-          <Card>
+          <Card className="min-w-0">
             <CardHeader title={<span className="flex items-center gap-2"><Stethoscope aria-hidden className="size-4 text-text-3" />Stream-tjek</span>} description="Afspilninger med problemer de sidste 7 dage." action={<MoreLink to="/afspilning">Se alle</MoreLink>} />
             {problems.length === 0 ? <p className="px-6 py-5 text-sm text-text-2">Ingen problemer fundet.</p> : (
               <ul className="divide-y divide-line">
