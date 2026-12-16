@@ -44,6 +44,24 @@ test("with the Plex module off the overview is about streaming", async ({ page }
   }
 })
 
+test("long streaming titles stay inside the phone screen", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockApi(page)
+  const longTitle = "Phineas and Ferb og den meget, meget lange titel som ikke må skubbe siden ud"
+  await page.route("**/api/v1/settings/modules", (route) => route.fulfill({ json: { data: { plex_library: false } } }))
+  await page.route("**/api/v1/system/playback**", (route) => route.fulfill({ json: { data: {
+    live: [],
+    history: [playbackSession("long", "Liv", longTitle, 0, { failure_code: "dead_release" })],
+    shield: { enabled: true, active: false, live_streams: 0 },
+  } } }))
+  await page.goto("/")
+  await expect(page.getByRole("heading", { name: "Mest sete denne uge" })).toBeVisible()
+  await expect(page.locator("ol").getByText(longTitle, { exact: true })).toBeVisible()
+  await expect(page.getByText("Problem: Afspilningen fejlede")).toBeVisible()
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+  expect(overflow, "no horizontal page scrolling").toBeLessThanOrEqual(1)
+})
+
 test("the ordinary overview shows streaming data after the last stream ends", async ({ page }) => {
   await mockApi(page)
   const laterStart = new Date(Date.parse(localNoon(0)) + 600_000).toISOString()
