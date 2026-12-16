@@ -173,13 +173,18 @@ func (u *usenetService) nextReleasesLocked(id string, selected choiceInfo) []str
 }
 
 func (u *usenetService) bindReadyChoice(id, raw string, info choiceInfo) error {
-	if err := u.persistReadyChoice(id, raw, info.target, info); err != nil {
+	err := u.persistReadyChoiceWithFallback(id, raw, info.target, true, info)
+	return u.recordBoundChoice(id, info, err)
+}
+
+func (u *usenetService) recordBoundChoice(id string, info choiceInfo, err error) error {
+	if err != nil && !replacementCommitted(err) {
 		return err
 	}
 	u.mu.Lock()
 	u.choices[id] = info
 	u.mu.Unlock()
-	return nil
+	return err
 }
 
 // A failed retrieval cannot have uploaded anything. Dead-release answers are
@@ -228,7 +233,7 @@ func (u *usenetService) tryFallback(ctx context.Context, id string, primaryErr e
 	if !ok {
 		return "", choiceInfo{}, false
 	}
-	reserved, existing := u.reserveFallback(id, other)
+	reserved, existing := u.reserveFallback(ctx, id, other)
 	if !reserved {
 		if existing == "" {
 			return "", choiceInfo{}, false
@@ -242,11 +247,15 @@ func (u *usenetService) tryFallback(ctx context.Context, id string, primaryErr e
 	}
 	raw, err := u.prepare(ctx, other)
 	if err != nil {
+		if safePreparationFailure(err) {
+			u.consumeFallback(id, other)
+		}
 		return "", choiceInfo{}, false
 	}
 	if u.sourceUnhealthy(ctx, raw) {
 		logf("Fallback release %s from %s is unhealthy; not serving it", info.title, info.indexer)
 		u.markUnhealthyChoice(other, raw, info)
+		u.consumeFallback(id, other)
 		return "", choiceInfo{}, false
 	}
 	if info.seasonPack {
@@ -265,37 +274,198 @@ func (u *usenetService) tryFallback(ctx context.Context, id string, primaryErr e
 // retries and process restarts cannot walk the remaining provider list. When
 // another concurrent request already reserved a fallback attempt, its choice ID
 // is returned so the caller can await the same preparation.
-func (u *usenetService) reserveFallback(id, other string) (bool, string) {
-	u.mu.Lock()
-	original := u.streams[id]
-	if original == nil {
-		u.mu.Unlock()
-		return false, ""
-	}
-	if original.FallbackAttempt != "" {
-		u.mu.Unlock()
-		return false, original.FallbackAttempt
-	}
-	select {
-	case <-original.done:
-	default:
-		u.mu.Unlock()
-		return false, ""
-	}
-	next := *original
-	next.FallbackAttempt = other
-	u.streams[id] = &next
-	pending := u.queueRecordLocked(id, &next)
-	u.mu.Unlock()
-	if u.writeRecord(pending) != nil {
+func (u *usenetService) reserveFallback(ctx context.Context, id, other string) (bool, string) {
+	for {
+		if err := u.waitRecordRemoval(ctx, id); err != nil {
+			return false, ""
+		}
 		u.mu.Lock()
-		if u.streams[id] == &next {
-			u.streams[id] = original
+		if _, busy := u.recordRemoving[id]; busy {
+			u.mu.Unlock()
+			continue
+		}
+		original := u.streams[id]
+		if original == nil {
+			u.mu.Unlock()
+			return false, ""
+		}
+		if original.FallbackAttempt != "" {
+			if done := original.done; done != nil {
+				select {
+				case <-done:
+				default:
+					u.mu.Unlock()
+					select {
+					case <-done:
+					case <-ctx.Done():
+						return false, ""
+					}
+					continue
+				}
+			}
+			existing := original.FallbackAttempt
+			wait := u.fallbackPending[id]
+			consumed := original.FallbackConsumed
+			unconfirmed := original.FallbackUnconfirmed
+			if wait == nil && !consumed && unconfirmed {
+				snapshot := *original
+				snapshot.FallbackUnconfirmed = false
+				record := u.queueRecordLocked(id, &snapshot)
+				wait = make(chan struct{})
+				if u.fallbackPending == nil {
+					u.fallbackPending = map[string]chan struct{}{}
+				}
+				u.fallbackPending[id] = wait
+				u.mu.Unlock()
+				err := u.writeRecord(record)
+				u.mu.Lock()
+				if u.streams[id] == original {
+					if err == nil {
+						u.streams[id] = &snapshot
+					} else {
+						original.FallbackUnconfirmed = true
+					}
+				}
+				if u.fallbackPending[id] == wait {
+					delete(u.fallbackPending, id)
+					close(wait)
+				}
+				u.mu.Unlock()
+				if err != nil {
+					return false, ""
+				}
+				continue
+			}
+			u.mu.Unlock()
+			if wait == nil {
+				if consumed || unconfirmed {
+					return false, ""
+				}
+				return false, existing
+			}
+			// Wait until the first reservation is durable (or rolled back)
+			// before letting a second request use or replace it.
+			select {
+			case <-wait:
+				continue
+			case <-ctx.Done():
+				return false, ""
+			}
+		}
+		select {
+		case <-original.done:
+		default:
+			u.mu.Unlock()
+			return false, ""
+		}
+		next := *original
+		next.FallbackAttempt = other
+		next.FallbackConsumed = false
+		next.FallbackUnconfirmed = false
+		u.streams[id] = &next
+		record := u.queueRecordLocked(id, &next)
+		wait := make(chan struct{})
+		if u.fallbackPending == nil {
+			u.fallbackPending = map[string]chan struct{}{}
+		}
+		u.fallbackPending[id] = wait
+		u.mu.Unlock()
+
+		err := u.writeRecord(record)
+
+		u.mu.Lock()
+		u.reconcileFallbackReservationWriteLocked(id, &next, original, err)
+		if u.fallbackPending[id] == wait {
+			delete(u.fallbackPending, id)
+			close(wait)
 		}
 		u.mu.Unlock()
-		return false, ""
+		if err != nil {
+			return false, ""
+		}
+		return true, other
 	}
-	return true, other
+}
+
+// reconcileFallbackReservationWriteLocked keeps a reservation whose rename
+// already reached disk, but marks it unconfirmed so no provider is used until
+// a later write confirms the directory sync. A pre-rename failure restores the
+// prior unreserved record. Caller holds u.mu.
+func (u *usenetService) reconcileFallbackReservationWriteLocked(id string, next, original *preparedStream, err error) {
+	if err == nil || u.streams[id] != next {
+		return
+	}
+	if replacementCommitted(err) {
+		next.FallbackUnconfirmed = true
+		return
+	}
+	u.streams[id] = original
+}
+
+// consumeFallback records that the single reserved fallback has been attempted
+// and failed, so another provider cannot be reserved for the same card.
+func (u *usenetService) consumeFallback(id, other string) {
+	for {
+		u.lockRecordIdle(id)
+		old := u.streams[id]
+		if old == nil || old.FallbackAttempt != other || old.FallbackConsumed {
+			u.mu.Unlock()
+			return
+		}
+		if done := old.done; done != nil {
+			select {
+			case <-done:
+			default:
+				u.mu.Unlock()
+				<-done
+				continue
+			}
+		}
+		next := *old
+		next.FallbackConsumed = true
+		next.FallbackUnconfirmed = false
+		u.streams[id] = &next
+		record := u.queueRecordLocked(id, &next)
+		u.mu.Unlock()
+		if err := u.writeRecord(record); err != nil {
+			u.retryRecordWrite(id, record.version)
+		}
+		return
+	}
+}
+
+// retryRecordWrite retains a failed fallback-consumption update for ordered
+// retries. Each attempt captures the latest in-memory state with a new version
+// so it cannot overwrite a newer change or recreate a removed record.
+func (u *usenetService) retryRecordWrite(id string, version uint64) {
+	var retrier snapshotRetrier
+	retrier.schedule(version, func() error {
+		for {
+			u.mu.Lock()
+			current := u.streams[id]
+			if current == nil || u.recordRemoving[id] != nil {
+				u.mu.Unlock()
+				return nil
+			}
+			if wait := u.fallbackPending[id]; wait != nil {
+				u.mu.Unlock()
+				<-wait
+				continue
+			}
+			if done := current.done; done != nil {
+				select {
+				case <-done:
+				default:
+					u.mu.Unlock()
+					<-done
+					continue
+				}
+			}
+			record := u.queueRecordLocked(id, current)
+			u.mu.Unlock()
+			return u.writeRecord(record)
+		}
+	})
 }
 
 // choiceFreshFor matches Media Manager's stream-list expiry: older choices

@@ -39,9 +39,50 @@ func clonePreparedStream(p preparedStream) preparedStream {
 	return record
 }
 
+// beginRecordReadLocked registers a disk reader so a concurrent mutation can
+// invalidate its snapshot. The entry exists only while at least one read is in
+// flight. Caller holds u.mu.
+func (u *usenetService) beginRecordReadLocked(id string) recordReadToken {
+	if u.recordEpochs == nil {
+		u.recordEpochs = map[string]*recordEpochState{}
+	}
+	state := u.recordEpochs[id]
+	if state == nil {
+		state = &recordEpochState{}
+		u.recordEpochs[id] = state
+	}
+	state.readers++
+	return recordReadToken{state: state, epoch: state.generation}
+}
+
+// finishRecordReadLocked releases a read registration and reports whether the
+// record still has the generation observed when the read began. Caller holds u.mu.
+func (u *usenetService) finishRecordReadLocked(id string, read recordReadToken) bool {
+	current := read.state.generation == read.epoch
+	read.state.readers--
+	if read.state.readers == 0 && u.recordEpochs[id] == read.state {
+		delete(u.recordEpochs, id)
+	}
+	return current
+}
+
+func (u *usenetService) bumpRecordEpochLocked(id string) {
+	if state := u.recordEpochs[id]; state != nil {
+		state.generation++
+	}
+}
+
+func (u *usenetService) bumpRecordEpoch(id string) {
+	u.mu.Lock()
+	u.bumpRecordEpochLocked(id)
+	u.mu.Unlock()
+}
+
 // queueRecordLocked snapshots p for writing after u.mu is unlocked.
 func (u *usenetService) queueRecordLocked(id string, p *preparedStream) recordWrite {
 	u.recordFileVersion++
+	u.bumpRecordEpochLocked(id)
+	u.recordFileWriter.reserve(id, u.recordFileVersion)
 	return recordWrite{id: id, version: u.recordFileVersion, record: clonePreparedStream(*p)}
 }
 
@@ -58,9 +99,104 @@ func (u *usenetService) writeRecord(w recordWrite) error {
 	if w.version == 0 {
 		return nil
 	}
-	return u.recordFileWriter.write(w.id, w.version, func() error {
+	return u.recordFileWriter.complete(w.id, w.version, func() error {
 		return u.writeRecordFile(w.id, &w.record)
 	})
+}
+
+func (u *usenetService) removeRecord(id string) error {
+	u.bumpRecordEpoch(id)
+	return u.recordFileWriter.removeRecord(id, func() error {
+		return os.Remove(u.recordPath(id))
+	})
+}
+
+// beginRecordRemovalLocked marks id as being removed from disk so a concurrent
+// preparation waits instead of reading the old record back.
+func (u *usenetService) beginRecordRemovalLocked(id string) (chan struct{}, bool) {
+	if _, busy := u.recordRemoving[id]; busy {
+		return nil, false
+	}
+	if u.recordRemoving == nil {
+		u.recordRemoving = map[string]chan struct{}{}
+	}
+	ch := make(chan struct{})
+	u.recordRemoving[id] = ch
+	return ch, true
+}
+
+func (u *usenetService) finishRecordRemoval(id string, ch chan struct{}) {
+	_ = u.removeRecord(id)
+	u.mu.Lock()
+	delete(u.recordRemoving, id)
+	close(ch)
+	u.mu.Unlock()
+}
+
+// lockRecordIdle acquires u.mu only when no record removal or fallback
+// reservation write for id is in progress. Callers keep the lock while
+// registering a new record so neither can start between the check and the
+// replacement, and a pending reservation cannot be copied before it is durable.
+func (u *usenetService) lockRecordIdle(id string) {
+	for {
+		u.mu.Lock()
+		removing := u.recordRemoving[id]
+		fallback := u.fallbackPending[id]
+		if removing == nil && fallback == nil {
+			return
+		}
+		u.mu.Unlock()
+		if removing != nil {
+			<-removing
+		} else {
+			<-fallback
+		}
+	}
+}
+
+func (u *usenetService) waitRecordRemoval(ctx context.Context, id string) error {
+	for {
+		u.mu.Lock()
+		ch := u.recordRemoving[id]
+		u.mu.Unlock()
+		if ch == nil {
+			return nil
+		}
+		select {
+		case <-ch:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+}
+
+// expirePreparedRecords drops old finished preparations under the lock and
+// removes their files outside it. A removal marker keeps a concurrent request
+// from reading the record while its file is being deleted.
+func (u *usenetService) expirePreparedRecords() {
+	type removal struct {
+		id string
+		ch chan struct{}
+	}
+	var removals []removal
+	u.mu.Lock()
+	for key, cached := range u.streams {
+		if time.Since(cached.At) <= 24*time.Hour || u.fallbackPending[key] != nil || cached.FallbackUnconfirmed {
+			continue
+		}
+		select {
+		case <-cached.done:
+			if ch, ok := u.beginRecordRemovalLocked(key); ok {
+				delete(u.streams, key)
+				removals = append(removals, removal{id: key, ch: ch})
+			}
+		default:
+		}
+	}
+	u.mu.Unlock()
+	for _, item := range removals {
+		u.finishRecordRemoval(item.id, item.ch)
+	}
 }
 
 func (u *usenetService) save(id string, p *preparedStream) error {
@@ -74,8 +210,10 @@ func (u *usenetService) prepare(ctx context.Context, id string) (string, error) 
 	if !releaseIDPattern.MatchString(id) {
 		return "", errors.New("Ugyldigt valg af udgivelse")
 	}
-	u.dropStalePrepared(id)
-	p, err := u.startPreparation(id)
+	if err := u.dropStalePrepared(ctx, id); err != nil {
+		return "", err
+	}
+	p, err := u.startPreparation(ctx, id)
 	if err != nil {
 		return "", err
 	}
@@ -96,67 +234,144 @@ func (u *usenetService) prepare(ctx context.Context, id string) (string, error) 
 // startPreparation returns the live record for id, creating and persisting a
 // new preparation intent when none exists. The intent is written outside u.mu
 // after the placeholder is registered, so concurrent requests wait for it.
-func (u *usenetService) startPreparation(id string) (*preparedStream, error) {
-	u.mu.Lock()
-	for key, cached := range u.streams {
-		if time.Since(cached.At) > 24*time.Hour {
-			select {
-			case <-cached.done:
-				delete(u.streams, key)
-				_ = os.Remove(u.recordPath(key))
-			default:
+// maxRecordReadAttempts bounds disk re-reads when unrelated record writes bump
+// the service-wide epoch, so sustained activity cannot keep a request looping.
+const maxRecordReadAttempts = 16
+
+func (u *usenetService) startPreparation(ctx context.Context, id string) (*preparedStream, error) {
+	u.expirePreparedRecords()
+	for attempt := 0; ; attempt++ {
+		if attempt >= maxRecordReadAttempts {
+			return nil, &prepareFailure{message: "Kunne ikke læse klargøringen. Prøv igen.", skipBlock: true}
+		}
+		// A cancelled player request still starts the background preparation
+		// on its first pass (finishPreparation has its own timeout). Only a
+		// retry caused by concurrent record activity must stop on cancellation.
+		if attempt > 0 {
+			if err := ctx.Err(); err != nil {
+				return nil, err
 			}
 		}
-	}
-	if p, ok := u.streams[id]; ok {
+		if err := u.waitRecordRemoval(ctx, id); err != nil {
+			return nil, err
+		}
+		u.mu.Lock()
+		if _, removing := u.recordRemoving[id]; removing {
+			u.mu.Unlock()
+			continue
+		}
+		if p, ok := u.streams[id]; ok {
+			u.mu.Unlock()
+			return p, nil
+		}
+		read := u.beginRecordReadLocked(id)
 		u.mu.Unlock()
-		return p, nil
-	}
-	p := &preparedStream{At: time.Now(), done: make(chan struct{})}
-	if info := u.choices[id]; info.target.Kind != "" {
-		selected := info.target
-		p.Target = &selected
-		p.Choice = storeChoice(info)
-	}
-	if raw, e := os.ReadFile(u.recordPath(id)); e == nil {
-		if json.Unmarshal(raw, p) != nil {
+
+		raw, err := os.ReadFile(u.recordPath(id))
+		if err == nil {
+			p := &preparedStream{done: make(chan struct{})}
+			if json.Unmarshal(raw, p) != nil {
+				u.mu.Lock()
+				u.finishRecordReadLocked(id, read)
+				u.mu.Unlock()
+				return nil, errors.New("Kunne ikke læse klargøringen. Prøv igen.")
+			}
+			if p.URL == "" && p.Error == "" {
+				p.Error = "Klargøringen blev afbrudt. Opdatér listen og prøv igen."
+			}
+			p.Error = preparedErrorMessage(p.Error)
+			close(p.done)
+			u.mu.Lock()
+			current := u.finishRecordReadLocked(id, read)
+			if _, removing := u.recordRemoving[id]; removing {
+				u.mu.Unlock()
+				continue
+			}
+			if !current {
+				u.mu.Unlock()
+				continue
+			}
+			if existing := u.streams[id]; existing != nil {
+				u.mu.Unlock()
+				return existing, nil
+			}
+			u.trimFinishedLocked(1024)
+			if len(u.streams) >= 1024 {
+				u.mu.Unlock()
+				return nil, &prepareFailure{message: "For mange klargøringer på én gang. Prøv igen om lidt.", skipBlock: true}
+			}
+			u.streams[id] = p
+			u.mu.Unlock()
+			return p, nil
+		}
+		if !os.IsNotExist(err) {
+			u.mu.Lock()
+			u.finishRecordReadLocked(id, read)
 			u.mu.Unlock()
 			return nil, errors.New("Kunne ikke læse klargøringen. Prøv igen.")
 		}
-		if p.URL == "" && p.Error == "" {
-			p.Error = "Klargøringen blev afbrudt. Opdatér listen og prøv igen."
-		}
-		p.Error = preparedErrorMessage(p.Error)
-		close(p.done)
-		u.streams[id] = p
-		u.mu.Unlock()
-		return p, nil
-	} else if !os.IsNotExist(e) {
-		u.mu.Unlock()
-		return nil, errors.New("Kunne ikke læse klargøringen. Prøv igen.")
-	}
-	if u.trimFinishedLocked(1024); len(u.streams) >= 1024 {
-		u.mu.Unlock()
-		return nil, errors.New("For mange klargøringer på én gang. Prøv igen om lidt.")
-	}
-	// Persist intent before any grab/upload: an interrupted attempt is not
-	// blindly repeated after addon restart. Register the placeholder first so
-	// another request waits for it, then write the intent outside u.mu.
-	u.streams[id] = p
-	intent := u.queueRecordLocked(id, p)
-	u.mu.Unlock()
-	if e := u.writeRecord(intent); e != nil {
+
 		u.mu.Lock()
-		if u.streams[id] == p {
-			delete(u.streams, id)
+		current := u.finishRecordReadLocked(id, read)
+		if _, removing := u.recordRemoving[id]; removing {
+			u.mu.Unlock()
+			continue
 		}
-		p.Error = "Kunne ikke gemme klargøringen. Prøv igen."
-		close(p.done)
+		if !current {
+			u.mu.Unlock()
+			continue
+		}
+		if existing := u.streams[id]; existing != nil {
+			u.mu.Unlock()
+			return existing, nil
+		}
+		u.trimFinishedLocked(1024)
+		if len(u.streams) >= 1024 {
+			u.mu.Unlock()
+			return nil, errors.New("For mange klargøringer på én gang. Prøv igen om lidt.")
+		}
+		// Persist intent before any grab/upload: an interrupted attempt is not
+		// blindly repeated after addon restart. Register the placeholder first so
+		// another request waits for it, then write the intent outside u.mu.
+		p := &preparedStream{At: time.Now(), done: make(chan struct{})}
+		if info := u.choices[id]; info.target.Kind != "" {
+			selected := info.target
+			p.Target = &selected
+			p.Choice = storeChoice(info)
+		}
+		u.streams[id] = p
+		intent := u.queueRecordLocked(id, p)
 		u.mu.Unlock()
-		return nil, errors.New("Kunne ikke gemme klargøringen. Prøv igen.")
+		if e := u.writeRecord(intent); e != nil {
+			u.discardPreparationIntent(id, p, replacementCommitted(e))
+			return nil, &prepareFailure{message: "Kunne ikke gemme klargøringen. Prøv igen.", skipBlock: true}
+		}
+		go u.finishPreparation(id, p)
+		return p, nil
 	}
-	go u.finishPreparation(id, p)
-	return p, nil
+}
+
+// discardPreparationIntent forgets a failed initial intent. If the rename
+// itself became visible despite a directory-sync error, the unused file is
+// removed through the ordered removal marker before another preparation may
+// read it as an interrupted attempt.
+func (u *usenetService) discardPreparationIntent(id string, p *preparedStream, committed bool) {
+	var removal chan struct{}
+	removing := false
+	u.mu.Lock()
+	if u.streams[id] == p {
+		delete(u.streams, id)
+	}
+	if committed {
+		removal, removing = u.beginRecordRemovalLocked(id)
+	}
+	p.Error = "Kunne ikke gemme klargøringen. Prøv igen."
+	p.SkipBlock = true
+	close(p.done)
+	u.mu.Unlock()
+	if removing {
+		u.finishRecordRemoval(id, removal)
+	}
 }
 
 func (u *usenetService) finishPreparation(id string, p *preparedStream) {
@@ -164,7 +379,7 @@ func (u *usenetService) finishPreparation(id string, p *preparedStream) {
 	defer cancel()
 	play, e := u.prepareUnlessDead(work, id)
 	u.recordPrepareOutcome(id, e)
-	u.mu.Lock()
+	u.lockRecordIdle(id)
 	p.URL = play
 	if e != nil {
 		p.Error = e.Error()
@@ -174,12 +389,22 @@ func (u *usenetService) finishPreparation(id string, p *preparedStream) {
 	outcome := u.queueRecordLocked(id, p)
 	u.mu.Unlock()
 	if e = u.writeRecord(outcome); e != nil {
-		u.mu.Lock()
-		p.URL = ""
-		p.Error = "Kunne ikke gemme afspilningen. Prøv igen."
-		u.mu.Unlock()
+		u.applyPreparationWriteFailure(p, e)
 	}
 	close(p.done)
+}
+
+// applyPreparationWriteFailure keeps the preparation outcome visible when the
+// atomic rename succeeded and only the directory sync failed, because a
+// restart would load that same prepared URL from disk.
+func (u *usenetService) applyPreparationWriteFailure(p *preparedStream, err error) {
+	if replacementCommitted(err) {
+		return
+	}
+	u.mu.Lock()
+	p.URL = ""
+	p.Error = "Kunne ikke gemme afspilningen. Prøv igen."
+	u.mu.Unlock()
 }
 
 // prepareUpstream asks Media Manager to prepare the chosen release. Media

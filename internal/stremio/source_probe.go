@@ -131,11 +131,11 @@ func (u *usenetService) markUnhealthyChoice(id, raw string, info choiceInfo) {
 	if u == nil {
 		return
 	}
-	u.hideUnhealthyFile(raw, info)
+	u.hideUnhealthyFileExcept(raw, info, id)
 	if !releaseIDPattern.MatchString(id) {
 		return
 	}
-	u.mu.Lock()
+	u.lockRecordIdle(id)
 	old := u.streams[id]
 	if old == nil {
 		if data, err := os.ReadFile(u.recordPath(id)); err == nil {
@@ -169,6 +169,7 @@ func (u *usenetService) markUnhealthyChoice(id, raw string, info choiceInfo) {
 		next.Target = old.Target
 		next.Choice = old.Choice
 		next.FallbackAttempt = old.FallbackAttempt
+		next.FallbackConsumed = old.FallbackConsumed
 	} else if info.target.Kind != "" {
 		t := info.target
 		next.Target = &t
@@ -178,7 +179,7 @@ func (u *usenetService) markUnhealthyChoice(id, raw string, info choiceInfo) {
 	u.streams[id] = next
 	pending := u.queueRecordLocked(id, next)
 	u.mu.Unlock()
-	if u.writeRecord(pending) == nil {
+	if writeErr := u.writeRecord(pending); writeErr == nil || replacementCommitted(writeErr) {
 		return
 	}
 	// Keep the previous in-memory record when the disk write failed.
@@ -206,6 +207,10 @@ func fileHealthKey(prepared string) string {
 // evictPreparedByPath removes cached ready-file entries pointing at raw and
 // clears matching lists so degraded files stop showing as ready.
 func (u *usenetService) evictPreparedByPath(raw string) {
+	u.evictPreparedByPathExcept(raw, "")
+}
+
+func (u *usenetService) evictPreparedByPathExcept(raw, keepID string) {
 	if u == nil || raw == "" {
 		return
 	}
@@ -213,6 +218,12 @@ func (u *usenetService) evictPreparedByPath(raw string) {
 	if !ok {
 		return
 	}
+	type removal struct {
+		id string
+		ch chan struct{}
+	}
+	var removals []removal
+	var writes []recordWrite
 	var changed []string
 	var persistBlockedAt time.Time
 	var healthVersion uint64
@@ -230,7 +241,7 @@ func (u *usenetService) evictPreparedByPath(raw string) {
 		}
 	}
 	for id, stream := range u.streams {
-		if stream == nil || stream.Error != "" || stream.URL == "" {
+		if id == keepID || stream == nil || stream.Error != "" || stream.URL == "" || u.fallbackPending[id] != nil {
 			continue
 		}
 		select {
@@ -239,8 +250,26 @@ func (u *usenetService) evictPreparedByPath(raw string) {
 			continue
 		}
 		if streamPath, ok := preparedPath(stream.URL); ok && streamPath == prepared {
-			delete(u.streams, id)
-			_ = os.Remove(u.recordPath(id))
+			if stream.FallbackAttempt != "" {
+				next := &preparedStream{
+					Error:            errDeadRelease.Error(),
+					At:               time.Now(),
+					Target:           stream.Target,
+					Choice:           stream.Choice,
+					FallbackAttempt:  stream.FallbackAttempt,
+					FallbackConsumed: stream.FallbackConsumed,
+					FallbackSafe:     true,
+					done:             make(chan struct{}),
+				}
+				close(next.done)
+				u.streams[id] = next
+				writes = append(writes, u.queueRecordLocked(id, next))
+				continue
+			}
+			if ch, ok := u.beginRecordRemovalLocked(id); ok {
+				delete(u.streams, id)
+				removals = append(removals, removal{id: id, ch: ch})
+			}
 		}
 	}
 	for _, pack := range u.history.Packs {
@@ -250,6 +279,7 @@ func (u *usenetService) evictPreparedByPath(raw string) {
 	}
 	for key, path := range u.preparedTitles {
 		if path == prepared || path == raw {
+			u.forgetPreparedSizeLocked(path)
 			delete(u.preparedTitles, key)
 			changed = append(changed, key)
 		}
@@ -258,6 +288,14 @@ func (u *usenetService) evictPreparedByPath(raw string) {
 		u.persistHealthUpsert(healthKey, "blocked", "", "", persistBlockedAt, blockedReleaseTTL)
 	}
 	u.mu.Unlock()
+	for _, item := range removals {
+		u.finishRecordRemoval(item.id, item.ch)
+	}
+	for _, record := range writes {
+		if err := u.writeRecord(record); err != nil {
+			logf("Could not persist preserved fallback reservation: %v", err)
+		}
+	}
 	u.writeHealth(healthVersion, health)
 	u.premeasured.mu.Lock()
 	for _, film := range u.premeasured.films {
@@ -275,7 +313,11 @@ func (u *usenetService) evictPreparedByPath(raw string) {
 }
 
 func (u *usenetService) hideUnhealthyFile(raw string, info choiceInfo) {
-	u.evictPreparedByPath(raw)
+	u.hideUnhealthyFileExcept(raw, info, "")
+}
+
+func (u *usenetService) hideUnhealthyFileExcept(raw string, info choiceInfo, keepID string) {
+	u.evictPreparedByPathExcept(raw, keepID)
 	if !info.seasonPack {
 		u.evictPrepared(info.title)
 	}

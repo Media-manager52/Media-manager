@@ -76,6 +76,7 @@ type ufcCache struct {
 	artwork     map[string]ufcArtwork
 	artVersion  uint64
 	artWriter   orderedFileWriter
+	artRetrier  snapshotRetrier
 	queued      map[string]bool
 	queue       chan ufcEvent
 	path        string // saved artwork; empty keeps it in memory only
@@ -324,12 +325,16 @@ func (c *ufcCache) store(date string, art ufcArtwork) {
 	c.artVersion++
 	version, path := c.artVersion, c.path
 	c.mu.Unlock()
-	_ = c.artWriter.write(version, func() error {
+	save := func() error {
 		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 			return err
 		}
 		return writeJSONState(path, snapshot, 0o600)
-	})
+	}
+	if err := c.artWriter.write(version, save); err != nil {
+		logf("UFC artwork snapshot failed: %v", err)
+		c.artRetrier.schedule(version, func() error { return c.artWriter.write(version, save) })
+	}
 }
 
 // artworkNow looks a card up at once unless its artwork is cached.

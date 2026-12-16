@@ -112,7 +112,7 @@ func (u *usenetService) writeHealth(version uint64, snapshot healthSnapshot) {
 	if version == 0 || u.healthPath == "" {
 		return
 	}
-	_ = u.healthFileWriter.write(version, func() error {
+	save := func() error {
 		if err := os.MkdirAll(u.a.cfg.UsenetStateDir, 0700); err != nil {
 			return err
 		}
@@ -122,7 +122,11 @@ func (u *usenetService) writeHealth(version uint64, snapshot healthSnapshot) {
 			Dead    map[string]time.Time `json:"dead"`
 			Probed  map[string]time.Time `json:"probed"`
 		}{healthVersion, snapshot.blocked, snapshot.dead, snapshot.probed}, 0o600)
-	})
+	}
+	if err := u.healthFileWriter.write(version, save); err != nil {
+		logf("release-health snapshot failed: %v", err)
+		u.healthRetrier.schedule(version, func() error { return u.healthFileWriter.write(version, save) })
+	}
 }
 func (u *usenetService) isBlocked(key string) bool {
 	u.mu.Lock()

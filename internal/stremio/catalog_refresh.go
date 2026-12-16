@@ -94,8 +94,11 @@ func installDefaultCatalogConfig(cfg config) {
 		return
 	}
 	if err := writeFileAtomic(cfg.CatalogConfig, builtin, 0o644); err != nil {
-		logf("catalog config: %v", err)
-		return
+		if !replacementCommitted(err) {
+			logf("catalog config: %v", err)
+			return
+		}
+		logf("catalog config: %s", err)
 	}
 	if current == nil {
 		logf("catalog config: installed the built-in catalog settings at %s", cfg.CatalogConfig)
@@ -608,6 +611,18 @@ func trimLog(path string, lines int) {
 	_ = writeFileAtomic(path, kept, 0o644)
 }
 
+type committedWriteError struct{ err error }
+
+func (e *committedWriteError) Error() string {
+	return "file replaced, directory sync failed: " + e.err.Error()
+}
+func (e *committedWriteError) Unwrap() error { return e.err }
+
+func replacementCommitted(err error) bool {
+	var committed *committedWriteError
+	return errors.As(err, &committed)
+}
+
 func writeFileAtomic(path string, raw []byte, mode os.FileMode) error {
 	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*")
 	if err != nil {
@@ -618,13 +633,29 @@ func writeFileAtomic(path string, raw []byte, mode os.FileMode) error {
 		tmp.Close()
 		return err
 	}
+	if err := os.Chmod(tmp.Name(), mode); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		tmp.Close()
+		return err
+	}
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	if err := os.Chmod(tmp.Name(), mode); err != nil {
+	if err := os.Rename(tmp.Name(), path); err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), path)
+	dir, err := os.Open(filepath.Dir(path))
+	if err != nil {
+		return &committedWriteError{err}
+	}
+	defer dir.Close()
+	if err := dir.Sync(); err != nil {
+		return &committedWriteError{err}
+	}
+	return nil
 }
 
 func catalogMDBListKey(ctx context.Context, secrets Secrets) string {

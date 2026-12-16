@@ -35,6 +35,7 @@ const (
 	metaClientMaxAge  = 3600
 	metaFetchTimeout  = 10 * time.Second
 	tvdbMaxPages      = 10
+	tvdbCacheCapacity = 256
 )
 
 type tvdbEpisode struct {
@@ -186,9 +187,27 @@ func (c *tvdbClient) Episodes(ctx context.Context, imdb string) ([]tvdbEpisode, 
 		ttl = metaErrorCacheTTL
 	}
 	c.mu.Lock()
-	c.cache[imdb] = tvdbEpisodesEntry{episodes: episodes, err: err, until: time.Now().Add(ttl)}
+	c.storeEpisodesLocked(imdb, tvdbEpisodesEntry{episodes: episodes, err: err, until: time.Now().Add(ttl)})
 	c.mu.Unlock()
 	return episodes, err
+}
+
+func (c *tvdbClient) storeEpisodesLocked(imdb string, entry tvdbEpisodesEntry) {
+	if _, exists := c.cache[imdb]; !exists && len(c.cache) >= tvdbCacheCapacity {
+		now := time.Now()
+		for key, cached := range c.cache {
+			if !now.Before(cached.until) {
+				delete(c.cache, key)
+			}
+		}
+		for len(c.cache) >= tvdbCacheCapacity {
+			for key := range c.cache {
+				delete(c.cache, key)
+				break
+			}
+		}
+	}
+	c.cache[imdb] = entry
 }
 
 func (c *tvdbClient) fetchEpisodes(ctx context.Context, imdb string) ([]tvdbEpisode, error) {

@@ -591,6 +591,8 @@ const errorCodes: Record<string, string> = {
   restore_failed: "Gendannelsen mislykkedes. Se fejlloggen for detaljer.",
   viewer_not_saved: "Brugeren kunne ikke gemmes. Prøv igen.",
   settings_not_saved: "Indstillingerne kunne ikke gemmes. Prøv igen.",
+  history_not_cleared: "Historikken kunne ikke slettes. Prøv igen.",
+  history_clear_unconfirmed: "Sletningen af den fælles historik kunne ikke bekræftes. Kontrollér historikken, før du prøver igen.",
   already_blocked: "Denne udgivelse er allerede blokeret.",
   invalid_block: "Blokeringen kunne ikke gemmes. Tjek omfang og begrundelse.",
   invalid_candidate: "Udgivelsen kunne ikke genkendes.",

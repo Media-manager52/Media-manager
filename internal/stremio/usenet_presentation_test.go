@@ -587,3 +587,61 @@ func TestTrimCardsKeepsEachFightNightPart(t *testing.T) {
 		t.Fatalf("fight-night parts lost: %d %v", len(out), names)
 	}
 }
+
+func TestPreparedSizeMapIsClearedWithPreparedTitle(t *testing.T) {
+	u := &usenetService{
+		preparedTitles: map[string]string{},
+		preparedSizes:  map[string]int64{},
+		sizing:         map[string]uint64{},
+	}
+	oldRaw := "/nuvio/Old.Release.mm-11111111/movie.mkv"
+	newRaw := "/nuvio/New.Release.mm-22222222/movie.mkv"
+	u.rememberPreparedLocked("Old.Release", oldRaw)
+	u.preparedSizes[oldRaw] = 100
+	u.sizing[oldRaw] = 1
+	u.rememberPreparedLocked("Old.Release", newRaw)
+	if _, ok := u.preparedSizes[oldRaw]; ok {
+		t.Fatal("old prepared path size survived title replacement")
+	}
+	if u.sizing[oldRaw] != 0 {
+		t.Fatal("old prepared path sizing marker survived title replacement")
+	}
+	u.preparedSizes[newRaw] = 200
+	u.evictPreparedLocked("Old.Release")
+	if _, ok := u.preparedSizes[newRaw]; ok {
+		t.Fatal("prepared path size survived eviction")
+	}
+	if _, ok := u.preparedTitles[normalizeReleaseTitle("Old.Release")]; ok {
+		t.Fatal("prepared title survived eviction")
+	}
+}
+
+func TestPreparedSizeMeasurementRequiresCurrentToken(t *testing.T) {
+	u := &usenetService{
+		preparedTitles: map[string]string{},
+		preparedSizes:  map[string]int64{},
+		sizing:         map[string]uint64{},
+	}
+	prepared := "/nuvio/Size.Release.mm-11111111/movie.mkv"
+	u.sizing[prepared] = 2
+	if u.storePreparedMeasurement(prepared, 1, 100) {
+		t.Fatal("stale measurement published after eviction or replacement")
+	}
+	if _, ok := u.preparedSizes[prepared]; ok {
+		t.Fatal("stale measurement recreated the evicted size entry")
+	}
+	u.finishPreparedMeasurement(prepared, 1)
+	if u.sizing[prepared] != 2 {
+		t.Fatal("stale measurement cleared the newer in-flight marker")
+	}
+	if !u.storePreparedMeasurement(prepared, 2, 200) {
+		t.Fatal("current measurement was not published")
+	}
+	if u.preparedSizes[prepared] != 200 {
+		t.Fatalf("stored size = %d, want 200", u.preparedSizes[prepared])
+	}
+	u.finishPreparedMeasurement(prepared, 2)
+	if u.sizing[prepared] != 0 {
+		t.Fatal("completed measurement left its in-flight marker")
+	}
+}

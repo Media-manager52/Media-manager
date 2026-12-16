@@ -89,7 +89,10 @@ func (store *Streaming) UpsertStreamReleaseHealth(ctx context.Context, rec Relea
 			indexer_name = CASE WHEN EXCLUDED.indexer_name <> '' THEN EXCLUDED.indexer_name ELSE stream_release_health.indexer_name END,
 			release_title = CASE WHEN EXCLUDED.release_title <> '' THEN EXCLUDED.release_title ELSE stream_release_health.release_title END,
 			recorded_at = EXCLUDED.recorded_at,
-			expires_at = EXCLUDED.expires_at`
+			expires_at = EXCLUDED.expires_at
+		WHERE EXCLUDED.status = 'dead'
+			OR stream_release_health.status <> 'dead'
+			OR stream_release_health.expires_at <= EXCLUDED.recorded_at`
 	if rec.Status == "probed" {
 		_, err := store.Pool.Exec(ctx, upsertSQL, rec.Profile, rec.HealthKey, rec.Status, rec.Indexer, rec.ReleaseTitle, rec.RecordedAt, rec.ExpiresAt)
 		return err

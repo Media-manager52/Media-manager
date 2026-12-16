@@ -8,6 +8,7 @@ import (
 
 	"github.com/media-manager/media-manager/internal/acquisition"
 	"github.com/media-manager/media-manager/internal/postgres"
+	"github.com/media-manager/media-manager/internal/stremio"
 )
 
 func (server *Server) systemInfo(writer http.ResponseWriter, request *http.Request) {
@@ -71,6 +72,10 @@ func (server *Server) systemHealth(writer http.ResponseWriter, request *http.Req
 	if !checkedAt.IsZero() {
 		response.PlexAltMountCheckedAt = &checkedAt
 	}
+	response.PersistQueues = []stremio.PersistQueueStats{}
+	if server.stremio != nil {
+		response.PersistQueues = server.stremio.PersistQueues()
+	}
 	writeJSON(writer, http.StatusOK, dataEnvelope{Data: response})
 }
 
@@ -80,6 +85,7 @@ type systemHealthResponse struct {
 	postgres.SystemHealthSnapshot
 	PlexAltMount          []acquisition.PlexAltMountView `json:"plex_altmount"`
 	PlexAltMountCheckedAt *time.Time                     `json:"plex_altmount_checked_at,omitempty"`
+	PersistQueues         []stremio.PersistQueueStats    `json:"persist_queues"`
 }
 
 // altMountMountHealth probes the read-only output root of every enabled

@@ -13,6 +13,7 @@ import (
 
 	"github.com/media-manager/media-manager/internal/acquisition"
 	"github.com/media-manager/media-manager/internal/postgres"
+	"github.com/media-manager/media-manager/internal/stremio"
 	"uuid"
 )
 
@@ -37,6 +38,7 @@ func TestAltMountStatusShowsDriveServersStreamsAndPlexView(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	server.SetStremio(&fakeStremioControl{persistQueues: []stremio.PersistQueueStats{{Name: "playback", Depth: 2, Dropped: 1, Failed: 3}}})
 	testServer := httptest.NewServer(server.Handler())
 	defer testServer.Close()
 	get := func(path string, target any) (int, string) {
@@ -145,7 +147,8 @@ func TestAltMountStatusShowsDriveServersStreamsAndPlexView(t *testing.T) {
 	server.plexCheck.recheck = 0
 	var health systemHealthResponse
 	if code, body := get("/api/v1/system/health", &health); code != http.StatusOK || len(health.PlexAltMount) != 1 || health.PlexAltMount[0].State != acquisition.PlexAltMountMissing ||
-		health.PlexAltMountCheckedAt == nil || asked != 2 || len(health.Mounts) != 1 {
+		health.PlexAltMountCheckedAt == nil || asked != 2 || len(health.Mounts) != 1 || len(health.PersistQueues) != 1 || health.PersistQueues[0].Name != "playback" ||
+		health.PersistQueues[0].Depth != 2 || health.PersistQueues[0].Dropped != 1 || health.PersistQueues[0].Failed != 3 {
 		t.Fatalf("health with a dead Plex drive (asked %d): %d %s", asked, code, body)
 	}
 	// Within two minutes the result is reused; Plex is not asked again.

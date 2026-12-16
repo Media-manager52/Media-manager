@@ -34,15 +34,21 @@ type usenetResults struct {
 	Providers []sourceProvider `json:"providers"`
 }
 type preparedStream struct {
-	URL             string            `json:"url,omitempty"`
-	Error           string            `json:"error,omitempty"`
-	At              time.Time         `json:"at"`
-	Target          *target           `json:"target,omitempty"`
-	Choice          *storedChoiceInfo `json:"choice,omitempty"`
-	FallbackAttempt string            `json:"fallback_attempt,omitempty"`
-	FallbackSafe    bool              `json:"fallback_safe,omitempty"`
-	SkipBlock       bool              `json:"skip_block,omitempty"`
-	done            chan struct{}
+	URL              string            `json:"url,omitempty"`
+	Error            string            `json:"error,omitempty"`
+	At               time.Time         `json:"at"`
+	Target           *target           `json:"target,omitempty"`
+	Choice           *storedChoiceInfo `json:"choice,omitempty"`
+	FallbackAttempt  string            `json:"fallback_attempt,omitempty"`
+	FallbackConsumed bool              `json:"fallback_consumed,omitempty"`
+	FallbackSafe     bool              `json:"fallback_safe,omitempty"`
+	// FallbackUnconfirmed is true only while this process knows the atomic
+	// rename of a fallback reservation reached disk without a confirmed
+	// directory sync. It is never serialized; a retry confirms the record
+	// before the reserved provider may be used for retrieval.
+	FallbackUnconfirmed bool `json:"-"`
+	SkipBlock           bool `json:"skip_block,omitempty"`
+	done                chan struct{}
 }
 type choiceInfo struct {
 	resolution   string // canonical resolution, measured facts before title
@@ -77,28 +83,44 @@ type choiceInfo struct {
 	preferredPack bool
 }
 
+type recordEpochState struct {
+	generation uint64
+	readers    int
+}
+
+type recordReadToken struct {
+	state *recordEpochState
+	epoch uint64
+}
+
 type usenetService struct {
-	a              *addon
-	pre            prewarmState
-	measures       measureState
-	premeasured    premeasureStore
-	reserve        premeasureReserve
-	limited        map[string]providerLimit
-	mu             sync.Mutex
-	streams        map[string]*preparedStream
-	choices        map[string]choiceInfo
-	preparedTitles map[string]string
-	preparedSizes  map[string]int64 // real file size by prepared path
-	sizing         map[string]bool  // prepared paths being measured
-	healthPath     string
-	healthBackend  ReleaseHealthBackend
-	healthWriter   *healthPersistQueue
+	a               *addon
+	pre             prewarmState
+	measures        measureState
+	premeasured     premeasureStore
+	reserve         premeasureReserve
+	limited         map[string]providerLimit
+	mu              sync.Mutex
+	streams         map[string]*preparedStream
+	fallbackPending map[string]chan struct{}
+	recordRemoving  map[string]chan struct{}
+	recordEpochs    map[string]*recordEpochState
+	choices         map[string]choiceInfo
+	preparedTitles  map[string]string
+	preparedSizes   map[string]int64  // real file size by prepared path
+	sizing          map[string]uint64 // in-flight measurement token by prepared path
+	sizeToken       uint64            // next measurement token
+	healthPath      string
+	healthBackend   ReleaseHealthBackend
+	healthWriter    *healthPersistQueue
 	// The state-file writers below serialize snapshots captured under mu and
 	// perform JSON encoding and disk I/O after mu is released.
 	healthFileWriter   orderedFileWriter
 	healthFileVersion  uint64
+	healthRetrier      snapshotRetrier
 	historyFileWriter  orderedFileWriter
 	historyFileVersion uint64
+	historyRetrier     snapshotRetrier
 	recordFileWriter   orderedKeyedFileWriter
 	recordFileVersion  uint64
 	blocked            map[string]time.Time
@@ -220,7 +242,7 @@ func (u *usenetService) loadPreparedTitles() {
 			continue
 		}
 		if title := releaseTitleFromURL(p.URL); title != "" && !isSeasonPack(title) {
-			u.preparedTitles[normalizeReleaseTitle(title)] = p.URL
+			u.rememberPreparedLocked(title, p.URL)
 		}
 	}
 }
@@ -283,8 +305,35 @@ func (u *usenetService) rememberPrepared(raw, title string) {
 		return
 	}
 	u.mu.Lock()
-	u.preparedTitles[normalizeReleaseTitle(title)] = raw
+	u.rememberPreparedLocked(title, raw)
 	u.mu.Unlock()
+}
+
+func (u *usenetService) rememberPreparedLocked(title, raw string) {
+	key := normalizeReleaseTitle(title)
+	if old, ok := u.preparedTitles[key]; ok && old != raw {
+		u.forgetPreparedSizeLocked(old)
+	}
+	u.preparedTitles[key] = raw
+}
+
+func (u *usenetService) forgetPreparedSizeLocked(raw string) {
+	if raw == "" {
+		return
+	}
+	delete(u.preparedSizes, raw)
+	if prepared, ok := preparedPath(raw); ok {
+		delete(u.preparedSizes, prepared)
+		delete(u.sizing, prepared)
+	}
+}
+
+func (u *usenetService) evictPreparedLocked(title string) {
+	key := normalizeReleaseTitle(title)
+	if raw, ok := u.preparedTitles[key]; ok {
+		u.forgetPreparedSizeLocked(raw)
+	}
+	delete(u.preparedTitles, key)
 }
 
 func (u *usenetService) evictPrepared(title string) {
@@ -292,7 +341,7 @@ func (u *usenetService) evictPrepared(title string) {
 		return
 	}
 	u.mu.Lock()
-	delete(u.preparedTitles, normalizeReleaseTitle(title))
+	u.evictPreparedLocked(title)
 	u.mu.Unlock()
 	u.forgetPremeasured(title, "")
 }
@@ -383,7 +432,7 @@ func newUsenet(a *addon) *usenetService {
 	if !a.cfg.UsenetEnabled {
 		return nil
 	}
-	u := &usenetService{a: a, healthBackend: a.cfg.ReleaseHealth, streams: map[string]*preparedStream{}, choices: map[string]choiceInfo{}, preparedTitles: map[string]string{}, preparedSizes: map[string]int64{}, sizing: map[string]bool{}, blocked: map[string]time.Time{}, dead: map[string]time.Time{}, probed: map[string]time.Time{}, inflight: map[string]bool{}, client: &http.Client{Timeout: 130 * time.Second, Transport: mediaManagerTransport(a), CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}}
+	u := &usenetService{a: a, healthBackend: a.cfg.ReleaseHealth, streams: map[string]*preparedStream{}, choices: map[string]choiceInfo{}, preparedTitles: map[string]string{}, preparedSizes: map[string]int64{}, sizing: map[string]uint64{}, blocked: map[string]time.Time{}, dead: map[string]time.Time{}, probed: map[string]time.Time{}, inflight: map[string]bool{}, client: &http.Client{Timeout: 130 * time.Second, Transport: mediaManagerTransport(a), CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}}
 	if u.healthBackend != nil {
 		u.healthWriter = newHealthPersistQueue(u.healthBackend, u.healthProfile())
 	}

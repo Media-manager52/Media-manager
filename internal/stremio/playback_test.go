@@ -1,6 +1,7 @@
 package stremio
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -156,8 +157,8 @@ func TestBufferGapBitrateSeasonPackSizeAndEpisodeSwitch(t *testing.T) {
 	if len(history) != 3 {
 		t.Fatalf("want 3 history rows before cleanup, got %d", len(history))
 	}
-	if removed := tracker.clearSharedHistory(); removed != 1 {
-		t.Fatalf("removed = %d, want 1", removed)
+	if removed, err := tracker.clearSharedHistory(context.Background()); err != nil || removed != 1 {
+		t.Fatalf("clearSharedHistory = (%d, %v), want (1, nil)", removed, err)
 	}
 	_, history = tracker.snapshot()
 	if len(history) != 2 || history[0].Viewer == "" || history[1].Viewer == "" {

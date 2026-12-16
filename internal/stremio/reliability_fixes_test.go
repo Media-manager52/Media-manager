@@ -2,6 +2,8 @@ package stremio
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -9,6 +11,20 @@ import (
 	"testing"
 	"time"
 )
+
+func TestStartPreparationWaitForRecordRemovalHonorsCanceledContext(t *testing.T) {
+	id := "11111111-1111-4111-8111-111111111111"
+	u := &usenetService{
+		a:              &addon{cfg: config{UsenetStateDir: t.TempDir()}},
+		streams:        map[string]*preparedStream{},
+		recordRemoving: map[string]chan struct{}{id: make(chan struct{})},
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := u.startPreparation(ctx, id); !errors.Is(err, context.Canceled) {
+		t.Fatalf("startPreparation error = %v, want context.Canceled", err)
+	}
+}
 
 func TestOpenPreparedWaitsForDelayedFUSEFile(t *testing.T) {
 	mount := t.TempDir()
@@ -131,5 +147,58 @@ func TestPlaybackIgnoresEOFProbeAndFailedStatusAndFlushes(t *testing.T) {
 	_, history := reloaded.snapshot()
 	if len(history) != 1 || history[0].Title != "Test Film" {
 		t.Fatalf("flushed history = %+v, want 1 entry for Test Film", history)
+	}
+}
+
+func TestDiscardCommittedPreparationIntentRemovesUnusedRecord(t *testing.T) {
+	stateDir := t.TempDir()
+	a := newAddon(config{UsenetEnabled: true, UsenetStateDir: stateDir}, nil, cinemeta{})
+	u := a.usenet
+	id := "11111111-1111-4111-8111-111111111111"
+	p := &preparedStream{At: time.Now(), done: make(chan struct{})}
+	if err := writeJSONState(u.recordPath(id), p, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	u.mu.Lock()
+	u.streams[id] = p
+	u.mu.Unlock()
+	u.discardPreparationIntent(id, p, true)
+	if !p.SkipBlock {
+		t.Fatal("discarded preparation placeholder did not keep local failures unblocked")
+	}
+	select {
+	case <-p.done:
+	default:
+		t.Fatal("discarded preparation placeholder was not completed")
+	}
+	u.mu.Lock()
+	cached := u.streams[id]
+	removing := u.recordRemoving[id]
+	u.mu.Unlock()
+	if cached != nil || removing != nil {
+		t.Fatalf("state after discard = cached:%v removing:%v, want both cleared", cached, removing != nil)
+	}
+	if _, err := os.Stat(u.recordPath(id)); !os.IsNotExist(err) {
+		t.Fatalf("committed intent record still exists: err=%v", err)
+	}
+}
+
+func TestStartPreparationCapacityErrorDoesNotBlockRelease(t *testing.T) {
+	stateDir := t.TempDir()
+	a := newAddon(config{UsenetEnabled: true, UsenetStateDir: stateDir}, nil, cinemeta{})
+	u := a.usenet
+	id := "11111111-1111-4111-8111-111111111119"
+	if err := writeJSONState(u.recordPath(id), &preparedStream{URL: "/nuvio/ready/movie.mkv", At: time.Now()}, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	u.mu.Lock()
+	for i := 0; i < 1024; i++ {
+		key := fmt.Sprintf("11111111-1111-4111-8111-%012d", i+1000)
+		u.streams[key] = &preparedStream{URL: "/nuvio/running/movie.mkv", At: time.Now(), done: make(chan struct{})}
+	}
+	u.mu.Unlock()
+	_, err := u.startPreparation(context.Background(), id)
+	if err == nil || blockablePrepareError(err) {
+		t.Fatalf("startPreparation capacity error = %v blockable=%v, want non-blocking local failure", err, blockablePrepareError(err))
 	}
 }

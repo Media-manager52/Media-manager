@@ -367,13 +367,14 @@ func (tracker *playbackTracker) SharingAlerts() []ViewerSharingAlert {
 	now := tracker.now()
 	tracker.mu.Lock()
 	tracker.loadLocked()
-	tracker.expireLocked(now)
+	write := tracker.expireLocked(now)
 	tracker.observeSharingLocked(now)
 	alerts := make([]ViewerSharingAlert, 0, len(tracker.sharing.alerts))
 	for _, alert := range tracker.sharing.alerts {
 		alerts = append(alerts, alert)
 	}
 	tracker.mu.Unlock()
+	tracker.writeHistory(write)
 	sort.Slice(alerts, func(i, j int) bool {
 		if !alerts[i].LastSeen.Equal(alerts[j].LastSeen) {
 			return alerts[i].LastSeen.After(alerts[j].LastSeen)

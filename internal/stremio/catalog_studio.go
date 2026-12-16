@@ -236,7 +236,10 @@ func (s *Server) SaveCatalogConfig(profile string, raw []byte, audit func(previo
 		return lint, err
 	}
 	if err := writeFileAtomic(a.cfg.CatalogConfig, pretty.Bytes(), 0o644); err != nil {
-		return lint, err
+		if !replacementCommitted(err) {
+			return lint, err
+		}
+		logf("catalog config: %s", err)
 	}
 	set, err := loadCatalogSet(a.cfg.CatalogConfig)
 	if err != nil {

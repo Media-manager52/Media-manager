@@ -7,6 +7,8 @@
 import { createReadStream } from "node:fs"
 import { stat } from "node:fs/promises"
 import { createServer } from "node:http"
+import { pipeline } from "node:stream"
+import { createGzip } from "node:zlib"
 import { extname, join, normalize, relative, sep } from "node:path"
 import { fileURLToPath } from "node:url"
 
@@ -58,6 +60,34 @@ function isAPIPath(urlPath) {
   return false
 }
 
+function compressibleType(contentType) {
+  return ["text/", "application/json", "image/svg+xml"].some((prefix) => contentType.startsWith(prefix))
+}
+
+function acceptsGzip(header) {
+  for (const part of String(header ?? "").split(",")) {
+    const [rawEncoding, ...params] = part.trim().split(";")
+    if (rawEncoding.trim().toLowerCase() !== "gzip") continue
+    for (const param of params) {
+      const [name, value] = param.trim().split("=")
+      if (name?.toLowerCase() === "q") {
+        const quality = Number(value)
+        return Number.isFinite(quality) && quality > 0
+      }
+    }
+    return true
+  }
+  return false
+}
+
+function etagMatches(header, etag) {
+  const value = String(header ?? "").trim()
+  if (!value) return false
+  if (value === "*") return true
+  const want = etag.replace(/^W\//, "")
+  return value.split(",").some((candidate) => candidate.trim().replace(/^W\//, "") === want)
+}
+
 async function resolveFile(urlPath) {
   let decoded
   try {
@@ -69,7 +99,7 @@ async function resolveFile(urlPath) {
   if (candidate !== root && !candidate.startsWith(root + sep)) return null
   try {
     const info = await stat(candidate)
-    if (info.isFile()) return { path: candidate, relative: relative(root, candidate).split(sep).join("/"), size: info.size }
+    if (info.isFile()) return { path: candidate, relative: relative(root, candidate).split(sep).join("/"), size: info.size, mtimeMs: info.mtimeMs }
   } catch { /* not a file: client route */ }
   return null
 }
@@ -111,24 +141,40 @@ export function createWebServer() {
         return
       }
     }
-    response.writeHead(200, {
+    const contentType = types[extname(file.path)] ?? "application/octet-stream"
+    const etag = `W/"${file.size.toString(16)}-${Math.trunc(file.mtimeMs).toString(16)}"`
+    const compressible = file.size >= 1024 && compressibleType(contentType)
+    const headers = {
       ...baseHeaders,
-      "Content-Type": types[extname(file.path)] ?? "application/octet-stream",
-      "Content-Length": file.size,
+      "Content-Type": contentType,
+      ETag: etag,
       // Hashed assets never change; the HTML must always be revalidated.
       "Cache-Control": isAsset ? "public, max-age=31536000, immutable" : "no-cache",
-    })
+    }
+    if (compressible) headers.Vary = "Accept-Encoding"
+    if (etagMatches(request.headers["if-none-match"], etag)) {
+      response.writeHead(304, headers)
+      response.end()
+      return
+    }
+    const gzip = compressible && acceptsGzip(request.headers["accept-encoding"])
+    if (gzip) {
+      headers["Content-Encoding"] = "gzip"
+    } else {
+      headers["Content-Length"] = file.size
+    }
+    response.writeHead(200, headers)
     if (request.method === "HEAD") {
       response.end()
       return
     }
     const stream = createReadStream(file.path)
-    stream.on("error", () => {
+    const streams = gzip ? [stream, createGzip(), response] : [stream, response]
+    pipeline(...streams, (error) => {
+      if (!error) return
       if (!response.headersSent) response.writeHead(500, baseHeaders)
       response.destroy()
     })
-    response.on("close", () => stream.destroy())
-    stream.pipe(response)
   })
 }
 

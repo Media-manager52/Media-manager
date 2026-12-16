@@ -29,18 +29,23 @@ type StreamLimitRefusalBackend interface {
 }
 
 type playbackPersistOp struct {
-	upsert    *PlaybackSession
-	viewerID  string
-	renameOld string
-	renameNew string
-	clearShr  bool
-	pruneAt   *time.Time
+	upsert       *PlaybackSession
+	viewerID     string
+	renameOld    string
+	renameNew    string
+	clearShr     bool
+	clearRemoved *int
+	pruneAt      *time.Time
 }
 
 type playbackPersistQueue = persistQueue[playbackPersistOp]
 
 func newPlaybackPersistQueue(backend PlaybackBackend) *playbackPersistQueue {
-	return newPersistQueue("playback", func(ctx context.Context, op playbackPersistOp) error {
+	return newPlaybackPersistQueueWithOptions(backend, defaultPersistQueueOptions())
+}
+
+func newPlaybackPersistQueueWithOptions(backend PlaybackBackend, options persistQueueOptions) *playbackPersistQueue {
+	return newPersistQueueWithOptions("playback", func(ctx context.Context, op playbackPersistOp) error {
 		switch {
 		case op.upsert != nil:
 			return backend.UpsertHistory(ctx, *op.upsert)
@@ -48,13 +53,16 @@ func newPlaybackPersistQueue(backend PlaybackBackend) *playbackPersistQueue {
 			_, err := backend.RenameViewer(ctx, op.viewerID, op.renameOld, op.renameNew)
 			return err
 		case op.clearShr:
-			_, err := backend.ClearSharedHistory(ctx)
+			removed, err := backend.ClearSharedHistory(ctx)
+			if err == nil && op.clearRemoved != nil {
+				*op.clearRemoved = removed
+			}
 			return err
 		case op.pruneAt != nil:
 			return backend.PruneHistory(ctx, *op.pruneAt, playbackHistoryMax)
 		}
 		return nil
-	})
+	}, options)
 }
 
 // newRecordID generates an RFC 4122 UUIDv4 string using stdlib crypto/rand so

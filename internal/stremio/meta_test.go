@@ -3,6 +3,7 @@ package stremio
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -665,5 +666,26 @@ func TestMetaOverlaysDanishLogoAndEpisodesFromTMDB(t *testing.T) {
 	// Generic "Afsnit 2" must not overwrite a real episode name; custom non-Metahub thumbnail must stay intact.
 	if ep2["name"] != "The Guests Arrive" || ep2["overview"] != "Dansk beskrivelse 2." || ep2["thumbnail"] != "https://custom.example/thumb.jpg" {
 		t.Fatalf("ep2 unexpected overwrite: %#v", ep2)
+	}
+}
+
+func TestTVDBCacheIsBounded(t *testing.T) {
+	client := &tvdbClient{cache: map[string]tvdbEpisodesEntry{}}
+	expired := time.Now().Add(-time.Minute)
+	live := time.Now().Add(time.Hour)
+	client.cache["expired"] = tvdbEpisodesEntry{until: expired}
+	for i := 0; i < tvdbCacheCapacity-2; i++ {
+		client.storeEpisodesLocked(fmt.Sprintf("live-%d", i), tvdbEpisodesEntry{until: live})
+	}
+	client.storeEpisodesLocked("fill", tvdbEpisodesEntry{until: live})
+	client.storeEpisodesLocked("overflow", tvdbEpisodesEntry{until: live})
+	if _, ok := client.cache["expired"]; ok {
+		t.Fatal("expired entry survived cache pressure")
+	}
+	if len(client.cache) != tvdbCacheCapacity {
+		t.Fatalf("cache length after overflow = %d, want %d", len(client.cache), tvdbCacheCapacity)
+	}
+	if _, ok := client.cache["overflow"]; !ok {
+		t.Fatal("newest entry missing from bounded cache")
 	}
 }

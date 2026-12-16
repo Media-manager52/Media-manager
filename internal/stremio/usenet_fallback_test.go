@@ -3,6 +3,7 @@ package stremio
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestFallbackRequiresExactEpisodeYearAndAudio(t *testing.T) {
@@ -400,5 +402,555 @@ func TestSearchSkipsAndEvictsDegradedPreparedFileAndFallbackDropsSiblingRecord(t
 	}
 	if prepareCalls.Load() != 1 {
 		t.Fatalf("expected sibling fallback to prepare fresh once, got %d calls", prepareCalls.Load())
+	}
+}
+
+func TestReadyChoiceRefreshesChangedStoredMetadata(t *testing.T) {
+	stateDir := t.TempDir()
+	mountDir := t.TempDir()
+	raw := "/nuvio/ready/movie.mkv"
+	mounted := filepath.Join(mountDir, "nuvio", "ready", "movie.mkv")
+	if err := os.MkdirAll(filepath.Dir(mounted), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(mounted, []byte("video"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a := newAddon(config{UsenetEnabled: true, UsenetStateDir: stateDir, AltMountRoot: mountDir}, nil, cinemeta{})
+	u := a.usenet
+	id := "11111111-1111-4111-8111-111111111111"
+	tgt := target{Kind: "movie", IMDb: "tt0133093"}
+	oldChoice := &storedChoiceInfo{
+		Indexer: "OldIndexer", Release: "Release", Title: "Release", HealthKey: "old",
+	}
+	if err := writeJSONState(u.recordPath(id), &preparedStream{
+		URL: raw, At: time.Now(), Target: &tgt, Choice: oldChoice,
+	}, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	info := choiceInfo{
+		target: tgt, indexer: "NewIndexer", title: "Release", displayTitle: "Release",
+		evidence: "Danish subtitles", healthKey: "new", danishAudio: true,
+	}
+	if err := u.persistReadyChoice(id, raw, tgt, info); err != nil {
+		t.Fatal(err)
+	}
+	disk, err := os.ReadFile(u.recordPath(id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved preparedStream
+	if err := json.Unmarshal(disk, &saved); err != nil {
+		t.Fatal(err)
+	}
+	if saved.Choice == nil || saved.Choice.Indexer != "NewIndexer" || saved.Choice.HealthKey != "new" || !saved.Choice.DanishAudio || saved.Choice.Evidence != "Danish subtitles" {
+		t.Fatalf("durable choice after metadata refresh = %+v, want new metadata", saved.Choice)
+	}
+}
+
+func TestMarkUnhealthyChoicePreservesFallbackReservation(t *testing.T) {
+	a := newAddon(config{UsenetEnabled: true, UsenetStateDir: t.TempDir()}, nil, cinemeta{})
+	u := a.usenet
+	id := "11111111-1111-4111-8111-111111111111"
+	other := "22222222-2222-4222-8222-222222222222"
+	third := "33333333-3333-4333-8333-333333333333"
+	raw := "/nuvio/ready/file.mkv"
+	done := make(chan struct{})
+	close(done)
+	tgt := target{Kind: "movie", IMDb: "tt1234567"}
+	u.streams[id] = &preparedStream{
+		URL: raw, Target: &tgt, Choice: storeChoice(choiceInfo{target: tgt}),
+		FallbackAttempt: other, FallbackConsumed: true, done: done,
+	}
+	u.markUnhealthyChoice(id, raw, choiceInfo{target: tgt, title: "Example", indexer: "A"})
+
+	u.mu.Lock()
+	current := u.streams[id]
+	u.mu.Unlock()
+	if current == nil || current.FallbackAttempt != other || !current.FallbackConsumed {
+		t.Fatalf("record after unhealthy transition = %+v, want consumed fallback reservation %q", current, other)
+	}
+	rawRecord, err := os.ReadFile(u.recordPath(id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved preparedStream
+	if err := json.Unmarshal(rawRecord, &saved); err != nil {
+		t.Fatal(err)
+	}
+	if saved.FallbackAttempt != other || !saved.FallbackConsumed || saved.Error == "" || !saved.FallbackSafe {
+		t.Fatalf("durable record = %+v, want fallback-safe failure with consumed reservation", saved)
+	}
+	if reserved, existing := u.reserveFallback(context.Background(), id, third); reserved || existing != "" {
+		t.Fatalf("reserveFallback after unhealthy transition = (%v, %q), want refusal after consumed fallback", reserved, existing)
+	}
+}
+
+func TestReserveFallbackWaitsForPendingDurableWrite(t *testing.T) {
+	a := newAddon(config{UsenetEnabled: true, UsenetStateDir: t.TempDir()}, nil, cinemeta{})
+	u := a.usenet
+	id := "11111111-1111-4111-8111-111111111111"
+	other := "22222222-2222-4222-8222-222222222222"
+	third := "33333333-3333-4333-8333-333333333333"
+	done := make(chan struct{})
+	close(done)
+	wait := make(chan struct{})
+	u.streams[id] = &preparedStream{FallbackAttempt: other, FallbackSafe: true, done: done}
+	u.fallbackPending = map[string]chan struct{}{id: wait}
+
+	result := make(chan struct {
+		reserved bool
+		existing string
+	}, 1)
+	go func() {
+		reserved, existing := u.reserveFallback(context.Background(), id, third)
+		result <- struct {
+			reserved bool
+			existing string
+		}{reserved, existing}
+	}()
+	select {
+	case got := <-result:
+		t.Fatalf("reserveFallback returned before the durable write settled: %+v", got)
+	case <-time.After(40 * time.Millisecond):
+	}
+	u.mu.Lock()
+	delete(u.fallbackPending, id)
+	close(wait)
+	u.mu.Unlock()
+	select {
+	case got := <-result:
+		if got.reserved || got.existing != other {
+			t.Fatalf("reserveFallback after pending write = %+v, want existing %q", got, other)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("reserveFallback remained blocked after durable write settled")
+	}
+}
+
+func TestDropStalePreparedPreservesFallbackReservation(t *testing.T) {
+	a := newAddon(config{UsenetEnabled: true, UsenetStateDir: t.TempDir()}, nil, cinemeta{})
+	u := a.usenet
+	id := "11111111-1111-4111-8111-111111111111"
+	other := "22222222-2222-4222-8222-222222222222"
+	third := "33333333-3333-4333-8333-333333333333"
+	done := make(chan struct{})
+	close(done)
+	p := &preparedStream{
+		URL: "/nuvio/missing/movie.mkv", At: time.Now().Add(-time.Hour),
+		FallbackAttempt: other, FallbackConsumed: true, done: done,
+	}
+	u.mu.Lock()
+	u.streams[id] = p
+	u.mu.Unlock()
+	if err := u.dropStalePrepared(context.Background(), id); err != nil {
+		t.Fatal(err)
+	}
+	u.mu.Lock()
+	current := u.streams[id]
+	u.mu.Unlock()
+	if current == nil || current.Error == "" || current.FallbackAttempt != other || !current.FallbackConsumed || !current.SkipBlock {
+		t.Fatalf("record after stale eviction = %+v, want non-blocking failure preserving consumed fallback", current)
+	}
+	raw, err := os.ReadFile(u.recordPath(id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved preparedStream
+	if err := json.Unmarshal(raw, &saved); err != nil {
+		t.Fatal(err)
+	}
+	if saved.FallbackAttempt != other || !saved.FallbackConsumed || !saved.SkipBlock {
+		t.Fatalf("durable record after stale eviction = %+v, want preserved non-blocking reservation", saved)
+	}
+	if reserved, existing := u.reserveFallback(context.Background(), id, third); reserved || existing != "" {
+		t.Fatalf("reserveFallback after stale eviction = (%v, %q), want refusal", reserved, existing)
+	}
+}
+
+func TestDropStalePreparedDiskRecordDoesNotRetainMemory(t *testing.T) {
+	a := newAddon(config{UsenetEnabled: true, UsenetStateDir: t.TempDir()}, nil, cinemeta{})
+	u := a.usenet
+	id := "11111111-1111-4111-8111-111111111111"
+	other := "22222222-2222-4222-8222-222222222222"
+	if err := writeJSONState(u.recordPath(id), &preparedStream{
+		URL: "/nuvio/missing/movie.mkv", At: time.Now().Add(-time.Hour),
+		FallbackAttempt: other, FallbackConsumed: true,
+	}, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := u.dropStalePrepared(context.Background(), id); err != nil {
+		t.Fatal(err)
+	}
+	u.mu.Lock()
+	current := u.streams[id]
+	u.mu.Unlock()
+	if current != nil {
+		t.Fatalf("disk-loaded stale record remained cached: %+v", current)
+	}
+	raw, err := os.ReadFile(u.recordPath(id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved preparedStream
+	if err := json.Unmarshal(raw, &saved); err != nil {
+		t.Fatal(err)
+	}
+	if saved.Error == "" || saved.FallbackAttempt != other || !saved.FallbackConsumed || !saved.FallbackSafe || !saved.SkipBlock {
+		t.Fatalf("durable disk record after stale eviction = %+v, want safe non-blocking fallback failure", saved)
+	}
+}
+
+func TestBindReadyChoiceConsumesReservationOnUnchangedPath(t *testing.T) {
+	stateDir := t.TempDir()
+	mountDir := t.TempDir()
+	raw := "/nuvio/ready/movie.mkv"
+	mounted := filepath.Join(mountDir, "nuvio", "ready", "movie.mkv")
+	if err := os.MkdirAll(filepath.Dir(mounted), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(mounted, []byte("video"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a := newAddon(config{UsenetEnabled: true, UsenetStateDir: stateDir, AltMountRoot: mountDir}, nil, cinemeta{})
+	u := a.usenet
+	id := "11111111-1111-4111-8111-111111111111"
+	other := "22222222-2222-4222-8222-222222222222"
+	tgt := target{Kind: "movie", IMDb: "tt0133093"}
+	info := choiceInfo{target: tgt, title: "Release", indexer: "Indexer"}
+	done := make(chan struct{})
+	close(done)
+	u.mu.Lock()
+	u.streams[id] = &preparedStream{
+		URL: raw, At: time.Now(), Target: &tgt, Choice: storeChoice(info),
+		FallbackAttempt: other, done: done,
+	}
+	u.mu.Unlock()
+	if err := u.bindReadyChoice(id, raw, info); err != nil {
+		t.Fatal(err)
+	}
+	u.mu.Lock()
+	current := u.streams[id]
+	u.mu.Unlock()
+	if current == nil || !current.FallbackConsumed {
+		t.Fatalf("in-memory record after bind = %+v, want consumed reservation", current)
+	}
+	disk, err := os.ReadFile(u.recordPath(id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved preparedStream
+	if err := json.Unmarshal(disk, &saved); err != nil {
+		t.Fatal(err)
+	}
+	if !saved.FallbackConsumed {
+		t.Fatalf("durable record after bind = %+v, want consumed reservation", saved)
+	}
+}
+
+func TestEvictPreparedSiblingPreservesFallbackReservation(t *testing.T) {
+	stateDir := t.TempDir()
+	mountDir := t.TempDir()
+	raw := "/nuvio/ready/movie.mkv"
+	mounted := filepath.Join(mountDir, "nuvio", "ready", "movie.mkv")
+	if err := os.MkdirAll(filepath.Dir(mounted), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(mounted, []byte("video"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a := newAddon(config{UsenetEnabled: true, UsenetStateDir: stateDir, AltMountRoot: mountDir}, nil, cinemeta{})
+	u := a.usenet
+	keepID := "11111111-1111-4111-8111-111111111111"
+	siblingID := "22222222-2222-4222-8222-222222222222"
+	other := "33333333-3333-4333-8333-333333333333"
+	done := make(chan struct{})
+	close(done)
+	u.mu.Lock()
+	u.streams[keepID] = &preparedStream{URL: raw, At: time.Now(), done: done}
+	u.streams[siblingID] = &preparedStream{
+		URL: raw, At: time.Now(), FallbackAttempt: other, FallbackConsumed: true, done: done,
+	}
+	u.mu.Unlock()
+	u.evictPreparedByPathExcept(raw, keepID)
+	u.mu.Lock()
+	sibling := u.streams[siblingID]
+	u.mu.Unlock()
+	if sibling == nil || sibling.Error == "" || sibling.FallbackAttempt != other || !sibling.FallbackConsumed {
+		t.Fatalf("sibling after path eviction = %+v, want failure preserving reservation", sibling)
+	}
+	disk, err := os.ReadFile(u.recordPath(siblingID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved preparedStream
+	if err := json.Unmarshal(disk, &saved); err != nil {
+		t.Fatal(err)
+	}
+	if saved.FallbackAttempt != other || !saved.FallbackConsumed {
+		t.Fatalf("durable sibling after path eviction = %+v, want preserved reservation", saved)
+	}
+}
+
+func TestRecordBoundChoiceKeepsCommittedFallbackMetadata(t *testing.T) {
+	u := &usenetService{choices: map[string]choiceInfo{}}
+	id := "11111111-1111-4111-8111-111111111111"
+	info := choiceInfo{title: "Fallback", indexer: "B", healthKey: "fallback-key"}
+	err := u.recordBoundChoice(id, info, &committedWriteError{err: errors.New("dir sync")})
+	if err == nil {
+		t.Fatal("committed write error was not reported")
+	}
+	if got := u.choices[id]; got.title != info.title || got.indexer != info.indexer || got.healthKey != info.healthKey {
+		t.Fatalf("bound choice metadata = %+v, want committed fallback identity %+v", got, info)
+	}
+	otherID := "22222222-2222-4222-8222-222222222222"
+	if err := u.recordBoundChoice(otherID, info, errors.New("rename failed")); err == nil {
+		t.Fatal("uncommitted write error was not reported")
+	}
+	if _, exists := u.choices[otherID]; exists {
+		t.Fatal("uncommitted fallback write updated choice metadata")
+	}
+}
+
+func TestFallbackReservationCommittedErrorStaysUnconfirmed(t *testing.T) {
+	id := "11111111-1111-4111-8111-111111111111"
+	original := &preparedStream{URL: "/nuvio/ready/movie.mkv"}
+	next := &preparedStream{URL: original.URL, FallbackAttempt: "other"}
+	u := &usenetService{streams: map[string]*preparedStream{id: next}}
+	u.mu.Lock()
+	u.reconcileFallbackReservationWriteLocked(id, next, original, &committedWriteError{err: errors.New("dir sync")})
+	kept := u.streams[id]
+	unconfirmed := kept.FallbackUnconfirmed
+	u.mu.Unlock()
+	if kept != next || kept.FallbackAttempt != "other" || !unconfirmed {
+		t.Fatalf("committed reservation = %+v, want retained unconfirmed fallback identity", kept)
+	}
+	u.mu.Lock()
+	u.reconcileFallbackReservationWriteLocked(id, next, original, errors.New("rename failed"))
+	rolledBack := u.streams[id]
+	u.mu.Unlock()
+	if rolledBack != original || rolledBack.FallbackAttempt != "" {
+		t.Fatalf("uncommitted reservation = %+v, want original record", rolledBack)
+	}
+}
+
+func TestFallbackReservationRetryConfirmsDurableRecord(t *testing.T) {
+	dir := t.TempDir()
+	id := "11111111-1111-4111-8111-111111111111"
+	other := "22222222-2222-4222-8222-222222222222"
+	done := make(chan struct{})
+	close(done)
+	u := &usenetService{
+		a: &addon{cfg: config{UsenetStateDir: dir}},
+		streams: map[string]*preparedStream{id: {
+			URL: "/nuvio/ready/movie.mkv", FallbackAttempt: other,
+			FallbackUnconfirmed: true, done: done,
+		}},
+	}
+	reserved, existing := u.reserveFallback(context.Background(), id, "another")
+	if reserved || existing != other {
+		t.Fatalf("confirmed retry = reserved:%v existing:%q, want existing reservation without new retrieval", reserved, existing)
+	}
+	u.mu.Lock()
+	current := u.streams[id]
+	u.mu.Unlock()
+	if current == nil || current.FallbackAttempt != other || current.FallbackUnconfirmed {
+		t.Fatalf("confirmed memory record = %+v", current)
+	}
+	raw, err := os.ReadFile(u.recordPath(id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved preparedStream
+	if err := json.Unmarshal(raw, &saved); err != nil {
+		t.Fatal(err)
+	}
+	if saved.FallbackAttempt != other || saved.FallbackConsumed {
+		t.Fatalf("durable confirmed record = %+v", saved)
+	}
+}
+
+func TestConsumeFallbackRetriesFailedWrite(t *testing.T) {
+	dir := t.TempDir()
+	state := filepath.Join(dir, "state")
+	if err := os.WriteFile(state, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	id := "11111111-1111-4111-8111-111111111111"
+	other := "22222222-2222-4222-8222-222222222222"
+	done := make(chan struct{})
+	close(done)
+	u := &usenetService{
+		a:       &addon{cfg: config{UsenetStateDir: state}},
+		streams: map[string]*preparedStream{id: {FallbackAttempt: other, done: done}},
+	}
+	u.consumeFallback(id, other)
+	u.mu.Lock()
+	consumed := u.streams[id].FallbackConsumed
+	u.mu.Unlock()
+	if !consumed {
+		t.Fatal("in-memory record was not marked consumed before retry")
+	}
+	if err := os.Remove(state); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(state, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		raw, err := os.ReadFile(filepath.Join(state, id+".json"))
+		if err == nil {
+			var saved preparedStream
+			if json.Unmarshal(raw, &saved) == nil && saved.FallbackConsumed {
+				time.Sleep(10 * time.Millisecond)
+				break
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("failed fallback consumption was not retained for retry: err=%v raw=%q", err, raw)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func TestConsumeFallbackRetryWaitsForUnfinishedReplacement(t *testing.T) {
+	dir := t.TempDir()
+	state := filepath.Join(dir, "state")
+	if err := os.WriteFile(state, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	id := "11111111-1111-4111-8111-111111111111"
+	other := "22222222-2222-4222-8222-222222222222"
+	done := make(chan struct{})
+	close(done)
+	original := &preparedStream{URL: "/nuvio/ready/old.mkv", FallbackAttempt: other, done: done}
+	u := &usenetService{
+		a:       &addon{cfg: config{UsenetStateDir: state}},
+		streams: map[string]*preparedStream{id: original},
+	}
+	u.consumeFallback(id, other)
+	u.mu.Lock()
+	consumedRecord := u.streams[id]
+	u.mu.Unlock()
+	if err := os.Remove(state); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(state, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	placeholder := &preparedStream{URL: "/nuvio/ready/new.mkv", done: make(chan struct{})}
+	u.mu.Lock()
+	u.streams[id] = placeholder
+	u.mu.Unlock()
+	time.Sleep(250 * time.Millisecond)
+	if raw, err := os.ReadFile(filepath.Join(state, id+".json")); err == nil {
+		t.Fatalf("retry persisted unfinished replacement: %s", raw)
+	}
+	u.mu.Lock()
+	close(placeholder.done)
+	u.streams[id] = consumedRecord
+	u.mu.Unlock()
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		raw, err := os.ReadFile(filepath.Join(state, id+".json"))
+		if err == nil {
+			var saved preparedStream
+			if json.Unmarshal(raw, &saved) == nil {
+				if saved.URL == placeholder.URL {
+					t.Fatalf("rolled-back replacement reached disk: %+v", saved)
+				}
+				if saved.URL == original.URL && saved.FallbackConsumed {
+					time.Sleep(10 * time.Millisecond)
+					break
+				}
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("retried record was not written: err=%v raw=%s", err, raw)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func TestReserveFallbackWaitsForPendingReadyReplacement(t *testing.T) {
+	id := "11111111-1111-4111-8111-111111111111"
+	other := "22222222-2222-4222-8222-222222222222"
+	done := make(chan struct{})
+	placeholder := &preparedStream{URL: "/nuvio/ready/movie.mkv", FallbackAttempt: other, FallbackUnconfirmed: true, done: done}
+	u := &usenetService{
+		a:       &addon{cfg: config{UsenetStateDir: t.TempDir()}},
+		streams: map[string]*preparedStream{id: placeholder},
+	}
+	type result struct {
+		reserved bool
+		existing string
+	}
+	results := make(chan result, 1)
+	go func() {
+		reserved, existing := u.reserveFallback(context.Background(), id, "another")
+		results <- result{reserved, existing}
+	}()
+	select {
+	case got := <-results:
+		t.Fatalf("reservation did not wait for pending replacement: %+v", got)
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(done)
+	select {
+	case got := <-results:
+		if got.reserved || got.existing != other {
+			t.Fatalf("reservation after replacement = %+v, want existing fallback", got)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("reservation still waiting after replacement completed")
+	}
+}
+
+func TestConsumeFallbackWaitsForPendingReadyReplacement(t *testing.T) {
+	id := "11111111-1111-4111-8111-111111111111"
+	other := "22222222-2222-4222-8222-222222222222"
+	done := make(chan struct{})
+	placeholder := &preparedStream{URL: "/nuvio/ready/new.mkv", FallbackAttempt: other, done: done}
+	u := &usenetService{
+		a:       &addon{cfg: config{UsenetStateDir: t.TempDir()}},
+		streams: map[string]*preparedStream{id: placeholder},
+	}
+	finished := make(chan struct{})
+	go func() {
+		u.consumeFallback(id, other)
+		close(finished)
+	}()
+	time.Sleep(50 * time.Millisecond)
+	u.mu.Lock()
+	consumedEarly := u.streams[id].FallbackConsumed
+	u.mu.Unlock()
+	if consumedEarly {
+		t.Fatal("consumption modified unfinished ready replacement")
+	}
+	u.mu.Lock()
+	close(done)
+	u.mu.Unlock()
+	select {
+	case <-finished:
+	case <-time.After(time.Second):
+		t.Fatal("consumption did not resume after ready replacement completed")
+	}
+	u.mu.Lock()
+	current := u.streams[id]
+	u.mu.Unlock()
+	if current == nil || current.URL != placeholder.URL || !current.FallbackConsumed {
+		t.Fatalf("consumed replacement = %+v", current)
+	}
+	raw, err := os.ReadFile(u.recordPath(id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved preparedStream
+	if err := json.Unmarshal(raw, &saved); err != nil {
+		t.Fatal(err)
+	}
+	if saved.URL != placeholder.URL || !saved.FallbackConsumed {
+		t.Fatalf("saved consumed replacement = %+v", saved)
 	}
 }

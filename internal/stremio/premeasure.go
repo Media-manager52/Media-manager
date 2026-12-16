@@ -490,6 +490,7 @@ func (u *usenetService) onMount(t target, entry streamEntry, evict bool) bool {
 	if ok && evict {
 		u.mu.Lock()
 		if u.preparedTitles[normalizeReleaseTitle(entry.release.Title)] == raw {
+			u.forgetPreparedSizeLocked(raw)
 			delete(u.preparedTitles, normalizeReleaseTitle(entry.release.Title))
 		}
 		u.mu.Unlock()

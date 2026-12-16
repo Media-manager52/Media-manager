@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -403,6 +404,37 @@ func (server *Server) PlaybackShield() PlaybackShieldStatus {
 	return server.tracker.shieldStatus()
 }
 
+// PersistQueues reports the durable-write queues' depth and cumulative drop
+// and failure counters for the owner health view.
+func (server *Server) PersistQueues() []PersistQueueStats {
+	if server == nil {
+		return []PersistQueueStats{}
+	}
+	out := make([]PersistQueueStats, 0, 4)
+	if server.tracker != nil {
+		waitCtx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+		if server.tracker.lockContext(waitCtx) {
+			playback := server.tracker.writer
+			sharing := server.tracker.sharing.writer
+			server.tracker.mu.Unlock()
+			if playback != nil {
+				out = append(out, playback.snapshot())
+			}
+			if sharing != nil {
+				out = append(out, sharing.snapshot())
+			}
+		}
+		cancel()
+	}
+	for _, profile := range server.profiles {
+		if profile != nil && profile.usenet != nil && profile.usenet.healthWriter != nil {
+			out = append(out, profile.usenet.healthWriter.snapshot())
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
+}
+
 // TerminatePlayback immediately aborts active transfers for sessionID and
 // prevents immediate client reconnects for a brief cooldown.
 func (server *Server) TerminatePlayback(sessionID string) (bool, int) {
@@ -509,12 +541,13 @@ func (server *Server) SetSharedLinksEnabled(enabled bool) error {
 }
 
 // ClearSharedPlaybackHistory removes finished playback entries recorded on a
-// shared profile link and returns how many rows were removed.
-func (server *Server) ClearSharedPlaybackHistory() int {
+// shared profile link and reports how many rows were removed once durable
+// deletion succeeds.
+func (server *Server) ClearSharedPlaybackHistory(ctx context.Context) (int, error) {
 	if server == nil || server.tracker == nil {
-		return 0
+		return 0, nil
 	}
-	return server.tracker.clearSharedHistory()
+	return server.tracker.clearSharedHistory(ctx)
 }
 
 func NewServer(ctx context.Context, options Options) (*Server, error) {
@@ -586,6 +619,7 @@ func NewServer(ctx context.Context, options Options) (*Server, error) {
 		Addr:              configs[0].ListenAddr,
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
 		IdleTimeout:       2 * time.Minute,
 	}, profiles: profiles, ctx: ctx, secrets: options.Secrets, Links: links, tracker: tracker, viewers: viewers, bases: bases,
 		bans: options.ReleaseBanBackend, failures: options.ReleaseFailureBackend, support: options.SupportBackend}

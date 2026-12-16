@@ -139,60 +139,157 @@ const stalePreparedAge = 2 * time.Minute
 // dropStalePrepared forgets a finished preparation whose file AltMount has
 // since removed, so pressing the same card again prepares the release again
 // instead of answering with the vanished file for up to 24 hours.
-func (u *usenetService) dropStalePrepared(id string) {
-	u.mu.Lock()
-	p := u.streams[id]
-	u.mu.Unlock()
-	fromDisk := p == nil
-	if fromDisk {
-		raw, err := os.ReadFile(u.recordPath(id))
-		if err != nil {
-			return
+func (u *usenetService) dropStalePrepared(ctx context.Context, id string) error {
+	for attempt := 0; ; attempt++ {
+		if attempt >= maxRecordReadAttempts {
+			return &prepareFailure{message: "Klargøringen kunne ikke kontrolleres. Prøv igen.", skipBlock: true}
 		}
-		var saved preparedStream
-		if json.Unmarshal(raw, &saved) != nil {
-			return
+		if attempt > 0 {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
 		}
-		p = &saved
-	} else {
-		select {
-		case <-p.done:
-		default:
-			return
+		u.mu.Lock()
+		p := u.streams[id]
+		_, removing := u.recordRemoving[id]
+		fallbackPending := u.fallbackPending[id] != nil
+		if removing || fallbackPending {
+			u.mu.Unlock()
+			return nil
 		}
-	}
-	if p.URL == "" || p.Error != "" {
-		return
-	}
-	quarantined := false
-	if prepared, ok := preparedPath(p.URL); ok && u.isBlocked(fileHealthKey(prepared)) {
-		quarantined = true
-	}
-	if !quarantined && (time.Since(p.At) < stalePreparedAge || u.validPrepared(p.URL)) {
-		return
-	}
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	// Another request may have re-prepared it meanwhile (often to the same
-	// path): only drop exactly the record that was checked.
-	if fromDisk {
-		if u.streams[id] != nil {
-			return
+		fromDisk := p == nil
+		var read recordReadToken
+		if fromDisk {
+			read = u.beginRecordReadLocked(id)
 		}
-		raw, err := os.ReadFile(u.recordPath(id))
-		var again preparedStream
-		if err != nil || json.Unmarshal(raw, &again) != nil || again.URL != p.URL || !again.At.Equal(p.At) {
-			return
+		u.mu.Unlock()
+		releaseRead := func() {
+			if !fromDisk {
+				return
+			}
+			u.mu.Lock()
+			u.finishRecordReadLocked(id, read)
+			u.mu.Unlock()
 		}
-	} else if u.streams[id] != p {
-		return
+		if fromDisk {
+			raw, err := os.ReadFile(u.recordPath(id))
+			if err != nil {
+				releaseRead()
+				return nil
+			}
+			var saved preparedStream
+			if json.Unmarshal(raw, &saved) != nil {
+				releaseRead()
+				return nil
+			}
+			p = &saved
+		} else {
+			select {
+			case <-p.done:
+			default:
+				return nil
+			}
+		}
+		if p.URL == "" || p.Error != "" {
+			releaseRead()
+			return nil
+		}
+		quarantined := false
+		if prepared, ok := preparedPath(p.URL); ok && u.isBlocked(fileHealthKey(prepared)) {
+			quarantined = true
+		}
+		if !quarantined && (time.Since(p.At) < stalePreparedAge || u.validPrepared(p.URL)) {
+			releaseRead()
+			return nil
+		}
+		u.mu.Lock()
+		readCurrent := true
+		if fromDisk {
+			readCurrent = u.finishRecordReadLocked(id, read)
+		}
+		if _, busy := u.recordRemoving[id]; busy || u.fallbackPending[id] != nil {
+			u.mu.Unlock()
+			return nil
+		}
+		// Another request may have re-prepared it meanwhile (often to the same
+		// path): only drop exactly the record that was checked. A write to the
+		// same id invalidates the read generation; unrelated writes do not.
+		if fromDisk {
+			if u.streams[id] != nil {
+				u.mu.Unlock()
+				return nil
+			}
+			if !readCurrent {
+				u.mu.Unlock()
+				continue
+			}
+		} else if u.streams[id] != p {
+			u.mu.Unlock()
+			return nil
+		}
+		if p.FallbackAttempt != "" {
+			// The one-shot fallback reservation must outlive the stale URL.
+			// Turn the record into a definitive failure instead of deleting it,
+			// otherwise a later preparation could walk to another provider.
+			next := &preparedStream{
+				Error:            errDeadRelease.Error(),
+				At:               time.Now(),
+				Target:           p.Target,
+				Choice:           p.Choice,
+				FallbackAttempt:  p.FallbackAttempt,
+				FallbackConsumed: p.FallbackConsumed,
+				FallbackSafe:     true,
+				SkipBlock:        true,
+				done:             make(chan struct{}),
+			}
+			close(next.done)
+			u.trimFinishedLocked(1024)
+			u.streams[id] = next
+			if title := releaseTitleFromURL(p.URL); title != "" {
+				u.evictPreparedLocked(title)
+			}
+			pending := u.queueRecordLocked(id, next)
+			u.mu.Unlock()
+			writeErr := u.writeRecord(pending)
+			if writeErr != nil && !replacementCommitted(writeErr) {
+				u.mu.Lock()
+				if u.streams[id] == next {
+					if fromDisk {
+						delete(u.streams, id)
+					} else {
+						u.streams[id] = p
+					}
+				}
+				u.mu.Unlock()
+				return &prepareFailure{message: "Kunne ikke gemme klargøringen. Prøv igen.", skipBlock: true}
+			}
+			if fromDisk {
+				u.mu.Lock()
+				if u.streams[id] == next {
+					delete(u.streams, id)
+				}
+				u.mu.Unlock()
+			}
+			if writeErr != nil {
+				return &prepareFailure{message: "Kunne ikke gemme klargøringen. Prøv igen.", skipBlock: true}
+			}
+			logf("prepared file for %s is gone from the mount; preserving fallback reservation", id)
+			return nil
+		}
+		ch, ok := u.beginRecordRemovalLocked(id)
+		if !ok {
+			u.mu.Unlock()
+			return nil
+		}
+		delete(u.streams, id)
+		if title := releaseTitleFromURL(p.URL); title != "" {
+			u.evictPreparedLocked(title)
+		}
+		u.mu.Unlock()
+		u.finishRecordRemoval(id, ch)
+		logf("prepared file for %s is gone from the mount; preparing it again", id)
+		return nil
 	}
-	delete(u.streams, id)
-	_ = os.Remove(u.recordPath(id))
-	if title := releaseTitleFromURL(p.URL); title != "" {
-		delete(u.preparedTitles, normalizeReleaseTitle(title))
-	}
-	logf("prepared file for %s is gone from the mount; preparing it again", id)
 }
 
 // trimFinishedLocked keeps fewer than limit preparations in memory by
@@ -204,6 +301,9 @@ func (u *usenetService) trimFinishedLocked(limit int) {
 	for len(u.streams) >= limit {
 		oldest, at := "", time.Time{}
 		for id, p := range u.streams {
+			if u.fallbackPending[id] != nil || p.FallbackUnconfirmed {
+				continue
+			}
 			select {
 			case <-p.done:
 				if oldest == "" || p.At.Before(at) {

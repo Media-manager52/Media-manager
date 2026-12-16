@@ -1,6 +1,8 @@
 package stremio
 
 import (
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"sort"
@@ -190,12 +192,18 @@ func (tracker *playbackTracker) recordHistoryLocked(finished PlaybackSession) {
 	}
 }
 
+// ErrPlaybackHistoryWriteUnconfirmed reports that a snapshot write failed or
+// committed without a confirmed directory sync, while an asynchronous retry
+// can still make the deletion durable later.
+var ErrPlaybackHistoryWriteUnconfirmed = errors.New("playback history deletion is pending")
+
 // historyWrite is a finished-history snapshot captured under tracker.mu. The
 // caller writes it after unlocking so JSON encoding and disk I/O never run
 // while the playback lock is held.
 type historyWrite struct {
 	version uint64
 	history []PlaybackSession
+	loadErr error
 }
 
 // queueHistoryLocked prunes finished history and returns a snapshot for the
@@ -215,6 +223,11 @@ func (tracker *playbackTracker) queueHistoryLocked(now time.Time) historyWrite {
 		}
 	}
 	tracker.history = keep
+	if tracker.loadErr != nil {
+		// Keep the tracker dirty so recovered history is merged and persisted
+		// later, while still bounding the retained in-memory sessions.
+		return historyWrite{loadErr: tracker.loadErr}
+	}
 	if tracker.backend != nil {
 		tracker.dirty = false
 		if pruned {
@@ -232,19 +245,114 @@ func (tracker *playbackTracker) queueHistoryLocked(now time.Time) historyWrite {
 }
 
 // writeHistory saves a snapshot outside tracker.mu. Ordered versions make
-// sure an older snapshot can never overwrite a newer one.
-func (tracker *playbackTracker) writeHistory(write historyWrite) {
+// sure an older snapshot can never overwrite a newer one. A failed snapshot is
+// scheduled for retry and its error is returned to callers that confirm a
+// destructive operation.
+func (tracker *playbackTracker) writeHistory(write historyWrite) error {
+	return tracker.writeHistoryWith(write, tracker.historyWriter.write)
+}
+
+func (tracker *playbackTracker) writeHistoryConfirmed(write historyWrite) error {
+	return tracker.writeHistoryWith(write, tracker.historyWriter.writeConfirmed)
+}
+
+// startHistoryWriteLocked launches the single in-flight snapshot writer and
+// promotes the newest pending snapshot once it finishes. Caller must hold
+// historyWriteMu.
+func (tracker *playbackTracker) startHistoryWriteLocked(write historyWrite) {
+	tracker.historyWriteActive = true
+	tracker.historyWriteActiveVersion = write.version
+	go func() {
+		err := tracker.writeHistoryConfirmed(write)
+		tracker.historyWriteMu.Lock()
+		tracker.historyWriteActive = false
+		tracker.historyWriteActiveVersion = 0
+		tracker.historyWriteResultVersion = write.version
+		tracker.historyWriteResultErr = err
+		var next *historyWrite
+		if pending := tracker.historyWritePending; pending != nil && pending.version > write.version {
+			copy := *pending
+			next = &copy
+		}
+		tracker.historyWritePending = nil
+		if next != nil {
+			tracker.startHistoryWriteLocked(*next)
+		}
+		if tracker.historyWriteChange != nil {
+			close(tracker.historyWriteChange)
+			tracker.historyWriteChange = make(chan struct{})
+		}
+		tracker.historyWriteMu.Unlock()
+	}()
+}
+
+func (tracker *playbackTracker) writeHistoryConfirmedContext(ctx context.Context, write historyWrite) error {
 	if write.version == 0 {
-		return
+		return tracker.writeHistoryConfirmed(write)
 	}
-	_ = tracker.historyWriter.write(write.version, func() error {
+	// The snapshot belongs to a mutation already accepted in memory. Register
+	// it before looking at ctx so a canceled confirmation wait can never lose
+	// the write; cancellation only bounds how long the caller waits for it.
+	tracker.historyWriteMu.Lock()
+	if tracker.historyWriteResultVersion >= write.version {
+		err := tracker.historyWriteResultErr
+		tracker.historyWriteMu.Unlock()
+		return err
+	}
+	if !tracker.historyWriteActive {
+		tracker.startHistoryWriteLocked(write)
+	} else if write.version > tracker.historyWriteActiveVersion &&
+		(tracker.historyWritePending == nil || write.version > tracker.historyWritePending.version) {
+		copy := write
+		tracker.historyWritePending = &copy
+	}
+	if tracker.historyWriteChange == nil {
+		tracker.historyWriteChange = make(chan struct{})
+	}
+	change := tracker.historyWriteChange
+	tracker.historyWriteMu.Unlock()
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		select {
+		case <-change:
+			tracker.historyWriteMu.Lock()
+			if tracker.historyWriteResultVersion >= write.version {
+				err := tracker.historyWriteResultErr
+				tracker.historyWriteMu.Unlock()
+				return err
+			}
+			if tracker.historyWriteChange == nil {
+				tracker.historyWriteChange = make(chan struct{})
+			}
+			change = tracker.historyWriteChange
+			tracker.historyWriteMu.Unlock()
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+}
+
+func (tracker *playbackTracker) writeHistoryWith(write historyWrite, writeFn func(uint64, func() error) error) error {
+	if write.version == 0 || write.loadErr != nil {
+		return write.loadErr
+	}
+	save := func() error {
 		if err := os.MkdirAll(filepath.Dir(tracker.path), 0o755); err != nil {
 			return err
 		}
 		return writeJSONState(tracker.path, struct {
 			Sessions []PlaybackSession `json:"sessions"`
 		}{write.history}, 0o600)
-	})
+	}
+	err := writeFn(write.version, save)
+	if err != nil {
+		logf("playback-history snapshot failed: %v", err)
+		tracker.historyRetrier.schedule(write.version, func() error { return tracker.historyWriter.write(write.version, save) })
+		return errors.Join(err, ErrPlaybackHistoryWriteUnconfirmed)
+	}
+	return nil
 }
 
 // expireLocked moves sessions nobody read for playbackEndAfter (or
@@ -319,8 +427,10 @@ func (tracker *playbackTracker) renameViewer(viewerID, oldName, newName string) 
 			tracker.writer.enqueue(playbackPersistOp{viewerID: viewerID, renameOld: oldName, renameNew: newName})
 		} else {
 			tracker.dirty = true
-			write = tracker.queueHistoryLocked(now)
 		}
+	}
+	if tracker.backend == nil {
+		write = tracker.queueHistoryLocked(now)
 	}
 	tracker.mu.Unlock()
 	tracker.writeHistory(write)
@@ -328,36 +438,120 @@ func (tracker *playbackTracker) renameViewer(viewerID, oldName, newName string) 
 }
 
 // clearSharedHistory deletes finished history entries recorded on a shared
-// profile link (Viewer == "") and returns the number of removed entries.
-func (tracker *playbackTracker) clearSharedHistory() int {
+// profile link (Viewer == "") and reports whether the durable deletion also
+// succeeded. The backend clear is always queued, even when no row remains in
+// memory, so a retry after a failed database delete cannot become a false
+// success.
+func (tracker *playbackTracker) clearSharedHistory(ctx context.Context) (int, error) {
 	if tracker == nil {
-		return 0
+		return 0, nil
+	}
+	gate, ok := tracker.lockClearGate(ctx)
+	if !ok {
+		return 0, ctx.Err()
+	}
+	handedOff := false
+	defer func() {
+		if !handedOff {
+			<-gate
+		}
+	}()
+	if err := tracker.loadHistoryForClear(ctx); err != nil {
+		return 0, err
 	}
 	now := tracker.now()
-	tracker.mu.Lock()
-	tracker.loadLocked()
+	if !tracker.lockContext(ctx) {
+		return 0, ctx.Err()
+	}
 	kept := make([]PlaybackSession, 0, len(tracker.history))
+	cleared := make([]PlaybackSession, 0, 1)
 	removed := 0
 	var write historyWrite
 	for _, session := range tracker.history {
 		if session.Viewer == "" {
 			removed++
+			cleared = append(cleared, session)
 			continue
 		}
 		kept = append(kept, session)
 	}
-	if removed > 0 {
-		tracker.history = kept
-		if tracker.backend != nil {
-			tracker.writer.enqueue(playbackPersistOp{clearShr: true})
-		} else {
-			tracker.dirty = true
-			write = tracker.queueHistoryLocked(now)
+	backend := tracker.backend
+	var clearDone <-chan error
+	var clearErr error
+	var clearResult chan error
+	durableRemoved := 0
+	if backend == nil {
+		if removed > 0 {
+			tracker.history = kept
+		}
+		// Always snapshot after a clear, even when no row remains in memory:
+		// this lets a retry persist the cleared state after an earlier failed
+		// snapshot without requiring yet another row to be removed.
+		tracker.dirty = true
+		write = tracker.queueHistoryLocked(now)
+	} else {
+		// Queue the deletion while holding the tracker lock so a session that
+		// finishes afterwards can only queue its upsert behind this wipe. Only
+		// hide the in-memory rows once the durable operation is accepted.
+		clearDone, clearErr = tracker.writer.enqueueResult(playbackPersistOp{clearShr: true, clearRemoved: &durableRemoved})
+		if clearErr == nil && removed > 0 {
+			tracker.history = kept
 		}
 	}
 	tracker.mu.Unlock()
-	tracker.writeHistory(write)
-	return removed
+	if backend == nil {
+		return removed, tracker.writeHistoryConfirmedContext(ctx, write)
+	}
+	if clearErr != nil {
+		return 0, clearErr
+	}
+	clearResult = make(chan error, 1)
+	handedOff = true
+	go func() {
+		err := <-clearDone
+		if err != nil {
+			tracker.restoreSharedHistory(cleared)
+		}
+		clearResult <- err
+		<-gate
+	}()
+	select {
+	case err := <-clearResult:
+		if err != nil {
+			return removed, err
+		}
+		return durableRemoved, nil
+	case <-ctx.Done():
+		return removed, ctx.Err()
+	}
+}
+
+// restoreSharedHistory puts rows back after a backend clear failed without
+// overwriting sessions that finished while the clear was being attempted.
+func (tracker *playbackTracker) restoreSharedHistory(cleared []PlaybackSession) {
+	if len(cleared) == 0 {
+		return
+	}
+	tracker.mu.Lock()
+	defer tracker.mu.Unlock()
+	for _, session := range cleared {
+		exists := false
+		for _, existing := range tracker.history {
+			if session.RecordID != "" && existing.RecordID == session.RecordID ||
+				session.RecordID == "" && existing.RecordID == "" && existing.ID == session.ID && existing.StartedAt.Equal(session.StartedAt) {
+				exists = true
+				break
+			}
+		}
+		if !exists {
+			tracker.history = append(tracker.history, session)
+		}
+	}
+	sort.SliceStable(tracker.history, func(i, j int) bool {
+		return sessionEnd(tracker.history[i]).After(sessionEnd(tracker.history[j]))
+	})
+	tracker.dirty = true
+	tracker.queueHistoryLocked(tracker.now())
 }
 
 // Flush writes any active or recently finished sessions meeting the minimum

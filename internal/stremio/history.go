@@ -159,12 +159,16 @@ func (u *usenetService) writeWatchHistory(version uint64, snapshot watchHistory)
 	if version == 0 {
 		return
 	}
-	_ = u.historyFileWriter.write(version, func() error {
+	save := func() error {
 		if err := os.MkdirAll(u.a.cfg.UsenetStateDir, 0700); err != nil {
 			return err
 		}
 		return writeJSONState(u.historyPath(), snapshot, 0o600)
-	})
+	}
+	if err := u.historyFileWriter.write(version, save); err != nil {
+		logf("watch-history snapshot failed: %v", err)
+		u.historyRetrier.schedule(version, func() error { return u.historyFileWriter.write(version, save) })
+	}
 }
 
 func (u *usenetService) recordPlayback(info choiceInfo) {

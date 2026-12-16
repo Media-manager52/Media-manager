@@ -181,6 +181,23 @@ func TestStreamingPlaybackAndReleaseHealthStores(t *testing.T) {
 	if err != nil || len(mainHealth) != 1 || mainHealth[0].Status != "dead" {
 		t.Fatalf("mainHealth = %+v, %v", mainHealth, err)
 	}
+	// A transient failure or a later successful probe must not downgrade an
+	// unexpired dead decision; dead stays authoritative for its full TTL.
+	for _, status := range []string{"blocked", "probed"} {
+		if err := store.UpsertStreamReleaseHealth(ctx, ReleaseHealthRecord{
+			Profile:    "main",
+			HealthKey:  "idx|dead-release|100|grp",
+			Status:     status,
+			RecordedAt: now.Add(time.Minute),
+			ExpiresAt:  now.Add(time.Hour),
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mainHealth, err = store.LoadStreamReleaseHealth(ctx, "main", now)
+	if err != nil || len(mainHealth) != 1 || mainHealth[0].Status != "dead" {
+		t.Fatalf("mainHealth after downgrade attempts = %+v, %v", mainHealth, err)
+	}
 	kidsHealth, err := store.LoadStreamReleaseHealth(ctx, "kids", now)
 	if err != nil || len(kidsHealth) != 1 || kidsHealth[0].Status != "blocked" {
 		t.Fatalf("kidsHealth = %+v, %v", kidsHealth, err)

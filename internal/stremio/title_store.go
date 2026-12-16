@@ -132,7 +132,7 @@ func (a *addon) saveTitlePages(path string) {
 	if err = os.MkdirAll(filepath.Dir(path), 0700); err == nil {
 		err = writeFileAtomic(path, raw, 0600)
 	}
-	if err != nil {
+	if err != nil && !replacementCommitted(err) {
 		logf("could not save title metadata cache")
 	}
 }

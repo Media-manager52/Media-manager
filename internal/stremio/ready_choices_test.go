@@ -2,6 +2,7 @@ package stremio
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -98,5 +99,85 @@ func TestReusedReleaseChoiceSurvivesRestartWithoutPreparingAgain(t *testing.T) {
 	a = newAddon(cfg, nil, cinemeta{})
 	if got, err := a.usenet.prepare(context.Background(), choiceID); err != nil || got != prepared {
 		t.Fatalf("reused choice lost its durable path: %q %v", got, err)
+	}
+}
+
+func TestReadyChoiceCommittedReplacementKeepsMemoryAligned(t *testing.T) {
+	u := &usenetService{streams: map[string]*preparedStream{}}
+	id := "11111111-1111-4111-8111-111111111111"
+	old := &preparedStream{URL: "/nuvio/old.mkv"}
+	replacement := &preparedStream{URL: "/nuvio/new.mkv"}
+	u.mu.Lock()
+	u.streams[id] = replacement
+	failed := u.reconcileReadyChoiceWriteLocked(id, replacement, old, true, true, &committedWriteError{err: errors.New("dir sync")})
+	if failed || u.streams[id] != replacement || replacement.Error != "" {
+		u.mu.Unlock()
+		t.Fatalf("committed failure reconciliation = failed:%v stream:%+v error:%q, want replacement kept without error", failed, u.streams[id], replacement.Error)
+	}
+	again := &preparedStream{URL: "/nuvio/again.mkv"}
+	u.streams[id] = again
+	failed = u.reconcileReadyChoiceWriteLocked(id, again, old, true, true, errors.New("rename failed"))
+	if !failed || u.streams[id] != old || again.Error == "" {
+		u.mu.Unlock()
+		t.Fatalf("uncommitted failure reconciliation = failed:%v stream:%+v error:%q, want old record restored", failed, u.streams[id], again.Error)
+	}
+	u.mu.Unlock()
+}
+
+func TestPruneRevalidatesReplacedRecordUnderOrderedWriter(t *testing.T) {
+	dir := t.TempDir()
+	a := newAddon(config{UsenetEnabled: true, UsenetStateDir: dir, AddonToken: testToken}, nil, cinemeta{})
+	u := a.usenet
+	id := "11111111-1111-4111-8111-111111111111"
+	old := time.Now().Add(-30 * time.Hour)
+	path := u.recordPath(id)
+	if err := writeJSONState(path, &preparedStream{URL: "/nuvio/old.mkv", At: old}, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(path, old, old); err != nil {
+		t.Fatal(err)
+	}
+	u.recordFileWriter.io.Lock()
+	done := make(chan struct{})
+	go func() {
+		u.pruneExpiredStateRecords()
+		close(done)
+	}()
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		u.mu.Lock()
+		_, marked := u.recordRemoving[id]
+		u.mu.Unlock()
+		if marked {
+			break
+		}
+		if time.Now().After(deadline) {
+			u.recordFileWriter.io.Unlock()
+			t.Fatal("prune did not acquire the record removal marker")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if err := writeJSONState(path, &preparedStream{URL: "/nuvio/fresh.mkv", At: time.Now()}, 0o600); err != nil {
+		u.recordFileWriter.io.Unlock()
+		t.Fatal(err)
+	}
+	u.recordFileWriter.io.Unlock()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("prune did not finish")
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("fresh replacement was removed by prune: %v", err)
+	}
+	if !strings.Contains(string(raw), "/nuvio/fresh.mkv") {
+		t.Fatalf("record after prune = %s, want fresh replacement kept", raw)
+	}
+	u.mu.Lock()
+	_, marked := u.recordRemoving[id]
+	u.mu.Unlock()
+	if marked {
+		t.Fatal("prune left the removal marker behind")
 	}
 }

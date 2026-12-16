@@ -7,12 +7,16 @@
 package webui
 
 import (
+	"compress/gzip"
+	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // ContentSecurityPolicy must match contentSecurityPolicy in web/server.mjs.
@@ -63,7 +67,7 @@ func New(root string, api http.Handler) http.Handler {
 			return
 		}
 		name := strings.TrimPrefix(path.Clean("/"+request.URL.Path), "/")
-		file, size, ok := openFile(files, name)
+		file, size, modTime, ok := openFile(files, name)
 		isAsset := ok && strings.HasPrefix(name, "assets/")
 		if !ok {
 			// Unknown file-like paths are a real 404; everything else is a client route.
@@ -74,7 +78,7 @@ func New(root string, api http.Handler) http.Handler {
 				return
 			}
 			name = "index.html"
-			if file, size, ok = openFile(files, name); !ok {
+			if file, size, modTime, ok = openFile(files, name); !ok {
 				http.Error(writer, "UI build missing", http.StatusServiceUnavailable)
 				return
 			}
@@ -84,20 +88,86 @@ func New(root string, api http.Handler) http.Handler {
 		if !known {
 			contentType = "application/octet-stream"
 		}
-		header.Set("Content-Type", contentType)
-		header.Set("Content-Length", strconv.FormatInt(size, 10))
+		etag := fmt.Sprintf(`W/"%x-%x"`, size, modTime.UnixNano())
+		compressible := size >= 1024 && compressibleType(contentType)
+		if compressible {
+			header.Add("Vary", "Accept-Encoding")
+		}
+		header.Set("ETag", etag)
 		// Hashed assets never change; the HTML must always be revalidated.
 		if isAsset {
 			header.Set("Cache-Control", "public, max-age=31536000, immutable")
 		} else {
 			header.Set("Cache-Control", "no-cache")
 		}
+		if etagMatches(request.Header.Get("If-None-Match"), etag) {
+			writer.WriteHeader(http.StatusNotModified)
+			return
+		}
+		gzipEncoding := compressible && acceptsGzip(request.Header.Get("Accept-Encoding"))
+		header.Set("Content-Type", contentType)
+		if gzipEncoding {
+			header.Set("Content-Encoding", "gzip")
+		} else {
+			header.Set("Content-Length", strconv.FormatInt(size, 10))
+		}
 		writer.WriteHeader(http.StatusOK)
 		if request.Method == http.MethodHead {
 			return
 		}
+		if gzipEncoding {
+			encoded := gzip.NewWriter(writer)
+			_, _ = io.Copy(encoded, file)
+			_ = encoded.Close()
+			return
+		}
 		_, _ = file.WriteTo(writer)
 	})
+}
+
+func compressibleType(contentType string) bool {
+	for _, prefix := range []string{"text/", "application/json", "image/svg+xml"} {
+		if strings.HasPrefix(contentType, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+func acceptsGzip(header string) bool {
+	for _, part := range strings.Split(header, ",") {
+		encoding, params, _ := strings.Cut(strings.TrimSpace(part), ";")
+		if !strings.EqualFold(strings.TrimSpace(encoding), "gzip") {
+			continue
+		}
+		for _, param := range strings.Split(params, ";") {
+			name, value, ok := strings.Cut(strings.TrimSpace(param), "=")
+			if !ok || !strings.EqualFold(strings.TrimSpace(name), "q") {
+				continue
+			}
+			quality, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
+			return err == nil && quality > 0
+		}
+		return true
+	}
+	return false
+}
+
+func etagMatches(header, etag string) bool {
+	header = strings.TrimSpace(header)
+	if header == "" {
+		return false
+	}
+	if header == "*" {
+		return true
+	}
+	want := strings.TrimPrefix(etag, "W/")
+	for _, candidate := range strings.Split(header, ",") {
+		if strings.TrimPrefix(strings.TrimSpace(candidate), "W/") == want {
+			return true
+		}
+	}
+	return false
 }
 
 func isAPIPath(urlPath string) bool {
@@ -111,18 +181,18 @@ func isAPIPath(urlPath string) bool {
 
 // openFile opens a regular file inside root; os.Root refuses paths that
 // leave it, including through symlinks.
-func openFile(root *os.Root, name string) (*os.File, int64, bool) {
+func openFile(root *os.Root, name string) (*os.File, int64, time.Time, bool) {
 	if name == "" || name == "." {
-		return nil, 0, false
+		return nil, 0, time.Time{}, false
 	}
 	file, err := root.Open(name)
 	if err != nil {
-		return nil, 0, false
+		return nil, 0, time.Time{}, false
 	}
 	info, err := file.Stat()
 	if err != nil || !info.Mode().IsRegular() {
 		file.Close()
-		return nil, 0, false
+		return nil, 0, time.Time{}, false
 	}
-	return file, info.Size(), true
+	return file, info.Size(), info.ModTime(), true
 }

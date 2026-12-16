@@ -64,6 +64,7 @@ type boxingCache struct {
 	days        map[string]boxingDay // by UTC date, as TheSportsDB files them
 	daysVersion uint64
 	dayWriter   orderedFileWriter
+	dayRetrier  snapshotRetrier
 	start       sync.Once
 	path        string
 	gate        *sportsDBGate
@@ -198,12 +199,16 @@ func (c *boxingCache) writeDays(version uint64, days map[string]boxingDay) {
 		return
 	}
 	path := c.path
-	_ = c.dayWriter.write(version, func() error {
+	save := func() error {
 		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 			return err
 		}
 		return writeJSONState(path, days, 0o600)
-	})
+	}
+	if err := c.dayWriter.write(version, save); err != nil {
+		logf("boxing snapshot failed: %v", err)
+		c.dayRetrier.schedule(version, func() error { return c.dayWriter.write(version, save) })
+	}
 }
 
 // pendingLocked is the newest day still to fetch, or "".

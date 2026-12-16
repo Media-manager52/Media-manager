@@ -100,26 +100,45 @@ func (u *usenetService) preparedSize(title string) int64 {
 	if size, ok := u.preparedSizes[prepared]; ok {
 		return size
 	}
-	if !u.sizing[prepared] {
-		u.sizing[prepared] = true
-		go u.measurePrepared(prepared)
+	if _, busy := u.sizing[prepared]; !busy {
+		u.sizeToken++
+		token := u.sizeToken
+		u.sizing[prepared] = token
+		go u.measurePrepared(prepared, token)
 	}
 	return 0
 }
 
-func (u *usenetService) measurePrepared(prepared string) {
-	defer func() {
-		u.mu.Lock()
-		delete(u.sizing, prepared)
-		u.mu.Unlock()
-	}()
+func (u *usenetService) measurePrepared(prepared string, token uint64) {
+	defer u.finishPreparedMeasurement(prepared, token)
 	full, err := containedPath(u.a.cfg.AltMountRoot, strings.TrimPrefix(prepared, "/"))
 	if err != nil {
 		return
 	}
 	if info, err := os.Stat(full); err == nil && info.Mode().IsRegular() {
-		u.notePreparedSize(prepared, info.Size())
+		u.storePreparedMeasurement(prepared, token, info.Size())
 	}
+}
+
+func (u *usenetService) finishPreparedMeasurement(prepared string, token uint64) {
+	u.mu.Lock()
+	if u.sizing[prepared] == token {
+		delete(u.sizing, prepared)
+	}
+	u.mu.Unlock()
+}
+
+func (u *usenetService) storePreparedMeasurement(prepared string, token uint64, size int64) bool {
+	if size <= 0 {
+		return false
+	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.sizing[prepared] != token {
+		return false
+	}
+	u.preparedSizes[prepared] = size
+	return true
 }
 
 func (u *usenetService) isPrepared(title string) bool {

@@ -3,6 +3,8 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -14,24 +16,27 @@ import (
 )
 
 type fakeStremioControl struct {
-	sharedEnabled  bool
-	sharedCleared  int
-	dolbyVision    string
-	device         string
-	language       string
-	maxStreams     int
-	terminatedID   string
-	lintReport     stremio.CatalogLintReport
-	preview        stremio.CatalogRowPreview
-	previewFound   bool
-	sharingAlerts  []stremio.ViewerSharingAlert
-	retryInput     stremio.PremeasureRetryInput
-	retryResult    stremio.PremeasureRetryResult
-	retryErr       error
-	tonightResult  stremio.PremeasureTonightResult
-	tonightErr     error
-	readiness      []stremio.StreamingReadiness
-	readinessCalls int
+	sharedClearErr   error
+	sharedClearBlock bool
+	sharedEnabled    bool
+	sharedCleared    int
+	dolbyVision      string
+	device           string
+	language         string
+	maxStreams       int
+	terminatedID     string
+	lintReport       stremio.CatalogLintReport
+	preview          stremio.CatalogRowPreview
+	previewFound     bool
+	sharingAlerts    []stremio.ViewerSharingAlert
+	retryInput       stremio.PremeasureRetryInput
+	retryResult      stremio.PremeasureRetryResult
+	retryErr         error
+	tonightResult    stremio.PremeasureTonightResult
+	tonightErr       error
+	readiness        []stremio.StreamingReadiness
+	readinessCalls   int
+	persistQueues    []stremio.PersistQueueStats
 }
 
 func (f *fakeStremioControl) Playback(liveOnly bool) ([]stremio.PlaybackSession, []stremio.PlaybackSession) {
@@ -45,6 +50,9 @@ func (f *fakeStremioControl) SharingAlerts() []stremio.ViewerSharingAlert { retu
 func (f *fakeStremioControl) PlaybackShield() stremio.PlaybackShieldStatus {
 	return stremio.PlaybackShieldStatus{Enabled: true, Active: true, LiveStreams: 1}
 }
+func (f *fakeStremioControl) PersistQueues() []stremio.PersistQueueStats {
+	return f.persistQueues
+}
 func (f *fakeStremioControl) TerminatePlayback(sessionID string) (bool, int) {
 	if sessionID != "watching" {
 		return false, 0
@@ -52,7 +60,13 @@ func (f *fakeStremioControl) TerminatePlayback(sessionID string) (bool, int) {
 	f.terminatedID = sessionID
 	return true, 2
 }
-func (f *fakeStremioControl) ClearSharedPlaybackHistory() int    { return f.sharedCleared }
+func (f *fakeStremioControl) ClearSharedPlaybackHistory(ctx context.Context) (int, error) {
+	if f.sharedClearBlock {
+		<-ctx.Done()
+		return 0, ctx.Err()
+	}
+	return f.sharedCleared, f.sharedClearErr
+}
 func (f *fakeStremioControl) Viewers() []stremio.ViewerLink      { return nil }
 func (f *fakeStremioControl) SharedLinksEnabled() bool           { return f.sharedEnabled }
 func (f *fakeStremioControl) SetSharedLinksEnabled(v bool) error { f.sharedEnabled = v; return nil }
@@ -257,6 +271,27 @@ func TestStremioSharedSettingsAndHistoryCleanupRoutes(t *testing.T) {
 		t.Fatalf("PATCH response = %+v err=%v", settingsEnv, err)
 	}
 
+	ctrl.sharedClearErr = errors.New("database unavailable")
+	rec = call(http.MethodDelete, "/api/v1/system/playback/shared-history", "")
+	if rec.Code != http.StatusInternalServerError || !strings.Contains(rec.Body.String(), "history_not_cleared") {
+		t.Fatalf("DELETE shared-history failure: status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	ctrl.sharedClearErr = fmt.Errorf("snapshot pending: %w", stremio.ErrPlaybackHistoryWriteUnconfirmed)
+	rec = call(http.MethodDelete, "/api/v1/system/playback/shared-history", "")
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "history_clear_unconfirmed") {
+		t.Fatalf("DELETE shared-history unconfirmed: status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	ctrl.sharedClearErr = nil
+	oldTimeout := sharedHistoryClearConfirmTimeout
+	sharedHistoryClearConfirmTimeout = 20 * time.Millisecond
+	t.Cleanup(func() { sharedHistoryClearConfirmTimeout = oldTimeout })
+	ctrl.sharedClearErr = nil
+	ctrl.sharedClearBlock = true
+	rec = call(http.MethodDelete, "/api/v1/system/playback/shared-history", "")
+	if rec.Code != http.StatusGatewayTimeout || !strings.Contains(rec.Body.String(), "history_clear_unconfirmed") {
+		t.Fatalf("DELETE unconfirmed shared-history: status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	ctrl.sharedClearBlock = false
 	rec = call(http.MethodDelete, "/api/v1/system/playback/shared-history", "")
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"removed":7`) {
 		t.Fatalf("DELETE shared-history: status=%d body=%s", rec.Code, rec.Body.String())

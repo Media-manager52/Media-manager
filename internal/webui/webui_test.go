@@ -1,6 +1,8 @@
 package webui
 
 import (
+	"compress/gzip"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -10,13 +12,15 @@ import (
 	"testing"
 )
 
+var largeAsset = strings.Repeat("console.log('compressible');", 200)
+
 func site(t *testing.T) http.Handler {
 	t.Helper()
 	root := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(root, "assets"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for name, body := range map[string]string{"index.html": "<html>app</html>", "assets/app-1.js": "js", "icon.png": "png"} {
+	for name, body := range map[string]string{"index.html": "<html>app</html>", "assets/app-1.js": "js", "assets/big-1.js": largeAsset, "icon.png": "png"} {
 		if err := os.WriteFile(filepath.Join(root, name), []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -91,5 +95,61 @@ func TestPolicyMatchesTheNodeServer(t *testing.T) {
 	}
 	if got := strings.Join(parts, "; "); got != ContentSecurityPolicy {
 		t.Fatalf("web/server.mjs policy\n%s\ndiffers from\n%s", got, ContentSecurityPolicy)
+	}
+}
+
+func TestETagAndCompressionNegotiation(t *testing.T) {
+	handler := site(t)
+	identity := get(handler, http.MethodGet, "/assets/big-1.js")
+	if identity.Code != http.StatusOK || identity.Body.String() != largeAsset || identity.Header().Get("Content-Encoding") != "" {
+		t.Fatalf("identity asset = %d len=%d headers=%v", identity.Code, identity.Body.Len(), identity.Header())
+	}
+	etag := identity.Header().Get("ETag")
+	if etag == "" || !strings.Contains(identity.Header().Get("Vary"), "Accept-Encoding") {
+		t.Fatalf("asset cache headers = %v", identity.Header())
+	}
+
+	request := httptest.NewRequest(http.MethodGet, "/assets/big-1.js", nil)
+	request.Header.Set("If-None-Match", etag)
+	notModified := httptest.NewRecorder()
+	handler.ServeHTTP(notModified, request)
+	if notModified.Code != http.StatusNotModified || notModified.Body.Len() != 0 || notModified.Header().Get("ETag") != etag {
+		t.Fatalf("conditional GET = %d body=%d headers=%v", notModified.Code, notModified.Body.Len(), notModified.Header())
+	}
+
+	request = httptest.NewRequest(http.MethodGet, "/assets/big-1.js", nil)
+	request.Header.Set("Accept-Encoding", "gzip")
+	compressed := httptest.NewRecorder()
+	handler.ServeHTTP(compressed, request)
+	if compressed.Code != http.StatusOK || compressed.Header().Get("Content-Encoding") != "gzip" || compressed.Header().Get("Content-Length") != "" {
+		t.Fatalf("gzip asset = %d headers=%v", compressed.Code, compressed.Header())
+	}
+	reader, err := gzip.NewReader(compressed.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoded, err := io.ReadAll(reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = reader.Close()
+	if string(decoded) != largeAsset {
+		t.Fatalf("gzip decoded length = %d, want %d", len(decoded), len(largeAsset))
+	}
+
+	request = httptest.NewRequest(http.MethodGet, "/assets/big-1.js", nil)
+	request.Header.Set("Accept-Encoding", "gzip;q=0")
+	refused := httptest.NewRecorder()
+	handler.ServeHTTP(refused, request)
+	if refused.Code != http.StatusOK || refused.Header().Get("Content-Encoding") != "" || refused.Body.Len() != len(largeAsset) {
+		t.Fatalf("gzip q=0 response = %d headers=%v len=%d", refused.Code, refused.Header(), refused.Body.Len())
+	}
+
+	request = httptest.NewRequest(http.MethodHead, "/assets/big-1.js", nil)
+	request.Header.Set("Accept-Encoding", "gzip")
+	head := httptest.NewRecorder()
+	handler.ServeHTTP(head, request)
+	if head.Code != http.StatusOK || head.Body.Len() != 0 || head.Header().Get("Content-Encoding") != "gzip" {
+		t.Fatalf("gzip HEAD = %d body=%d headers=%v", head.Code, head.Body.Len(), head.Header())
 	}
 }

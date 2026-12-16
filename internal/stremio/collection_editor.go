@@ -131,7 +131,10 @@ func (s *Server) SetTileArt(ctx context.Context, profile, tile, kind string, pic
 		return err
 	}
 	if err := writeFileAtomic(filepath.Join(a.artDir(), name), picture, 0o644); err != nil {
-		return err
+		if !replacementCommitted(err) {
+			return err
+		}
+		logf("collections: own %s saved for %s but %v", kind, tile, err)
 	}
 	a.forgetCollections()
 	logf("collections: own %s saved for %s", kind, tile)
@@ -171,7 +174,10 @@ func (s *Server) SetTileHero(ctx context.Context, profile, tile, hero string) er
 		return err
 	}
 	if err := writeFileAtomic(filepath.Join(a.artDir(), "art.json"), raw, 0o644); err != nil {
-		return err
+		if !replacementCommitted(err) {
+			return err
+		}
+		logf("collections: hero for %s saved but %v", tile, err)
 	}
 	a.forgetCollections()
 	return nil

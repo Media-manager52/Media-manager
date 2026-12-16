@@ -58,8 +58,9 @@ type StremioControl interface {
 	Playback(liveOnly bool) (live, history []stremio.PlaybackSession)
 	SharingAlerts() []stremio.ViewerSharingAlert
 	PlaybackShield() stremio.PlaybackShieldStatus
+	PersistQueues() []stremio.PersistQueueStats
 	TerminatePlayback(sessionID string) (found bool, cancelled int)
-	ClearSharedPlaybackHistory() int
+	ClearSharedPlaybackHistory(context.Context) (int, error)
 	Viewers() []stremio.ViewerLink
 	AddViewer(name, profile string, expiresAt *time.Time) (stremio.ViewerLink, error)
 	Readiness() []stremio.StreamingReadiness
@@ -352,11 +353,30 @@ type sharedHistoryCleared struct {
 	Removed int `json:"removed"`
 }
 
-func (server *Server) clearSharedPlaybackHistory(writer http.ResponseWriter, _ *http.Request) {
+// sharedHistoryClearConfirmTimeout stays below the API server's 60-second
+// WriteTimeout so an owner receives an explicit failure response even while a
+// database outage is still being retried in the persistence queue.
+var sharedHistoryClearConfirmTimeout = 45 * time.Second
+
+func (server *Server) clearSharedPlaybackHistory(writer http.ResponseWriter, request *http.Request) {
 	if !server.requireStremio(writer) {
 		return
 	}
-	removed := server.stremio.ClearSharedPlaybackHistory()
+	ctx, cancel := context.WithTimeout(request.Context(), sharedHistoryClearConfirmTimeout)
+	defer cancel()
+	removed, err := server.stremio.ClearSharedPlaybackHistory(ctx)
+	if err != nil {
+		if errors.Is(err, context.DeadlineExceeded) {
+			writeError(writer, http.StatusGatewayTimeout, "history_clear_unconfirmed", "the shared playback history deletion could not be confirmed before the deadline")
+			return
+		}
+		if errors.Is(err, stremio.ErrPlaybackHistoryWriteUnconfirmed) {
+			writeError(writer, http.StatusServiceUnavailable, "history_clear_unconfirmed", "the shared playback history deletion is pending retry")
+			return
+		}
+		writeError(writer, http.StatusInternalServerError, "history_not_cleared", "the shared playback history could not be cleared")
+		return
+	}
 	writeJSON(writer, http.StatusOK, dataEnvelope{Data: sharedHistoryCleared{Removed: removed}})
 }
 
