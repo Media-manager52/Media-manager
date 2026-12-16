@@ -1,0 +1,1 @@
+- Test: the "prepare tonight" Playback Shield test now waits for the background pre-measure run to finish before its temporary directories are removed (fixes the flaky stremio test failure on main).

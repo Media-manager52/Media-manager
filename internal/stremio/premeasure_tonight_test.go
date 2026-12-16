@@ -55,6 +55,20 @@ func waitForTonight(t *testing.T, done func() bool) {
 	t.Fatal("timed out waiting for tonight premeasure")
 }
 
+// waitForTonightIdle waits until the queued tonight premeasure run has
+// released its gate, so the background goroutine is done writing state files
+// before the test's temporary directories are removed.
+func waitForTonightIdle(t *testing.T, a *addon) {
+	t.Helper()
+	waitForTonight(t, func() bool {
+		if a.premeasureGate.TryLock() {
+			a.premeasureGate.Unlock()
+			return true
+		}
+		return false
+	})
+}
+
 func TestPremeasureTonightQueuesOnlyTonightWatchlistEpisodes(t *testing.T) {
 	now := time.Date(2026, 12, 16, 18, 0, 0, 0, copenhagen)
 	m := &premeasureMM{
@@ -93,6 +107,7 @@ func TestPremeasureTonightQueuesOnlyTonightWatchlistEpisodes(t *testing.T) {
 			t.Fatalf("searched %v, want only tt0000001:2:5 (tonight's watchlist episode)", searches)
 		}
 	}
+	waitForTonightIdle(t, a)
 }
 
 func TestPremeasureTonightRespectsExploreBudget(t *testing.T) {
@@ -125,6 +140,7 @@ func TestPremeasureTonightRespectsExploreBudget(t *testing.T) {
 	if len(m.snapshotPrepares()) != 1 || a.usenet.exploreLeft.Load() != 0 {
 		t.Fatalf("prepares = %v budget = %d, want one explored upload within the budget", m.snapshotPrepares(), a.usenet.exploreLeft.Load())
 	}
+	waitForTonightIdle(t, a)
 }
 
 func TestPremeasureTonightIsANoOpWhilePlaybackShieldIsActive(t *testing.T) {
@@ -155,6 +171,7 @@ func TestPremeasureTonightIsANoOpWhilePlaybackShieldIsActive(t *testing.T) {
 		t.Fatalf("after shield result = %+v err=%v", result, err)
 	}
 	waitForTonight(t, func() bool { return len(m.snapshotPrepares()) == 1 })
+	waitForTonightIdle(t, a)
 }
 
 func TestPremeasureTonightRateLimitAndAlreadyReady(t *testing.T) {
@@ -198,6 +215,7 @@ func TestPremeasureTonightRateLimitAndAlreadyReady(t *testing.T) {
 	if len(m.snapshotSearch()) != searches || len(m.snapshotPrepares()) != prepares {
 		t.Fatalf("already-ready call did work: searches=%v prepares=%v", m.snapshotSearch(), m.snapshotPrepares())
 	}
+	waitForTonightIdle(t, a)
 }
 
 func TestPremeasureTonightRefusesWhileNightlyRunIsBusy(t *testing.T) {
