@@ -1,13 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Ban, CheckCircle2, MessageSquareWarning, Undo2 } from "lucide-react"
 import { useState } from "react"
+import { useSearchParams } from "react-router"
 
-import { banRelease, loadReleaseBans, loadSupportTickets, resolveSupportTicket, unbanRelease, undoSupportAction, type APISupportTicket } from "@/api/client"
+import { banRelease, loadReleaseBans, loadSupportTickets, resolveSupportTicket, unbanRelease, undoSupportAction, type APISupportCategory, type APISupportTicket } from "@/api/client"
 import { useToast } from "@/components/toast"
-import { Badge, Button, Card, cx, Dialog, Empty, ErrorBox, ListSkeleton, PageHeader, Segmented } from "@/components/ui"
+import { Badge, Button, Card, cx, Dialog, Empty, ErrorBox, ListSkeleton, PageHeader, SearchField, Segmented } from "@/components/ui"
 import { formatDateTime, formatRelative } from "@/format"
 import { errorMessage, supportActionStatusLabel, supportActionStatusTone } from "@/i18n"
-import { supportActionUndoable, supportAdvice, supportCategoryLabels, supportFacts } from "@/lib/support"
+import { filterSupportTickets, isSupportCategory, supportActionUndoable, supportAdvice, supportCategoriesIn, supportCategoryLabels, supportFacts } from "@/lib/support"
 
 type Filter = "open" | "resolved" | ""
 
@@ -165,6 +166,10 @@ function TicketCard({ ticket }: { ticket: APISupportTicket }) {
 
 export function SupportPage() {
   const [filter, setFilter] = useState<Filter>("open")
+  const [params, setParams] = useSearchParams()
+  const query = params.get("q") ?? ""
+  const rawType = params.get("type") ?? ""
+  const category: APISupportCategory | "" = isSupportCategory(rawType) ? rawType : ""
   const tickets = useQuery({ queryKey: ["support", filter], queryFn: ({ signal }) => loadSupportTickets(filter, signal), refetchInterval: 60_000 })
   const allTickets = useQuery({ queryKey: ["support", "all"], queryFn: ({ signal }) => loadSupportTickets("", signal), refetchInterval: 60_000 })
   const counts = {
@@ -172,30 +177,64 @@ export function SupportPage() {
     resolved: (allTickets.data ?? []).filter((ticket) => ticket.status === "resolved").length,
     all: (allTickets.data ?? []).length,
   }
+  const list = tickets.data ?? []
+  const visible = filterSupportTickets(list, { query, category })
+  const presentCategories = supportCategoriesIn(allTickets.data ?? list)
+  const typeOptions = category && !presentCategories.includes(category) ? [category, ...presentCategories] : presentCategories
+  const updateParam = (key: string, value: string) => {
+    const next = new URLSearchParams(params)
+    if (value) next.set(key, value)
+    else next.delete(key)
+    setParams(next, { replace: true })
+  }
+  const clearFilters = () => {
+    const next = new URLSearchParams(params)
+    next.delete("q")
+    next.delete("type")
+    setParams(next, { replace: true })
+  }
+  const hasFilters = query.trim().length > 0 || category !== ""
   return (
     <div className="space-y-6">
       <PageHeader eyebrow="Fra seerne" title="Fejlrapporter" description="Problemer, som folk har sendt fra deres egen side (Min side). Hver rapport har detaljerne fra afspilningen med." />
-      <Segmented
-        label="Vis"
-        value={filter}
-        onChange={setFilter}
-        options={[
-          { value: "open", label: "Åbne", count: counts.open },
-          { value: "resolved", label: "Løste", count: counts.resolved },
-          { value: "", label: "Alle", count: counts.all },
-        ]}
-      />
+      <div className="flex flex-wrap items-center gap-3">
+        <Segmented
+          label="Vis"
+          value={filter}
+          onChange={setFilter}
+          options={[
+            { value: "open", label: "Åbne", count: counts.open },
+            { value: "resolved", label: "Løste", count: counts.resolved },
+            { value: "", label: "Alle", count: counts.all },
+          ]}
+        />
+        <SearchField value={query} onChange={(value) => updateParam("q", value)} placeholder="Søg i tekst og navn" label="Søg i rapporter" />
+        <label className="flex items-center gap-2 text-sm text-text-2">
+          Type
+          <select aria-label="Type" value={category} onChange={(event) => updateParam("type", event.target.value)} className="h-10 max-w-56 rounded-lg border border-line bg-surface px-2 text-text">
+            <option value="">Alle</option>
+            {typeOptions.map((value) => <option key={value} value={value}>{supportCategoryLabels[value]}</option>)}
+          </select>
+        </label>
+      </div>
+      {tickets.data ? <p className="text-sm text-text-2" aria-live="polite">{visible.length} af {list.length} rapporter</p> : null}
       {tickets.error ? <ErrorBox error={tickets.error} retry={() => tickets.refetch()} /> : null}
       {tickets.isPending ? <Card><ListSkeleton rows={3} /></Card> : null}
-      {tickets.data && tickets.data.length === 0 ? (
+      {tickets.data && visible.length === 0 ? (
         <Card>
-          <Empty title={filter === "open" ? "Ingen åbne rapporter" : "Ingen rapporter"} icon={<MessageSquareWarning className="size-8" />}>
-            Når nogen trykker "Rapportér et problem" ud for en titel på deres egen side, kommer det her.
-          </Empty>
+          {list.length === 0 && !hasFilters ? (
+            <Empty title={filter === "open" ? "Ingen åbne rapporter" : "Ingen rapporter"} icon={<MessageSquareWarning className="size-8" />}>
+              Når nogen trykker "Rapportér et problem" ud for en titel på deres egen side, kommer det her.
+            </Empty>
+          ) : (
+            <Empty title="Ingen rapporter matcher" icon={<MessageSquareWarning className="size-8" />}>
+              <div className="mt-3"><Button onClick={clearFilters}>Nulstil</Button></div>
+            </Empty>
+          )}
         </Card>
       ) : null}
       <div className="grid items-start gap-4 xl:grid-cols-2 xl:gap-[18px]">
-        {(tickets.data ?? []).map((ticket) => <TicketCard key={ticket.id} ticket={ticket} />)}
+        {visible.map((ticket) => <TicketCard key={ticket.id} ticket={ticket} />)}
       </div>
       <ReleaseBans />
     </div>

@@ -217,3 +217,42 @@ test("Fejlrapporter counts each filter and shows the matching reports", async ({
   await expect(page.getByRole("article").filter({ hasText: "Testserien" })).toBeVisible()
   await expect(page.getByRole("article").filter({ hasText: "Frost" })).toHaveCount(0)
 })
+
+test("Fejlrapporter searches and filters by type, and keeps both across a reload", async ({ page }) => {
+  await mockApi(page, {
+    supportTickets: [
+      { ...openReport, id: "s1", title: "Frost", viewer: "Søren", category: "danish_audio", message: "Året er galt" },
+      { ...openReport, id: "s2", title: "Testserien", viewer: "Liv", category: "wrong_language", message: "Kun engelsk tale" },
+      { ...openReport, id: "s3", title: "Testfilmen", viewer: "Mette", category: "danish_audio", message: "Ingen dansk tale" },
+    ],
+  })
+  await page.goto("/fejlrapporter")
+  await expect(page.getByText("3 af 3 rapporter")).toBeVisible()
+  await expect(page.getByLabel("Type").locator("option")).toHaveText(["Alle", "Mangler dansk tale", "Forkert sprog"])
+
+  await page.getByLabel("Søg i rapporter").fill("søren")
+  await expect(page.getByText("1 af 3 rapporter")).toBeVisible()
+  await page.getByLabel("Type").selectOption({ label: "Forkert sprog" })
+  await expect(page.getByText("Ingen rapporter matcher")).toBeVisible()
+
+  await page.getByLabel("Søg i rapporter").fill("ÅRET")
+  await page.getByLabel("Type").selectOption({ label: "Mangler dansk tale" })
+  await expect(page.getByText("1 af 3 rapporter")).toBeVisible()
+  await expect(page.getByRole("article")).toHaveCount(1)
+  await expect(page.getByRole("article")).toContainText("Frost")
+
+  await page.reload()
+  await expect(page.getByLabel("Søg i rapporter")).toHaveValue("ÅRET")
+  await expect(page.getByLabel("Type")).toHaveValue("danish_audio")
+  await expect(page.getByText("1 af 3 rapporter")).toBeVisible()
+  await expect(page.getByRole("article")).toHaveCount(1)
+  await expect(page.getByRole("article")).toContainText("Frost")
+
+  await page.getByLabel("Søg i rapporter").fill("findes ikke")
+  await expect(page.getByText("Ingen rapporter matcher")).toBeVisible()
+  await page.getByRole("button", { name: "Nulstil" }).click()
+  await expect(page.getByLabel("Søg i rapporter")).toHaveValue("")
+  await expect(page.getByLabel("Type")).toHaveValue("")
+  await expect(page.getByText("3 af 3 rapporter")).toBeVisible()
+  await expect(page.getByRole("article")).toHaveCount(3)
+})

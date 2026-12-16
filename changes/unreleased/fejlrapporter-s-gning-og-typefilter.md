@@ -1,0 +1,1 @@
+- Fejlrapporter: søgning og typefilter

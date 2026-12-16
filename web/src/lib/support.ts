@@ -49,3 +49,33 @@ export function supportFacts(ticket: APISupportTicket): Array<[string, string]> 
   if (str(t.failure_code)) facts.push(["Fejlkode", str(t.failure_code)])
   return facts
 }
+
+/** Whether a URL value names one of the report categories. */
+export function isSupportCategory(value: string): value is APISupportCategory {
+  return Object.prototype.hasOwnProperty.call(supportCategoryLabels, value)
+}
+
+/** The report categories that actually occur, in the same order every time. */
+export function supportCategoriesIn(tickets: Array<Pick<APISupportTicket, "category">>): APISupportCategory[] {
+  const present = new Set(tickets.map((ticket) => ticket.category))
+  return (Object.keys(supportCategoryLabels) as APISupportCategory[]).filter((category) => present.has(category))
+}
+
+/** Case-insensitive search text that keeps Danish letters intact. */
+function supportSearchText(value: string): string {
+  return value.normalize("NFC").toLocaleLowerCase("da-DK")
+}
+
+/** Filters reports by the report text or the person's name, and by category. */
+export function filterSupportTickets<T extends Pick<APISupportTicket, "message" | "viewer" | "category">>(
+  tickets: T[],
+  filters: { query?: string; category?: APISupportCategory | "" },
+): T[] {
+  const needle = supportSearchText((filters.query ?? "").trim())
+  const category = filters.category ?? ""
+  return tickets.filter((ticket) => {
+    if (category && ticket.category !== category) return false
+    if (!needle) return true
+    return supportSearchText(ticket.message ?? "").includes(needle) || supportSearchText(ticket.viewer ?? "").includes(needle)
+  })
+}
