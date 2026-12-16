@@ -299,7 +299,7 @@ export function PillNav({ label, items }: { label: string; items: Array<{ to: st
           end={entry.end}
           to={entry.to}
           className={({ isActive }) => cx(
-            "relative inline-flex min-h-10 shrink-0 items-center whitespace-nowrap pb-3 text-[13.5px] transition-colors",
+            "relative inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center whitespace-nowrap pb-3 text-[13.5px] transition-colors",
             isActive
               ? "font-semibold text-text after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:rounded-[2px] after:bg-text"
               : "font-medium text-text-2 hover:text-text",
