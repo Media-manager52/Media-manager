@@ -184,6 +184,73 @@ func TestManifestContractReadyForYouRowPerProfile(t *testing.T) {
 	}
 }
 
+func TestManifestContractContinueWatchingRowOnlyWithHistory(t *testing.T) {
+	kids := newTeenKidsAddon(t)
+	kids.cfg.AddonToken = kidsTestToken
+	owner := newAddon(config{
+		AddonToken: testToken, PublicBaseURL: "https://owner.example.test", AltMountRoot: t.TempDir(),
+		UsenetEnabled: true, UsenetStateDir: t.TempDir(),
+	}, nil, cinemeta{})
+	mainTracker := newHistoryTracker()
+	kidsTracker := newHistoryTracker()
+	owner.playback = mainTracker
+	kids.playback = kidsTracker
+	handler, err := newProfileHandler(nil, nil, owner, kids)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+
+	// A profile without playback history must not list the row at all.
+	fresh, _ := fetchManifest(t, server.URL+"/"+testToken+"/manifest.json")
+	if contractCatalogIDs(t, fresh)[continueWatchingCatalogID] {
+		t.Fatalf("fresh main profile listed %q", continueWatchingCatalogID)
+	}
+	freshKids, _ := fetchManifest(t, server.URL+"/"+kidsTestToken+"/manifest.json")
+	if contractCatalogIDs(t, freshKids)[continueWatchingCatalogID] {
+		t.Fatalf("fresh kids profile listed %q", continueWatchingCatalogID)
+	}
+
+	now := time.Now().UTC()
+	mainTracker.mu.Lock()
+	mainTracker.history = []PlaybackSession{
+		continueSession("movie", "tt0133093", "The Matrix", "main", 500, 1000, now),
+	}
+	mainTracker.mu.Unlock()
+	kidsTracker.mu.Lock()
+	kidsTracker.history = []PlaybackSession{
+		continueSession("movie", "tt0000001", "Rasmus Klump", "kids", 500, 1000, now),
+	}
+	kidsTracker.mu.Unlock()
+
+	for _, tc := range []struct{ name, token, wantID string }{
+		{"main", testToken, "tt0133093"},
+		{"kids", kidsTestToken, "tt0000001"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			manifest, _ := fetchManifest(t, server.URL+"/"+tc.token+"/manifest.json")
+			validateManifestContract(t, manifest)
+			if !contractCatalogIDs(t, manifest)[continueWatchingCatalogID] {
+				t.Fatalf("%s manifest missing %q", tc.name, continueWatchingCatalogID)
+			}
+			_, body := get(t, server.URL+"/"+tc.token+"/catalog/movie/"+continueWatchingCatalogID+".json")
+			var payload struct {
+				Metas []struct {
+					ID   string `json:"id"`
+					Name string `json:"name"`
+				} `json:"metas"`
+			}
+			if err := json.Unmarshal([]byte(body), &payload); err != nil {
+				t.Fatalf("%s catalog is not JSON: %v\n%s", tc.name, err, body)
+			}
+			if len(payload.Metas) != 1 || payload.Metas[0].ID != tc.wantID {
+				t.Fatalf("%s Fortsæt catalog = %+v, want only %s", tc.name, payload.Metas, tc.wantID)
+			}
+		})
+	}
+}
+
 func TestManifestContractRefusesExpiredGuestPassAndUnknownTokens(t *testing.T) {
 	viewers := newViewerStore(filepath.Join(t.TempDir(), "viewers.json"))
 	past := time.Now().Add(-time.Hour)

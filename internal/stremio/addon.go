@@ -343,6 +343,7 @@ func (a *addon) manifest(w http.ResponseWriter, r *http.Request) {
 	catalogs = append(a.familyPopularManifestRows(), catalogs...)
 	catalogs = append(a.watchlistManifestRows(r.Context()), catalogs...)
 	catalogs = append(catalogs, a.readyForYouManifestRows(r.Context())...)
+	catalogs = append(catalogs, a.continueWatchingManifestRows(r.Context())...)
 	catalogs = append(catalogs, a.episodeManifestRows()...)
 	catalogs = append(catalogs, a.liveManifestRows(r.Context())...)
 	catalogs = append(catalogs, a.tmdbSearchManifestRows()...)
@@ -435,6 +436,9 @@ func (a *addon) catalog(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if a.readyForYouCatalog(w, r, kind, catalogID, extraRaw) {
+		return
+	}
+	if a.continueWatchingCatalog(w, r, kind, catalogID, extraRaw) {
 		return
 	}
 	if a.snapshotCatalogServed(catalogID) {
