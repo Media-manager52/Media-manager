@@ -114,10 +114,11 @@ func (a *addon) completeStreams(ctx context.Context, t target, cacheKey string, 
 	}
 	hadReady := anyStartsAtOnce(streams)
 	a.orderProfileStreams(streams)
-	orderForDevice(streams, viewerFrom(ctx).Device, a.cfg.KidsMode)
+	viewer := viewerFrom(ctx)
+	orderForPreferences(streams, nil, nil, viewer.Device, viewer.Language, a.cfg.KidsMode)
 	if a.cfg.ReadyFirst && a.usenet != nil {
 		streams = a.tvChoices(streams)
-	} else if viewerFrom(ctx).Device != "" && a.usenet != nil {
+	} else if (viewer.Device != "" || viewer.Language != "") && a.usenet != nil {
 		streams = labelChoices(streams)
 	}
 	if err != nil {

@@ -4101,6 +4101,9 @@
           "expires_in_hours": {
             "type": "integer"
           },
+          "language": {
+            "type": "string"
+          },
           "max_concurrent_streams": {
             "type": "integer"
           },
@@ -4835,6 +4838,9 @@
           },
           "expires_at": {
             "format": "date-time",
+            "type": "string"
+          },
+          "language": {
             "type": "string"
           },
           "manifest_url": {
@@ -11009,7 +11015,7 @@
         "x-mm-effect": "write"
       },
       "patch": {
-        "description": "name renames the person; earlier playback moves to the new name (409 viewer_exists for a name already in use). device is 4k, hd, mobile or empty (automatic). It changes stream order and keeps the existing profile and URL. dolby_vision is yes, no or empty (not known): with no, stream cards of measured Dolby Vision profile 5 files (no HDR10 fallback) are left out when the list has others; with yes they are neither marked nor moved. max_concurrent_streams limits simultaneous active watches (0 = unlimited, 1-20). At least one field is required.\n\nChanges Media Manager state or queues local work. Audited.",
+        "description": "name renames the person; earlier playback moves to the new name (409 viewer_exists for a name already in use). device is 4k, hd, mobile or empty (automatic). It changes stream order and keeps the existing profile and URL. dolby_vision is yes, no or empty (not known): with no, stream cards of measured Dolby Vision profile 5 files (no HDR10 fallback) are left out when the list has others; with yes they are neither marked nor moved. language is danish_audio (Danish speech first), danish_subtitles (Danish subtitles first) or empty (no requirement). max_concurrent_streams limits simultaneous active watches (0 = unlimited, 1-20). At least one field is required.\n\nChanges Media Manager state or queues local work. Audited.",
         "operationId": "renameStremioViewer",
         "parameters": [
           {
@@ -11065,7 +11071,7 @@
             "description": "Error with a stable code."
           }
         },
-        "summary": "Update a viewer’s name, playback device, Dolby Vision setting or concurrent stream limit without changing their address",
+        "summary": "Update a viewer’s name, playback device, Dolby Vision setting, language preference or concurrent stream limit without changing their address",
         "tags": [
           "settings"
         ],

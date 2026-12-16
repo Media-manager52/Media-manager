@@ -32,8 +32,11 @@ type Viewer struct {
 	CreatedAt time.Time `json:"created_at"`
 	// DolbyVision is whether the person's TV shows Dolby Vision: "yes",
 	// "no" or "" (not known). See viewer_dolby_vision.go.
-	DolbyVision          string `json:"dolby_vision,omitempty"`
-	Device               string `json:"device,omitempty"`
+	DolbyVision string `json:"dolby_vision,omitempty"`
+	Device      string `json:"device,omitempty"`
+	// Language is the person's language preference: "danish_audio",
+	// "danish_subtitles" or "" (no requirement). See viewer_language.go.
+	Language             string `json:"language,omitempty"`
 	MaxConcurrentStreams int    `json:"max_concurrent_streams,omitempty"`
 	// ExpiresAt ends a guest pass: after it the address no longer works.
 	// Nil keeps the address until the owner removes it.
@@ -63,6 +66,13 @@ type ViewerBackend interface {
 	// Rotate stores viewer's new token (viewer.ID identifies the person).
 	Rotate(ctx context.Context, viewer Viewer) (Viewer, error)
 	SetSharedLinksDisabled(ctx context.Context, disabled bool) error
+}
+
+// ViewerLanguageBackend persists the person's own language preference. It is
+// optional so older test backends that only implement ViewerBackend keep
+// compiling; production PostgreSQL implements it.
+type ViewerLanguageBackend interface {
+	UpdateLanguage(ctx context.Context, currentName, language string) (Viewer, error)
 }
 
 // ErrViewerExists and ErrViewerNotFound are returned by AddViewer and
@@ -446,6 +456,7 @@ type requestViewer struct {
 	ViewerProfile        string
 	DolbyVision          string
 	Device               string
+	Language             string
 	MaxConcurrentStreams int
 }
 

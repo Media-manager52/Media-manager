@@ -253,6 +253,9 @@ type stremioViewerRename struct {
 	DolbyVision *string `json:"dolby_vision,omitempty"`
 	// Device sets playback preference. An empty string restores automatic ordering.
 	Device *string `json:"device,omitempty"`
+	// Language is the person's language preference: "danish_audio",
+	// "danish_subtitles" or "" (no requirement); absent keeps the choice.
+	Language *string `json:"language,omitempty"`
 	// MaxConcurrentStreams limits simultaneous active watches for this viewer (0 = unlimited, 1-5).
 	MaxConcurrentStreams *int `json:"max_concurrent_streams,omitempty"`
 	// Profile moves a kids-addon viewer between "teen" (Unge) and "kids"
@@ -268,8 +271,8 @@ func (server *Server) renameStremioViewer(writer http.ResponseWriter, request *h
 		return
 	}
 	var input stremioViewerRename
-	if err := decodeJSON(request, &input, 4<<10); err != nil || (input.Name == nil && input.DolbyVision == nil && input.Device == nil && input.MaxConcurrentStreams == nil && input.Profile == nil && input.ExpiresInHours == nil) {
-		writeError(writer, http.StatusBadRequest, "invalid_json", "provide a name, device, Dolby Vision choice, max_concurrent_streams, profile or expires_in_hours")
+	if err := decodeJSON(request, &input, 4<<10); err != nil || (input.Name == nil && input.DolbyVision == nil && input.Device == nil && input.Language == nil && input.MaxConcurrentStreams == nil && input.Profile == nil && input.ExpiresInHours == nil) {
+		writeError(writer, http.StatusBadRequest, "invalid_json", "provide a name, device, Dolby Vision choice, language, max_concurrent_streams, profile or expires_in_hours")
 		return
 	}
 	if input.DolbyVision != nil && !stremio.ValidDolbyVision(*input.DolbyVision) {
@@ -278,6 +281,10 @@ func (server *Server) renameStremioViewer(writer http.ResponseWriter, request *h
 	}
 	if input.Device != nil && !stremio.ValidDevice(*input.Device) {
 		writeError(writer, http.StatusBadRequest, "invalid_device", "device must be 4k, hd, mobile or empty")
+		return
+	}
+	if input.Language != nil && !stremio.ValidLanguage(*input.Language) {
+		writeError(writer, http.StatusBadRequest, "invalid_language", "language must be danish_audio, danish_subtitles or empty")
 		return
 	}
 	if input.MaxConcurrentStreams != nil && !stremio.ValidMaxConcurrentStreams(*input.MaxConcurrentStreams) {
@@ -298,6 +305,15 @@ func (server *Server) renameStremioViewer(writer http.ResponseWriter, request *h
 		expiresAt = &end
 	}
 	viewer, err := server.stremio.UpdateViewer(request.PathValue("name"), input.Name, input.DolbyVision, input.Device, input.MaxConcurrentStreams, input.Profile, expiresAt)
+	if err == nil && input.Language != nil {
+		if control, ok := server.stremio.(interface {
+			UpdateViewerLanguage(string, *string) (stremio.ViewerLink, error)
+		}); ok {
+			viewer, err = control.UpdateViewerLanguage(viewer.Name, input.Language)
+		} else {
+			viewer.Language = *input.Language
+		}
+	}
 	switch {
 	case errors.Is(err, stremio.ErrViewerNotFound):
 		writeError(writer, http.StatusNotFound, "not_found", "no viewer with that name")

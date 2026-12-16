@@ -91,9 +91,9 @@ test("people get their own address under Stremio og Nuvio", async ({ page }) => 
   expect(writes.at(-1)).toEqual({ method: "POST", path: "/api/v1/settings/stremio/viewers", body: { name: "Liv", profile: "kids" } })
 })
 
-test("device and Dolby Vision preferences survive a reload on the same personal link", async ({ page }) => {
+test("stream, profile and address settings survive a reload; TV choices live on Min side", async ({ page }) => {
   const writes = await mockApi(page)
-  const viewer = { name: "Liv", profile: "kids", device: "", dolby_vision: "no", manifest_url: "https://stremio.example.test/v/manifest.json", created_at: "2026-12-05T00:00:00Z" }
+  const viewer = { name: "Liv", profile: "kids", device: "mobile", dolby_vision: "no", language: "danish_audio", portal_url: "https://stremio.example.test/v/min-side", manifest_url: "https://stremio.example.test/v/manifest.json", created_at: "2026-12-05T00:00:00Z" }
   await page.route("**/api/v1/settings/stremio", (route) => route.fulfill({ json: { data: { enabled: true, manifest_url: "https://stremio.example.test/t/manifest.json" } } }))
   await page.route("**/api/v1/settings/stremio/viewers**", (route) => {
     if (route.request().method() === "PATCH") {
@@ -107,6 +107,10 @@ test("device and Dolby Vision preferences survive a reload on the same personal 
   await page.goto("/indstillinger/stremio")
   const openSettings = () => page.getByRole("button", { name: "Indstillinger for Liv" }).click()
   await openSettings()
+  await expect(page.getByText("Hver person vælger selv skærm, sprog og Dolby Vision på sin egen Min side.")).toBeVisible()
+  await expect(page.getByLabel("Enhed for Liv")).toHaveCount(0)
+  await expect(page.getByLabel("Kan Livs tv vise Dolby Vision?")).toHaveCount(0)
+  await expect(page.getByRole("link", { name: "Min side for Liv" })).toHaveAttribute("href", viewer.portal_url)
   const limit = page.getByLabel("Samtidige streams for Liv")
   await expect(limit).toHaveValue("0")
   await expect(limit.locator("option")).toHaveText(["Ubegrænset", "1", "2", "3", "4", "5"])
@@ -117,18 +121,9 @@ test("device and Dolby Vision preferences survive a reload on the same personal 
   await expect(limit).toHaveValue("2")
   await limit.selectOption("0")
   await expect.poll(() => writes.at(-1)?.body).toEqual({ max_concurrent_streams: 0 })
-  const device = page.getByLabel("Enhed for Liv")
-  await expect(device).toHaveValue("")
-  await device.selectOption("mobile")
-  await expect.poll(() => writes.at(-1)).toEqual({ method: "PATCH", path: "/api/v1/settings/stremio/viewers/Liv", body: { device: "mobile" } })
-  await page.reload()
-  await openSettings()
-  await expect(device).toHaveValue("mobile")
-  await expect(page.getByLabel("Kan Livs tv vise Dolby Vision?")).toHaveValue("no")
+
   await page.getByRole("button", { name: "Vis Livs adresse" }).click()
   await expect(page.getByLabel("Livs personlige adresse")).toHaveValue("https://stremio.example.test/v/manifest.json")
-  await device.selectOption("")
-  await expect.poll(() => writes.at(-1)?.body).toEqual({ device: "" })
   const profile = page.getByLabel("Profil for Liv")
   await expect(profile).toHaveValue("kids")
   await expect(page.getByRole("listitem").filter({ hasText: "Liv" })).toContainText("Børneprofil (uden Unge)")

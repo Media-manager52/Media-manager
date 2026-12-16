@@ -383,6 +383,7 @@ type ViewerLink struct {
 	// TV shows Dolby Vision.
 	DolbyVision          string `json:"dolby_vision"`
 	Device               string `json:"device"`
+	Language             string `json:"language"`
 	MaxConcurrentStreams int    `json:"max_concurrent_streams,omitempty"`
 	// ExpiresAt is when a guest pass stops working (absent: no end).
 	ExpiresAt *time.Time `json:"expires_at,omitempty"`

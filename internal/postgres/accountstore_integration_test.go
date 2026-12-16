@@ -52,6 +52,7 @@ func TestStreamingViewersStoreCRUDAndIdempotentLegacyImport(t *testing.T) {
 			TokenCiphertext: makeCipher(1),
 			DolbyVision:     "yes",
 			Device:          "4k",
+			Language:        "danish_audio",
 			CreatedAt:       now.Add(-48 * time.Hour),
 		},
 		{
@@ -89,7 +90,7 @@ func TestStreamingViewersStoreCRUDAndIdempotentLegacyImport(t *testing.T) {
 
 	// O(1) hash lookup returns the exact viewer.
 	byHash, err := store.StreamingViewerByTokenHash(ctx, legacy[0].TokenHash)
-	if err != nil || byHash.Name != "Mor" || byHash.DolbyVision != "yes" || byHash.Device != "4k" || !bytes.Equal(byHash.TokenCiphertext, legacy[0].TokenCiphertext) {
+	if err != nil || byHash.Name != "Mor" || byHash.DolbyVision != "yes" || byHash.Device != "4k" || byHash.Language != "danish_audio" || !bytes.Equal(byHash.TokenCiphertext, legacy[0].TokenCiphertext) {
 		t.Fatalf("StreamingViewerByTokenHash = %+v, %v", byHash, err)
 	}
 
@@ -115,6 +116,13 @@ func TestStreamingViewersStoreCRUDAndIdempotentLegacyImport(t *testing.T) {
 	}
 	if updated.Name != "Mamma" || updated.DolbyVision != "no" || updated.Device != "mobile" || updated.MaxConcurrentStreams != 2 || !bytes.Equal(updated.TokenHash, legacy[0].TokenHash) {
 		t.Fatalf("updated = %+v", updated)
+	}
+
+	if updated, err := store.SetStreamingViewerLanguage(ctx, "Mamma", "danish_subtitles", now.Add(150*time.Second)); err != nil || updated.Language != "danish_subtitles" || updated.Name != "Mamma" {
+		t.Fatalf("set language = %+v, %v", updated, err)
+	}
+	if _, err := store.SetStreamingViewerLanguage(ctx, "Mamma", "klingon", now.Add(160*time.Second)); !errors.Is(err, ErrStreamingViewerInvalid) {
+		t.Fatalf("invalid language err = %v", err)
 	}
 
 	// Rename collision is rejected.

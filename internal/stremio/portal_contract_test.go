@@ -91,6 +91,18 @@ func (b *portalViewerBackend) Remove(_ context.Context, name string) error {
 	return ErrViewerNotFound
 }
 
+func (b *portalViewerBackend) UpdateLanguage(_ context.Context, currentName, language string) (Viewer, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for i := range b.viewers {
+		if strings.EqualFold(b.viewers[i].Name, currentName) {
+			b.viewers[i].Language = language
+			return b.viewers[i], nil
+		}
+	}
+	return Viewer{}, ErrViewerNotFound
+}
+
 func (b *portalViewerBackend) Rotate(_ context.Context, viewer Viewer) (Viewer, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()

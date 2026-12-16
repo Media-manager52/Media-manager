@@ -97,6 +97,18 @@ func (m *memoryViewerBackend) Update(_ context.Context, currentName string, newN
 	return m.viewers[idx], nil
 }
 
+func (m *memoryViewerBackend) UpdateLanguage(_ context.Context, currentName, language string) (Viewer, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i := range m.viewers {
+		if strings.EqualFold(m.viewers[i].Name, currentName) {
+			m.viewers[i].Language = language
+			return m.viewers[i], nil
+		}
+	}
+	return Viewer{}, ErrViewerNotFound
+}
+
 func (m *memoryViewerBackend) Rotate(_ context.Context, viewer Viewer) (Viewer, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

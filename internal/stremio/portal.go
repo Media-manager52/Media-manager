@@ -40,7 +40,15 @@ var portalScriptHash = func() string {
 }()
 
 var portalDevices = []struct{ Code, Label string }{
-	{"", "Automatisk"}, {Device4K, "4K-tv"}, {DeviceHD, "HD-tv"}, {DeviceMobile, "Mobil eller tablet"},
+	{Device4K, "4K-tv"}, {DeviceHD, "HD-tv"}, {DeviceMobile, "Mobil"}, {"", "Automatisk"},
+}
+
+var portalDolbyVision = []struct{ Code, Label string }{
+	{DolbyVisionYes, "Ja"}, {DolbyVisionNo, "Nej"}, {DolbyVisionUnknown, "Ved ikke"},
+}
+
+var portalLanguages = []struct{ Code, Label string }{
+	{LanguageDanishAudio, "Dansk tale"}, {LanguageDanishSubtitles, "Dansk tekst"}, {LanguageAny, "Ingen krav"},
 }
 
 type portalWatch struct {
@@ -89,8 +97,12 @@ type portalView struct {
 	Name, Profile, ManifestURL, PortalURL, CollectionsURL string
 	StremioURL                                            template.URL
 	QR                                                    template.HTML
-	Device, DolbyVision, Saved, Error                     string
+	Device, DolbyVision, Language                         string
+	DeviceHint, DolbyVisionHint, LanguageHint             string
+	Saved, Error                                          string
 	Devices                                               []struct{ Code, Label string }
+	DolbyVisionChoices                                    []struct{ Code, Label string }
+	Languages                                             []struct{ Code, Label string }
 	MaxStreams                                            int
 	Ends                                                  string
 	Watches                                               []portalWatch
@@ -162,13 +174,18 @@ ul.w{list-style:none;padding:0;margin:0}ul.w li{display:flex;justify-content:spa
 {{if .CollectionsURL}}<p class="muted" style="margin-top:14px">Samlinger til Nuvio (Indstillinger → Samlinger): <input aria-label="Adresse til samlinger" readonly value="{{.CollectionsURL}}"></p>{{end}}
 </section>{{end}}
 
-<section aria-labelledby="settings"><h2 id="settings">Dit tv</h2>
+<section aria-labelledby="settings"><h2 id="settings">Dit tv og din film</h2>
 <p>Så vælger vi de filer, der spiller bedst hos dig. Det gælder alle enheder, der bruger din adresse.</p>
 <form method="post">
-<label for="device">Hvad ser du mest på?</label>
+<label for="device">Hvilken slags skærm</label>
 <select id="device" name="device">{{range .Devices}}<option value="{{.Code}}"{{if eq .Code $.Device}} selected{{end}}>{{.Label}}</option>{{end}}</select>
-<label for="dv">Kan dit tv vise Dolby Vision?</label>
-<select id="dv" name="dolby_vision"><option value=""{{if eq .DolbyVision ""}} selected{{end}}>Ved ikke</option><option value="yes"{{if eq .DolbyVision "yes"}} selected{{end}}>Ja</option><option value="no"{{if eq .DolbyVision "no"}} selected{{end}}>Nej (vælg det, hvis farverne ser forkerte ud)</option></select>
+<p class="muted">{{.DeviceHint}}</p>
+<label for="dv">Dolby Vision</label>
+<select id="dv" name="dolby_vision">{{range .DolbyVisionChoices}}<option value="{{.Code}}"{{if eq .Code $.DolbyVision}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+<p class="muted">{{.DolbyVisionHint}}</p>
+<label for="language">Sprog</label>
+<select id="language" name="language">{{range .Languages}}<option value="{{.Code}}"{{if eq .Code $.Language}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+<p class="muted">{{.LanguageHint}}</p>
 <button class="btn" type="submit">Gem</button>
 </form>
 {{if .MaxStreams}}<p class="muted" style="margin-top:12px">Du kan se {{.MaxStreams}} ting ad gangen.</p>{{end}}
@@ -216,6 +233,32 @@ ul.w{list-style:none;padding:0;margin:0}ul.w li{display:flex;justify-content:spa
 // portalNow is the clock behind Min side; tests pin it to stay date-independent.
 var portalNow = time.Now
 
+// deviceHint explains in plain Danish what the saved screen choice changes.
+func deviceHint(device string) string {
+	switch device {
+	case Device4K:
+		return "Vi vælger 4K-versioner først."
+	case DeviceHD:
+		return "Vi vælger 1080p-versioner der starter hurtigere."
+	case DeviceMobile:
+		return "Vi vælger mindre HD-versioner der starter hurtigere."
+	default:
+		return "Vi følger profilens normale rækkefølge."
+	}
+}
+
+// dolbyVisionHint explains what the saved Dolby Vision choice changes.
+func dolbyVisionHint(choice string) string {
+	switch choice {
+	case DolbyVisionYes:
+		return "Dolby Vision-filer vises som alle andre."
+	case DolbyVisionNo:
+		return "Filer, der kun virker på Dolby Vision-tv, skjules, når der er andre valg."
+	default:
+		return "Filer, der kun virker på Dolby Vision-tv, får en advarsel."
+	}
+}
+
 // servePortal answers <base>/<personal token>/min-side for one person.
 func servePortal(w http.ResponseWriter, r *http.Request, viewers *viewerStore, tracker *playbackTracker, viewer Viewer, profile *addon, token string) {
 	switch r.Method {
@@ -233,7 +276,9 @@ func servePortal(w http.ResponseWriter, r *http.Request, viewers *viewerStore, t
 		return
 	}
 	saved, failed := "", ""
-	if r.Method == http.MethodPost && r.PostFormValue("action") == "report" {
+	if r.Method == http.MethodPost && profile != nil && !profile.minSide.allow(token) {
+		failed = "Du har sendt mange ændringer. Prøv igen om lidt."
+	} else if r.Method == http.MethodPost && r.PostFormValue("action") == "report" {
 		var status int
 		saved, failed, status = portalReport(r, viewers, tracker, viewer, profile)
 		if status != 0 {
@@ -259,10 +304,32 @@ func servePortal(w http.ResponseWriter, r *http.Request, viewers *viewerStore, t
 			return
 		}
 	} else if r.Method == http.MethodPost {
-		device, dolbyVision := r.PostFormValue("device"), r.PostFormValue("dolby_vision")
-		if !ValidDevice(device) || !ValidDolbyVision(dolbyVision) {
+		var device, dolbyVision, language *string
+		if r.PostForm.Has("device") {
+			value := r.PostFormValue("device")
+			device = &value
+		}
+		if r.PostForm.Has("dolby_vision") {
+			value := r.PostFormValue("dolby_vision")
+			dolbyVision = &value
+		}
+		if r.PostForm.Has("language") {
+			value := r.PostFormValue("language")
+			language = &value
+		}
+		valid := true
+		if device != nil && !ValidDevice(*device) {
+			valid = false
+		}
+		if dolbyVision != nil && !ValidDolbyVision(*dolbyVision) {
+			valid = false
+		}
+		if language != nil && !ValidLanguage(*language) {
+			valid = false
+		}
+		if !valid {
 			failed = "Det valg findes ikke. Prøv igen."
-		} else if updated, err := viewers.update(viewer.Name, nil, &dolbyVision, &device, nil, nil, nil); err != nil {
+		} else if updated, err := viewers.update(viewer.Name, nil, dolbyVision, device, nil, nil, nil, language); err != nil {
 			failed = "Det kunne ikke gemmes lige nu. Prøv igen om lidt."
 		} else {
 			viewer, saved = updated, "Gemt. Det gælder fra næste gang, du vælger noget at se."
@@ -273,8 +340,9 @@ func servePortal(w http.ResponseWriter, r *http.Request, viewers *viewerStore, t
 	view := portalView{
 		Name: viewer.Name, Profile: portalProfileNames[viewer.Profile], ManifestURL: manifest, PortalURL: base + "/" + portalSegment,
 		StremioURL: template.URL("stremio://" + strings.TrimPrefix(strings.TrimPrefix(manifest, "https://"), "http://")),
-		QR:         qrSVG(manifest), Device: viewer.Device, DolbyVision: viewer.DolbyVision,
-		Saved: saved, Error: failed, Devices: portalDevices, MaxStreams: viewer.MaxConcurrentStreams,
+		QR:         qrSVG(manifest), Device: viewer.Device, DolbyVision: viewer.DolbyVision, Language: viewer.Language,
+		DeviceHint: deviceHint(viewer.Device), DolbyVisionHint: dolbyVisionHint(viewer.DolbyVision), LanguageHint: languageHint(viewer.Language),
+		Saved: saved, Error: failed, Devices: portalDevices, DolbyVisionChoices: portalDolbyVision, Languages: portalLanguages, MaxStreams: viewer.MaxConcurrentStreams,
 		HistoryDays: portalHistoryDays,
 	}
 	if viewer.ExpiresAt != nil {

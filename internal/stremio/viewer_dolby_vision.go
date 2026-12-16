@@ -88,16 +88,24 @@ func withoutDolbyVisionProfile(r usenetRelease) usenetRelease {
 }
 
 func viewerLink(base string, viewer Viewer) ViewerLink {
-	return ViewerLink{Name: viewer.Name, Profile: viewer.Profile, ManifestURL: base + "/" + viewer.Token + "/manifest.json", PortalURL: base + "/" + viewer.Token + "/" + portalSegment, CreatedAt: viewer.CreatedAt, DolbyVision: viewer.DolbyVision, Device: viewer.Device, MaxConcurrentStreams: viewer.MaxConcurrentStreams, ExpiresAt: viewer.ExpiresAt}
+	return ViewerLink{Name: viewer.Name, Profile: viewer.Profile, ManifestURL: base + "/" + viewer.Token + "/manifest.json", PortalURL: base + "/" + viewer.Token + "/" + portalSegment, CreatedAt: viewer.CreatedAt, DolbyVision: viewer.DolbyVision, Device: viewer.Device, Language: viewer.Language, MaxConcurrentStreams: viewer.MaxConcurrentStreams, ExpiresAt: viewer.ExpiresAt}
 }
 
 // update renames a person and/or sets their playback preferences under one
-// lock and one save. A nil field is kept.
-func (store *viewerStore) update(name string, newName, dolbyVision, device *string, maxStreams *int, profile *string, expiresAt *time.Time) (Viewer, error) {
+// lock and one save. A nil field is kept. The optional language pointer is
+// variadic so older callers keep working unchanged.
+func (store *viewerStore) update(name string, newName, dolbyVision, device *string, maxStreams *int, profile *string, expiresAt *time.Time, languagePreference ...*string) (Viewer, error) {
+	var language *string
+	if len(languagePreference) > 0 {
+		language = languagePreference[0]
+	}
 	if device != nil && !ValidDevice(*device) {
 		return Viewer{}, ErrViewerInvalid
 	}
 	if dolbyVision != nil && !ValidDolbyVision(*dolbyVision) {
+		return Viewer{}, ErrViewerInvalid
+	}
+	if language != nil && !ValidLanguage(*language) {
 		return Viewer{}, ErrViewerInvalid
 	}
 	if maxStreams != nil && !ValidMaxConcurrentStreams(*maxStreams) {
@@ -121,6 +129,16 @@ func (store *viewerStore) update(name string, newName, dolbyVision, device *stri
 		updated, err := store.backend.Update(ctx, strings.TrimSpace(name), newName, dolbyVision, device, maxStreams, profile, expiresAt)
 		if err != nil {
 			return Viewer{}, err
+		}
+		if language != nil {
+			if backend, ok := store.backend.(ViewerLanguageBackend); ok {
+				updated, err = backend.UpdateLanguage(ctx, updated.Name, *language)
+				if err != nil {
+					return Viewer{}, err
+				}
+			} else {
+				updated.Language = *language
+			}
 		}
 		store.mu.Lock()
 		next := make([]Viewer, 0, len(store.viewers))
@@ -165,6 +183,9 @@ func (store *viewerStore) update(name string, newName, dolbyVision, device *stri
 	if device != nil {
 		next[index].Device = *device
 	}
+	if language != nil {
+		next[index].Language = *language
+	}
 	if maxStreams != nil {
 		next[index].MaxConcurrentStreams = *maxStreams
 	}
@@ -202,6 +223,15 @@ func (server *Server) UpdateViewer(name string, newName, dolbyVision, device *st
 	}
 	if newName != nil {
 		server.tracker.renameViewer(viewer.ID, name, viewer.Name)
+	}
+	return viewerLink(server.bases[addonProfile(viewer.Profile)], viewer), nil
+}
+
+// UpdateViewerLanguage saves one person's language preference.
+func (server *Server) UpdateViewerLanguage(name string, language *string) (ViewerLink, error) {
+	viewer, err := server.viewers.update(name, nil, nil, nil, nil, nil, nil, language)
+	if err != nil {
+		return ViewerLink{}, err
 	}
 	return viewerLink(server.bases[addonProfile(viewer.Profile)], viewer), nil
 }

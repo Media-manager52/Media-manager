@@ -31,6 +31,7 @@ type StreamingViewerRecord struct {
 	TokenCiphertext      []byte
 	DolbyVision          string
 	Device               string
+	Language             string
 	MaxConcurrentStreams int
 	// ExpiresAt ends a guest pass; nil keeps the address until removed.
 	ExpiresAt *time.Time
@@ -45,7 +46,7 @@ type StreamingAddonSettings struct {
 	UpdatedAt               time.Time
 }
 
-const viewerColumns = `id::text,name,profile,token_hash,token_ciphertext,dolby_vision,device,max_concurrent_streams,created_at,updated_at,expires_at`
+const viewerColumns = `id::text,name,profile,token_hash,token_ciphertext,dolby_vision,device,COALESCE(language,''),max_concurrent_streams,created_at,updated_at,expires_at`
 
 func scanStreamingViewer(row dbcore.RowScanner) (StreamingViewerRecord, error) {
 	var rec StreamingViewerRecord
@@ -53,7 +54,7 @@ func scanStreamingViewer(row dbcore.RowScanner) (StreamingViewerRecord, error) {
 	err := row.Scan(
 		&idText, &rec.Name, &rec.Profile,
 		&rec.TokenHash, &rec.TokenCiphertext,
-		&rec.DolbyVision, &rec.Device, &rec.MaxConcurrentStreams,
+		&rec.DolbyVision, &rec.Device, &rec.Language, &rec.MaxConcurrentStreams,
 		&rec.CreatedAt, &rec.UpdatedAt, &rec.ExpiresAt,
 	)
 	if err != nil {
@@ -98,6 +99,10 @@ func validDevice(value string) bool {
 	return value == "" || value == "4k" || value == "hd" || value == "mobile"
 }
 
+func validLanguage(value string) bool {
+	return value == "" || value == "danish_audio" || value == "danish_subtitles"
+}
+
 func isUniqueViolation(err error) bool {
 	var pgErr *pgconn.PgError
 	return errors.As(err, &pgErr) && pgErr.Code == "23505"
@@ -137,7 +142,7 @@ func (store *Accounts) StreamingViewerByTokenHash(ctx context.Context, tokenHash
 // CreateStreamingViewer inserts one personal viewer and writes a secret-free audit entry.
 func (store *Accounts) CreateStreamingViewer(ctx context.Context, rec StreamingViewerRecord) (StreamingViewerRecord, error) {
 	rec.Name = strings.TrimSpace(rec.Name)
-	if !validViewerName(rec.Name) || !validViewerProfile(rec.Profile) || !validDolbyVision(rec.DolbyVision) || !validDevice(rec.Device) {
+	if !validViewerName(rec.Name) || !validViewerProfile(rec.Profile) || !validDolbyVision(rec.DolbyVision) || !validDevice(rec.Device) || !validLanguage(rec.Language) {
 		return StreamingViewerRecord{}, ErrViewerInvalid
 	}
 	if len(rec.TokenHash) != 32 || len(rec.TokenCiphertext) < 29 || len(rec.TokenCiphertext) > 4096 {
@@ -163,11 +168,11 @@ func (store *Accounts) CreateStreamingViewer(ctx context.Context, rec StreamingV
 	defer tx.Rollback(ctx)
 	_, err = tx.Exec(ctx, `
 		INSERT INTO streaming_viewers
-			(id, name, profile, token_hash, token_ciphertext, dolby_vision, device, max_concurrent_streams, created_at, updated_at, expires_at)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+			(id, name, profile, token_hash, token_ciphertext, dolby_vision, device, language, max_concurrent_streams, created_at, updated_at, expires_at)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
 		rec.ID.String(), rec.Name, rec.Profile,
 		rec.TokenHash, rec.TokenCiphertext,
-		rec.DolbyVision, rec.Device, rec.MaxConcurrentStreams,
+		rec.DolbyVision, rec.Device, rec.Language, rec.MaxConcurrentStreams,
 		rec.CreatedAt.UTC(), rec.UpdatedAt.UTC(), utcOrNil(rec.ExpiresAt),
 	)
 	if isUniqueViolation(err) {
@@ -287,6 +292,43 @@ func (store *Accounts) UpdateStreamingViewer(ctx context.Context, currentName st
 	return rec, tx.Commit(ctx)
 }
 
+// SetStreamingViewerLanguage saves one person's language preference on Min
+// side while keeping their token, name and other settings intact.
+func (store *Accounts) SetStreamingViewerLanguage(ctx context.Context, currentName, language string, now time.Time) (StreamingViewerRecord, error) {
+	currentName = strings.TrimSpace(currentName)
+	if currentName == "" {
+		return StreamingViewerRecord{}, ErrViewerNotFound
+	}
+	if !validLanguage(language) {
+		return StreamingViewerRecord{}, ErrViewerInvalid
+	}
+	if now.IsZero() {
+		now = time.Now().UTC()
+	}
+	tx, err := store.Pool.Begin(ctx)
+	if err != nil {
+		return StreamingViewerRecord{}, err
+	}
+	defer tx.Rollback(ctx)
+	rec, err := scanStreamingViewer(tx.QueryRow(ctx, `UPDATE streaming_viewers SET language=$2, updated_at=$3 WHERE lower(name)=lower($1) RETURNING `+viewerColumns,
+		currentName, language, now.UTC()))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return StreamingViewerRecord{}, ErrViewerNotFound
+	}
+	if err != nil {
+		return StreamingViewerRecord{}, err
+	}
+	detail, _ := json.Marshal(map[string]string{"language": rec.Language})
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO audit_events(id,actor,action,aggregate_type,aggregate_id,detail,occurred_at)
+		VALUES($1,'owner','streaming_viewer.updated','streaming_viewer',$2,$3,$4)`,
+		uuid.NewV7().String(), rec.ID.String(), detail, rec.UpdatedAt,
+	); err != nil {
+		return StreamingViewerRecord{}, err
+	}
+	return rec, tx.Commit(ctx)
+}
+
 // DeleteStreamingViewer removes one viewer by case-insensitive name.
 func (store *Accounts) DeleteStreamingViewer(ctx context.Context, name string, now time.Time) error {
 	name = strings.TrimSpace(name)
@@ -391,6 +433,9 @@ func (store *Accounts) ImportLegacyStreamingViewers(ctx context.Context, records
 		if !validDevice(rec.Device) {
 			rec.Device = ""
 		}
+		if !validLanguage(rec.Language) {
+			rec.Language = ""
+		}
 		if len(rec.TokenHash) != 32 || len(rec.TokenCiphertext) < 29 || len(rec.TokenCiphertext) > 4096 {
 			continue
 		}
@@ -403,12 +448,12 @@ func (store *Accounts) ImportLegacyStreamingViewers(ctx context.Context, records
 		}
 		tag, err := tx.Exec(ctx, `
 			INSERT INTO streaming_viewers
-				(id, name, profile, token_hash, token_ciphertext, dolby_vision, device, max_concurrent_streams, created_at, updated_at)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+				(id, name, profile, token_hash, token_ciphertext, dolby_vision, device, language, max_concurrent_streams, created_at, updated_at)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
 			ON CONFLICT DO NOTHING`,
 			rec.ID.String(), rec.Name, rec.Profile,
 			rec.TokenHash, rec.TokenCiphertext,
-			rec.DolbyVision, rec.Device, rec.MaxConcurrentStreams,
+			rec.DolbyVision, rec.Device, rec.Language, rec.MaxConcurrentStreams,
 			createdAt, now,
 		)
 		if err != nil {

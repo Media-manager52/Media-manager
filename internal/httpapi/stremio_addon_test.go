@@ -18,6 +18,7 @@ type fakeStremioControl struct {
 	sharedCleared int
 	dolbyVision   string
 	device        string
+	language      string
 	maxStreams    int
 	terminatedID  string
 	lintReport    stremio.CatalogLintReport
@@ -138,6 +139,13 @@ func (f *fakeStremioControl) SaveCatalogConfig(string, []byte, func([]byte) erro
 func (f *fakeStremioControl) AddViewer(string, string, *time.Time) (stremio.ViewerLink, error) {
 	return stremio.ViewerLink{}, nil
 }
+func (f *fakeStremioControl) UpdateViewerLanguage(name string, language *string) (stremio.ViewerLink, error) {
+	if language != nil {
+		f.language = name + "=" + *language
+	}
+	return stremio.ViewerLink{Name: name, Language: f.language}, nil
+}
+
 func (f *fakeStremioControl) UpdateViewer(name string, newName, dolbyVision, device *string, maxStreams *int, profile *string, expiresAt *time.Time) (stremio.ViewerLink, error) {
 	if newName != nil {
 		name = *newName
@@ -188,6 +196,12 @@ func TestStremioViewerDolbyVisionChoice(t *testing.T) {
 	}
 	if w := call(`{"device":""}`); w.Code != 200 || ctrl.device != "" {
 		t.Fatal(w.Code, w.Body)
+	}
+	if w := call(`{"language":"danish_audio"}`); w.Code != 200 || ctrl.language != "Far=danish_audio" || !strings.Contains(w.Body.String(), `"language"`) {
+		t.Fatalf("set language: %d %s (%q)", w.Code, w.Body, ctrl.language)
+	}
+	if w := call(`{"language":"klingon"}`); w.Code != 400 || !strings.Contains(w.Body.String(), "invalid_language") {
+		t.Fatalf("invalid language accepted: %d %s", w.Code, w.Body)
 	}
 	if w := call(`{}`); w.Code != 400 {
 		t.Fatalf("empty patch accepted: %d", w.Code)

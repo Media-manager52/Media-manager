@@ -308,7 +308,7 @@ export type Recorded = { method: string; path: string; body: unknown }
 export type MockSupportAction = { id: string; kind: string; status: string; release?: string; release_key?: string; scope_key?: string; scope_kind?: string; scope_imdb?: string; scope_title?: string; detail?: string; undo_key?: string; created_at: string; undone_at?: string }
 export type MockSupportTicket = { id: string; viewer: string; profile: string; title: string; imdb?: string; kind?: string; season?: number; episode?: number; category: string; message: string; telemetry: Record<string, unknown>; actions?: MockSupportAction[]; status: "open" | "resolved"; reply: string; created_at: string; resolved_at?: string }
 export type MockReleaseBan = { key: string; release: string; reason: string; created_at: string; scope?: Record<string, unknown> }
-export type MockStremioViewer = { name: string; profile: "main" | "teen" | "kids"; manifest_url: string; portal_url?: string; created_at: string; expires_at?: string; device?: string; dolby_vision?: "yes" | "no" | ""; max_concurrent_streams?: number }
+export type MockStremioViewer = { name: string; profile: "main" | "teen" | "kids"; manifest_url: string; portal_url?: string; created_at: string; expires_at?: string; device?: string; dolby_vision?: "yes" | "no" | ""; language?: string; max_concurrent_streams?: number }
 
 const fixtureTitles = new Set(["Testfilmen", "Testserien", "Far skal giftes"])
 
@@ -433,6 +433,10 @@ export async function mockApi(page: Page, options: { shortTitles?: boolean; supp
         if ("dolby_vision" in payload) {
           if (payload.dolby_vision) viewer.dolby_vision = payload.dolby_vision as MockStremioViewer["dolby_vision"]
           else delete viewer.dolby_vision
+        }
+        if ("language" in payload) {
+          if (payload.language) viewer.language = String(payload.language)
+          else delete viewer.language
         }
         return route.fulfill({ json: { data: viewer } })
       }

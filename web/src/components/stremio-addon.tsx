@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Check, ChevronDown, Clock, Copy, ExternalLink, Eye, EyeOff, Pencil, RefreshCw, Share2, Trash2 } from "lucide-react"
 import { useEffect, useRef, useState, type FormEvent } from "react"
 
-import { createStremioViewer, deleteStremioViewer, loadPlayback, loadStremioAddon, rotateStremioViewer, loadStremioViewers, renameStremioViewer, setStremioPlayback, type StreamDevice, updateStremioSettings, type APIStremioViewer } from "@/api/client"
+import { createStremioViewer, deleteStremioViewer, loadPlayback, loadStremioAddon, rotateStremioViewer, loadStremioViewers, renameStremioViewer, setStremioPlayback, updateStremioSettings, type APIStremioViewer } from "@/api/client"
 import { chipColor, initials } from "@/components/icon-chip"
 import { SettingsCard, HintBox, SwitchRow } from "@/components/settings-design"
 import { fieldClass } from "@/components/setup-forms"
@@ -265,8 +265,7 @@ function ViewersCard({ kids }: { kids: boolean }) {
       {viewers.error ? <div className="pb-3"><ErrorBox error={viewers.error} retry={() => viewers.refetch()} /></div> : null}
       {(viewers.data ?? []).length > 0 || kids ? (
         <HintBox>
-          <strong>Enhed</strong> ændrer rækkefølgen for alle, der bruger adressen. Automatisk følger profilens normale rækkefølge. 4K-tv foretrækker høj opløsning, HD-tv foretrækker 1080p og Mobil mindre HD-filer. Børneprofiler prioriterer stadig dansk tale.
-          <br />Vælg <em>Nej</em> under Dolby Vision, hvis dit tv viser forkerte farver. Så skjules filer, som kræver Dolby Vision, når der er andre valg.
+          Hver person vælger selv skærm, sprog og Dolby Vision på sin egen <strong className="font-medium text-text">Min side</strong>. Du behøver ikke at rette det for dem her.
         </HintBox>
       ) : null}
       <ul className="mt-3">
@@ -385,32 +384,6 @@ function ViewersCard({ kids }: { kids: boolean }) {
                       >
                         <option value="0">Ubegrænset</option>
                         {Array.from({ length: 5 }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
-                      </select>
-                    </label>
-                    <label className={fieldBox}>
-                      <span>Enhed</span>
-                      <select
-                        aria-label={`Enhed for ${viewer.name}`}
-                        value={viewer.device ?? ""}
-                        disabled={playback.isPending}
-                        onChange={(event) => playback.mutate({ viewer, setting: { device: event.target.value as StreamDevice } })}
-                        className={fieldClass}
-                      >
-                        {Object.entries(streamDevices).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
-                      </select>
-                    </label>
-                    <label className={fieldBox}>
-                      <span>Dolby Vision-tv</span>
-                      <select
-                        aria-label={`Kan ${viewer.name}s tv vise Dolby Vision?`}
-                        value={viewer.dolby_vision ?? ""}
-                        disabled={playback.isPending}
-                        onChange={(event) => playback.mutate({ viewer, setting: { dolby_vision: event.target.value as "yes" | "no" | "" } })}
-                        className={fieldClass}
-                      >
-                        <option value="">Ved ikke</option>
-                        <option value="yes">Ja</option>
-                        <option value="no">Nej</option>
                       </select>
                     </label>
                   </div>

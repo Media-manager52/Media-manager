@@ -1992,8 +1992,8 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Update a viewer’s name, playback device, Dolby Vision setting or concurrent stream limit without changing their address
-         * @description name renames the person; earlier playback moves to the new name (409 viewer_exists for a name already in use). device is 4k, hd, mobile or empty (automatic). It changes stream order and keeps the existing profile and URL. dolby_vision is yes, no or empty (not known): with no, stream cards of measured Dolby Vision profile 5 files (no HDR10 fallback) are left out when the list has others; with yes they are neither marked nor moved. max_concurrent_streams limits simultaneous active watches (0 = unlimited, 1-20). At least one field is required.
+         * Update a viewer’s name, playback device, Dolby Vision setting, language preference or concurrent stream limit without changing their address
+         * @description name renames the person; earlier playback moves to the new name (409 viewer_exists for a name already in use). device is 4k, hd, mobile or empty (automatic). It changes stream order and keeps the existing profile and URL. dolby_vision is yes, no or empty (not known): with no, stream cards of measured Dolby Vision profile 5 files (no HDR10 fallback) are left out when the list has others; with yes they are neither marked nor moved. language is danish_audio (Danish speech first), danish_subtitles (Danish subtitles first) or empty (no requirement). max_concurrent_streams limits simultaneous active watches (0 = unlimited, 1-20). At least one field is required.
          *
          *     Changes Media Manager state or queues local work. Audited.
          */
@@ -5072,6 +5072,7 @@ export interface components {
             device?: string;
             dolby_vision?: string;
             expires_in_hours?: number;
+            language?: string;
             max_concurrent_streams?: number;
             name?: string;
             profile?: string;
@@ -5324,6 +5325,7 @@ export interface components {
             dolby_vision?: string;
             /** Format: date-time */
             expires_at?: string;
+            language?: string;
             manifest_url?: string;
             max_concurrent_streams?: number;
             name?: string;

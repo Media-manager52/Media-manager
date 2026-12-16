@@ -51,13 +51,18 @@ ul.w{list-style:none;padding:0;margin:0}ul.w li{display:flex;justify-content:spa
 <p class="muted" style="margin-top:14px">Samlinger til Nuvio (Indstillinger → Samlinger): <input aria-label="Adresse til samlinger" readonly value="https://stremio.example.test/liv-token/collections.json"></p>
 </section>
 
-<section aria-labelledby="settings"><h2 id="settings">Dit tv</h2>
+<section aria-labelledby="settings"><h2 id="settings">Dit tv og din film</h2>
 <p>Så vælger vi de filer, der spiller bedst hos dig. Det gælder alle enheder, der bruger din adresse.</p>
 <form method="post">
-<label for="device">Hvad ser du mest på?</label>
-<select id="device" name="device"><option value="">Automatisk</option><option value="4k">4K-tv</option><option value="hd" selected>HD-tv</option><option value="mobile">Mobil eller tablet</option></select>
-<label for="dv">Kan dit tv vise Dolby Vision?</label>
-<select id="dv" name="dolby_vision"><option value="">Ved ikke</option><option value="yes">Ja</option><option value="no" selected>Nej (vælg det, hvis farverne ser forkerte ud)</option></select>
+<label for="device">Hvilken slags skærm</label>
+<select id="device" name="device"><option value="4k">4K-tv</option><option value="hd" selected>HD-tv</option><option value="mobile">Mobil</option><option value="">Automatisk</option></select>
+<p class="muted">Vi vælger 1080p-versioner der starter hurtigere.</p>
+<label for="dv">Dolby Vision</label>
+<select id="dv" name="dolby_vision"><option value="yes">Ja</option><option value="no" selected>Nej</option><option value="">Ved ikke</option></select>
+<p class="muted">Filer, der kun virker på Dolby Vision-tv, skjules, når der er andre valg.</p>
+<label for="language">Sprog</label>
+<select id="language" name="language"><option value="danish_audio">Dansk tale</option><option value="danish_subtitles">Dansk tekst</option><option value="" selected>Ingen krav</option></select>
+<p class="muted">Sproget er ikke et krav; vi vælger den bedste version.</p>
 <button class="btn" type="submit">Gem</button>
 </form>
 <p class="muted" style="margin-top:12px">Du kan se 2 ting ad gangen.</p>

@@ -24,7 +24,7 @@ func ValidDevice(device string) bool {
 }
 
 func viewerCacheSuffix(ctx context.Context) string {
-	suffix := dolbyVisionCacheSuffix(ctx)
+	suffix := dolbyVisionCacheSuffix(ctx) + languageCacheSuffix(ctx)
 	if d := viewerFrom(ctx).Device; d != "" && ValidDevice(d) {
 		suffix += "|device:" + d
 	}
@@ -117,32 +117,41 @@ func devicePreference(card map[string]any, device string, kids bool) viewingPref
 }
 
 func orderForDevice(cards []map[string]any, device string, kids bool) {
-	orderDeviceCandidates(cards, nil, nil, device, kids)
+	orderDeviceCandidates(cards, nil, nil, device, "", kids)
+}
+
+// orderForPreferences applies the viewer's own language, device and Dolby
+// Vision-aware ordering. Kids keep their existing Danish-first default unless
+// the person chose a language explicitly.
+func orderForPreferences(cards []map[string]any, entries []streamEntry, roles []cardRole, device, language string, kids bool) {
+	orderDeviceCandidates(cards, entries, roles, device, language, kids)
 }
 
 // When sorting before trimCards keep each card paired with its evidence and
 // role. Otherwise similar-looking cards can discard the smaller mobile copy.
-func orderDeviceCandidates(cards []map[string]any, entries []streamEntry, roles []cardRole, device string, kids bool) {
-	if device == "" || len(cards) < 2 {
+func orderDeviceCandidates(cards []map[string]any, entries []streamEntry, roles []cardRole, device, language string, kids bool) {
+	if (device == "" && language == "") || len(cards) < 2 {
 		return
 	}
 	type ranked struct {
-		card  map[string]any
-		pref  viewingPreference
-		entry streamEntry
-		role  cardRole
+		card     map[string]any
+		pref     viewingPreference
+		language int
+		entry    streamEntry
+		role     cardRole
 	}
 	rankedCards := make([]ranked, len(cards))
 	for i, card := range cards {
-		rankedCards[i] = ranked{card: card, pref: devicePreference(card, device, kids)}
+		rankedCards[i] = ranked{card: card, pref: devicePreference(card, device, kids), language: languagePreferenceRank(card, language)}
 		if entries != nil {
 			rankedCards[i].entry, rankedCards[i].role = entries[i], roles[i]
 		}
 	}
 	slices.SortStableFunc(rankedCards, func(a, b ranked) int {
 		x, y := a.pref, b.pref
-		// Unknown sizes sort after known individual file sizes.
-		return cmp.Or(cmp.Compare(y.speech, x.speech), cmp.Compare(y.picture, x.picture),
+		// The person's explicit language choice comes first; unknown sizes
+		// sort after known individual file sizes.
+		return cmp.Or(cmp.Compare(b.language, a.language), cmp.Compare(y.speech, x.speech), cmp.Compare(y.picture, x.picture),
 			cmp.Compare(x.size, y.size), cmp.Compare(y.hdr, x.hdr), cmp.Compare(y.audio, x.audio))
 	})
 	for i, r := range rankedCards {

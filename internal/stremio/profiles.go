@@ -151,7 +151,7 @@ func newProfileHandler(viewers *viewerStore, tracker *playbackTracker, profiles 
 					identity.Name = viewer.Name
 					// Børn never sees the teen section, whichever address it installed.
 					withoutTeen = viewer.noTeen()
-					inner := r.Clone(withViewer(r.Context(), requestViewer{ID: viewer.ID, Name: viewer.Name, Profile: addonProfile(viewer.Profile), ViewerProfile: viewer.Profile, DolbyVision: viewer.DolbyVision, Device: viewer.Device, MaxConcurrentStreams: viewer.MaxConcurrentStreams}))
+					inner := r.Clone(withViewer(r.Context(), requestViewer{ID: viewer.ID, Name: viewer.Name, Profile: addonProfile(viewer.Profile), ViewerProfile: viewer.Profile, DolbyVision: viewer.DolbyVision, Device: viewer.Device, Language: viewer.Language, MaxConcurrentStreams: viewer.MaxConcurrentStreams}))
 					inner.URL.Path = "/" + tokens[selected] + strings.TrimPrefix(r.URL.Path, "/"+token)
 					inner.URL.RawPath = ""
 					rest := strings.TrimPrefix(inner.URL.Path, "/"+tokens[selected]+"/")

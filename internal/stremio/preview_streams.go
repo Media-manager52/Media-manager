@@ -70,6 +70,7 @@ func (a *addon) readyPreview(ctx context.Context, t target, files []managedFile)
 	}
 	ready = a.withoutDolbyVisionOnly(ctx, ready)
 	a.orderProfileStreams(ready)
-	orderForDevice(ready, viewerFrom(ctx).Device, a.cfg.KidsMode)
+	viewer := viewerFrom(ctx)
+	orderForPreferences(ready, nil, nil, viewer.Device, viewer.Language, a.cfg.KidsMode)
 	return tvChoices(ready)
 }

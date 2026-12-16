@@ -542,6 +542,7 @@ const errorCodes: Record<string, string> = {
   invalid_viewer: "Skriv et navn på 1-40 tegn.",
   invalid_device: "Vælg Automatisk, 4K-tv, HD-tv eller Mobil.",
   invalid_dolby_vision: "Vælg Ja, Nej eller Ved ikke for Dolby Vision.",
+  invalid_language: "Vælg Dansk tale, Dansk tekst eller Ingen krav.",
   catalog_busy: "Et katalogbyggeri er allerede i gang.",
   premeasure_busy: "En klargøring kører allerede. Vent lidt, og prøv igen.",
   premeasure_failed: "Titlen kunne ikke prøves igen lige nu. Prøv igen om lidt.",

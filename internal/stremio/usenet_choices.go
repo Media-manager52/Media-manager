@@ -88,7 +88,7 @@ func (u *usenetService) search(ctx context.Context, t target) ([]map[string]any,
 	for i, entry := range entries {
 		streams = append(streams, u.releaseStream(entry.release, roles[i]))
 	}
-	orderDeviceCandidates(streams, entries, roles, viewerFrom(ctx).Device, u.a.cfg.KidsMode)
+	orderForPreferences(streams, entries, roles, viewerFrom(ctx).Device, viewerFrom(ctx).Language, u.a.cfg.KidsMode)
 	u.rememberRanks(entries)
 	limit := maxUsenetStreams
 	if u.a.cfg.ReadyFirst {
