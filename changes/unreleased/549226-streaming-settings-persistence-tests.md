@@ -1,1 +1,0 @@
-- Tests: saving Måling og klargøring settings survives a restart and keeps .env defaults

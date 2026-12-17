@@ -1,1 +1,0 @@
-- Min side: let each person set their own TV type, Dolby Vision and language

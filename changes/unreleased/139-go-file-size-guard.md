@@ -1,1 +1,0 @@
-- Keep Go files under 1,000 lines

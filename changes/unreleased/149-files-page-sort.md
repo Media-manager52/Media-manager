@@ -1,1 +1,0 @@
-- Filer page: sorting and size totals

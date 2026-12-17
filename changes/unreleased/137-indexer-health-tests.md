@@ -1,1 +1,0 @@
-- Indexer health: tests for failing-since and recovery

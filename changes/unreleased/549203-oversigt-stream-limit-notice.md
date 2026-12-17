@@ -1,1 +1,0 @@
-- Oversigt: notice when someone was turned away by the live stream limit

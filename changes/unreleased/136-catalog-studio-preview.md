@@ -1,1 +1,0 @@
-- Katalogstudie: preview a row's first titles before saving

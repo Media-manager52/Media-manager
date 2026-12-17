@@ -1,1 +1,0 @@
-- Night pre-measuring: the viewers' query reserve now waits on the night schedule's own clock, so the run's end time and the wait use the same clock (fixes a test that broke once the real date passed the test's night).

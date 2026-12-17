@@ -1,1 +1,0 @@
-- Min side: a small 'Din uge' box

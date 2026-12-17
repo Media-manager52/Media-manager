@@ -1,1 +1,0 @@
-- Min side: a plain-Danish install card with own addon address and copy button

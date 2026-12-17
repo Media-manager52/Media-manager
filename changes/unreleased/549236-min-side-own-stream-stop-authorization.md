@@ -1,1 +1,0 @@
-- Tests: stopping a stream from Min side only ever stops that link's own stream

@@ -1,1 +1,0 @@
-- Collection art: tests for tile rendering and fallbacks

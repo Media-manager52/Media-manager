@@ -1,1 +1,0 @@
-- Indexer pacing: tests for budget reservation, limits and cooldown order

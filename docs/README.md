@@ -7,10 +7,12 @@ behavioral truth is always the code and the SQL migrations.
 
 | Audience | Path |
 | --- | --- |
-| Dansk begyndervejledning | [onboarding/kom-i-gang.da.md](onboarding/kom-i-gang.da.md) — installation, forbindelser, første titel og sikker gendannelse |
+| Dansk begyndervejledning | [owner-guide-da.md](owner-guide-da.md) — den samlede danske ejervejledning til installation, streaming, Plex og sikker gendannelse |
+| Dansk onboarding | [onboarding/kom-i-gang.da.md](onboarding/kom-i-gang.da.md) — installation, forbindelser, første titel og sikker gendannelse |
 | Owner adding Stremio or Nuvio | [../deploy/stremio/README.md](../deploy/stremio/README.md) — the built-in addon: settings, route, catalogs, kids profile |
 | New owner installing with Cosmos Cloud | [getting-started.md](getting-started.md) — Cosmos routes, setup script, first integrations, folder contract, updates, backups and troubleshooting |
 | New engineer or AI agent | [onboarding/README.md](onboarding/README.md) — overview, read order, hard rules |
+| New contributor | [onboarding/development.md](onboarding/development.md) — build/test commands, CI, conventions and recipes |
 | AI agent operating or reviewing the running server | [operations/ai-agents.md](operations/ai-agents.md) — API discovery (`GET /api/v1`, OpenAPI), effects, safe calling, the loopback read-only inspector, and common tasks |
 | Contributor workflow | [../CONTRIBUTING.md](../CONTRIBUTING.md) and [../AGENTS.md](../AGENTS.md) |
 | Product overview | [../README.md](../README.md) — what it does, how it works, how to install |
@@ -29,6 +31,8 @@ behavioral truth is always the code and the SQL migrations.
 | [reference/openapi.json](reference/openapi.json) | Generated OpenAPI 3.1 description of every route (also served at `GET /api/v1/openapi.json`) |
 | [architecture/frontend.md](architecture/frontend.md) | Web UI in `web/`: pages, API client, Danish labels, tests, styling |
 | [architecture/acquisition-safety.md](architecture/acquisition-safety.md) | Acquisition and publication safety rules (pacing, verification, rounds, upgrades, adoption) |
+| [architecture/boundaries.md](architecture/boundaries.md) | Layer rules and package boundaries enforced by the architecture tests |
+| [invariants.md](invariants.md) | Guarantees S01–S24 and the tests that prove them |
 | [architecture/workflows.md](architecture/workflows.md) | Domain lifecycle: intake → search → AltMount → verify → publish → Plex → Seerr, plus rounds, upgrades, adoption, recycle |
 | [reference/glossary.md](reference/glossary.md) | Exact domain vocabulary |
 
@@ -39,9 +43,19 @@ behavioral truth is always the code and the SQL migrations.
 | [operations/runbook.md](operations/runbook.md) | Deploy, Cosmos edge, env vars, backup/restore, smoke tests, troubleshooting |
 | [operations/backup-roundtrip-test.md](operations/backup-roundtrip-test.md) | Automated encrypted backup/restore test, what is compared, and file-only data outside the backup |
 | [operations/github-vps.md](operations/github-vps.md) | VPS-hosted GitHub checks, public GHCR images for the Cosmos market and owner-triggered production updates |
+| [operations/ci.md](operations/ci.md) | Verify job layout, runner isolation, test sharding, caches and main-branch safety |
+| [operations/nightly-check.md](operations/nightly-check.md) | Nightly read-only checks, fixed pages and scheduled reports |
+| [operations/prod-smoke.md](operations/prod-smoke.md) | Read-only production smoke checks against a running installation |
+| [operations/rollback-da.md](operations/rollback-da.md) | Dansk guide til sikker tilbagerulning og gendannelse |
 | [operations/oldboys.md](operations/oldboys.md) | Owner credential setup, encryption key backup/recovery, and pending native provider validation |
 | [Media-manager52/altmount](https://github.com/Media-manager52/altmount) | Media Manager's AltMount build (upstream plus Media Manager's fixes, branch `media-manager`), published as `ghcr.io/media-manager52/altmount:mm-stable` |
 | [operations/install-release.md](operations/install-release.md) | Immutable-image installation, first-run checklist, upgrade and encrypted restore |
+
+## Testing
+
+| Document | Contents |
+| --- | --- |
+| [load-testing.md](load-testing.md) | Load-test setup, scenarios and measured results |
 
 ## Releases
 

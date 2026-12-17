@@ -6,28 +6,26 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## [0.1.0-beta.81] - 2026-12-17
 
+Beta.81 is a large streaming release: personal Min side pages, guest passes,
+Min liste, Unge profiles, self-healing problem reports, Stream Doctor and
+playback statistics, catalog and collection management, a stream relay, and a
+streaming-only mode that can hide Plex. See the
+[release record](docs/releases/v0.1.0-beta.81.md) for verification details and
+the [Danish owner guide](docs/owner-guide-da.md) for the new features.
+
+**Upgrade:** this release moves the database schema from 74 to 91. Create and
+verify a backup first and copy `.env`, `.env.stremio`, key files, active catalog
+configuration, generated addon tokens, uploaded collection art and media
+separately; schema 91 is forward-only. See
+[installation and upgrade](docs/releases/v0.1.0-beta.81.md#installation-and-upgrade).
+
 ### Added
 
-- Agent changes
-- Indexer client: tests for limits, errors and slow answers
-- Benchmarks for catalog building and stream list sorting
-- Problem reports: tests for self-healing and undo
-- Premeasure: more tests for exploring and the release-group preference
-- Viewers: tests for new addresses, guest passes and expiry
-- Stream lists: tests for Danish sorting, bans and stream JSON shape
-- Min side: tests for pages and forms
-- Use percentile helpers in concurrency smoke tests
 - Premeasure what the family will watch tonight first (Min liste and next episodes); gentle notice when one personal link streams from two places
-- Owner guide in Danish for the new streaming features
-- Add read-only production smoke checks with tests and docs
-- Browser test: every page in the menu opens without errors
-- Nuvio/Stremio addon: contract tests for manifests per profile
-- Fuzz tests for release-name parsing
-- Stream relay: robustness tests for ranges, disconnects and resume safety
-- **Automated backup restore check:** an opt-in Go integration test now runs the real backup worker against one throwaway PostgreSQL server, decrypts the verified artifact, restores it into a second empty server, and compares every public table's row counts and contents, including viewers, reports, catalog versions, Min liste and settings. **System → Backup** and the operating guide now state plainly that the database-only backup does not include `.env`/`.env.stremio`/key files, the generated Stremio/Nuvio addon tokens, the active catalog configuration under `/var/lib/media-manager/stremio/config`, uploaded collection art, media or publication files, and must be copied separately.
+- **Read-only production smoke check:** `scripts/smoke/prod-smoke.py` checks a running installation with GET requests and `docker logs`, without changing data or contacting providers; see the [smoke guide](docs/operations/prod-smoke.md).
+- **Backup completeness and verified restore:** verified backups now cover viewers, reports, catalog versions, Min liste and settings, and an automated round-trip check proves the real backup restores them. The backup remains PostgreSQL-only: copy `.env`, `.env.stremio`, key files, generated addon tokens, active catalog configuration, uploaded collection art and media separately; see [what the encrypted backup does not contain](docs/operations/backup-roundtrip-test.md#what-the-encrypted-backup-does-not-contain).
 - **Nuvio og Stremio on Oversigt**: a compact card now shows plays today and over the last seven days with a small seven-day sparkline, who watched most recently, Klargøring coverage per profile, open problem reports and the Playback Shield state, even when nobody is playing and whether or not the Plex module is shown.
 - **Selvhelbredende fejlrapporter** (schema v85, `support_tickets.actions`, title-scoped `streaming_release_bans` and `streaming_release_failures`): a "Mangler dansk tale"/"Forkert sprog" report measures the last played release when unmeasured and, when the measured file has no Danish audio, hides that release for that one title for everybody and tells the person on Min side that another version comes next time. A "Starter ikke" report marks the release as failed for that one title so the next source list prefers another upload. Every automatic step is recorded on the ticket under Fejlrapporter and can be undone with one click (`POST /api/v1/support/tickets/{id}/actions/{actionID}/undo`).
-- The Playwright smoke gate now fails on browser console errors, follows every sidebar destination, renders the Stremio and recycle pages with complete mock data, and covers restoring an earlier Katalogstudie version; the existing owner-flow tests cover live playback and Stream Doctor, readiness insights and shield state, report replies and release bans, collections, personal addresses and guest passes, backup downloads, and hiding Plex.
 - **Indexer-indsigt** on Klargøring (`GET /api/v1/system/streaming/insights`): what real ffprobe measurements taught about Danish audio and Danish subtitles per indexer, per release-name hint (NORDiC, DANiSH, MULTi, DK and no hint) and per release group, shown in three small tables. Night premeasure now explores release groups with a good measured Danish-audio record first among equally ranked uploads without a Danish hint.
 - **Indexer-ROI** on Klargøring (`GET /api/v1/system/streaming/indexer-roi`, schema v86 `stream_release_failure_events`): for the last 30 days per indexer, searches made, current API limit use, uploads viewers actually played to the end, measured Danish audio and failures (missing Usenet articles and releases that could not start), with a plain Danish verdict per indexer: *Giver meget*, *Giver lidt*, *Bruger kun forespørgsler* or *Ingen data endnu*. Failures are kept in a durable history so a release that later prepares successfully, is deleted from the current health cache or expires still counts in the window. When two indexers share a name, playback and failure evidence is not split between them and the row says so.
 - **Måling og klargøring** under Indstillinger → Stremio og Nuvio (`GET/PUT /api/v1/settings/streaming`): the Playback Shield, measuring on open and the night premeasure time per profile, which needed the server's `.env` before, now change on the website. They apply at once (the night run is only moved, never started extra), are kept in `runtime_settings` for the next start, and the `.env` values stay the defaults until something is saved.
@@ -79,7 +77,6 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 - Indexer allowance reads (`StreamingGrabAllowances`, `IndexerUsages`, and `GET /api/v1/streaming/budgets`) batch provider limit and reservation queries instead of querying per indexer.
 - The overview counts covered seasons in bulk and loads workflow details only for the requested page. The overview, work and queue screens show when background processing is disabled.
 - The catalog screen filters rows by name or library and fetches titles only when a row opens. Menu and overview polls request only live playback sessions.
-
 - Upgraded NuvioTV stream cards to the Cinema Badges set (23 retina PNG badges including `★ ANBEFALET`, `⚡ KLAR`, `4K UHD`, `1080p`, `720p`, `DD+`, `TRUEHD`, `DTS-HD`, `WEB-DL`, `WEBRIP`, `BLU-RAY`, `REMUX`, Danish/UK flag badges, and fixed `SÆSONPAKKE` matching for `"Hele sæsonen i én pakke"`), organized into semantic groups for NuvioTV's in-player badge HUD, with `?v=3` cache-busting on badge URLs and cleaner `▶ Førstevalg` titles without repeating `▶ Afspil`.
 
 ### Fixed
@@ -95,7 +92,6 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 - Pre-measured single-episode TV series (`S01E01`, etc.) now appear in Nuvio's `Klar med det samme · Serier` (`ready-series`) instead of being misclassified as movies and filtered out or leaked into `ready-movies`.
 - Live playback sessions created without a title now stay open to metadata backfill on subsequent range requests.
 - A small, isolated read near the end of a movie or episode no longer moves an early playback position to the end. Progress still reflects bytes read by the player and can include buffered media.
-
 - Nuvio ready-first lists keep a valid preview available while the search runs. They wait up to 300 ms for ordinary ready files, up to 1.2 seconds when a higher resolution needs an HD alternative, and no extra time when both tiers are ready.
 - Measured resolution wins over filenames. An eligible HD option can follow the first 4K choice. Automatic retries of an HD or SD selection respect its resolution ceiling. Kids profiles prioritize measured Danish speech.
 - Cinema Badges now marks one final first choice, moves Danish badges forward, distinguishes DTS from DTS-HD and recognizes the player's 4K, DD+ and active language signals.

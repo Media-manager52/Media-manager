@@ -1,1 +1,0 @@
-- Addon: ETag and caching for manifest and catalog answers
