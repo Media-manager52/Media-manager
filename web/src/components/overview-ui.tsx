@@ -32,7 +32,7 @@ export function KpiTile({ to, label, value, detail, icon, tone = "neutral" }: {
     </>
   )
   const classes = cx(
-    "flex min-w-0 flex-col rounded-2xl border bg-surface p-4 shadow-card sm:p-5",
+    "mm-kpi flex min-w-0 flex-col rounded-2xl border bg-surface p-4 shadow-card sm:p-5",
     tone === "bad" ? "border-bad/40" : "border-line",
     to && "transition-shadow hover:shadow-lift",
   )

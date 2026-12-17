@@ -125,3 +125,42 @@ test("each design and brightness has no serious accessibility violations or over
     }
   }
 })
+
+test("the three designs change the desktop layout, not only the colours", async ({ page }) => {
+  test.skip(test.info().project.name !== "desktop", "explicit viewport")
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await mockApi(page)
+  const setAppearance = async (design: string, theme: string) => {
+    await page.goto("/")
+    await page.evaluate(([d, t]) => {
+      localStorage.setItem("mm-design", d)
+      localStorage.setItem("mm-theme", t)
+    }, [design, theme])
+    await page.reload()
+    await expect(page.getByRole("heading", { level: 1, name: "Oversigt" })).toBeVisible()
+    await page.waitForLoadState("networkidle")
+  }
+
+  await setAppearance("nordisk", "light")
+  const sidebar = await page.locator("header.mm-header").boundingBox()
+  expect(sidebar?.width).toBeCloseTo(225, 0)
+  expect(await page.locator("main.mm-main").evaluate((el) => getComputedStyle(el).marginLeft)).toBe("225px")
+  expect(await page.locator(".mm-main-nav .mm-nav-icon").first().evaluate((el) => getComputedStyle(el).display)).not.toBe("none")
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1)
+
+  await setAppearance("biograf", "dark")
+  const hero = page.locator(".mm-overview-header")
+  expect(await hero.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain("scene-cinema.svg")
+  expect((await hero.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(300)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1)
+  const biografAxe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze()
+  expect(biografAxe.violations.filter((v) => v.impact === "serious" || v.impact === "critical")).toEqual([])
+
+  await setAppearance("redaktionelt", "light")
+  expect(await page.locator("header.mm-header").evaluate((el) => getComputedStyle(el).position)).toBe("relative")
+  expect(await page.locator(".mm-brand-mark").evaluate((el) => getComputedStyle(el).display)).toBe("none")
+  expect(await page.locator(".mm-page-header").evaluate((el) => getComputedStyle(el).borderBottomStyle)).toBe("double")
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1)
+  const editorialAxe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze()
+  expect(editorialAxe.violations.filter((v) => v.impact === "serious" || v.impact === "critical")).toEqual([])
+})

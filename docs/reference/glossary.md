@@ -199,5 +199,5 @@ docs.
 - **GMD (Global Media Discovery)** — a separate system referenced in historical
   notes; Media Manager has no GMD runtime dependency (`internal/adapters/gmd`
   is empty).
-- **OldBoys** — an indexer with a non-Newznab custom API; intentionally disabled
-  and uncontacted.
+- **OldBoys** — an indexer with a non-Newznab custom API; commissioned through
+  its native filter/download interface. Its legacy Newznab proxy is disabled.

@@ -237,8 +237,20 @@ its own path. The live check made one search, one `t=get` without following the
 redirect, one keyless file-host request (403) and one NZB retrieval (200), and
 one search plus one retrieval for Nzb.life after its key was replaced.
 
-OldBoys remains disabled and was not contacted. Its bearer/filter interface is
-not standard Newznab and must not be enabled through the generic adapter.
+At the time of this study OldBoys was not contacted. Its bearer/filter interface
+is not standard Newznab and must not be enabled through the generic adapter;
+the supported native OldBoys commission later enabled it through that interface.
+
+## treasure-maps request limit (2026-12-17)
+
+The configured treasure-maps key answered `t=caps` successfully, but every
+spaced search request (movie and generic `t=search`) returned HTTP 429 with
+`Retry-After: 1` and the Newznab XML body
+`<error code="500" description="Request limit reached"/>`. The integration has
+been disabled since 2026-12-05 with 528 consecutive `rate_limited` failures;
+these checks show a provider-side request limit/quota, not a Media Manager
+pacing bug. It stays disabled until the provider account/key has requests
+again; enabling it now would only repeat the throttled outcome.
 
 ## Safety evidence
 

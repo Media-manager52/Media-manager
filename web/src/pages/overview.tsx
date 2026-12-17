@@ -34,6 +34,7 @@ function LibraryOverview() {
   return (
     <>
       <PageHeader
+        className="mm-overview-header"
         title="Oversigt"
         eyebrow={greeting(new Date())}
         description={counts ? summary(counts.needs_attention, counts.active_workflows, paused) : "Hvad der sker i dit bibliotek lige nu, og hvad der kræver dig."}

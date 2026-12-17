@@ -132,7 +132,7 @@ function NavEntry({ item, counts, onNavigate, variant }: { item: NavItem; counts
         const active = item.type !== undefined
           ? libraryEntryActive(item, location.pathname, location.search)
           : isActive
-        return navEntryClass(variant, active)
+        return cx(navEntryClass(variant, active), variant === "desktop" && "mm-nav-link")
       }}
     >
       {({ isActive }) => {
@@ -141,9 +141,14 @@ function NavEntry({ item, counts, onNavigate, variant }: { item: NavItem; counts
           : isActive
         return (
           <>
-            {variant !== "desktop" ? (
-              <Icon aria-hidden className={cx("size-4 shrink-0 transition-colors", active ? "text-accent-strong" : "text-text-3 group-hover:text-text")} />
-            ) : null}
+            <Icon
+              aria-hidden
+              className={cx(
+                "size-4 shrink-0 transition-colors",
+                variant === "desktop" && "mm-nav-icon hidden",
+                active ? "text-accent-strong" : "text-text-3 group-hover:text-text",
+              )}
+            />
             <span className={variant === "desktop" ? "whitespace-nowrap" : "flex-1 truncate"}>{item.label}</span>
             {item.badge === "live" && counts.live ? (
               <span className="tabular inline-flex shrink-0 items-center gap-1 rounded-full bg-good-soft px-2 py-0.5 text-xs font-semibold text-good">
@@ -197,7 +202,7 @@ function NavDropdown({ label, items, counts }: { label: string; items: NavItem[]
   }, [open])
 
   return (
-    <div ref={ref} className="relative">
+    <div ref={ref} className="mm-nav-dropdown relative">
       <button
         ref={triggerRef}
         type="button"
@@ -206,7 +211,7 @@ function NavDropdown({ label, items, counts }: { label: string; items: NavItem[]
         aria-controls={id}
         onClick={() => setOpenKey((current) => (current === locationKey ? null : locationKey))}
         className={cx(
-          "inline-flex h-9 items-center gap-0.5 whitespace-nowrap rounded-[9px] px-0.5 text-[12px] transition-colors",
+          "mm-nav-link inline-flex h-9 items-center gap-0.5 whitespace-nowrap rounded-[9px] px-0.5 text-[12px] transition-colors",
           open || active
             ? "bg-surface font-semibold text-text shadow-[inset_0_0_0_1px_var(--line),var(--shadow)]"
             : "font-medium text-text-2 hover:bg-surface/70 hover:text-text",
@@ -352,7 +357,7 @@ function mobileThemeIsDark(theme: Theme): boolean {
 
 function BrandMark() {
   return (
-    <svg viewBox="0 0 32 32" aria-hidden className="size-7 shrink-0 rounded-[9px] shadow-[0_2px_6px_rgba(35,64,191,0.28)]">
+    <svg viewBox="0 0 32 32" aria-hidden className="mm-brand-mark size-7 shrink-0 rounded-[9px] shadow-[0_2px_6px_rgba(35,64,191,0.28)]">
       <defs>
         <linearGradient id="mm-brand-mark" x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stopColor="#2f52e0" />
@@ -367,17 +372,17 @@ function BrandMark() {
 
 function Brand() {
   return (
-    <Link to="/" aria-label="Media Manager, forside" className="inline-flex min-h-10 shrink-0 items-center gap-2.5">
+    <Link to="/" aria-label="Media Manager, forside" className="mm-brand inline-flex min-h-10 shrink-0 items-center gap-2.5">
       <BrandMark />
       <span className="hidden whitespace-nowrap [font-family:var(--serif)] text-[18px] leading-none tracking-[0.005em] min-[360px]:inline lg:hidden">Media <em className="italic text-accent-strong">Manager</em></span>
-      <span className="hidden whitespace-nowrap [font-family:var(--serif)] text-[20px] leading-none tracking-[0.005em] xl:inline">Media <em className="italic text-accent-strong">Manager</em></span>
+      <span className="mm-brand-name hidden whitespace-nowrap [font-family:var(--serif)] text-[20px] leading-none tracking-[0.005em] xl:inline">Media <em className="italic text-accent-strong">Manager</em></span>
     </Link>
   )
 }
 
 function Avatar() {
   return (
-    <span aria-hidden title="Media Manager" className="hidden size-7 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[11px] font-bold tracking-[0.02em] text-accent-strong xl:inline-flex">
+    <span aria-hidden title="Media Manager" className="mm-avatar hidden size-7 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[11px] font-bold tracking-[0.02em] text-accent-strong xl:inline-flex">
       MM
     </span>
   )
@@ -457,14 +462,14 @@ export function AppShell({ children }: { children?: ReactNode }) {
 
   return (
     <AppearanceContext.Provider value={appearance}>
-    <div className="min-h-dvh">
+    <div className="mm-app min-h-dvh">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-3 focus:py-2">
         Spring til indhold
       </a>
-      <header className="sticky top-0 z-40 border-b border-line bg-bg/85 backdrop-blur-[14px] backdrop-saturate-[1.15]">
-        <div className="mx-auto flex h-[58px] max-w-[1300px] items-center gap-3 px-3.5 lg:h-16 lg:px-7">
+      <header className="mm-header sticky top-0 z-40 border-b border-line bg-bg/85 backdrop-blur-[14px] backdrop-saturate-[1.15]">
+        <div className="mm-header-inner mx-auto flex h-[58px] max-w-[1300px] items-center gap-3 px-3.5 lg:h-16 lg:px-7">
           <Brand />
-          <nav aria-label="Hovedmenu" className="ml-1 hidden min-w-0 items-center gap-0 lg:flex">
+          <nav aria-label="Hovedmenu" className="mm-main-nav ml-1 hidden min-w-0 items-center gap-0 lg:flex">
             {primary.map((item) => <NavEntry key={item.to} item={item} counts={counts} variant="desktop" />)}
             {library.length > 0 ? <NavDropdown label="Bibliotek" items={library} counts={counts} /> : null}
             {taskMenu.length > 0 ? <NavDropdown label="Opgaver" items={taskMenu} counts={counts} /> : null}
@@ -472,8 +477,8 @@ export function AppShell({ children }: { children?: ReactNode }) {
             {opsMenu.length > 0 ? <NavDropdown label="Drift" items={opsMenu} counts={counts} /> : null}
             {settings.map((item) => <NavEntry key={item.to} item={item} counts={counts} variant="desktop" />)}
           </nav>
-          <div className="ml-auto hidden items-center gap-2 lg:flex">
-            <div className="w-[90px] xl:w-[180px] max-xl:[&_input]:pr-3 max-xl:[&_kbd]:hidden">
+          <div className="mm-header-right ml-auto hidden items-center gap-2 lg:flex">
+            <div className="mm-search w-[90px] xl:w-[180px] max-xl:[&_input]:pr-3 max-xl:[&_kbd]:hidden">
               <GlobalSearch shortcut />
             </div>
             <ThemeSwitch theme={theme} onChange={setTheme} compact />
@@ -567,7 +572,7 @@ export function AppShell({ children }: { children?: ReactNode }) {
           <GlobalSearch autoFocus onNavigate={() => setSearching(false)} />
         </div>
       ) : null}
-      <main id="main" className="mx-auto w-full max-w-[1300px] px-3.5 pb-12 pt-[22px] sm:px-6 lg:px-7 lg:pb-14 lg:pt-9">
+      <main id="main" className="mm-main mx-auto w-full max-w-[1300px] px-3.5 pb-12 pt-[22px] sm:px-6 lg:px-7 lg:pb-14 lg:pt-9">
         <Suspense fallback={<div className="rounded-2xl border border-line bg-surface"><ListSkeleton rows={6} /></div>}>
           <PageBoundary resetKey={location.key}>{children ?? <Outlet />}</PageBoundary>
         </Suspense>

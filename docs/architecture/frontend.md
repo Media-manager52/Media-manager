@@ -136,6 +136,12 @@ These have no React and are covered by Vitest. The preset fixture
   both choices before first paint. Selecting a design applies its recommended
   light/dark default once, without resetting later explicit choices when the
   already-selected design is clicked again.
+- The three designs also change the shell and signature surfaces through
+  `mm-*` classes in `components/shell.tsx` and `styles.css`: Nordisk ro uses a
+  fixed left sidebar on desktop, Biografmørkt uses a cinematic overview hero
+  (`public/scene-cinema.svg`), larger rounded cards and pill buttons, and
+  Redaktionelt uses a magazine grid header, double rules and square cards.
+  The routes, data loaders and owner actions stay shared across all designs.
 - Colours are chosen for WCAG AA contrast in both themes. The axe browser test
   fails on any serious or critical violation.
 - Layout works from 360 px wide: a grouped sidebar and a top search bar

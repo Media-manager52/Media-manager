@@ -47,7 +47,7 @@ export function Button({ variant = "secondary", busy, children, className, disab
       aria-busy={busy || undefined}
       disabled={disabled || busy}
       className={cx(
-        "inline-flex min-h-10 min-w-10 items-center justify-center gap-2 rounded-[10px] px-3.5 text-[13px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+        "mm-button inline-flex min-h-10 min-w-10 items-center justify-center gap-2 rounded-[10px] px-3.5 text-[13px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50",
         buttonClasses[variant],
         className,
       )}
@@ -66,7 +66,7 @@ export function CardHeader({ title, description, action }: { title: ReactNode; d
   return (
     <div className="flex flex-wrap items-start justify-between gap-4 px-[22px] pt-[18px]">
       <div className="min-w-0 flex-1 basis-[220px]">
-        <h2 className="text-[15px] font-semibold tracking-[-0.01em]">{title}</h2>
+        <h2 className="mm-card-title text-[15px] font-semibold tracking-[-0.01em]">{title}</h2>
         {description ? <p className="mt-[3px] text-[12.5px] text-text-2">{description}</p> : null}
       </div>
       {action}
@@ -74,12 +74,12 @@ export function CardHeader({ title, description, action }: { title: ReactNode; d
   )
 }
 
-export function PageHeader({ title, description, actions, eyebrow }: { title: string; description?: ReactNode; actions?: ReactNode; eyebrow?: ReactNode }) {
+export function PageHeader({ title, description, actions, eyebrow, className }: { title: string; description?: ReactNode; actions?: ReactNode; eyebrow?: ReactNode; className?: string }) {
   useEffect(() => {
     document.title = `${title} · Media Manager`
   }, [title])
   return (
-    <header className="mb-[26px] flex flex-wrap items-end justify-between gap-6">
+    <header className={cx("mm-page-header mb-[26px] flex flex-wrap items-end justify-between gap-6", className)}>
       <div className="min-w-0">
         {eyebrow ? <div className="mb-2.5 text-[11px] font-semibold uppercase tracking-[0.15em] text-text-3">{eyebrow}</div> : null}
         <h1 className="[font-family:var(--serif)] text-[clamp(34px,4.2vw,46px)] font-normal leading-[1.02] tracking-[-0.012em]">{title}</h1>

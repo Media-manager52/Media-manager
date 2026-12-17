@@ -23,7 +23,7 @@ export function StreamingOverview() {
 
   return (
     <>
-      <PageHeader title="Oversigt" eyebrow={greeting(new Date())} description="Hvad der sker i Nuvio og Stremio lige nu, og hvad der kræver dig." />
+      <PageHeader className="mm-overview-header" title="Oversigt" eyebrow={greeting(new Date())} description="Hvad der sker i Nuvio og Stremio lige nu, og hvad der kræver dig." />
       <div className="flex flex-col gap-6">
         {playback.error ? <ErrorBox error={playback.error} retry={() => playback.refetch()} /> : null}
         <OwnerNotices />

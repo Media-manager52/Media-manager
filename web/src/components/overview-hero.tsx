@@ -31,7 +31,7 @@ export function OverviewHero({ counts, paused }: { counts?: APIDashboard["counts
   const value = (count?: number) => (count === undefined ? undefined : formatNumber(count))
   return (
     <>
-      <section aria-label="Tal for biblioteket" className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+      <section aria-label="Tal for biblioteket" className="mm-kpi-row grid grid-cols-2 gap-4 xl:grid-cols-4">
         <KpiTile
           to="/handling"
           label="Kræver handling"
