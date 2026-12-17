@@ -8,6 +8,7 @@ import (
 
 	"github.com/media-manager/media-manager/internal/adapters/newznab"
 	"github.com/media-manager/media-manager/internal/catalog"
+	"github.com/media-manager/media-manager/internal/packs"
 	"github.com/media-manager/media-manager/internal/postgres"
 	"github.com/media-manager/media-manager/internal/releases"
 )
@@ -187,12 +188,55 @@ func latestNumberedAirDate(search postgres.SearchContext) time.Time {
 	return latest
 }
 
+func hasEpisodeNumberEvidence(observation releases.Observation) bool {
+	for _, fact := range observation.Facts {
+		name := strings.ToLower(strings.TrimSpace(fact.Name))
+		if name != "episode_number" && name != "episode" {
+			continue
+		}
+		if (fact.State == releases.FactObserved || fact.State == releases.FactInferred) && len(fact.Values) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+func providerAirDateEpisode(observation releases.Observation, numbering packs.EpisodeNumbering) uint16 {
+	var date string
+	for _, fact := range observation.Facts {
+		if strings.ToLower(strings.TrimSpace(fact.Name)) != "tv_air_date" {
+			continue
+		}
+		if fact.State != releases.FactObserved || len(fact.Values) != 1 {
+			return 0
+		}
+		date = strings.TrimSpace(fact.Values[0])
+	}
+	if date == "" {
+		return 0
+	}
+	episode := numbering.Dates[date]
+	if episode == 0 || !numbering.Episodes[episode] {
+		return 0
+	}
+	return episode
+}
+
 func applyEpisodeNumbering(observation releases.Observation, search postgres.SearchContext, _ time.Time) releases.Observation {
 	if search.Media.Kind != catalog.KindSeries {
 		return observation
 	}
 	episode, broadcast := search.EpisodeNumbering.BroadcastEpisode(observation.Title)
 	pack, broadcastPack := search.EpisodeNumbering.BroadcastSeasonPack(observation.Title)
+	if !broadcast && !broadcastPack && search.EpisodeNumbering.Year != 0 && !hasEpisodeNumberEvidence(observation) {
+		// Some indexers state the air date as a tvairdate attribute while the
+		// release name carries no broadcast token. Use it only against the
+		// frozen season mapping and only when the name has no standard
+		// episode number that could conflict.
+		if airEpisode := providerAirDateEpisode(observation, search.EpisodeNumbering); airEpisode > 0 {
+			episode, broadcast = airEpisode, true
+		}
+	}
 	if !broadcast && !broadcastPack {
 		return observation
 	}

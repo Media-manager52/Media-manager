@@ -154,3 +154,17 @@ func TestRequiredAudioLanguageNeedsDanishAudioEvidence(t *testing.T) {
 		}
 	}
 }
+
+func TestRankWithPrefersNewerUsenetUploadOnEqualCandidates(t *testing.T) {
+	t.Parallel()
+	indexer := uuid.MustParse("00000000-0000-0000-0000-000000000001")
+	older := Observation{ID: uuid.NewV7(), IndexerID: indexer, NativeGUID: "a", Facts: []Fact{{Name: "usenet_date", Values: []string{"2026-11-10T10:00:00Z"}, State: FactObserved}}}
+	newer := Observation{ID: uuid.NewV7(), IndexerID: indexer, NativeGUID: "b", Facts: []Fact{{Name: "usenet_date", Values: []string{"2026-11-15T10:00:00Z"}, State: FactObserved}}}
+	ranked := Rank([]Observation{older, newer}, []Evaluation{
+		{ObservationID: older.ID, Verdict: VerdictEligible, Score: 1},
+		{ObservationID: newer.ID, Verdict: VerdictEligible, Score: 1},
+	})
+	if ranked[0].ObservationID != newer.ID {
+		t.Fatal("newer dated upload was not preferred on an otherwise equal tie")
+	}
+}

@@ -61,19 +61,42 @@ func searchAllPages(ctx context.Context, request newznab.SearchRequest, first ne
 	for _, observation := range result {
 		seen[observation.NativeGUID] = true
 	}
-	pageSize, total, offset := len(result), first.Total, 0
+	requestedOffset := request.Offset
+	pageSize, total := len(result), first.Total
+	pageStated, pageStatedOffset := first.OffsetStated, first.Offset
+	pageStart := requestedOffset
+	if pageStated {
+		pageStart = pageStatedOffset
+	}
 	for page := 1; page < maxSearchPages && len(result) < maxSearchResults; page++ {
-		if pageSize >= full {
-			offset += request.Limit
-		} else if pageSize > 0 && moreStated(total, offset+pageSize) {
+		var nextOffset int
+		switch {
+		case pageStated:
+			// Advance from the provider's own starting offset by the results
+			// it actually returned. A capped or short page therefore never
+			// skips releases that were not read yet.
+			if pageSize >= full || (pageSize > 0 && moreStated(total, pageStart+pageSize)) {
+				nextOffset = pageStatedOffset + pageSize
+			} else {
+				return result, true
+			}
+		case pageSize >= full:
+			nextOffset = requestedOffset + request.Limit
+		case pageSize > 0 && moreStated(total, pageStart+pageSize):
 			// A short page with more stated: the provider caps its pages below
 			// the asked size, so continue exactly where this page ended.
-			offset += pageSize
-		} else {
+			nextOffset = pageStart + pageSize
+		default:
 			return result, true
 		}
+		if nextOffset <= requestedOffset {
+			// The provider did not advance past the page already requested
+			// (for example because it ignored our offset). Repeating the
+			// request cannot reveal more results.
+			return result, !moreStated(total, pageStart+pageSize)
+		}
 		next := request
-		next.Offset = offset
+		next.Offset = nextOffset
 		more, err := run(next)
 		var deferred interface{ RetryAt() time.Time }
 		if errors.As(err, &deferred) {
@@ -96,9 +119,15 @@ func searchAllPages(ctx context.Context, request newznab.SearchRequest, first ne
 		if err != nil {
 			return result, false
 		}
+		requestedOffset = nextOffset
 		pageSize = len(more.Observations)
 		if more.Total > 0 {
 			total = more.Total
+		}
+		pageStated, pageStatedOffset = more.OffsetStated, more.Offset
+		pageStart = requestedOffset
+		if pageStated {
+			pageStart = pageStatedOffset
 		}
 		added := 0
 		for _, observation := range more.Observations {
@@ -112,10 +141,10 @@ func searchAllPages(ctx context.Context, request newznab.SearchRequest, first ne
 			// The provider ignored the offset or has nothing further. Paging
 			// stops either way; the answer is only complete when the stated
 			// total agrees that nothing remains.
-			return result, !moreStated(total, offset+pageSize)
+			return result, !moreStated(total, pageStart+pageSize)
 		}
 	}
-	return result, pageSize < full && !moreStated(total, offset+pageSize)
+	return result, pageSize < full && !moreStated(total, pageStart+pageSize)
 }
 
 // moreStated reports whether a provider's stated total is clearly larger than

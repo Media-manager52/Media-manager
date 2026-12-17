@@ -173,3 +173,42 @@ func TestAnnualPackMapsOnlyToCompleteSeasonWorkflow(t *testing.T) {
 		t.Fatalf("episode workflow accepted whole pack: %+v %v", e, err)
 	}
 }
+
+func TestProviderAirDateMapsOnlyAgainstFrozenSeasonNumbering(t *testing.T) {
+	s := numberingSearch()
+	now := time.Date(2026, 6, 15, 0, 0, 0, 0, time.UTC)
+	mapped := releases.Observation{
+		Title: "Operation.X.Flaaet.Af.Skat.1080p.WEB",
+		Facts: []releases.Fact{
+			{Name: "imdb_id", Values: []string{"0451553"}, State: releases.FactObserved},
+			{Name: "tv_air_date", Values: []string{"2026-06-10"}, State: releases.FactObserved},
+		},
+		ObservedAt: now,
+	}
+	mapped = applyEpisodeNumbering(releases.InferTitleFacts(mapped, now), s, now)
+	rules, _ := workflowScopeRules(s.Variant)
+	evaluation, err := releases.Evaluate(mapped, rules)
+	if err != nil || evaluation.Verdict != releases.VerdictEligible || factValues(mapped.Facts, "episode_number")[0] != "2" {
+		t.Fatalf("mapped evaluation=%+v facts=%+v err=%v", evaluation, mapped.Facts, err)
+	}
+	unmapped := mapped
+	unmapped.Title = "Operation.X.Flaaet.Af.Skat.1080p.WEB"
+	unmapped.Facts = []releases.Fact{
+		{Name: "imdb_id", Values: []string{"0451553"}, State: releases.FactObserved},
+		{Name: "tv_air_date", Values: []string{"2026-06-11"}, State: releases.FactObserved},
+	}
+	unmapped = applyEpisodeNumbering(releases.InferTitleFacts(unmapped, now), s, now)
+	evaluation, err = releases.Evaluate(unmapped, rules)
+	if err != nil || evaluation.Verdict == releases.VerdictEligible {
+		t.Fatalf("unknown air date must not map: %+v %v", evaluation, err)
+	}
+	conflicting := mapped
+	conflicting.Facts = []releases.Fact{
+		{Name: "imdb_id", Values: []string{"0451553"}, State: releases.FactObserved},
+		{Name: "tv_air_date", Values: []string{"2026-06-09", "2026-06-10"}, State: releases.FactConflicting},
+	}
+	conflicting = applyEpisodeNumbering(releases.InferTitleFacts(conflicting, now), s, now)
+	if got := factValues(conflicting.Facts, "episode_number"); len(got) != 0 {
+		t.Fatalf("conflicting air date mapped to %v", got)
+	}
+}

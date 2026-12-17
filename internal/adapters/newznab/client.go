@@ -166,6 +166,10 @@ func (client *Client) CommissionSearch(ctx context.Context, request SearchReques
 type SearchPage struct {
 	Observations []releases.Observation
 	Total        int
+	// Offset is the starting offset the provider stated in newznab:response,
+	// when OffsetStated is true. Providers that omit it leave Offset at zero.
+	Offset       int
+	OffsetStated bool
 }
 
 // SearchPage is Search that also returns the provider's stated total.
@@ -216,11 +220,11 @@ func (client *Client) searchPage(ctx context.Context, workload indexers.Workload
 	}
 	var page SearchPage
 	_, err := client.requestGuarded(ctx, workload, params, client.bodyLimit, guard, false, func(body []byte) (indexers.Outcome, error) {
-		parsed, total, parseErr := ParseSearchPage(body, client.config.IndexerID, mode, time.Now().UTC())
+		parsed, total, offset, offsetStated, parseErr := ParseSearchPageResponse(body, client.config.IndexerID, mode, time.Now().UTC())
 		if parseErr != nil {
 			return validationFailureOutcome(parseErr), parseErr
 		}
-		page = SearchPage{Observations: sanitizeObservationsWithCredential(parsed, client.config.APIKey), Total: total}
+		page = SearchPage{Observations: sanitizeObservationsWithCredential(parsed, client.config.APIKey), Total: total, Offset: offset, OffsetStated: offsetStated}
 		if len(parsed) == 0 {
 			return indexers.OutcomeNoResults, nil
 		}

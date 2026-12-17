@@ -137,6 +137,12 @@ func MediaInfoFields(body []byte) []releases.RawField {
 // InspectMedia retrieves optional provider details followed by an advertised NFO
 // when details still omit subtitles. It uses the same durable query budget.
 func (c *Client) InspectMedia(ctx context.Context, o releases.Observation) (releases.Observation, error) {
+	if detailsRedundant(c.config.BaseURL) {
+		// The measured search answer already carries every field this
+		// provider's details endpoint returns. Skip the extra query; a
+		// caller may still fetch the advertised NFO afterwards.
+		return o, nil
+	}
 	native, err := RetrievalID(o.NativeGUID, c.config.BaseURL)
 	if err != nil {
 		return o, err
@@ -166,6 +172,17 @@ func (c *Client) InspectMedia(ctx context.Context, o releases.Observation) (rele
 	}
 	o.Facts = normalizeFacts(o.Fields, time.Now().UTC())
 	return SanitizeObservationWithCredential(o, c.config.APIKey), nil
+}
+
+// detailsRedundant reports whether a provider's measured t=details answer
+// adds nothing beyond its search answer. DrunkenSlug, NZBFinder and NZBgeek
+// were measured (2026-11-05) to return the same attributes in details as in
+// search, so the extra query is skipped. Match the configured endpoint
+// exactly, never the integration name or a release-supplied URL.
+func detailsRedundant(configuredBaseURL string) bool {
+	return exactNewznabAPIEndpoint(configuredBaseURL, "drunkenslug.com") ||
+		exactNewznabAPIEndpoint(configuredBaseURL, "nzbfinder.ws") ||
+		exactNewznabAPIEndpoint(configuredBaseURL, "api.nzbgeek.info")
 }
 
 func (c *Client) InspectNFO(ctx context.Context, o releases.Observation) (releases.Observation, error) {

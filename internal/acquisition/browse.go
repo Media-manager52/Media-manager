@@ -368,24 +368,17 @@ func (s *BrowseService) search(ctx context.Context, in BrowseInput, allowances m
 				// Without detail enrichment, a provider whose NFO lists the
 				// languages its search answer omits gets that NFO fetched
 				// after this answer, so its releases are never late; later
-				// opens read the cached facts.
-				for n, observation := range observations {
-					if releases.FullDiscRelease(observation.Title) || !browseMatches(releases.InferTitleFacts(observation, time.Now().UTC()), media, in) {
-						continue
-					}
-					observations[n] = s.backgroundNFO(client, i.ID.String(), observation)
-					break
+				// opens read the cached facts. Choose the best-ranked release
+				// that actually still lacks subtitle metadata.
+				if index, ok := s.selectEnrichmentIndex(observations, media, in, i.ID.String(), time.Now().UTC()); ok {
+					observations[index] = s.backgroundNFO(client, i.ID.String(), observations[index])
 				}
 			}
 			if e == nil && client != nil && s.EnrichDetails {
 				enrichCtx, cancel := context.WithTimeout(ctx, browseEnrichmentTimeout)
 				defer cancel()
-				for n, observation := range observations {
-					if releases.FullDiscRelease(observation.Title) || !browseMatches(releases.InferTitleFacts(observation, time.Now().UTC()), media, in) {
-						continue
-					}
-					observations[n] = s.enrichObservation(enrichCtx, client, i.ID.String(), observation)
-					break
+				if index, ok := s.selectEnrichmentIndex(observations, media, in, i.ID.String(), time.Now().UTC()); ok {
+					observations[index] = s.enrichObservation(enrichCtx, client, i.ID.String(), observations[index])
 				}
 			}
 			seen := map[string]bool{}

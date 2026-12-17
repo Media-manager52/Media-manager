@@ -16,6 +16,8 @@ what changed.
 > release records and status evidence, is in
 > [`docs/README.md`](../README.md).
 
+Læs også [den danske udviklerguide](udvikling-da.md) for et gennemgående eksempel fra brugerønske til test.
+
 ## Read order
 
 | # | Document | Read it when you need |

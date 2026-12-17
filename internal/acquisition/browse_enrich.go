@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/media-manager/media-manager/internal/adapters/newznab"
+	"github.com/media-manager/media-manager/internal/catalog"
 	"github.com/media-manager/media-manager/internal/releases"
 )
 
@@ -82,6 +83,41 @@ func cloneObservations(observations []releases.Observation) []releases.Observati
 		copied[i] = cloneObservation(o)
 	}
 	return copied
+}
+
+// hasFreshDetail reports whether a release already has a live detail/NFO
+// cache entry, so enrichment can skip it and choose another candidate.
+func (s *BrowseService) hasFreshDetail(providerID, nativeGUID string, now time.Time) bool {
+	key := providerID + "|" + nativeGUID
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cached, ok := s.detailCache[key]
+	return ok && now.Before(cached.until)
+}
+
+// selectEnrichmentIndex chooses the best-ranked matching release that still
+// lacks observed subtitle metadata and has no fresh cache entry. Enrichment
+// remains bounded to one release per provider, but no longer stops at the
+// first matching result just because it already has subtitles or is cached.
+func (s *BrowseService) selectEnrichmentIndex(observations []releases.Observation, media catalog.MediaItem, in BrowseInput, providerID string, now time.Time) (int, bool) {
+	bestIndex, bestRank := -1, 0
+	for index, observation := range observations {
+		if releases.FullDiscRelease(observation.Title) {
+			continue
+		}
+		inferred := releases.InferTitleFacts(cloneObservation(observation), now)
+		if !browseMatches(inferred, media, in) || hasProviderSubtitles(inferred) {
+			continue
+		}
+		if s.hasFreshDetail(providerID, observation.NativeGUID, now) {
+			continue
+		}
+		rank := browseRank(inferred.Facts)
+		if bestIndex < 0 || rank > bestRank {
+			bestIndex, bestRank = index, rank
+		}
+	}
+	return bestIndex, bestIndex >= 0
 }
 
 // enrichObservation caches optional details/NFO lookups by provider release.

@@ -36,7 +36,7 @@ prints the package role and core invariants without opening files.
 
 `main.go` dispatches the command in `os.Args[1]` (`serve` default, `migrate`,
 `version`, `healthcheck`, `backup-decrypt`, `backup-worker`, `mcp`,
-`prune-observations`); `serve.go`, `background.go`, `backup*.go`,
+`stream-relay`, `prune-observations`); `serve.go`, `background.go`, `backup*.go`,
 `stremio.go` and `commands.go` hold the rest. Behavior is mostly covered by
 `internal/httpapi` integration tests, plus the package's own tests.
 
@@ -55,11 +55,10 @@ prints the package role and core invariants without opening files.
 
 ## internal/platform — outbox worker engine
 
-`worker.go` (145 lines) + tests.
+See [worker.go](../../internal/platform/worker.go) and its tests for the full type definitions.
 
 ```go
 type Handler func(context.Context, postgres.OutboxEvent) error
-type Worker struct { Store *postgres.Store; Owner string; Handlers map[string]Handler; PollInterval, Lease time.Duration }
 func (worker *Worker) Run(ctx context.Context) error
 ```
 
@@ -67,7 +66,8 @@ func (worker *Worker) Run(ctx context.Context) error
   (`backup.create_requested`, `backup.offsite_requested`) run in a separate
   `OutboxLane`, also one at a time, because they take far longer than other
   handlers and touch only their own files and verification database. Do not
-  add a type to that lane unless it is equally self-contained. Followed lists
+  add a type to that lane unless it is equally self-contained. Notification delivery also runs
+  independently. Followed lists
   (`import_list.sync_requested`) and the AltMount repair sweep
   (`altmount.repair_sweep_requested`, which asks Plex about files outside
   Media Manager) have their own lanes too, so a hanging Plex cannot stop
@@ -93,7 +93,8 @@ func (worker *Worker) Run(ctx context.Context) error
 - `safeError()` only persists errors with a valid `SafeCode()` or the Go type
   name — never raw error strings (they may contain secrets/paths).
 - Handlers that need paced deferral return an error implementing
-  `RetryAt() time.Time`; the worker then uses `DeferOutbox` (attempts preserved).
+  `RetryAt() time.Time`; ordinary pacing uses `DeferOutbox` to undo the claim attempt.
+  A stuck handler retains its attempt via `DeferOutboxPreservingAttempts`.
 
 If you add a service handler, keep it idempotent: events are at-least-once.
 
@@ -278,9 +279,12 @@ If you add a service handler, keep it idempotent: events are at-least-once.
 - Paging (`search_pages.go`): a search reads at most three pages and 1 000
   releases per indexer. It continues after a (nearly) full page, or after a
   short page while the provider's stated total (`newznab:response total`) is
-  clearly larger than what was read. A failed, deferred or unaffordable
-  follow-up page keeps the pages already read. `searchAllPages` also reports
-  whether everything was read.
+  clearly larger than what was read. When the provider states its response
+  offset (`newznab:response offset`), the next request starts at that offset
+  plus the results actually returned, so a capped or short page never skips
+  releases; a provider that does not advance stops paging. A failed, deferred
+  or unaffordable follow-up page keeps the pages already read. `searchAllPages`
+  also reports whether everything was read.
 - Shared season answers (`season_share.go`, `postgres/season_search.go`): an
   episode search in a season with at least three open episode workflows sends
   the same `tvsearch` request without `ep`, asking with one of the title's
@@ -300,7 +304,10 @@ If you add a service handler, keep it idempotent: events are at-least-once.
   date as text under the shortest saved Latin-script name
   (`shortSearchTitle`), and the scoped catalogue request. A daily-episode
   request is never widened to a season answer. Recent episodes alternate
-  between the scoped request and the ID-only request as before.
+  between the scoped request and the ID-only request as before. A provider
+  `tvairdate` attribute is used only as a fallback when the release name has
+  no broadcast token and no episode-number evidence, and only when it maps
+  exactly to a date in the frozen season expectation.
 - Danish group record (`danish_groups.go`, `postgres/danish_groups.go`): each
   release group's measured Danish outcomes (`output_verified` versus
   `subtitle_requirements_unverified`, 90 days, profiles requiring Danish,
@@ -362,10 +369,12 @@ If you add a service handler, keep it idempotent: events are at-least-once.
   reconcile ambiguous results by filename.
 - Pre-retrieval NFO check (`nfo_check.go`): when the round requires a
   subtitle-or-audio language, the title is not originally in it, and the
-  provider gave no subtitle/audio languages of its own but advertised an NFO
-  (an `info` link on the configured endpoint naming this release, such as
-  `t=getnfo` or DrunkenSlug's `t=info`, or `nfo=1`), one interactive query reads
-  the NFO before the NZB. `newznab.ParseNFOLanguages` reads MediaInfo Text/Audio
+  provider gave no evidence of that required language of its own but
+  advertised an NFO (an `info` link on the configured endpoint naming this
+  release, such as `t=getnfo` or DrunkenSlug's `t=info`, or `nfo=1`), one
+  interactive query reads the NFO before the NZB. Evidence of an unrelated
+  language (for example only English audio while Danish is required) does not
+  suppress this check. `newznab.ParseNFOLanguages` reads MediaInfo Text/Audio
   sections and release-group lines (`SUBTiTLES....: DANISH`) with a fixed
   language list. Only a completely stated subtitle list without the language,
   plus a completely stated audio list without it (or no hint of it in the
@@ -461,7 +470,7 @@ scanning never moves files.
   (one fresh workflow per exact scope). Immediate search additionally needs the
   adopted replacement phrase + commissioned paced Newznab source + TV episode
   snapshot.
-- Interfaces `PlexClient` and `MediaInfoProbe` are injected from `main.go` so
+- Interfaces `PlexClient` and `MediaInfoProbe` are injected from `background.go` so
   the package stays testable.
 
 ## internal/intake — Seerr reconciliation
@@ -613,8 +622,16 @@ sets explicit timeouts, size limits, and never retries outside scheduler policy.
 
 10 files. Security-critical.
 
-- `Client` implements CAPS, search (movie/tvsearch/general + extended), and
-  retrieval (`t=get`/locator) with scheduler integration.
+- `Client` implements CAPS, search (movie/tvsearch/general + extended), optional
+  details/NFO evidence, and retrieval (`t=get`/locator) with scheduler
+  integration. `t=details` is skipped for DrunkenSlug, NZBFinder and NZBgeek
+  because measurements show it repeats the search attributes; NZBgeek's
+  unsupported NFO is skipped like treasure-maps'. Background NFO enrichment
+  serves omgwtfnzbs, altHUB, NinjaCentral and DrunkenSlug after the search
+  answer. Search parsing normalizes `usenetdate`, `tvairdate`, `tvtitle`,
+  `files`, `grabs` and `comments` facts in addition to media/identity fields;
+  `usenetdate` breaks otherwise equal ranking ties by preferring the newer
+  upload.
 - `CapsSnapshot`, `CAPSModeObservation` and `SelectSearchDialects` drive
   commissioning: the chosen movie and series dialects are what search uses.
 - `ParseSearch` → `[]releases.Observation`; `ProviderContractNZBFinderV1` and
@@ -688,7 +705,9 @@ Each provider search runs in its own goroutine (up to `BrowseConcurrency`) so pe
 pacing waits do not serialize the other providers; the scheduler still enforces
 the global and per-indexer limits. Optional details/NFO enrichment is capped at
 five seconds and falls back to the extended-search facts when it is slow or
-unavailable.
+unavailable. Enrichment remains limited to one release per provider but
+chooses the best-ranked matching release that still lacks observed subtitles
+and has no fresh detail cache entry, instead of stopping at the first match.
 `internal/adapters/newznab/media.go` reads explicit media attributes and bounded
 MediaInfo-style NFO fields while keeping subtitle/audio provenance separate.
 Primary browse searches use `WorkloadBrowse`; acquisition search and recovery

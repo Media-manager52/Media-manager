@@ -93,3 +93,30 @@ func TestBrowseInputAcceptsTMDBWithoutIMDb(t *testing.T) {
 		}
 	}
 }
+
+func TestSelectEnrichmentIndexSkipsSubtitledAndCachedCandidates(t *testing.T) {
+	t.Parallel()
+	year := uint16(2020)
+	media := catalog.MediaItem{Kind: catalog.KindMovie, Title: "Example", Year: &year}
+	in := BrowseInput{Kind: catalog.KindMovie, Title: "Example", Year: 2020}
+	now := time.Unix(1000, 0)
+	service := &BrowseService{detailCache: map[string]detailBrowseCache{}}
+	observations := []releases.Observation{
+		{NativeGUID: "subtitled", Title: "Example.2020.2160p.WEB-DL", Facts: []releases.Fact{{Name: "subtitle_languages", Values: []string{"da"}, State: releases.FactObserved}}},
+		{NativeGUID: "cached", Title: "Example.2020.2160p.WEB-DL"},
+		{NativeGUID: "lower", Title: "Example.2020.720p.WEB-DL"},
+		{NativeGUID: "best", Title: "Example.2020.1080p.WEB-DL"},
+	}
+	service.detailCache["provider|cached"] = detailBrowseCache{until: now.Add(time.Hour)}
+	index, ok := service.selectEnrichmentIndex(observations, media, in, "provider", now)
+	if !ok || index != 3 {
+		t.Fatalf("index=%d ok=%v, want the best-ranked uncached candidate without subtitles (3)", index, ok)
+	}
+	// Every candidate already has subtitles: no request should be made.
+	for i := range observations {
+		observations[i].Facts = []releases.Fact{{Name: "subtitle_languages", Values: []string{"da"}, State: releases.FactObserved}}
+	}
+	if _, ok := service.selectEnrichmentIndex(observations, media, in, "provider", now); ok {
+		t.Fatal("a provider whose candidates already have subtitles must not be enriched again")
+	}
+}

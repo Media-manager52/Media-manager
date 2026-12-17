@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/mail"
 	"strconv"
 	"strings"
 	"time"
@@ -175,7 +176,7 @@ func finalizeProviderError(provider ProviderError) ProviderError {
 var ErrMalformedXML = errors.New("malformed Newznab XML")
 
 func ParseSearch(body []byte, indexerID, operation string, observedAt time.Time) ([]releases.Observation, error) {
-	observations, _, err := ParseSearchPage(body, indexerID, operation, observedAt)
+	observations, _, _, _, err := parseSearchPage(body, indexerID, operation, observedAt)
 	return observations, err
 }
 
@@ -184,10 +185,24 @@ func ParseSearch(body []byte, indexerID, operation string, observedAt time.Time)
 // newznab:response). The total is 0 when the provider states none or states
 // something that is not a non-negative number.
 func ParseSearchPage(body []byte, indexerID, operation string, observedAt time.Time) ([]releases.Observation, int, error) {
+	observations, total, _, _, err := parseSearchPage(body, indexerID, operation, observedAt)
+	return observations, total, err
+}
+
+// ParseSearchPageResponse also returns the response offset stated by the
+// provider and whether it was present. Callers use it to advance paging from
+// the page the provider actually returned instead of assuming a full limit.
+func ParseSearchPageResponse(body []byte, indexerID, operation string, observedAt time.Time) ([]releases.Observation, int, int, bool, error) {
+	return parseSearchPage(body, indexerID, operation, observedAt)
+}
+
+func parseSearchPage(body []byte, indexerID, operation string, observedAt time.Time) ([]releases.Observation, int, int, bool, error) {
 	decoder := xml.NewDecoder(bytes.NewReader(body))
 	decoder.Strict = true
 	var observations []releases.Observation
 	total := 0
+	offset := 0
+	offsetStated := false
 	var current *itemBuilder
 	tokens := 0
 	hash := sha256.Sum256(body)
@@ -200,11 +215,11 @@ func ParseSearchPage(body []byte, indexerID, operation string, observedAt time.T
 			if errors.Is(err, io.EOF) {
 				break
 			}
-			return nil, 0, fmt.Errorf("%w: %v", ErrMalformedXML, err)
+			return nil, 0, 0, false, fmt.Errorf("%w: %v", ErrMalformedXML, err)
 		}
 		tokens++
 		if tokens > 250000 {
-			return nil, 0, ErrResponseTooLarge
+			return nil, 0, 0, false, ErrResponseTooLarge
 		}
 		switch typed := token.(type) {
 		case xml.StartElement:
@@ -212,7 +227,7 @@ func ParseSearchPage(body []byte, indexerID, operation string, observedAt time.T
 				rootObserved = true
 				root := strings.ToLower(typed.Name.Local)
 				if root != "rss" && root != "error" {
-					return nil, 0, ErrMalformedXML
+					return nil, 0, 0, false, ErrMalformedXML
 				}
 			}
 			if strings.EqualFold(typed.Name.Local, "rss") {
@@ -229,13 +244,18 @@ func ParseSearchPage(body []byte, indexerID, operation string, observedAt time.T
 						provider.Description = attribute.Value
 					}
 				}
-				return nil, 0, finalizeProviderError(provider)
+				return nil, 0, 0, false, finalizeProviderError(provider)
 			case "response":
 				if current == nil {
 					for _, attribute := range typed.Attr {
-						if attribute.Name.Local == "total" {
+						switch attribute.Name.Local {
+						case "total":
 							if stated, convErr := strconv.Atoi(strings.TrimSpace(attribute.Value)); convErr == nil && stated > 0 {
 								total = stated
+							}
+						case "offset":
+							if stated, convErr := strconv.Atoi(strings.TrimSpace(attribute.Value)); convErr == nil && stated >= 0 {
+								offset, offsetStated = stated, true
 							}
 						}
 					}
@@ -262,7 +282,7 @@ func ParseSearchPage(body []byte, indexerID, operation string, observedAt time.T
 			}
 		case xml.CharData:
 			if !rootObserved && strings.TrimSpace(string(typed)) != "" {
-				return nil, 0, ErrMalformedXML
+				return nil, 0, 0, false, ErrMalformedXML
 			}
 			if current != nil && current.element != "" {
 				current.text(current.element, string(typed))
@@ -277,9 +297,9 @@ func ParseSearchPage(body []byte, indexerID, operation string, observedAt time.T
 		}
 	}
 	if !sawEnvelope {
-		return nil, 0, ErrMalformedXML
+		return nil, 0, 0, false, ErrMalformedXML
 	}
-	return observations, total, nil
+	return observations, total, offset, offsetStated, nil
 }
 
 type itemBuilder struct {
@@ -358,7 +378,7 @@ func nativeAttributeGUID(fields []releases.RawField) (string, bool) {
 }
 
 func normalizeFacts(fields []releases.RawField, observedAt time.Time) []releases.Fact {
-	aliases := map[string]string{"tvdbid": "tvdb_id", "tmdbid": "tmdb_id", "tmdb": "tmdb_id", "imdb": "imdb_id", "imdbid": "imdb_id", "tvmazeid": "tvmaze_id", "rageid": "rage_id", "season": "season_number", "episode": "episode", "language": "language", "resolution": "resolution", "size": "size", "group": "group", "subtitle": "subtitle_languages", "subtitles": "subtitle_languages", "subs": "subtitle_languages", "subtitlelanguage": "subtitle_languages", "subtitlelanguages": "subtitle_languages", "subtitle_language": "subtitle_languages"}
+	aliases := map[string]string{"tvdbid": "tvdb_id", "tmdbid": "tmdb_id", "tmdb": "tmdb_id", "imdb": "imdb_id", "imdbid": "imdb_id", "tvmazeid": "tvmaze_id", "rageid": "rage_id", "season": "season_number", "episode": "episode", "language": "language", "resolution": "resolution", "size": "size", "group": "group", "subtitle": "subtitle_languages", "subtitles": "subtitle_languages", "subs": "subtitle_languages", "subtitlelanguage": "subtitle_languages", "subtitlelanguages": "subtitle_languages", "subtitle_language": "subtitle_languages", "usenetdate": "usenet_date", "tvairdate": "tv_air_date", "tvtitle": "tv_title", "files": "files", "grabs": "grabs", "comments": "comments"}
 	for alias, name := range mediaAliases {
 		aliases[alias] = name
 	}
@@ -368,6 +388,43 @@ func normalizeFacts(fields []releases.RawField, observedAt time.Time) []releases
 		attribute := strings.ToLower(strings.TrimSpace(field.Name))
 		name, exists := aliases[attribute]
 		if !exists || strings.TrimSpace(field.Value) == "" {
+			continue
+		}
+		// Free Newznab fields that carry their own evidence. Normalize only
+		// values we can use safely; invalid values stay unrecorded while the
+		// raw field remains preserved.
+		switch attribute {
+		case "usenetdate":
+			parsed, parseErr := parseUsenetDate(field.Value)
+			if parseErr != nil {
+				continue
+			}
+			values["usenet_date"] = append(values["usenet_date"], parsed.UTC().Format(time.RFC3339))
+			indices["usenet_date"] = append(indices["usenet_date"], index)
+			continue
+		case "tvairdate":
+			parsed, parseErr := parseUsenetDate(field.Value)
+			if parseErr != nil {
+				continue
+			}
+			values["tv_air_date"] = append(values["tv_air_date"], parsed.UTC().Format("2006-01-02"))
+			indices["tv_air_date"] = append(indices["tv_air_date"], index)
+			continue
+		case "tvtitle":
+			value := strings.TrimSpace(field.Value)
+			if value == "" || len(value) > 500 {
+				continue
+			}
+			values["tv_title"] = append(values["tv_title"], value)
+			indices["tv_title"] = append(indices["tv_title"], index)
+			continue
+		case "files", "grabs", "comments":
+			number, convErr := strconv.Atoi(strings.TrimSpace(field.Value))
+			if convErr != nil || number < 0 {
+				continue
+			}
+			values[name] = append(values[name], strconv.Itoa(number))
+			indices[name] = append(indices[name], index)
 			continue
 		}
 		addLanguages := func(target string) {
@@ -438,12 +495,23 @@ func normalizeFacts(fields []releases.RawField, observedAt time.Time) []releases
 	facts := make([]releases.Fact, 0, len(names))
 	for _, name := range names {
 		state := releases.FactObserved
-		if distinct(values[name]) > 1 && strings.HasSuffix(name, "_id") {
+		if distinct(values[name]) > 1 && (strings.HasSuffix(name, "_id") || name == "tv_air_date" || name == "usenet_date") {
 			state = releases.FactConflicting
 		}
 		facts = append(facts, releases.Fact{Name: name, Values: values[name], State: state, EvidenceAt: indices[name], ObservedAt: observedAt.UTC()})
 	}
 	return facts
+}
+
+func parseUsenetDate(value string) (time.Time, error) {
+	value = strings.TrimSpace(value)
+	if parsed, err := mail.ParseDate(value); err == nil {
+		return parsed.UTC(), nil
+	}
+	if parsed, err := time.Parse("2006-01-02", value); err == nil {
+		return parsed.UTC(), nil
+	}
+	return time.Time{}, errors.New("unsupported date format")
 }
 
 func canonicalSeasonNumber(value string) (string, bool) {

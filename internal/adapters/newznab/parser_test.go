@@ -584,3 +584,59 @@ func TestParseSearchPageReadsTheStatedTotal(t *testing.T) {
 		t.Fatalf("item-level response counted as the page total: total=%d err=%v", total, err)
 	}
 }
+
+func TestParseSearchPageResponseReadsStatedOffset(t *testing.T) {
+	envelope := func(response string) []byte {
+		return []byte(`<?xml version="1.0"?><rss xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/"><channel>` + response + `<item><title>Show.S01E01.2160p</title><guid>native-1</guid></item></channel></rss>`)
+	}
+	for name, test := range map[string]struct {
+		response string
+		want     int
+		stated   bool
+		total    int
+	}{
+		"stated":         {`<newznab:response offset="95" total="10"/>`, 95, true, 10},
+		"zero stated":    {`<newznab:response offset="0" total="10"/>`, 0, true, 10},
+		"not stated":     {``, 0, false, 0},
+		"offset missing": {`<newznab:response total="10"/>`, 0, false, 10},
+		"negative":       {`<newznab:response offset="-1" total="10"/>`, 0, false, 10},
+		"not a number":   {`<newznab:response offset="many" total="10"/>`, 0, false, 10},
+	} {
+		items, total, offset, stated, err := ParseSearchPageResponse(envelope(test.response), "", "search", time.Unix(1, 0))
+		if err != nil || len(items) != 1 || total != test.total || offset != test.want || stated != test.stated {
+			t.Fatalf("%s: items=%d total=%d offset=%d stated=%v err=%v", name, len(items), total, offset, stated, err)
+		}
+	}
+}
+
+func TestParseSearchNormalizesProviderDatesAndCounters(t *testing.T) {
+	body := []byte(`<?xml version="1.0"?><rss xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/"><channel><item><title>Example.S01E02.1080p</title><guid>native-1</guid>` +
+		`<newznab:attr name="usenetdate" value="Sun, 15 Nov 2026 10:32:32 +0000"/>` +
+		`<newznab:attr name="tvairdate" value="Sat, 14 Nov 2026 00:00:00 +0000"/>` +
+		`<newznab:attr name="tvtitle" value="Example Show"/>` +
+		`<newznab:attr name="files" value="44"/><newznab:attr name="grabs" value="2"/><newznab:attr name="comments" value="1"/>` +
+		`<newznab:attr name="usenetdate" value="not a date"/><newznab:attr name="files" value="many"/>` +
+		`</item></channel></rss>`)
+	observations, err := ParseSearch(body, "", "search", time.Unix(1, 0))
+	if err != nil || len(observations) != 1 {
+		t.Fatalf("items=%d err=%v", len(observations), err)
+	}
+	facts := map[string][]string{}
+	states := map[string]releases.FactState{}
+	for _, fact := range observations[0].Facts {
+		facts[fact.Name] = fact.Values
+		states[fact.Name] = fact.State
+	}
+	for name, want := range map[string]string{
+		"usenet_date": "2026-11-15T10:32:32Z",
+		"tv_air_date": "2026-11-14",
+		"tv_title":    "Example Show",
+		"files":       "44",
+		"grabs":       "2",
+		"comments":    "1",
+	} {
+		if len(facts[name]) != 1 || facts[name][0] != want || states[name] != releases.FactObserved {
+			t.Errorf("%s=%v state=%v, want [%s]", name, facts[name], states[name], want)
+		}
+	}
+}

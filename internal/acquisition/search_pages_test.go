@@ -184,3 +184,39 @@ func TestSearchAllPagesIsIncompleteWhenARepeatedPageLeavesTheStatedTotalUnread(t
 		t.Fatalf("a repeated page without a total: %d results, complete=%v", len(got), complete)
 	}
 }
+
+func TestSearchFollowUpPagesUsesStatedOffsetWithoutSkipping(t *testing.T) {
+	t.Parallel()
+	request := newznab.SearchRequest{Limit: 100}
+	var offsets []int
+	capped := func(next newznab.SearchRequest) (newznab.SearchPage, error) {
+		offsets = append(offsets, next.Offset)
+		size := 227 - next.Offset
+		if size > 100 {
+			size = 100
+		}
+		return newznab.SearchPage{Observations: observations(fmt.Sprintf("p%d", next.Offset), size), Total: 227, Offset: next.Offset, OffsetStated: true}, nil
+	}
+	budget := searchPagingWait
+	first := newznab.SearchPage{Observations: observations("p0", 95), Total: 227, Offset: 0, OffsetStated: true}
+	got := searchFollowUpPages(context.Background(), request, first, &budget, capped)
+	if len(got) != 227 || len(offsets) != 2 || offsets[0] != 95 || offsets[1] != 195 {
+		t.Fatalf("stated offset must advance by the returned page size: results=%d offsets=%v", len(got), offsets)
+	}
+}
+
+func TestSearchAllPagesStopsWhenStatedOffsetDoesNotAdvance(t *testing.T) {
+	t.Parallel()
+	request := newznab.SearchRequest{Limit: 100}
+	calls := 0
+	repeating := func(next newznab.SearchRequest) (newznab.SearchPage, error) {
+		calls++
+		return newznab.SearchPage{Observations: observations("p0", 100), Total: 300, Offset: 0, OffsetStated: true}, nil
+	}
+	budget := searchPagingWait
+	first := newznab.SearchPage{Observations: observations("p0", 100), Total: 300, Offset: 0, OffsetStated: true}
+	got, complete := searchAllPages(context.Background(), request, first, &budget, repeating)
+	if len(got) != 100 || complete || calls != 1 {
+		t.Fatalf("repeated stated offset must stop after one follow-up: results=%d complete=%v calls=%d", len(got), complete, calls)
+	}
+}

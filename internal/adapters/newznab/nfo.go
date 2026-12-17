@@ -405,7 +405,27 @@ func (c *Client) AdvertisesNFO(o releases.Observation) bool {
 // carry no media attributes, but its getnfo answers list audio and subtitle
 // languages. The fetch must not delay the provider's search answer.
 func (c *Client) FetchesNFOInBackground() bool {
-	return servesUnadvertisedNFO(c.config.BaseURL)
+	// Providers whose search answers omit media attributes but whose NFO
+	// carries them. Fetching in the background keeps the first stream list
+	// fast; later opens use the cached facts. Measure-bound exact endpoints.
+	return servesUnadvertisedNFO(c.config.BaseURL) ||
+		exactNewznabAPIEndpoint(c.config.BaseURL, "api.althub.co.za") ||
+		exactNewznabAPIEndpoint(c.config.BaseURL, "ninjacentral.co.za") ||
+		exactNewznabAPIEndpoint(c.config.BaseURL, "drunkenslug.com")
+}
+
+// exactNewznabAPIEndpoint reports whether configuredBaseURL is exactly the
+// HTTPS /api endpoint of hostname (default or 443 port, no query/fragment).
+// It prevents a provider-specific exception from matching an integration name
+// or a release-supplied URL.
+func exactNewznabAPIEndpoint(configuredBaseURL, hostname string) bool {
+	base, err := url.ParseRequestURI(strings.TrimSpace(configuredBaseURL))
+	if err != nil || base.User != nil {
+		return false
+	}
+	return strings.EqualFold(base.Scheme, "https") && strings.EqualFold(base.Hostname(), hostname) &&
+		(base.Port() == "" || base.Port() == "443") && strings.TrimSuffix(base.EscapedPath(), "/") == "/api" &&
+		base.RawQuery == "" && base.Fragment == ""
 }
 
 // servesUnadvertisedNFO matches omgwtfnzbs's API endpoint. Its t=search items
@@ -413,27 +433,21 @@ func (c *Client) FetchesNFOInBackground() bool {
 // the release NFO as HTML (measured 2026-12-07). Match the configured endpoint
 // exactly, never the integration name or a release-supplied URL.
 func servesUnadvertisedNFO(configuredBaseURL string) bool {
-	base, err := url.ParseRequestURI(strings.TrimSpace(configuredBaseURL))
-	if err != nil || base.User != nil {
-		return false
-	}
-	return strings.EqualFold(base.Scheme, "https") && strings.EqualFold(base.Hostname(), "api.omgwtfnzbs.org") &&
-		(base.Port() == "" || base.Port() == "443") && strings.TrimSuffix(base.EscapedPath(), "/") == "/api" && base.RawQuery == "" && base.Fragment == ""
+	return exactNewznabAPIEndpoint(configuredBaseURL, "api.omgwtfnzbs.org")
 }
 
 // The measured treasure-maps /api contract advertises getnfo but answered
-// "No such item" in every control (2026-11-05). Skip this optional request,
-// including nfo=1 fallback, before spending pacing or query budget. Match the
-// configured endpoint, never the integration name or a release-supplied URL.
-// Other origins, ports and future endpoint versions keep their normal checks.
+// "No such item" in every control (2026-11-05), and NZBgeek answers getnfo
+// with its own feed instead of an NFO (unsupported). Skip these optional
+// requests, including the nfo=1 fallback, before spending pacing or query
+// budget. Match the configured endpoint, never the integration name or a
+// release-supplied URL. Other origins, ports and future endpoint versions keep
+// their normal checks.
 func supportsAdvertisedNFO(configuredBaseURL string) bool {
-	base, err := url.ParseRequestURI(strings.TrimSpace(configuredBaseURL))
-	if err != nil || base.User != nil {
-		return true
+	if exactNewznabAPIEndpoint(configuredBaseURL, "treasure-maps.com") || exactNewznabAPIEndpoint(configuredBaseURL, "api.nzbgeek.info") {
+		return false
 	}
-	known := strings.EqualFold(base.Scheme, "https") && strings.EqualFold(base.Hostname(), "treasure-maps.com") &&
-		(base.Port() == "" || base.Port() == "443") && strings.TrimSuffix(base.EscapedPath(), "/") == "/api" && base.RawQuery == "" && base.Fragment == ""
-	return !known
+	return true
 }
 
 func advertisesNFOFlag(o releases.Observation) bool {

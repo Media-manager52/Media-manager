@@ -38,7 +38,7 @@ func (service *RetrievalService) checkSelectedNFO(ctx context.Context, retrieval
 		return "", false
 	}
 	required := nfoCheckedLanguages(policy, check.OriginalLanguage)
-	if len(required) == 0 || hasProviderLanguageEvidence(check.Observation) || !client.AdvertisesNFO(check.Observation) {
+	if len(required) == 0 || hasProviderLanguageEvidence(check.Observation, required) || !client.AdvertisesNFO(check.Observation) {
 		return "", false
 	}
 	now := time.Now().UTC()
@@ -85,15 +85,29 @@ func nfoCheckedLanguages(policy subtitles.Policy, originalLanguage string) []str
 }
 
 // hasProviderLanguageEvidence is true when the provider's own attributes or the
-// release name already state subtitle or audio languages: search evaluation
-// has then decided the language requirement on that evidence.
-func hasProviderLanguageEvidence(observation releases.Observation) bool {
+// release name already state one of the required subtitle/audio languages:
+// search evaluation has then decided that requirement on that evidence. An
+// unrelated language (for example only English audio while Danish is required)
+// must not suppress the NFO check, because the NFO can still rule the release
+// out before a grab.
+func hasProviderLanguageEvidence(observation releases.Observation, required []string) bool {
 	observation = releases.InferTitleFacts(observation, observation.ObservedAt)
+	wanted := make(map[string]bool, len(required))
+	for _, language := range required {
+		if canonical, ok := subtitles.CanonicalLanguage(language); ok {
+			wanted[canonical] = true
+		}
+	}
+	if len(wanted) == 0 {
+		return false
+	}
 	for _, fact := range observation.Facts {
 		switch strings.ToLower(strings.TrimSpace(fact.Name)) {
 		case "subtitle_languages", "audio_languages", "audio_language_hints":
-			if len(fact.Values) > 0 {
-				return true
+			for _, value := range fact.Values {
+				if canonical, ok := subtitles.CanonicalLanguage(value); ok && wanted[canonical] {
+					return true
+				}
 			}
 		}
 	}

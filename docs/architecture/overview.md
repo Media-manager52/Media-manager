@@ -12,7 +12,7 @@ touches code. Everything here is grounded in `cmd/media-manager/main.go`,
                       │       │ /api, /health                     │ everything else
                       │       ▼                                   ▼
                       │  media-manager-api-1:8080            media-manager-ui-1:3000
-                      │  (Go: HTTP + outbox worker)          (static React app, web/)
+                      │  (Go: HTTP + outbox lanes)           (static React app, web/)
                       │       │  │  │
                       │       │  │  └──────── integration network ────────┐
                       │       │  └─── backend network ───┐                │
@@ -46,12 +46,12 @@ All Go runtime behavior lives in one binary, `cmd/media-manager`:
 
 | Command | What it does |
 | --- | --- |
-| `serve` (default) | Connects to Postgres, optionally migrates (`AUTO_MIGRATE=true`), validates config, builds the HTTP server, starts the outbox worker goroutine and a ticker goroutine, then serves HTTP until SIGINT/SIGTERM (20s graceful shutdown). |
+| `serve` (default) | Connects to Postgres, optionally migrates (`AUTO_MIGRATE=true`), validates config, builds the HTTP server, starts enabled worker lanes and periodic jobs, then serves HTTP until SIGINT/SIGTERM (20s graceful shutdown). |
 | `migrate` | Applies embedded SQL migrations and exits. |
 | `version` | Prints `Media Manager <version> (<commit>)`. |
 | `healthcheck` | HTTP GET to `HEALTHCHECK_URL` (default `http://127.0.0.1:8080/health/live`), used by the container healthcheck. |
 
-Startup validation in `run()` (`cmd/media-manager/main.go`) fails fast when:
+Startup validation across `main.go`, `serve.go` and their configuration helpers fails fast when:
 
 - neither `DATABASE_URL` nor `PGHOST` is set;
 - `OWNER_TOKEN` is shorter than 32 bytes (enforced again in `httpapi.New`);
@@ -68,12 +68,12 @@ only into the API container.
 
 ### Graceful shutdown order
 
-1. SIGINT/SIGTERM received.
-2. `stopWorker()` cancels the worker context.
-3. HTTP server `Shutdown` with a 20s timeout.
-
-An in-flight worker handler is interrupted by context cancellation; the outbox
-lease is not renewed and a later worker run re-claims the event.
+On SIGINT or SIGTERM, `serveHTTP` in [serve.go](../../cmd/media-manager/serve.go)
+stops the addon, cancels background work and gives the HTTP server 20 seconds
+to shut down. It waits for the addon before returning. The caller cancels
+background work on every exit path and allows up to 15 seconds for background
+goroutines to finish before the database closes. An unacknowledged event can
+be reclaimed after its lease expires. Handlers must tolerate redelivery.
 
 ## 3. The durable outbox (the heart of the system)
 
@@ -85,25 +85,31 @@ There is no queue service. Work is state + events in PostgreSQL.
 - **Producer side.** Store methods insert an event in the same transaction as
   the state change, so an event can never exist without its state or vice versa.
 - **Consumer side.** `platform.Worker` (`internal/platform/worker.go`):
-  - Claims **1** event per batch and immediately continues while work is
-    ready; waits for the one-second poll only when idle or a store operation
-    fails. Claims use
-    `Store.ClaimOutbox` (`FOR UPDATE SKIP LOCKED`), so multiple API replicas
-    would not double-process. Due events are claimed in three tiers, oldest
-    first within each: lifecycle work (AltMount, publication, Plex, Seerr,
-    recycle, ...), then `workflow.search_requested`, then the evidence-only
-    `workflow.discovery_rescan_requested`. A paced search backlog therefore
-    cannot delay time-bounded Plex confirmation or reconciliation.
+  - Each lane claims one event at a time through
+    [ClaimOutboxLane](../../internal/postgres/outbox.go). Matching rows must
+    be due, incomplete and outside an active lease. `FOR UPDATE SKIP LOCKED`
+    prevents competing claims on the same row within a transaction.
+  - The main lane prioritizes lifecycle events, then lifecycle events with
+    at least five attempts. Search and discovery follow, alternating preference
+    to prevent starvation. Within a class, occurrence time and ID break ties.
+  - Each lane drains ready work immediately. The idle/error polling interval
+    defaults to one second on the main lane. [Background wiring](../../cmd/media-manager/background.go)
+    assigns separate workers to list sync and repair sweeps under
+    `BACKGROUND_TASKS`, and to backups and notifications under
+    `CORE_BACKGROUND_TASKS`. Both groups default to on. Disabling acquisition
+    leaves the core lanes running. See [runtime controls](../operations/runbook.md).
   - Leases for 1 minute; a heartbeat goroutine renews at `lease/3` (max 30s,
     min 1s) and cancels the handler if renewal fails.
   - Success → `CompleteOutbox`. Error → `FailOutbox` with exponential backoff
     `2^min(attempts,8)` seconds, unless the error implements
     `RetryAt() time.Time` (a deliberate deferral), in which case
     `DeferOutbox` is used and the attempt counter is **not** incremented (pacing
-    errors must not consume retry budget).
+    errors must not consume retry budget). A handler that stays stuck after
+    cancellation keeps its attempt count via `DeferOutboxPreservingAttempts`,
+    so repeated hangs eventually lose priority.
   - Errors are stored only as safe codes: an error's `SafeCode()` is used when
     it matches `^[a-z][a-z0-9_]{2,99}$`, otherwise the Go type name.
-- **Registered types** (`cmd/media-manager/main.go` handler map):
+- **Registered types** (`coreOutboxHandlers` and `outboxHandlers` in `cmd/media-manager/background.go`):
 
 | Event type | Handler | Meaning |
 | --- | --- | --- |
@@ -112,6 +118,13 @@ There is no queue service. Work is state + events in PostgreSQL.
 | `release.retrieve_requested` | `acquisition.RetrievalService.Handle` | Fetch the selected NZB and submit to AltMount. |
 | `altmount.reconcile_requested` | `acquisition.AltMountReconcileService.Handle` | Poll queue, enumerate completed output, verify, then import or fail. |
 | `altmount.output_reverify_requested` | `AltMountReconcileService.HandleRetainedOutputReverification` | Re-inspect one retained output after a probe correction; no AltMount call. |
+| `altmount.movie_reinspect_requested` | `AltMountReconcileService.HandleRetainedMovieInspection` | Reinspect retained movie output. |
+| `altmount.repair_sweep_requested` | `AltMountRepairService.HandleSweep` | Check for broken files on the dedicated repair lane. |
+| `library.unmanaged_broken_remove_requested` | `AltMountRepairService.HandleUnmanagedRemoval` | Process a requested removal for an unmanaged broken file. |
+| `plex.folder_refresh_requested` | `PlexService.HandleFolderRefresh` | Refresh a folder in Plex. |
+| `media.relocation_resume_requested` | `Store.ResumeMediaRelocation` | Resume a library move. |
+| `import_list.sync_requested` | `intake.ImportListService.Handle` | Synchronize a followed list on its own lane. |
+| `backup.offsite_requested` | `backups.Service.HandleOffsite` | Process an off-site copy on the backup lane. |
 | `library.publish_requested` | `publication.Service.Handle` | Build and create Plex-safe symlinks. |
 | `library.displaced_remove_requested` | `publication.Service.HandleDisplacedRemoval` | Remove an old generation only after Plex confirms the replacement. |
 | `plex.scan_requested` | `publication.PlexService.HandleScan` | Ask Plex to refresh/scan the library. |
@@ -131,8 +144,8 @@ There is no queue service. Work is state + events in PostgreSQL.
 | `workflow.transitioned` | no-op | Audit/notification fan-out placeholder. |
 
 The two `seerr.*` handlers are only registered when Seerr is fully
-configured (`seerrEnabled`); without it, those events would fail as
-"no handler registered". The ticker goroutine in `main.go` (every hour / every 5 minutes) plans due
+configured (`deps.Seerr.Enabled`); without it, those events would fail as
+"no handler registered". Periodic maintenance in `background.go` plans due
 recycle purges, requeues Seerr requests that need configuration, and queues
 active Seerr polls + confirmed status syncs (25 each per tick).
 
@@ -305,7 +318,7 @@ These summarize [acquisition-safety.md](acquisition-safety.md), [../invariants.m
 
 | Question | File |
 | --- | --- |
-| How does startup wiring work? | `cmd/media-manager/main.go` |
+| How does startup wiring work? | `cmd/media-manager/main.go`, `serve.go` and `background.go` |
 | What routes exist and how is auth done? | `internal/httpapi/api_catalog.go` (`routes()`), `internal/httpapi/server.go` (auth, errors), one file per area (`workflows.go`, `media.go`, `settings.go`, …) |
 | How does the worker work? | `internal/platform/worker.go`, `internal/postgres/outbox.go` |
 | What are the legal workflow transitions? | `internal/workflows/model.go` |

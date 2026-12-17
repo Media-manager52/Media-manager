@@ -294,12 +294,32 @@ func RankWith(observations []Observation, evaluations []Evaluation, options Rank
 		if leftShare, rightShare := options.reliability(left.IndexerID), options.reliability(right.IndexerID); leftShare != rightShare {
 			return leftShare > rightShare
 		}
+		if leftTime, ok := observationUploadTime(left); ok {
+			if rightTime, rightOK := observationUploadTime(right); rightOK && !leftTime.Equal(rightTime) {
+				return leftTime.After(rightTime)
+			}
+		}
 		if left.IndexerID != right.IndexerID {
 			return left.IndexerID.String() < right.IndexerID.String()
 		}
 		return left.NativeGUID < right.NativeGUID
 	})
 	return result
+}
+
+// observationUploadTime reads the normalized provider usenetdate fact. A
+// missing or malformed value contributes no tie-break.
+func observationUploadTime(observation Observation) (time.Time, bool) {
+	for _, fact := range observation.Facts {
+		if strings.ToLower(strings.TrimSpace(fact.Name)) != "usenet_date" || fact.State != FactObserved || len(fact.Values) != 1 {
+			continue
+		}
+		parsed, err := time.Parse(time.RFC3339, strings.TrimSpace(fact.Values[0]))
+		if err == nil {
+			return parsed, true
+		}
+	}
+	return time.Time{}, false
 }
 
 func normalize(value string) string { return strings.ToLower(strings.TrimSpace(value)) }

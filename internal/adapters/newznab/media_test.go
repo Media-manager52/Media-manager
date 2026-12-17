@@ -1,9 +1,13 @@
 package newznab
 
 import (
-	"github.com/media-manager/media-manager/internal/releases"
+	"context"
+	"net/http"
 	"testing"
 	"time"
+
+	"github.com/media-manager/media-manager/internal/indexers"
+	"github.com/media-manager/media-manager/internal/releases"
 )
 
 func TestProviderMediaFieldsAndNFO(t *testing.T) {
@@ -66,6 +70,48 @@ func TestTreasureMapsMediaInfoAttributes(t *testing.T) {
 	for raw, codec := range map[string]string{"V_MPEGH/ISO/HEVC": "hevc", "V_AV1": "av1", "avc1": "avc", "hvc1": "hevc"} {
 		if got := canonicalMediaValue("video_codec", raw); got != codec {
 			t.Errorf("%s -> %s, want %s", raw, got, codec)
+		}
+	}
+}
+
+func TestDetailsRedundantMatchesOnlyMeasuredEndpoints(t *testing.T) {
+	t.Parallel()
+	for base, want := range map[string]bool{
+		"https://drunkenslug.com/api":      true,
+		"https://DRUNKENSLUG.com/api/":     true,
+		"https://drunkenslug.com:443/api":  true,
+		"https://nzbfinder.ws/api":         true,
+		"https://api.nzbgeek.info/api":     true,
+		"https://drunkenslug.com/api/v2":   false,
+		"http://drunkenslug.com/api":       false,
+		"https://drunkenslug.com.evil/api": false,
+		"https://drunkenslug.com:8443/api": false,
+		"https://api.msgnews.live/api":     false,
+		"https://api.althub.co.za/api":     false,
+		"https://ninjacentral.co.za/api":   false,
+	} {
+		if got := detailsRedundant(base); got != want {
+			t.Errorf("%s: %v, want %v", base, got, want)
+		}
+	}
+}
+
+func TestInspectMediaSkipsRedundantDetailsWithoutRequest(t *testing.T) {
+	t.Parallel()
+	for _, base := range []string{"https://drunkenslug.com/api", "https://nzbfinder.ws/api", "https://api.nzbgeek.info/api"} {
+		transport := &recordingTransport{respond: func(request *http.Request) *http.Response {
+			t.Fatalf("redundant details reached the transport: %s", request.URL)
+			return nil
+		}}
+		scheduler := indexers.NewScheduler(1, nil)
+		client, err := New(Config{IndexerID: "provider", BaseURL: base, APIKey: "test-key", Timeout: time.Second}, scheduler, transport)
+		if err != nil {
+			t.Fatal(err)
+		}
+		observation := releases.Observation{NativeGUID: "native-1", Title: "Example"}
+		got, err := client.InspectMedia(context.Background(), observation)
+		if err != nil || len(got.Fields) != 0 || len(transport.requests) != 0 {
+			t.Fatalf("%s: err=%v fields=%d requests=%d", base, err, len(got.Fields), len(transport.requests))
 		}
 	}
 }
