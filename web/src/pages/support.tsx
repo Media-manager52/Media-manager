@@ -156,6 +156,7 @@ function TicketCard({ ticket }: { ticket: APISupportTicket }) {
             <div className="space-y-3">
               <p className="break-all font-mono text-xs text-text">{release}</p>
               <p>Den vises ikke mere for nogen, heller ikke fra andre indexere. Du kan fjerne spærringen igen nederst på siden.</p>
+              {ban.error ? <div role="alert" className="rounded-xl border border-bad/25 bg-bad-soft p-3 text-[13px] text-bad">{errorMessage(ban.error)}</div> : null}
             </div>
           </Dialog>
         ) : null}
@@ -172,11 +173,11 @@ export function SupportPage() {
   const category: APISupportCategory | "" = isSupportCategory(rawType) ? rawType : ""
   const tickets = useQuery({ queryKey: ["support", filter], queryFn: ({ signal }) => loadSupportTickets(filter, signal), refetchInterval: 60_000 })
   const allTickets = useQuery({ queryKey: ["support", "all"], queryFn: ({ signal }) => loadSupportTickets("", signal), refetchInterval: 60_000 })
-  const counts = {
-    open: (allTickets.data ?? []).filter((ticket) => ticket.status === "open").length,
-    resolved: (allTickets.data ?? []).filter((ticket) => ticket.status === "resolved").length,
-    all: (allTickets.data ?? []).length,
-  }
+  const counts = allTickets.data ? {
+    open: allTickets.data.filter((ticket) => ticket.status === "open").length,
+    resolved: allTickets.data.filter((ticket) => ticket.status === "resolved").length,
+    all: allTickets.data.length,
+  } : undefined
   const list = tickets.data ?? []
   const visible = filterSupportTickets(list, { query, category })
   const presentCategories = supportCategoriesIn(allTickets.data ?? list)
@@ -203,9 +204,9 @@ export function SupportPage() {
           value={filter}
           onChange={setFilter}
           options={[
-            { value: "open", label: "Åbne", count: counts.open },
-            { value: "resolved", label: "Løste", count: counts.resolved },
-            { value: "", label: "Alle", count: counts.all },
+            { value: "open", label: "Åbne", count: counts?.open },
+            { value: "resolved", label: "Løste", count: counts?.resolved },
+            { value: "", label: "Alle", count: counts?.all },
           ]}
         />
         <SearchField value={query} onChange={(value) => updateParam("q", value)} placeholder="Søg i tekst og navn" label="Søg i rapporter" />
@@ -219,6 +220,7 @@ export function SupportPage() {
       </div>
       {tickets.data ? <p className="text-sm text-text-2" aria-live="polite">{visible.length} af {list.length} rapporter</p> : null}
       {tickets.error ? <ErrorBox error={tickets.error} retry={() => tickets.refetch()} /> : null}
+      {allTickets.error ? <ErrorBox error={allTickets.error} retry={() => allTickets.refetch()} /> : null}
       {tickets.isPending ? <Card><ListSkeleton rows={3} /></Card> : null}
       {tickets.data && visible.length === 0 ? (
         <Card>
@@ -261,6 +263,7 @@ function ReleaseBans() {
         <p className="mt-0.5 text-sm text-text-2">Vises ikke i Nuvio for nogen, uanset indexer. En spærring fra en fejlrapport gælder kun den titel, rapporten gjaldt.</p>
       </div>
       {bans.isPending ? <ListSkeleton rows={2} /> : null}
+      {bans.error ? <div className="p-5"><ErrorBox error={bans.error} retry={() => bans.refetch()} /></div> : null}
       {bans.data && bans.data.length > 0 ? (
         <ul className="divide-y divide-line" aria-label="Spærrede udgivelser">
           {bans.data.map((ban) => (

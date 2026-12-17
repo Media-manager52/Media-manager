@@ -33,6 +33,7 @@
   --surface-2: #f1f3f6;
   --surface-3: #e8ebf0;
   --line: #e4e7ed;
+  --control-border: #7c8698;
   --text: #0e1525;
   --text-2: #4d5768;
   --text-3: #5f6a7d;
@@ -63,6 +64,7 @@
     --surface-2: #181f2d;
     --surface-3: #202a3c;
     --line: #232c3d;
+    --control-border: #64718b;
     --text: #f2f4f9;
     --text-2: #a8b2c4;
     --text-3: #8b96ab;
@@ -92,6 +94,7 @@
   --surface-2: #181f2d;
   --surface-3: #202a3c;
   --line: #232c3d;
+  --control-border: #64718b;
   --text: #f2f4f9;
   --text-2: #a8b2c4;
   --text-3: #8b96ab;
@@ -164,6 +167,7 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type=
 select,
 textarea {
   min-height: 2.5rem;
+  border-color: var(--control-border);
 }
 button { min-width: 2.5rem; }
 label:has(input[type="checkbox"], input[type="radio"]) { min-height: 2.5rem; min-width: 2.5rem; }

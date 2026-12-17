@@ -83,11 +83,11 @@ function ConfirmAction({ action, workflow, onClose }: { action: APIWorkflowActio
   return (
     <Dialog
       open
-      onClose={onClose}
+      onClose={() => { if (!mutation.isPending) onClose() }}
       title={`${label} – ${workflow.title}`}
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>Fortryd</Button>
+          <Button variant="ghost" disabled={mutation.isPending} onClick={onClose}>Fortryd</Button>
           <Button
             variant={action.action === "cancel" || action.effect === "destructive" ? "danger" : "primary"}
             busy={mutation.isPending}
@@ -132,6 +132,7 @@ function ConfirmAction({ action, workflow, onClose }: { action: APIWorkflowActio
           <input value={phrase} onChange={(event) => setPhrase(event.target.value)} className="mt-2 h-9 w-full rounded-lg border border-line bg-surface px-3 text-text" autoComplete="off" />
         </label>
       ) : null}
+      {mutation.error ? <div role="alert" className="mt-4 rounded-xl border border-bad/25 bg-bad-soft p-3 text-[13px] leading-relaxed text-bad">{errorMessage(mutation.error)}</div> : null}
     </Dialog>
   )
 }

@@ -86,8 +86,8 @@ function WideTile({ tile, large = false, className }: { tile: Tile; large?: bool
       <Scrim />
       <Pill>{tile.label === "Næste afsnit" ? <CalendarClock aria-hidden className="size-3" /> : <Sparkles aria-hidden className="size-3" />}{tile.label}</Pill>
       <div className="absolute inset-x-5 bottom-4 text-white">
-        <div className={cx("truncate font-semibold tracking-tight", large ? "text-2xl" : "text-xl")}>{tile.title}</div>
-        <div className="mt-0.5 truncate text-sm text-white/85">{tile.detail}</div>
+        <div className={cx("line-clamp-2 break-words font-semibold leading-snug tracking-tight", large ? "text-2xl" : "text-xl")}>{tile.title}</div>
+        <div className="mt-0.5 line-clamp-2 break-words text-sm leading-snug text-white/85">{tile.detail}</div>
       </div>
     </Link>
   )

@@ -1,5 +1,5 @@
 import { AlertTriangle, Loader2, Search, X } from "lucide-react"
-import { useEffect, useId, useRef, type ButtonHTMLAttributes, type ReactNode } from "react"
+import { useEffect, useId, useRef, type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode } from "react"
 import { Link, NavLink } from "react-router"
 
 import type { Tone } from "@/lib/tone"
@@ -44,6 +44,7 @@ export function Button({ variant = "secondary", busy, children, className, disab
     <button
       type="button"
       {...rest}
+      aria-busy={busy || undefined}
       disabled={disabled || busy}
       className={cx(
         "inline-flex min-h-10 min-w-10 items-center justify-center gap-2 rounded-[10px] px-3.5 text-[13px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50",
@@ -133,7 +134,7 @@ export function ErrorBox({ error, retry }: { error: unknown; retry?: () => void 
       <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0" />
       <div className="min-w-0 flex-1">
         <div className="font-semibold">{unauthorized ? "Du er ikke logget ind" : "Kunne ikke hente data"}</div>
-        <div className="mt-0.5 break-words opacity-90">{unauthorized ? "Log ind igen via Cosmos, og genindlæs siden." : message}</div>
+        <div className="mt-0.5 break-words">{unauthorized ? "Log ind igen via Cosmos, og genindlæs siden." : message}</div>
       </div>
       {retry ? <Button variant="ghost" onClick={retry} className="text-bad">Prøv igen</Button> : null}
     </div>
@@ -188,24 +189,61 @@ export function SearchField({ value, onChange, placeholder, label, maxLength }: 
 }
 
 export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: Array<{ value: T; label: string; count?: number }>; onChange: (value: T) => void; label: string }) {
+  const refs = useRef<Array<HTMLButtonElement | null>>([])
+  const selected = options.findIndex((option) => option.value === value)
+  const choose = (index: number) => {
+    const option = options[index]
+    if (!option) return
+    onChange(option.value)
+    refs.current[index]?.focus()
+  }
+  const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    let next = index
+    switch (event.key) {
+      case "ArrowRight":
+      case "ArrowDown":
+        next = (index + 1) % options.length
+        break
+      case "ArrowLeft":
+      case "ArrowUp":
+        next = (index - 1 + options.length) % options.length
+        break
+      case "Home":
+        next = 0
+        break
+      case "End":
+        next = options.length - 1
+        break
+      default:
+        return
+    }
+    event.preventDefault()
+    choose(next)
+  }
   return (
     <div role="radiogroup" aria-label={label} className="flex max-w-full gap-0.5 overflow-x-auto rounded-[10px] border border-line bg-surface-2 p-[3px]">
-      {options.map((option) => (
-        <button
-          key={option.value}
-          type="button"
-          role="radio"
-          aria-checked={value === option.value}
-          onClick={() => onChange(option.value)}
-          className={cx(
-            "flex min-h-10 shrink-0 items-center gap-1.5 rounded-[7px] px-[11px] text-[12.5px] font-medium transition-colors",
-            value === option.value ? "bg-surface font-semibold text-text shadow-card" : "text-text-2 hover:text-text",
-          )}
-        >
-          {option.label}
-          {option.count !== undefined ? <span className="tabular text-[11px] text-text-3">{option.count}</span> : null}
-        </button>
-      ))}
+      {options.map((option, index) => {
+        const checked = value === option.value
+        return (
+          <button
+            key={option.value}
+            ref={(node) => { refs.current[index] = node }}
+            type="button"
+            role="radio"
+            aria-checked={checked}
+            tabIndex={checked || (selected < 0 && index === 0) ? 0 : -1}
+            onKeyDown={(event) => onKeyDown(event, index)}
+            onClick={() => onChange(option.value)}
+            className={cx(
+              "flex min-h-10 shrink-0 items-center gap-1.5 rounded-[7px] px-[11px] text-[12.5px] font-medium transition-colors",
+              checked ? "bg-surface font-semibold text-text shadow-card" : "text-text-2 hover:text-text",
+            )}
+          >
+            {option.label}
+            {option.count !== undefined ? <span className="tabular text-[11px] text-text-3">{option.count}</span> : null}
+          </button>
+        )
+      })}
     </div>
   )
 }

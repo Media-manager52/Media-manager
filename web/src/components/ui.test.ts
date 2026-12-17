@@ -10,6 +10,7 @@ describe("ui primitives", () => {
   it("keeps button busy and disabled behaviour", () => {
     const busy = renderToStaticMarkup(createElement(Button, { busy: true }, "Gem"))
     expect(busy).toContain("disabled")
+    expect(busy).toContain("aria-busy=\"true\"")
     expect(busy).toContain("animate-spin")
     expect(busy).toContain("bg-surface")
     const danger = renderToStaticMarkup(createElement(Button, { variant: "danger" }, "Slet"))
@@ -39,6 +40,8 @@ describe("ui primitives", () => {
     expect(seg).toContain('role="radiogroup"')
     expect(seg).toContain('role="radio"')
     expect(seg).toContain('aria-checked="true"')
+    expect(seg).toContain('tabindex="0"')
+    expect(seg).toContain('tabindex="-1"')
     expect(seg).toContain("rounded-[10px]")
 
     const sw = renderToStaticMarkup(createElement(Switch, { checked: true, onChange: () => {}, labelledBy: "x" }))

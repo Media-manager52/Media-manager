@@ -15,6 +15,20 @@ test("a workflow action asks first and then sends exactly the server's request",
   expect(writes).toEqual([{ method: "POST", path: `/api/v1/workflows/${ids.attention}/reconcile-altmount`, body: null }])
 })
 
+test("a failed workflow action shows its error inside the dialog", async ({ page }) => {
+  await mockApi(page)
+  await page.route(`**/api/v1/workflows/${ids.attention}/reconcile-altmount`, (route) => route.fulfill({
+    status: 409,
+    json: { error: { code: "concurrent_modification", message: "Arbejdet er blevet ændret." } },
+  }))
+  await page.goto("/handling")
+  await page.getByRole("button", { name: "Tjek AltMount igen" }).click()
+  const dialog = page.getByRole("dialog")
+  await dialog.getByRole("button", { name: "Tjek AltMount igen" }).click()
+  await expect(dialog.getByRole("alert")).toBeVisible()
+  await expect(dialog).toBeVisible()
+})
+
 test("unavailable actions are disabled and explain why", async ({ page }) => {
   await mockApi(page)
   await page.goto(`/arbejde/${ids.attention}`)

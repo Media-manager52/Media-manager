@@ -48,11 +48,11 @@ function LibraryOverview() {
         {dashboard.error ? <ErrorBox error={dashboard.error} retry={() => dashboard.refetch()} /> : null}
         <OwnerNotices />
         <SetupBanner />
-        <WhatsNewCard />
         <OverviewHero counts={counts} paused={paused} />
         <NowPlayingCard />
         <StreamingSummaryCard />
         <WeeklySummaryCard />
+        <WhatsNewCard />
         <RecentlyAdded />
         <div className="grid gap-6 xl:grid-cols-[1.4fr_1fr]">
           <div className="flex min-w-0 flex-col gap-6">

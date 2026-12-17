@@ -76,7 +76,7 @@ function PersonWatchCard({ person, selected, onSelect }: { person: PersonWatchSu
         <ViewerAvatar name={person.name} shared={person.shared} className="size-9 text-xs" />
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-2">
-            <span className={cx("truncate text-sm", person.shared ? "font-medium text-text-2" : "font-semibold")}>{person.name}</span>
+            <span className={cx("break-words text-sm", person.shared ? "font-medium text-text-2" : "font-semibold")}>{person.name}</span>
             <span className="tabular shrink-0 rounded-full bg-surface-2 px-2 py-0.5 text-xs font-medium text-text-2" title="Afspilninger">{person.plays}</span>
           </div>
           <div className="mt-0.5 flex items-center gap-1 text-xs text-text-3">
@@ -92,14 +92,14 @@ function PersonWatchCard({ person, selected, onSelect }: { person: PersonWatchSu
               <TitlePoster title={title} />
               <div className="min-w-0 flex-1">
                 <div className="flex items-baseline justify-between gap-2">
-                  <span className="truncate text-sm font-medium" title={title.title}>{title.title}</span>
+                  <span className="line-clamp-2 break-words text-sm font-medium" title={title.title}>{title.title}</span>
                   {title.live ? (
                     <Badge tone="good" className="shrink-0 px-1.5 py-0 text-[10px]">Ser nu</Badge>
                   ) : (
                     <span className="shrink-0 text-[11px] text-text-3" title={formatDateTime(title.lastAt)}>{formatRelative(title.lastAt)}</span>
                   )}
                 </div>
-                <div className="truncate text-xs text-text-2" title={watchedTitleText(title)}>{watchedTitleText(title)}</div>
+                <div className="line-clamp-2 break-words text-xs text-text-2" title={watchedTitleText(title)}>{watchedTitleText(title)}</div>
               </div>
             </li>
           ))}
@@ -249,7 +249,7 @@ function MetricCard({ label, value, detail, icon, liveDot }: { label: string; va
         <span aria-hidden className="flex size-7 items-center justify-center rounded-lg bg-surface-2 text-text-2">{icon}</span>
       </div>
       <div className="tabular mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">{value}</div>
-      <div className="mt-1 truncate text-xs text-text-3">{detail}</div>
+      <div className="mt-1 break-words text-xs leading-relaxed text-text-3">{detail}</div>
     </div>
   )
 }
@@ -538,7 +538,7 @@ export function PlaybackSection({ days = "7" }: { days?: DayWindow }) {
                   <Poster session={session} className="h-14 w-10 shrink-0" />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
-                      <span className={cx("truncate font-medium", !session.title && "text-text-3")}>{session.title || "Ukendt titel"}</span>
+                      <span className={cx("line-clamp-2 break-words font-medium", !session.title && "text-text-3")}>{session.title || "Ukendt titel"}</span>
                       {ep ? <span className="shrink-0 rounded-md bg-surface-2 px-1.5 py-0.5 text-xs font-medium text-text-2">{ep}</span> : null}
                     </div>
                     <div className="mt-0.5 truncate text-xs text-text-3">
@@ -582,6 +582,7 @@ export function PlaybackSection({ days = "7" }: { days?: DayWindow }) {
         )}
       >
         {stopping ? `Du stopper “${stopping.title || "Ukendt titel"}” for ${viewerLabel(stopping)}. Samme stream kan startes igen om to minutter.` : null}
+        {stop.error ? <div role="alert" className="mt-3 rounded-xl border border-bad/25 bg-bad-soft p-3 text-[13px] text-bad">{errorMessage(stop.error)}</div> : null}
       </Dialog>
       <Dialog
         open={confirmClearShared}
@@ -595,6 +596,7 @@ export function PlaybackSection({ days = "7" }: { days?: DayWindow }) {
         )}
       >
         Dette fjerner alle gemte afsluttede afspilninger via det gamle fælles link på tværs af alle perioder (heraf {shared.historyCount} i den valgte periode). Alle personers egne afspilninger beholdes.
+        {clearShared.error ? <div role="alert" className="mt-3 rounded-xl border border-bad/25 bg-bad-soft p-3 text-[13px] text-bad">{errorMessage(clearShared.error)}</div> : null}
       </Dialog>
     </div>
   )
@@ -609,9 +611,21 @@ export function NowPlayingCard() {
     refetchIntervalInBackground: false,
   })
   const live = query.data?.live ?? []
+  if (query.error && !query.data) {
+    return (
+      <Card>
+        <CardHeader
+          title="Live afspilning"
+          description="I Stremio og Nuvio."
+          action={<Link to="/afspilning" className="inline-flex min-h-10 items-center text-sm font-medium text-accent-strong hover:underline">Afspilning</Link>}
+        />
+        <div className="p-4 sm:p-5"><ErrorBox error={query.error} retry={() => query.refetch()} /></div>
+      </Card>
+    )
+  }
   if (live.length === 0) return null
   return (
-    <Card className="mt-6">
+    <Card>
       <CardHeader
         title={live.length === 1 ? "1 ser lige nu" : `${live.length} ser lige nu`}
         description="I Stremio og Nuvio."
@@ -622,19 +636,19 @@ export function NowPlayingCard() {
           const viewer = viewerLabel(session)
           return (
             <li key={session.id}>
-              <Link to="/afspilning" className="flex items-center gap-3.5 px-5 py-3 transition-colors hover:bg-surface-2/50">
+              <Link to="/afspilning" className="flex items-center gap-3.5 px-4 py-3 transition-colors hover:bg-surface-2/50 sm:px-5">
                 <Poster session={session} className="h-16 w-11 shrink-0" />
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="truncate text-sm font-semibold">{session.title}{episodeLabel(session) ? ` · ${episodeLabel(session)}` : ""}</span>
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="line-clamp-2 break-words text-sm font-semibold">{session.title}{episodeLabel(session) ? ` · ${episodeLabel(session)}` : ""}</span>
                     <Badge tone={session.state === "playing" ? "good" : "neutral"} className="shrink-0">
                       {session.state === "playing" ? "Spiller" : "Pause"}
                     </Badge>
                   </div>
-                  <div className="mt-0.5 flex items-center gap-1.5 text-xs text-text-2">
+                  <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-text-2">
                     <ViewerAvatar name={viewer} shared={isSharedLinkSession(session)} className="size-4 text-[8px]" />
-                    <span className="truncate">{viewer}</span>
-                    {session.state === "playing" && session.bits_per_second > 0 ? <span className="text-text-3">· {formatBitrate(session.bits_per_second)}</span> : null}
+                    <span className="min-w-0 break-words">{viewer}</span>
+                    {session.state === "playing" && session.bits_per_second > 0 ? <span className="shrink-0 text-text-3">· {formatBitrate(session.bits_per_second)}</span> : null}
                   </div>
                   <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-3">
                     <div className={cx("h-full rounded-full", session.state === "playing" ? "bg-accent" : "bg-text-3")} style={{ width: `${progressPercent(session)}%` }} />

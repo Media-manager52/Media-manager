@@ -12,10 +12,10 @@ function formatHours(seconds: number): string {
 
 function Stat({ label, value, detail }: { label: string; value: string; detail?: string }) {
   return (
-    <div className="min-w-0 rounded-xl border border-line bg-surface-2/50 p-4">
-      <dt className="text-xs font-medium text-text-2">{label}</dt>
-      <dd className="tabular mt-2 text-2xl font-semibold leading-none tracking-tight">{value}</dd>
-      {detail ? <dd className="mt-2 truncate text-xs text-text-3">{detail}</dd> : null}
+    <div className="min-w-0 rounded-xl border border-line bg-surface-2/50 p-3 sm:p-4">
+      <dt className="break-words text-xs font-medium leading-snug text-text-2">{label}</dt>
+      <dd className="tabular mt-2 break-words text-2xl font-semibold leading-none tracking-tight">{value}</dd>
+      {detail ? <dd className="mt-2 break-words text-xs leading-relaxed text-text-3">{detail}</dd> : null}
     </div>
   )
 }
@@ -50,7 +50,7 @@ export function WeeklySummaryCard() {
                 <ol aria-label="Mest sete titler" className="mt-1 text-sm">
                   {summary.top_titles.map((title, index) => (
                     <li key={`${title.kind ?? ""}-${title.title}`} className="flex items-center justify-between gap-3 border-t border-line py-2.5 first:border-t-0">
-                      <span className="min-w-0 truncate">
+                      <span className="min-w-0 break-words">
                         <span className="mr-2 text-xs font-semibold tabular text-text-3">{index + 1}.</span>
                         {title.title}
                         {title.kind ? <span className="text-text-3"> · {kindLabel(title.kind)}</span> : null}

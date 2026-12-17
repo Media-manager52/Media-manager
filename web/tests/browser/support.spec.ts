@@ -30,6 +30,21 @@ test("Fejlrapporter shows a report with its playback details and resolves it wit
   await expect.poll(() => writes.at(-1)).toEqual({ method: "POST", path: `/api/v1/support/tickets/${ticket.id}/resolve`, body: { reply: "Nu er der en dansk udgave" } })
 })
 
+test("a failed count read does not present zero reports or hide the open list", async ({ page }) => {
+  await mockApi(page, { supportTickets: [openReport] })
+  await page.route("**/api/v1/support/tickets**", (route) => {
+    const url = new URL(route.request().url())
+    if (url.pathname === "/api/v1/support/tickets" && !url.search) {
+      return route.fulfill({ status: 500, json: { error: { code: "internal_error", message: "Counts failed" } } })
+    }
+    return route.fallback()
+  })
+  await page.goto("/fejlrapporter")
+  await expect(page.getByRole("article").filter({ hasText: "Frost" })).toBeVisible()
+  await expect(page.getByRole("radio", { name: /^Åbne/ })).not.toContainText("0")
+  await expect(page.getByRole("alert")).toContainText("Kunne ikke hente data")
+})
+
 test("the menu shows how many problem reports are open", async ({ page }) => {
   await mockApi(page)
   const open = (id: string) => ({ id, viewer: "Liv", profile: "kids", title: "Frost", category: "other", message: "", telemetry: {}, status: "open", reply: "", created_at: new Date().toISOString() })
