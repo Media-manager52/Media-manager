@@ -74,6 +74,8 @@ jobs:
       - run: npm run build
       - run: node scripts/check-docs.mjs
         working-directory: .
+      - run: node scripts/check-site.mjs
+        working-directory: .
       - run: python3 -m unittest discover -s tests/ci -v
         working-directory: .
 
