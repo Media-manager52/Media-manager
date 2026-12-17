@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Trash2 } from "lucide-react"
-import { useState } from "react"
+import { useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react"
 import { Link, NavLink, useParams } from "react-router"
 
 import {
@@ -14,7 +14,8 @@ import { AddNotificationDialog, AddProfileDialog, AddRootDialog, ConnectionsSect
 import { useToast } from "@/components/toast"
 import { StremioAddonSection } from "@/components/stremio-addon"
 import { UsenetServersSection } from "@/components/usenet-servers"
-import { Badge, Button, Card, CardHeader, cx, Dialog, Empty, ErrorBox, PageHeader, ShowMore, ListSkeleton } from "@/components/ui"
+import { Badge, Button, Card, CardHeader, cx, Dialog, Empty, ErrorBox, PageHeader, Segmented, ShowMore, ListSkeleton } from "@/components/ui"
+import { designOptions, radioNavigationIndex, useAppearance } from "@/lib/appearance"
 import { ModulesSection } from "@/components/modules-section"
 import { formatDateTime, formatNumber, formatRelative, pluralize } from "@/format"
 import { activityLabel, errorMessage, kindLabel, languageName, notificationDeliveryLabel, notificationDeliveryTone } from "@/i18n"
@@ -24,6 +25,7 @@ import { audioLabel, resolutionLabel, type RuleRecord } from "@/lib/quality-prof
 import { useShowMore } from "@/lib/show-more"
 
 const sections: Array<{ id: string; label: string; plex?: boolean }> = [
+  { id: "udseende", label: "Udseende" },
   { id: "profiler", label: "Kvalitetsprofiler" },
   { id: "biblioteker", label: "Biblioteker", plex: true },
   { id: "seerr", label: "Seerr-regler", plex: true },
@@ -58,6 +60,7 @@ export function SettingsPage() {
           </NavLink>
         ))}
       </nav>
+      {section === "udseende" ? <Appearance /> : null}
       {section === "profiler" ? <Profiles /> : null}
       {section === "biblioteker" && plex ? <Roots /> : null}
       {section === "seerr" && plex ? <SeerrRoutes /> : null}
@@ -69,6 +72,84 @@ export function SettingsPage() {
       {section === "overtag" && plex ? <AdoptionGuide /> : null}
       {!visibleSections.some((entry) => entry.id === section) ? <Card><Empty title="Ukendt indstillingsside">Vælg en fane ovenfor.</Empty></Card> : null}
     </>
+  )
+}
+
+function Appearance() {
+  const { theme, setTheme, design, setDesign } = useAppearance()
+  const refs = useRef<Array<HTMLButtonElement | null>>([])
+  const selected = designOptions.findIndex((option) => option.value === design)
+  const choose = (index: number) => {
+    const option = designOptions[index]
+    if (!option) return
+    setDesign(option.value)
+    refs.current[index]?.focus()
+  }
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>, index: number) => {
+    const next = radioNavigationIndex(event.key, index, designOptions.length)
+    if (next === null) return
+    event.preventDefault()
+    choose(next)
+  }
+  return (
+    <div className="flex flex-col gap-6">
+      <Card>
+        <CardHeader title="Design" description="Vælg den visuelle retning for hele Media Manager. Hvert design starter med sin anbefalede lys- eller mørke tilstand; du kan skifte bagefter." />
+        <div role="radiogroup" aria-label="Design" className="mt-4 grid gap-4 px-[22px] pb-[18px] md:grid-cols-3">
+          {designOptions.map((option, index) => {
+            const checked = design === option.value
+            return (
+              <button
+                key={option.value}
+                ref={(node) => { refs.current[index] = node }}
+                type="button"
+                role="radio"
+                aria-checked={checked}
+                tabIndex={checked || (selected < 0 && index === 0) ? 0 : -1}
+                onKeyDown={(event) => onKeyDown(event, index)}
+                onClick={() => choose(index)}
+                className={cx(
+                  "flex min-w-0 flex-col gap-3 rounded-[14px] border p-3 text-left transition-colors",
+                  checked ? "border-accent-strong bg-surface-2 ring-2 ring-accent-soft" : "border-line bg-surface hover:border-text-3",
+                )}
+              >
+                <div aria-hidden className="relative h-24 overflow-hidden rounded-[10px] border border-line p-2.5" style={{ background: option.preview.bg, color: option.preview.text }}>
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold">Media Manager</span>
+                    <span className="size-2.5 rounded-full" style={{ background: option.preview.accent }} />
+                  </div>
+                  <div className="rounded-md p-2" style={{ background: option.preview.surface, border: `1px solid ${option.preview.soft}` }}>
+                    <div className="h-2 w-20 rounded-full" style={{ background: option.preview.accent }} />
+                    <div className="mt-1.5 h-1.5 w-28 rounded-full opacity-50" style={{ background: option.preview.text }} />
+                    <div className="mt-1 h-1.5 w-16 rounded-full opacity-35" style={{ background: option.preview.text }} />
+                  </div>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-semibold">{option.label}</span>
+                  {checked ? <Badge tone="info">Valgt</Badge> : null}
+                </div>
+                <span className="text-xs leading-relaxed text-text-2">{option.description}</span>
+              </button>
+            )
+          })}
+        </div>
+      </Card>
+      <Card>
+        <CardHeader title="Lys eller mørk" description="Skift mellem lyst, mørkt eller systemets indstilling uden at skifte design." />
+        <div className="mt-4 max-w-md px-[22px] pb-[18px]">
+          <Segmented
+            label="Tema"
+            value={theme}
+            onChange={setTheme}
+            options={[
+              { value: "light", label: "Lyst" },
+              { value: "system", label: "Følg systemet" },
+              { value: "dark", label: "Mørkt" },
+            ]}
+          />
+        </div>
+      </Card>
+    </div>
   )
 }
 

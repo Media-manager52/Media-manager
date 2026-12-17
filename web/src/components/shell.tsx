@@ -1,12 +1,13 @@
 import { useQuery } from "@tanstack/react-query"
 import {
-  Activity, AlertTriangle, Bug, CalendarDays, ChevronDown, Clapperboard, FileStack, Film, Gauge, Home, Inbox, Layers, LibraryBig, ListChecks, ListPlus, Menu, MessageSquareWarning, Monitor, Moon, PlayCircle, Plus, Radio, Search, SearchCheck, Server, Settings, Sun, Tv, X,
+  Activity, AlertTriangle, BookOpen, Bug, CalendarDays, ChevronDown, Clapperboard, FileStack, Film, Gauge, Home, Inbox, Layers, LibraryBig, ListChecks, ListPlus, Menu, MessageSquareWarning, Monitor, Moon, PlayCircle, Plus, Radio, Search, SearchCheck, Server, Settings, Sun, Tv, X,
 } from "lucide-react"
-import { Suspense, useEffect, useId, useRef, useState, type ReactNode } from "react"
+import { Suspense, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react"
 import { Link, NavLink, Outlet, useLocation } from "react-router"
 
 import { loadDashboard, loadLivePlayback, loadSupportTickets } from "@/api/client"
 import { usePlexModule } from "@/lib/modules"
+import { AppearanceContext, designOptions, isDesign, radioNavigationIndex, type Design, type Theme } from "@/lib/appearance"
 import { GlobalSearch } from "@/components/global-search"
 import { PageBoundary } from "@/components/page-boundary"
 import { cx, ListSkeleton } from "@/components/ui"
@@ -225,14 +226,21 @@ function NavDropdown({ label, items, counts }: { label: string; items: NavItem[]
   )
 }
 
-type Theme = "system" | "light" | "dark"
-
 function readTheme(): Theme {
   try {
     const value = localStorage.getItem("mm-theme")
     return value === "light" || value === "dark" ? value : "system"
   } catch {
     return "system"
+  }
+}
+
+function readDesign(): Design {
+  try {
+    const value = localStorage.getItem("mm-design")
+    return isDesign(value) ? value : "nordisk"
+  } catch {
+    return "nordisk"
   }
 }
 
@@ -255,23 +263,83 @@ function ThemeSwitch({ theme, onChange, className, compact = false }: { theme: T
     { value: "system", label: "Følg systemet", icon: Monitor },
     { value: "dark", label: "Mørkt tema", icon: Moon },
   ]
+  const refs = useRef<Array<HTMLButtonElement | null>>([])
+  const selected = options.findIndex((option) => option.value === theme)
+  const choose = (index: number) => {
+    const option = options[index]
+    if (!option) return
+    onChange(option.value)
+    refs.current[index]?.focus()
+  }
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>, index: number) => {
+    const next = radioNavigationIndex(event.key, index, options.length)
+    if (next === null) return
+    event.preventDefault()
+    choose(next)
+  }
   return (
     <div role="radiogroup" aria-label="Tema" className={cx("flex rounded-[10px] border border-line bg-surface-2/70", compact ? "gap-0 p-0" : "gap-0.5 p-0.5", className)}>
-      {options.map(({ value, label, icon: Icon }) => (
+      {options.map(({ value, label, icon: Icon }, index) => (
         <button
           key={value}
+          ref={(node) => { refs.current[index] = node }}
           type="button"
           role="radio"
           aria-checked={theme === value}
           aria-label={label}
           title={label}
+          tabIndex={theme === value || (selected < 0 && index === 0) ? 0 : -1}
+          onKeyDown={(event) => onKeyDown(event, index)}
           onClick={() => onChange(value)}
           style={compact ? { minWidth: 36, minHeight: 36 } : undefined}
-          className={cx("flex min-h-10 min-w-10 flex-1 items-center justify-center rounded-lg transition-colors", theme === value ? "bg-surface text-text shadow-sm" : "text-text-3 hover:text-text")}
+          className={cx("flex min-h-10 min-w-10 flex-1 items-center justify-center rounded-lg transition-colors", theme === value ? "bg-surface text-accent-strong shadow-sm ring-1 ring-accent-strong" : "text-text-3 hover:text-text")}
         >
           <Icon aria-hidden className="size-3.5" />
         </button>
       ))}
+    </div>
+  )
+}
+
+function DesignSwitch({ design, onChange, className, compact = false }: { design: Design; onChange: (design: Design) => void; className?: string; compact?: boolean }) {
+  const icons = { nordisk: Layers, biograf: Clapperboard, redaktionelt: BookOpen } as const
+  const refs = useRef<Array<HTMLButtonElement | null>>([])
+  const selected = designOptions.findIndex((option) => option.value === design)
+  const choose = (index: number) => {
+    const option = designOptions[index]
+    if (!option) return
+    onChange(option.value)
+    refs.current[index]?.focus()
+  }
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>, index: number) => {
+    const next = radioNavigationIndex(event.key, index, designOptions.length)
+    if (next === null) return
+    event.preventDefault()
+    choose(next)
+  }
+  return (
+    <div role="radiogroup" aria-label="Design" className={cx("flex rounded-[10px] border border-line bg-surface-2/70", compact ? "gap-0 p-0" : "gap-0.5 p-0.5", className)}>
+      {designOptions.map(({ value, label }, index) => {
+        const Icon = icons[value]
+        return (
+          <button
+            key={value}
+            ref={(node) => { refs.current[index] = node }}
+            type="button"
+            role="radio"
+            aria-checked={design === value}
+            aria-label={label}
+            title={label}
+            tabIndex={design === value || (selected < 0 && index === 0) ? 0 : -1}
+            onKeyDown={(event) => onKeyDown(event, index)}
+            onClick={() => onChange(value)}
+            style={compact ? { minWidth: 36, minHeight: 36 } : undefined}
+            className={cx("flex min-h-10 min-w-10 flex-1 items-center justify-center rounded-lg transition-colors", design === value ? "bg-surface text-accent-strong shadow-sm ring-1 ring-accent-strong" : "text-text-3 hover:text-text")}
+          >
+            <Icon aria-hidden className="size-3.5" />
+          </button>
+        )
+      })}
     </div>
   )
 }
@@ -320,6 +388,19 @@ export function AppShell({ children }: { children?: ReactNode }) {
   const plex = usePlexModule()
   const navGroups = visibleGroups(plex)
   const [theme, setTheme] = useThemeChoice()
+  const [design, setDesignState] = useState<Design>(readDesign)
+  const setDesign = (next: Design) => {
+    if (next === design) return
+    setDesignState(next)
+    const option = designOptions.find((entry) => entry.value === next)
+    if (option) setTheme(option.defaultTheme)
+  }
+  useEffect(() => {
+    document.documentElement.dataset.design = design
+    try {
+      localStorage.setItem("mm-design", design)
+    } catch { /* storage blocked: the design lasts for this page only */ }
+  }, [design])
   const [drawer, setDrawer] = useState(false)
   const [searching, setSearching] = useState(false)
   const drawerRef = useRef<HTMLDivElement>(null)
@@ -372,8 +453,10 @@ export function AppShell({ children }: { children?: ReactNode }) {
 
   const dark = mobileThemeIsDark(theme)
   const MobileThemeIcon = dark ? Sun : Moon
+  const appearance = { theme, setTheme, design, setDesign }
 
   return (
+    <AppearanceContext.Provider value={appearance}>
     <div className="min-h-dvh">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-3 focus:py-2">
         Spring til indhold
@@ -473,6 +556,8 @@ export function AppShell({ children }: { children?: ReactNode }) {
             <div className="mt-1 border-t border-line/70 px-1 pb-1 pt-3">
               <div className="px-2 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-text-3">Tema</div>
               <ThemeSwitch theme={theme} onChange={setTheme} className="w-full" />
+              <div className="px-2 pb-1.5 pt-3 text-[11px] font-semibold uppercase tracking-wider text-text-3">Design</div>
+              <DesignSwitch design={design} onChange={setDesign} className="w-full" />
             </div>
           </div>
         </div>
@@ -488,5 +573,6 @@ export function AppShell({ children }: { children?: ReactNode }) {
         </Suspense>
       </main>
     </div>
+    </AppearanceContext.Provider>
   )
 }
