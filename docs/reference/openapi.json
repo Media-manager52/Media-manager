@@ -3177,6 +3177,54 @@
         },
         "type": "object"
       },
+      "Postgres_StaleOutboxSummary": {
+        "properties": {
+          "by_type": {
+            "items": {
+              "$ref": "#/components/schemas/Postgres_StaleOutboxType"
+            },
+            "type": "array"
+          },
+          "cutoff": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "newest_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "older_than_days": {
+            "type": "integer"
+          },
+          "oldest_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "Postgres_StaleOutboxType": {
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "event_type": {
+            "type": "string"
+          },
+          "newest_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "oldest_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "Postgres_SupportAction": {
         "properties": {
           "created_at": {
@@ -3801,6 +3849,17 @@
         "properties": {
           "confirmation": {
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RetireStaleOutboxInput": {
+        "properties": {
+          "confirm": {
+            "type": "boolean"
+          },
+          "older_than_days": {
+            "type": "integer"
           }
         },
         "type": "object"
@@ -14192,6 +14251,127 @@
         ],
         "x-mm-auth": "owner",
         "x-mm-effect": "read"
+      }
+    },
+    "/api/v1/system/stale-outbox": {
+      "get": {
+        "description": "Read-only report of uncompleted acquisition/workflow outbox events older than older_than_days (default 30, minimum 30). Backup, notification and cleanup events are never included. Old Plex-era backlog can be reviewed before retiring it. No state changes.\n\nNo state change and no provider contact. Always safe.",
+        "operationId": "staleOutboxSummary",
+        "parameters": [
+          {
+            "description": "Minimum age in days (30-3650, default 30). Only acquisition/workflow events from the old Plex-era queue are counted.",
+            "in": "query",
+            "name": "older_than_days",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/Postgres_StaleOutboxSummary"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success. 202 means the work was queued; 204 means an idempotent no-op."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error with a stable code."
+          }
+        },
+        "summary": "Old queued events, grouped by type, without changing anything",
+        "tags": [
+          "system"
+        ],
+        "x-mm-auth": "owner",
+        "x-mm-effect": "read"
+      }
+    },
+    "/api/v1/system/stale-outbox/retire": {
+      "post": {
+        "description": "Marks old uncompleted acquisition/workflow outbox events (workflow search/rescan, release retrieval, AltMount reconcile) as completed with reason retired_legacy_cleanup. Backup, notification and cleanup events are never touched. Rows are kept for audit and normal retention; active leases are skipped. Requires confirm=true and writes an audit event.\n\nChanges Media Manager state or queues local work. Audited.",
+        "operationId": "retireStaleOutbox",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/RetireStaleOutboxInput"
+                  }
+                ],
+                "required": [
+                  "confirm"
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "2XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "additionalProperties": {},
+                          "type": "object"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success. 202 means the work was queued; 204 means an idempotent no-op."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error with a stable code."
+          }
+        },
+        "summary": "Mark old queued events as retired",
+        "tags": [
+          "system"
+        ],
+        "x-mm-auth": "owner",
+        "x-mm-effect": "write"
       }
     },
     "/api/v1/system/streaming": {

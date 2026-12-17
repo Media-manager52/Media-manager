@@ -136,6 +136,11 @@ export type APIImportListEntry = {
   state: "pending" | "added" | "in_library" | "removed_earlier" | "failed"; detail?: string; media_id?: string; attempts: number
   first_seen_at: string; last_seen_at: string; updated_at: string
 }
+export type APIStaleOutboxType = { event_type: string; count: number; oldest_at?: string; newest_at?: string }
+export type APIStaleOutboxSummary = { older_than_days: number; cutoff: string; total: number; oldest_at?: string; newest_at?: string; by_type: APIStaleOutboxType[] }
+export const loadStaleOutbox = (signal?: AbortSignal) => requestJSON<APIStaleOutboxSummary>("/api/v1/system/stale-outbox", { signal })
+export const retireStaleOutbox = (olderThanDays = 30) => requestJSON<{ retired: number; older_than_days: number; cutoff: string }>("/api/v1/system/stale-outbox/retire", { method: "POST", body: JSON.stringify({ confirm: true, older_than_days: olderThanDays }) })
+
 export type APIBackupRecord = { id: string; local_file_deleted?: boolean; automatic?: boolean; state: "queued" | "running" | "verified" | "failed"; format: string; filename?: string; size_bytes?: number; sha256?: string; schema_version?: number; attempts: number; last_error?: string; offsite_state?: "uploaded" | "failed"; offsite_key?: string; offsite_error?: string; offsite_uploaded_at?: string; created_at: string; started_at?: string; completed_at?: string }
 export type APIBackupSchedule = { enabled: boolean; hour_utc: number; keep_daily: number; keep_weekly: number }
 export type APIBackupOverview = { configured: boolean; key_file?: string; format: string; restore_verification: string; automatic_deletion: boolean; schedule?: APIBackupSchedule; production_restore: boolean; offsite: { configured: boolean; kind: string; prefix: string }; records: APIBackupRecord[] }

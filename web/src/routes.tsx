@@ -25,6 +25,7 @@ const PlaybackPage = lazy(() => import("@/pages/playback").then((m) => ({ defaul
 const RequestsPage = lazy(() => import("@/pages/requests").then((m) => ({ default: m.RequestsPage })))
 const SettingsPage = lazy(() => import("@/pages/settings").then((m) => ({ default: m.SettingsPage })))
 const SetupPage = lazy(() => import("@/pages/setup").then((m) => ({ default: m.SetupPage })))
+const StatusPage = lazy(() => import("@/pages/status").then((m) => ({ default: m.StatusPage })))
 const SourcesPage = lazy(() => import("@/pages/sources").then((m) => ({ default: m.SourcesPage })))
 const SystemPage = lazy(() => import("@/pages/system").then((m) => ({ default: m.SystemPage })))
 const TitlePage = lazy(() => import("@/pages/title").then((m) => ({ default: m.TitlePage })))
@@ -91,6 +92,7 @@ export const router = createBrowserRouter([
       { path: "kom-i-gang", element: <SetupPage /> },
       { path: "indstillinger", element: <Navigate to="/indstillinger/profiler" replace /> },
       { path: "indstillinger/:section", element: <SettingsPage /> },
+      { path: "status", element: <StatusPage /> },
       { path: "system", element: <SystemPage /> },
       { path: "system/afspilning", element: <Navigate to="/afspilning" replace /> },
       { path: "system/:section", element: <SystemPage /> },

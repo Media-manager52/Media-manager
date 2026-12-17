@@ -88,6 +88,15 @@
       ]
     },
     {
+      "name": "Status",
+      "path": "/status",
+      "expect": [
+        "Status",
+        "Backup",
+        "Indexere"
+      ]
+    },
+    {
       "name": "System",
       "path": "/system",
       "expect": [

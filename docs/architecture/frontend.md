@@ -81,6 +81,7 @@ Routes live in `web/src/routes.tsx`; each screen is one file in
 | `/arbejde` | Workflows by tab; Henter nu pages through the combined acquiring filter | `workflows?state=acquiring` or a durable state |
 | `/arbejde/:id` | One workflow: steps, actions, searches, candidates, facts | `workflows/{id}`, `/searches`, `/candidates` |
 | `/kalender` | Episodes from the last week and upcoming | `calendar` |
+| `/status` | Simple owner status: overall health, latest verified backup, indexer state and disabled reasons, Nuvio sync, streaming background lanes and old Plex queue cleanup | `system/health`, `backups`, `indexers`, `system/nuvio-profiles`, `system/lanes`, `system/stale-outbox` |
 | `/kilder` | Indexers: limits, use, pacing, edit; OldBoys keys | `indexers`, `PATCH settings/integrations/{id}`, `settings/oldboys/credentials` |
 | `/kataloger` | Curated addon rows, build status and manual refresh by profile | `system/catalogs`, `system/catalogs/{profile}/refresh` |
 | `/lister` | Followed MDBList lists: add by address, film and series folder and profile, read now, each title's outcome, stop following | `import-lists`, `PATCH`/`DELETE import-lists/{id}`, `import-lists/{id}/sync`, `import-lists/{id}/entries` |

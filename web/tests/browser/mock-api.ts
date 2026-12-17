@@ -87,6 +87,7 @@ const routes: Array<[RegExp, (url: URL) => unknown]> = [
   [/^\/api\/v1\/files$/, () => []],
   [/^\/api\/v1\/wanted$/, () => []],
   [/^\/api\/v1\/system\/nuvio-profiles$/, () => ({ available: false })],
+  [/^\/api\/v1\/system\/stale-outbox$/, () => ({ older_than_days: 30, cutoff: now, total: 0, by_type: [] })],
   [/^\/api\/v1\/system\/nuvio-collections\/(main|kids)$/, () => [{ id: "c", title: "Biblioteker", folders: [{ id: "mm-film", title: "Film", emoji: "🎬", own_cover: false, own_logo: false, rows: 2 }] }]],
   [/^\/api\/v1\/system\/catalogs\/(main|kids)\/config$/, () => ({ profile: "main", config: { libraries: [{ id: "film", name: "Film", type: "movie", rows: [{ id: "a", name: "Populære" }] }] }, follows_builtin: true, versions: [] })],
   [/^\/api\/v1\/system\/logs$/, () => [{ time: now, level: "WARN", message: "indexer slow apikey=…" }, { time: now, level: "INFO", message: "started" }]],
@@ -267,7 +268,7 @@ const routes: Array<[RegExp, (url: URL) => unknown]> = [
     { id: "provider_2", host: "backup.example.test", port: 563, username: "me2", max_connections: 5, tls: true, insecure_tls: false, password_set: true, enabled: false, is_backup_provider: true, last_rtt_ms: 0, quota_bytes: 0, quota_period_hours: 0 },
   ] })],
   [/^\/api\/v1\/setup\/plex\/login\/login1$/, () => ({ state: "approved", servers: [{ id: "machine-1", name: "Hjemme", owned: true, recommended: "http://plex:32400", addresses: [{ uri: "http://plex:32400", local: true, relay: false, reachable: true }, { uri: "https://10-0-0-5.abc.plex.direct:32400", local: true, relay: false, reachable: true }] }] })],
-  [/^\/api\/v1\/backups$/, () => ({ configured: true, format: "mmbackup", restore_verification: "isolated", automatic_deletion: false, production_restore: false, offsite: { configured: false, kind: "", prefix: "" }, records: [{ id: "b1", state: "verified", format: "mmbackup", size_bytes: 1_000_000, attempts: 1, created_at: now, completed_at: now }] })],
+  [/^\/api\/v1\/backups$/, () => ({ configured: true, format: "mmbackup", restore_verification: "isolated", automatic_deletion: false, production_restore: false, offsite: { configured: false, kind: "", prefix: "" }, records: [{ id: "b1", state: "verified", format: "mmbackup", filename: "media-manager-test.mmbackup", size_bytes: 1_000_000, attempts: 1, created_at: now, completed_at: now }] })],
   [/^\/api\/v1\/recycle$/, () => []],
   [/^\/api\/v1\/repairs$/, () => []],
   [/^\/api\/v1\/collections$/, () => []],
@@ -380,6 +381,11 @@ export async function mockApi(page: Page, options: { shortTitles?: boolean; supp
         if (!lane.pausable) return route.fulfill({ status: 409, json: { error: { code: "lane_protected", message: "backup, notification and cleanup lanes can never be paused" } } })
         lane.paused = Boolean((body as { paused?: boolean } | null)?.paused)
         return route.fulfill({ json: { data: lane } })
+      }
+      if (url.pathname === "/api/v1/system/stale-outbox/retire" && request.method() === "POST") {
+        const payload = (body ?? {}) as { older_than_days?: number; confirm?: boolean }
+        if (!payload.confirm) return route.fulfill({ status: 400, json: { error: { code: "confirmation_required", message: "send confirm=true" } } })
+        return route.fulfill({ json: { data: { retired: 0, older_than_days: payload.older_than_days ?? 30, cutoff: now } } })
       }
       if (url.pathname === "/api/v1/system/streaming/premeasure" && request.method() === "POST") {
         const payload = (body ?? {}) as { imdb?: string; kind?: "movie" | "series"; season?: number; episode?: number }

@@ -7,7 +7,7 @@ import { formatDateTime, formatNumber, formatRelative } from "@/format"
 import { backgroundLaneHelp, backgroundLaneName, backgroundLaneStatus, errorMessage } from "@/i18n"
 import { taskName } from "@/lib/tasks"
 
-function BackgroundLanesCard() {
+export function BackgroundLanesCard() {
   const toast = useToast()
   const client = useQueryClient()
   const lanes = useQuery({ queryKey: ["system-lanes"], queryFn: ({ signal }) => loadBackgroundLanes(signal), refetchInterval: 30_000 })

@@ -325,7 +325,7 @@ function Backups() {
                             href={backupDownloadHref(record.id)}
                             download={record.filename ?? ""}
                             aria-label={`Hent fil: backup fra ${formatDateTime(record.completed_at ?? record.created_at)}`}
-                            className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-xs font-medium text-text transition-colors hover:bg-surface-2 sm:h-8"
+                            className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-xs font-medium text-text transition-colors hover:bg-surface-2"
                           >
                             <Download aria-hidden className="size-3.5" />
                             Hent fil

@@ -3062,6 +3062,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/stale-outbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Old queued events, grouped by type, without changing anything
+         * @description Read-only report of uncompleted acquisition/workflow outbox events older than older_than_days (default 30, minimum 30). Backup, notification and cleanup events are never included. Old Plex-era backlog can be reviewed before retiring it. No state changes.
+         *
+         *     No state change and no provider contact. Always safe.
+         */
+        get: operations["staleOutboxSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/stale-outbox/retire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark old queued events as retired
+         * @description Marks old uncompleted acquisition/workflow outbox events (workflow search/rescan, release retrieval, AltMount reconcile) as completed with reason retired_legacy_cleanup. Backup, notification and cleanup events are never touched. Rows are kept for audit and normal retention; active leases are skipped. Requires confirm=true and writes an audit event.
+         *
+         *     Changes Media Manager state or queues local work. Audited.
+         */
+        post: operations["retireStaleOutbox"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/streaming": {
         parameters: {
             query?: never;
@@ -4756,6 +4800,25 @@ export interface components {
             started_at?: string;
             state?: string;
         };
+        Postgres_StaleOutboxSummary: {
+            by_type?: components["schemas"]["Postgres_StaleOutboxType"][];
+            /** Format: date-time */
+            cutoff?: string;
+            /** Format: date-time */
+            newest_at?: string;
+            older_than_days?: number;
+            /** Format: date-time */
+            oldest_at?: string;
+            total?: number;
+        };
+        Postgres_StaleOutboxType: {
+            count?: number;
+            event_type?: string;
+            /** Format: date-time */
+            newest_at?: string;
+            /** Format: date-time */
+            oldest_at?: string;
+        };
         Postgres_SupportAction: {
             /** Format: date-time */
             created_at?: string;
@@ -4971,6 +5034,10 @@ export interface components {
         };
         RestoreAdoptedFilesInput: {
             confirmation?: string;
+        };
+        RetireStaleOutboxInput: {
+            confirm?: boolean;
+            older_than_days?: number;
         };
         RetryAccessRejectedReleaseInput: {
             candidate_id?: string;
@@ -11024,6 +11091,77 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Envelope"] & {
                         data?: components["schemas"]["QueueResponse"];
+                    };
+                };
+            };
+            /** @description Error with a stable code. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    staleOutboxSummary: {
+        parameters: {
+            query?: {
+                /** @description Minimum age in days (30-3650, default 30). Only acquisition/workflow events from the old Plex-era queue are counted. */
+                older_than_days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. 202 means the work was queued; 204 means an idempotent no-op. */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"] & {
+                        data?: components["schemas"]["Postgres_StaleOutboxSummary"];
+                    };
+                };
+            };
+            /** @description Error with a stable code. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    retireStaleOutbox: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": WithRequired<components["schemas"]["RetireStaleOutboxInput"], "confirm">;
+            };
+        };
+        responses: {
+            /** @description Success. 202 means the work was queued; 204 means an idempotent no-op. */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"] & {
+                        data?: {
+                            [key: string]: unknown;
+                        };
                     };
                 };
             };

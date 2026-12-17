@@ -101,3 +101,80 @@ func TestDeleteCompletedOutboxHistoryKeepsEverythingDedupeReliesOn(t *testing.T)
 		t.Fatalf("second run removed=%d err=%v, want 0", again, err)
 	}
 }
+
+// Old Plex-era queued events can be reviewed and retired without deleting
+// their rows or touching recent or leased work.
+func TestStaleOutboxSummaryAndRetire(t *testing.T) {
+	fixture := newFailureRecoveryFixture(t)
+	ctx, store := fixture.ctx, fixture.store
+	if _, err := store.Pool.Exec(ctx, `UPDATE outbox_events SET completed_at=now() WHERE completed_at IS NULL`); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	old := now.Add(-40 * 24 * time.Hour)
+	recent := now.Add(-time.Hour)
+	insert := func(eventType string, occurred time.Time, lease *time.Time) uuid.UUID {
+		t.Helper()
+		id := uuid.NewV7()
+		if _, err := store.Pool.Exec(ctx, `INSERT INTO outbox_events(id,aggregate_type,aggregate_id,aggregate_revision,event_type,payload,occurred_at,available_at,lease_owner,lease_until) VALUES($1,'workflow',$2,1,$3,'{}',$4,$4,$5,$6)`,
+			id.String(), uuid.NewV7().String(), eventType, occurred, map[bool]string{true: "worker"}[lease != nil], lease); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	staleSearch := insert("workflow.search_requested", old, nil)
+	staleRetrieve := insert("release.retrieve_requested", old.Add(time.Hour), nil)
+	recentSearch := insert("workflow.search_requested", recent, nil)
+	activeLease := now.Add(time.Hour)
+	leasedOld := insert("workflow.search_requested", old, &activeLease)
+	oldBackup := insert("backup.create_requested", old, nil)
+
+	summary, err := store.StaleOutboxSummary(ctx, now.Add(-30*24*time.Hour), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if summary.Total != 2 || len(summary.ByType) != 2 {
+		t.Fatalf("summary = %+v, want two stale rows across two types", summary)
+	}
+	if summary.OldestAt == nil || summary.NewestAt == nil || !summary.OldestAt.Before(*summary.NewestAt) {
+		t.Fatalf("summary dates = %+v", summary)
+	}
+
+	retired, err := store.RetireStaleOutboxEvents(ctx, now.Add(-30*24*time.Hour), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if retired != 2 {
+		t.Fatalf("retired = %d, want 2", retired)
+	}
+	for name, id := range map[string]uuid.UUID{"stale search": staleSearch, "stale retrieve": staleRetrieve} {
+		var completed *time.Time
+		var outcome string
+		if err := store.Pool.QueryRow(ctx, `SELECT completed_at,COALESCE(last_error,'') FROM outbox_events WHERE id=$1`, id.String()).Scan(&completed, &outcome); err != nil {
+			t.Fatal(err)
+		}
+		if completed == nil || outcome != "retired_legacy_cleanup" {
+			t.Errorf("%s completed=%v outcome=%q, want retired", name, completed, outcome)
+		}
+	}
+	for name, id := range map[string]uuid.UUID{"recent": recentSearch, "leased old": leasedOld, "old backup request": oldBackup} {
+		var completed *time.Time
+		if err := store.Pool.QueryRow(ctx, `SELECT completed_at FROM outbox_events WHERE id=$1`, id.String()).Scan(&completed); err != nil {
+			t.Fatal(err)
+		}
+		if completed != nil {
+			t.Errorf("%s was retired", name)
+		}
+	}
+	var audits int
+	if err := store.Pool.QueryRow(ctx, `SELECT count(*) FROM audit_events WHERE action='system.stale_outbox_retired'`).Scan(&audits); err != nil || audits != 1 {
+		t.Fatalf("audit rows = %d err=%v, want 1", audits, err)
+	}
+	after, err := store.StaleOutboxSummary(ctx, now.Add(-30*24*time.Hour), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.Total != 0 {
+		t.Fatalf("after retire summary = %+v, want no stale rows", after)
+	}
+}

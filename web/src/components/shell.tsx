@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 import {
-  Activity, AlertTriangle, BookOpen, Bug, CalendarDays, ChevronDown, Clapperboard, FileStack, Film, Gauge, Home, Inbox, Layers, LibraryBig, ListChecks, ListPlus, Menu, MessageSquareWarning, Monitor, Moon, PlayCircle, Plus, Radio, Search, SearchCheck, Server, Settings, Sun, Tv, X,
+  Activity, AlertTriangle, BookOpen, Bug, CalendarDays, ChevronDown, Clapperboard, FileStack, Film, Gauge, HeartPulse, Home, Inbox, Layers, LibraryBig, ListChecks, ListPlus, Menu, MessageSquareWarning, Monitor, Moon, PlayCircle, Plus, Radio, Search, SearchCheck, Server, Settings, Sun, Tv, X,
 } from "lucide-react"
 import { Suspense, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react"
 import { Link, NavLink, Outlet, useLocation } from "react-router"
@@ -52,6 +52,7 @@ const groups: NavGroup[] = [
     { to: "/lister", label: "Lister", icon: ListPlus, plex: true },
   ] },
   { label: "Drift", items: [
+    { to: "/status", label: "Status", icon: HeartPulse },
     { to: "/fejl", label: "Fejllog", icon: Bug },
     { to: "/kilder", label: "Kilder", icon: Radio },
     { to: "/indstillinger", label: "Indstillinger", icon: Settings },
