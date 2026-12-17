@@ -1,10 +1,9 @@
 name: Release
 
-# Points the `stable` image tag at a release when it is published. The Cosmos
-# app updates itself from `stable`, so it only ever receives released code.
-# Only repository collaborators can publish a release, and the job only copies
-# registry manifests (no repository code is built or run), so it runs on a
-# GitHub-hosted runner.
+# Points the `stable` image tag at a published GitHub release. The Cosmos app
+# updates itself from `stable`, so it only ever receives released code. This
+# checks out the tagged commit and runs the repository's promotion script,
+# which re-points the two stable tags to the release's immutable digests.
 on:
   release:
     types: [published]
@@ -35,6 +34,19 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
           fetch-tags: true
+      - name: Verify published GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          if [[ ! "${TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$ ]]; then
+            echo "Not a release tag: ${TAG}" >&2
+            exit 1
+          fi
+          release="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}")"
+          [[ "$(jq -r '.draft' <<<"${release}")" == "false" ]]
+          [[ "$(jq -r '.tag_name' <<<"${release}")" == "${TAG}" ]]
+
       - name: Point stable at the release's images
         env:
           GHCR_TOKEN: ${{ github.token }}

@@ -12,6 +12,11 @@ library paths. Security reports are taken seriously.
 - Include: affected commit/version, the deployment shape (Docker Compose or
   otherwise), reproduction steps, impact, and whether any secret or media path
   could be exposed.
+- Redact credentials and private data before sharing logs or screenshots. Never
+  paste the owner token, provider credentials, `.env` files, personal
+  Stremio/Nuvio addresses, addon tokens, guest-pass links, QR codes, private
+  network addresses or media paths into a public issue. A personal streaming URL
+  and its QR code are bearer credentials.
 - You will get an acknowledgement as soon as possible. Please allow time for a
   fix before any public disclosure.
 
@@ -50,9 +55,13 @@ These are enforced by the code and must never be weakened by a fix:
    stripping, and secret sanitization are never relaxed.
 6. Failed outputs stay retained and owner-visible unless the owner approves a
    storage policy.
-7. Only the owner opens acquisition rounds; recovery is never faked.
+7. Acquisition rounds open only through the owner's explicit action or the
+   worker path guarded by invariant S20 at most once per workflow per 24 hours;
+   `FEED_OPEN_ROUNDS=off` leaves every new round to the owner. Recovery is never
+   faked. See [`docs/invariants.md`](docs/invariants.md) (S20).
 8. Secrets are never printed, logged, or committed; `.env` files and provider
    secret files stay out of git.
 
-See [`docs/onboarding/README.md`](docs/onboarding/README.md) and
-[`AGENTS.md`](AGENTS.md) for the full contract.
+See [`docs/invariants.md`](docs/invariants.md),
+[`docs/onboarding/README.md`](docs/onboarding/README.md) and [`AGENTS.md`](AGENTS.md)
+for the full contract.

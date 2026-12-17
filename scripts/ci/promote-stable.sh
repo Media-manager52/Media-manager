@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Points the `stable` tag of the API and UI images at a published release.
+# The Release workflow verifies the GitHub release before running this script.
 # The self-updating Cosmos app runs `media-manager-api:stable`, so it only ever
 # receives released code. The release's `sha-<commit>` manifest is copied
 # byte for byte, so `stable` has exactly the release's digest.

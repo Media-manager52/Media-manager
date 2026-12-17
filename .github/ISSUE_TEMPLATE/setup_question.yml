@@ -6,7 +6,7 @@ body:
     attributes:
       value: |
         Start with the [installation guide](https://github.com/Media-manager52/Media-manager/blob/main/docs/getting-started.md) or [Danish guide](https://github.com/Media-manager52/Media-manager/blob/main/docs/onboarding/kom-i-gang.da.md).
-        English and Danish are welcome. Never paste credentials or complete environment files.
+        English and Danish are welcome. Never paste credentials, complete environment files, personal Stremio/Nuvio addresses, addon tokens, guest-pass links or QR codes.
   - type: input
     id: version
     attributes:
