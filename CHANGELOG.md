@@ -4,6 +4,20 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+## [0.1.0-beta.86] - 2026-12-17
+
+Beta.86 completes the old Plex queue cleanup by also retiring old search and retrieval events that were scheduled for later once they are older than the selected age. See the [release record](docs/releases/v0.1.0-beta.86.md).
+
+## [0.1.0-beta.85] - 2026-12-17
+
+Beta.85 makes the old Plex queue cleanup age configurable from 7 days and older (default 30). See the [release record](docs/releases/v0.1.0-beta.85.md).
+
+## [0.1.0-beta.84] - 2026-12-17
+
+Beta.84 adds the plain-Danish Status page and confirmed old Plex queue cleanup, streaming background lane controls, Nuvio profile status and backup link fixes. See the [release record](docs/releases/v0.1.0-beta.84.md).
+
+**Upgrade:** this release keeps the database schema at 91. Take a verified backup before upgrading.
+
 ## [0.1.0-beta.83] - 2026-12-17
 
 Beta.83 brings the three selectable designs closer to the demo layouts while
@@ -1303,6 +1317,9 @@ The first public beta: `main` at `0041902`, database schema 51. Everything Media
 - A subtitle-failed season output remained unpublished, undeleted, and visible for owner review as required.
 - The supported Docker stack, schema 30, production UI build, Go race suite, browser suite, and GitLab pipeline have passing evidence.
 
+[0.1.0-beta.86]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.86
+[0.1.0-beta.85]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.85
+[0.1.0-beta.84]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.84
 [0.1.0-beta.83]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.83
 [0.1.0-beta.82]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.82
 [0.1.0-beta.81]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.81
