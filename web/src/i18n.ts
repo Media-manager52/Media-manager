@@ -563,7 +563,7 @@ const errorCodes: Record<string, string> = {
   review_failed: "Filen kunne ikke godkendes. Tjek titel, navn og sæson. Navnet må ikke allerede være i brug.",
   approval_failed: "Planen kunne ikke låses. Alle filer skal være gennemgået, og højst 25 må være godkendt.",
   confirmation_required: "Bekræftelsen skal skrives præcist som vist.",
-  invalid_older_than_days: "Alderen skal være mellem 30 og 3.650 dage.",
+  invalid_older_than_days: "Alderen skal være mellem 7 og 3.650 dage.",
   replacement_confirmation_required: "Overtagelsen kan erstatte en fil, du allerede har, og kræver en ekstra bekræftelse.",
   relocation_in_progress: "Titlen er allerede ved at blive flyttet. En afbrudt flytning skal gøres færdig: vælg det samme bibliotek igen.",
   quality_profile_changed: "Profilen er blevet ændret imens, så intet er gemt. Luk vinduet, åbn profilen igen, og lav ændringen igen.",

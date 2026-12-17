@@ -3071,7 +3071,7 @@ export interface paths {
         };
         /**
          * Old queued events, grouped by type, without changing anything
-         * @description Read-only report of uncompleted acquisition/workflow outbox events older than older_than_days (default 30, minimum 30). Backup, notification and cleanup events are never included. Old Plex-era backlog can be reviewed before retiring it. No state changes.
+         * @description Read-only report of uncompleted acquisition/workflow outbox events older than older_than_days (default 30, minimum 7). Backup, notification and cleanup events are never included. Old Plex-era backlog can be reviewed before retiring it. No state changes.
          *
          *     No state change and no provider contact. Always safe.
          */
@@ -11108,7 +11108,7 @@ export interface operations {
     staleOutboxSummary: {
         parameters: {
             query?: {
-                /** @description Minimum age in days (30-3650, default 30). Only acquisition/workflow events from the old Plex-era queue are counted. */
+                /** @description Minimum age in days (7-3650, default 30). Only acquisition/workflow events from the old Plex-era queue are counted. */
                 older_than_days?: number;
             };
             header?: never;

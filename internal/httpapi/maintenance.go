@@ -10,7 +10,7 @@ import (
 
 const (
 	defaultStaleOutboxDays = 30
-	minStaleOutboxDays     = 30
+	minStaleOutboxDays     = 7
 	maxStaleOutboxDays     = 3650
 )
 
@@ -35,7 +35,7 @@ func staleOutboxCutoff(now time.Time, days int) time.Time {
 func (server *Server) staleOutboxSummary(writer http.ResponseWriter, request *http.Request) {
 	days, ok := parseStaleOutboxDays(request)
 	if !ok {
-		writeError(writer, http.StatusBadRequest, "invalid_older_than_days", "older_than_days must be between 30 and 3650")
+		writeError(writer, http.StatusBadRequest, "invalid_older_than_days", "older_than_days must be between 7 and 3650")
 		return
 	}
 	now := time.Now().UTC()
@@ -64,7 +64,7 @@ func (server *Server) retireStaleOutbox(writer http.ResponseWriter, request *htt
 		days = defaultStaleOutboxDays
 	}
 	if days < minStaleOutboxDays || days > maxStaleOutboxDays {
-		writeError(writer, http.StatusBadRequest, "invalid_older_than_days", "older_than_days must be between 30 and 3650")
+		writeError(writer, http.StatusBadRequest, "invalid_older_than_days", "older_than_days must be between 7 and 3650")
 		return
 	}
 	now := time.Now().UTC()
