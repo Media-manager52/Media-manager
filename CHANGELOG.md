@@ -4,6 +4,25 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+## [0.1.0-beta.82] - 2026-12-17
+
+Beta.82 adds three selectable designs and improves indexer searches and the
+owner website's everyday use. See the
+[release record](docs/releases/v0.1.0-beta.82.md) for verification details and
+rollback guidance.
+
+**Upgrade:** this release keeps the database schema at 91. Take a verified
+backup before upgrading.
+
+### Added
+
+- **Udseende:** choose between **Nordisk ro**, **Biografmørkt** and **Redaktionelt** under Indstillinger → Udseende and in the mobile menu. Each design starts with its recommended light or dark mode; light, dark and follow system remain separate choices, saved in the browser (`mm-design` and `mm-theme`) and applied before first paint.
+
+### Changed
+
+- Indexer search pages use the provider's stated offset and actual page size, read and normalise more Newznab metadata fields, skip unsupported detail/NFO endpoints, pick the best browse enrichment candidate, use air dates only as an episode-number fallback with no episode evidence, and tie-break newer uploads on `usenet_date`.
+- The mobile streaming overview, summary cards, playback cards, support counts, workflow action dialogs and long text wrap fit narrow screens more reliably; failed reads never appear as zeroes, and segmented filters and buttons have improved keyboard and contrast behaviour.
+
 ## [0.1.0-beta.81] - 2026-12-17
 
 Beta.81 is a large streaming release: personal Min side pages, guest passes,
@@ -1267,6 +1286,7 @@ The first public beta: `main` at `0041902`, database schema 51. Everything Media
 - A subtitle-failed season output remained unpublished, undeleted, and visible for owner review as required.
 - The supported Docker stack, schema 30, production UI build, Go race suite, browser suite, and GitLab pipeline have passing evidence.
 
+[0.1.0-beta.82]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.82
 [0.1.0-beta.81]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.81
 [0.1.0-beta.80]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.80
 [0.1.0-beta.79]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.79

@@ -70,6 +70,7 @@ The [changelog](../CHANGELOG.md) summarizes changes; the
 
 | Release record | Changes |
 | --- | --- |
+| [releases/v0.1.0-beta.82.md](releases/v0.1.0-beta.82.md) | Eighty-second public beta (2026-12-17) adds three selectable designs and improves indexer search accuracy and UI states. |
 | [releases/v0.1.0-beta.81.md](releases/v0.1.0-beta.81.md) | Eighty-first public beta (2026-12-17) adds personal streaming pages, problem-report self-healing, catalog tools, stream relay and mobile layout fixes. |
 | [releases/v0.1.0-beta.80.md](releases/v0.1.0-beta.80.md) | Eightieth public beta (2026-12-13) improves OldBoys season discovery and series matching. |
 | [releases/v0.1.0-beta.79.md](releases/v0.1.0-beta.79.md) | Seventy-ninth public beta (2026-12-13) speeds up movie and series details in Nuvio and Stremio. |
