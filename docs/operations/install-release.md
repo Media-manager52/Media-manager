@@ -86,6 +86,10 @@ Use the existing screens; no generated defaults are assumed:
   and recreating. Read the release's schema requirement first.
 - Back up before every migration. The encrypted backup and `BACKUP_ENCRYPTION_KEY`
   are separate; without the key the backup cannot be restored.
+- The encrypted backup contains PostgreSQL only. Copy `.env`, `.env.stremio`,
+  key files, generated addon tokens, active catalog configuration, uploaded
+  collection art and media separately; see the full
+  [list of data outside the encrypted backup](backup-roundtrip-test.md#what-the-encrypted-backup-does-not-contain).
 - To turn an authenticated `.mmbackup` file into the PostgreSQL custom dump:
   ```sh
   docker compose -f compose.release.yaml cp media-manager.mmbackup api:/tmp/media-manager.mmbackup

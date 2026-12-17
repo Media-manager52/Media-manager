@@ -247,6 +247,8 @@ most 1080p.
 
 Do not edit or delete AltMount files through Media Manager. Do not expose the API container port. Back up PostgreSQL, `.env`, and `.env.integrations` together; protect all three as secrets and restore the environment files before recreating the API container.
 
+The encrypted backup contains PostgreSQL only. Copy `.env`, `.env.stremio`, key files, generated addon tokens, active catalog configuration, uploaded collection art and media separately; see the full [list of data outside the encrypted backup](backup-roundtrip-test.md#what-the-encrypted-backup-does-not-contain).
+
 ### Viewer playback NZB cache and file sampling
 
 `STREAMING_NZB_CACHE=on` (default) retains validated NZB payloads for seven days,

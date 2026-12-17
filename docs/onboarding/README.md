@@ -13,7 +13,7 @@ checkout: the authenticated
 what changed.
 > Read `AGENTS.md` in the repository root for the short contributor contract,
 > then follow the read order below. The full documentation index, including
-> status/evidence and archived proposals, is in
+> release records and status evidence, is in
 > [`docs/README.md`](../README.md).
 
 ## Read order
@@ -110,10 +110,11 @@ docs/
 ├── README.md           # documentation hub and index
 ├── onboarding/         # start here: this file + development guide
 ├── architecture/       # overview, backend, database, api, frontend, workflows
-├── operations/         # runbook
-├── reference/          # glossary
+├── operations/         # runbook and operational guides
+├── reference/          # glossary and generated OpenAPI
+├── releases/           # per-release records and verified image digests
 ├── status/             # dated audits and evidence (implementation, release, conformance)
-└── archive/            # historical design proposals (.txt, never runtime truth)
+└── images/             # screenshots used in documentation
 ```
 
 When you change behavior:

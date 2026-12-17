@@ -187,6 +187,7 @@ A local four-group PostgreSQL run completed in about **285 s** instead of about
 598 s, while all 247 PostgreSQL tests passed under `-race`. Two optimized
 GitHub runs on an idle runner (`41063007937` and `41064445136`) completed in
 **471 s** and **465 s**; their longest PostgreSQL shards were **345 s** and
-**343 s**. These are two samples, not a like-for-like median claim. The
-GitHub-hosted frontend/browser split removes their serialized queue time;
-backend and containers remain serialized on the single self-hosted worker.
+**343 s**. These are two samples, not a like-for-like median claim. Since the
+move, frontend, browser and backend run on parallel GitHub-hosted runners;
+only `containers`, `publish` and `deploy` remain serialized on the single
+self-hosted worker.

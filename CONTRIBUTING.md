@@ -57,13 +57,14 @@ GOFLAGS=-mod=readonly go test -count=1 -race ./cmd/... ./internal/...
 
 The browser suite runs the production bundle against a mocked API, blocks
 unexpected network access, and checks every page at desktop and mobile sizes
-with Playwright and axe. GitHub Actions (`.github/workflows/verify.yml`) runs the
-same frontend, browser and PostgreSQL-backed Go jobs on trusted repository pushes (the
-backend job also applies every migration to a disposable PostgreSQL 18
-database), plus a `containers` job that builds and smoke-tests both images.
-
-Fork pull requests do not run on the owner's runner; see the
-[CI guide](docs/operations/ci.md) for runner isolation and review requirements.
+with Playwright and axe. GitHub Actions (`.github/workflows/verify.yml`) runs on
+trusted repository pushes and manual dispatches, not on `pull_request`. The
+`frontend`, `browser`, `backend-static`, `backend-checks`, six `backend-db`
+shards and aggregating `backend` job run on GitHub-hosted runners; the
+self-hosted `containers` job builds and smoke-tests both images. Fork pull
+requests never run on the owner's runner; see the
+[CI guide](docs/operations/ci.md) for the exact job layout, runner isolation
+and review requirements.
 
 README screenshots come from invented demo data, never from a real library:
 

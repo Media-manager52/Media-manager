@@ -18,7 +18,9 @@ for a bug, setup question or feature request. English and Danish are welcome.
 Include your Media Manager version or commit and how you installed it. For a
 bug, describe what you expected, what happened and how to reproduce it.
 Short, redacted logs or a screenshot can help; do not share tokens, passwords,
-private addresses, media paths or complete environment files.
+private addresses, media paths or complete environment files. Remove personal
+Stremio/Nuvio addresses, addon tokens, guest-pass links and QR codes completely;
+they are bearer credentials.
 
 ## Security reports
 

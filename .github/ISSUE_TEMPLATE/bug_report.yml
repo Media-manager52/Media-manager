@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        English and Danish are welcome. Share only redacted logs and screenshots.
+        English and Danish are welcome. Share only redacted logs and screenshots; remove personal Stremio/Nuvio addresses, addon tokens, guest-pass links and QR codes completely.
         For security vulnerabilities, use [private reporting](https://github.com/Media-manager52/Media-manager/security/advisories/new).
   - type: input
     id: version
@@ -48,4 +48,4 @@ body:
     id: evidence
     attributes:
       label: Additional context
-      description: Optional redacted logs, error codes or screenshots. Never include credentials or complete environment files.
+      description: Optional redacted logs, error codes or screenshots. Never include credentials, complete environment files, personal streaming URLs, addon tokens, guest-pass links or QR codes.
