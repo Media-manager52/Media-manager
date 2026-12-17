@@ -1,1 +1,0 @@
-- Min side: a simple 'Historik' section for the person's own last plays

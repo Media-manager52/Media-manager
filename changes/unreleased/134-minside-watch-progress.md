@@ -1,1 +1,0 @@
-- Min side: show where each person stopped in a film or episode

@@ -1,1 +1,0 @@
-- README: short Danish overview for the owner at the top

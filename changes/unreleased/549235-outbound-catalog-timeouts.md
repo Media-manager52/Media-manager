@@ -1,1 +1,0 @@
-- Robustness: bounded timeouts so a slow TMDb/MDBList/indexer cannot hang a catalog row

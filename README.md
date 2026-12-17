@@ -4,10 +4,10 @@
 
 # Media Manager
 
-**Your Usenet requests, verified and ready in Plex.**
+**Your Usenet library, verified for Plex and ready to stream in Stremio and Nuvio.**
 
 Self-hosted movie and TV management with Seerr requests, AltMount acquisition,
-and audio and subtitle checks before publication.
+exact Plex confirmation, and a built-in Stremio/Nuvio addon for streaming.
 
 [![Verify](https://github.com/Media-manager52/Media-manager/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/Media-manager52/Media-manager/actions/workflows/verify.yml)
 [![Release](https://img.shields.io/github/v/release/Media-manager52/Media-manager?include_prereleases&sort=semver&label=release)](https://github.com/Media-manager52/Media-manager/releases)
@@ -21,17 +21,8 @@ Beta software · Danish interface · Linux amd64
 
 </div>
 
-## Kort fortalt
-
-Til en husstand, der mest ser film og serier gennem Nuvio:
-- **Nuvio:** Din egen adresse viser biblioteket og katalogerne og afspiller film og serier gennem AltMount.
-- **Min side:** Hver person har en personlig side med QR-kode til Nuvio, tv-indstillinger og de sidste 30 dages set-historie.
-- **Klargøring:** Se hvor meget af kataloget der er klar, hvorfor film mangler, og hvordan søgninger og baggrundsarbejde går.
-- **Fejlrapporter:** En person kan med ét tryk rapportere et afspilningsproblem, og Media Manager kan selv rette op.
-- **Katalogstudie:** Flyt, omdøb og skjul rækker på hjemmeskærmen, få advarsler og gem nye udgaver.
-- **Backup:** Hent bekræftede sikkerhedskopier direkte fra **System → Backup**.
-
-Læs mere i [Ejer-guide på dansk](docs/owner-guide-da.md).
+Read the [Danish owner guide](docs/owner-guide-da.md) for a full walkthrough in
+Danish, from installation and connections to streaming, Plex and restore.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/overview-dark.png">
@@ -54,6 +45,7 @@ checks the actual output and confirms the exact file in Plex.
 | **Keeps requests moving** | Supports Seerr, MDBList imports, missing-episode discovery and guarded recovery of broken files. Every attempt and owner action remains visible. |
 | **Supports Danish libraries** | Verifies required audio or subtitles from the release itself, learns from measured release-group results and includes a native OldBoys adapter. |
 | **Plays in Stremio and Nuvio** | A [built-in addon](deploy/stremio/README.md) shows your library and curated catalogs, streams Usenet releases for any title through AltMount, takes requests and has a kids profile. |
+| **Personal streaming pages** | Each person gets a Min side with QR install help, device settings and 30-day history; guest passes expire on their own, and Børn/Unge profiles filter their address. |
 
 An [OpenAPI reference](docs/reference/openapi.json),
 [MCP server](docs/operations/ai-agents.md) and scoped streaming API support
@@ -70,9 +62,10 @@ Choose the installation path that fits your setup:
 | **Published images** | [Install an immutable release image pair](docs/operations/install-release.md), without compiling the application. |
 | **From source** | [Build with the setup script](docs/getting-started.md#source-installation) and manage the Compose project yourself. |
 
-The supported stack uses **Linux amd64, Docker Compose, Cosmos Cloud, Plex,
-AltMount and a Newznab indexer**. Seerr is optional. See the installation guides
-for versions, mounts, credentials and backup requirements.
+The supported stack uses **Linux amd64, Docker Compose, Cosmos Cloud, AltMount
+and a Newznab indexer**. The Plex library module requires Plex and can be hidden
+for streaming-only use; Seerr is optional. See the installation guides for
+versions, mounts, credentials and backup requirements.
 
 After installation, connect your services, choose library roots and quality
 profiles, then add your first title.

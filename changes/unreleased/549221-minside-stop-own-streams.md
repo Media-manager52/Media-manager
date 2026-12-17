@@ -1,1 +1,0 @@
-- Min side: show your own active streams and stop them with one tap

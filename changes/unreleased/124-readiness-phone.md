@@ -1,1 +1,0 @@
-- Klargøring page: browser tests at phone size

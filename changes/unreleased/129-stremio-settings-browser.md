@@ -1,1 +1,0 @@
-- Indstillinger/Stremio: browser tests for people, profiles and guest passes

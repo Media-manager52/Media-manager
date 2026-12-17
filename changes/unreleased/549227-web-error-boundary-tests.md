@@ -1,1 +1,0 @@
-- Tests: the Danish error boundary catches, explains and retries

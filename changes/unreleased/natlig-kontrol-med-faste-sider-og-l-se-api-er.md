@@ -1,1 +1,0 @@
-- Natlig kontrol med faste sider og læse-API'er

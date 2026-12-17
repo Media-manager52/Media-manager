@@ -1,1 +1,0 @@
-- Nuvio/Stremio catalog row "Klar til dig" per profile with prepared, measured titles

@@ -1,1 +1,0 @@
-- Web fonts: DM Sans and Instrument Serif for the new design

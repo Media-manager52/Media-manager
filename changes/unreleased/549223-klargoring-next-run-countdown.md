@@ -1,1 +1,0 @@
-- Klargøring: show when the next night run starts and how many titles are waiting

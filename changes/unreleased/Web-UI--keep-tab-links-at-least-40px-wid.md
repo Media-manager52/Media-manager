@@ -1,1 +1,0 @@
-- Web UI: keep tab links at least 40px wide
