@@ -4,10 +4,13 @@
 
 # Media Manager
 
-**Your Usenet library, verified for Plex and ready to stream in Stremio and Nuvio.**
+**Your Usenet library, verified for the screen.**
 
-Self-hosted movie and TV management with Seerr requests, AltMount acquisition,
-exact Plex confirmation, and a built-in Stremio/Nuvio addon for streaming.
+Self-hosted movie and TV management for Usenet. Requests from Seerr or the web
+UI, acquisition through AltMount, actual file verification, exact Plex
+confirmation, and streaming in Stremio and Nuvio.
+
+[Website](https://media-manager52.github.io/Media-manager/) · [Owner guide (da)](docs/owner-guide-da.md) · [Install](#installation) · [Documentation](docs/README.md) · [Releases](https://github.com/Media-manager52/Media-manager/releases)
 
 [![Verify](https://github.com/Media-manager52/Media-manager/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/Media-manager52/Media-manager/actions/workflows/verify.yml)
 [![Release](https://img.shields.io/github/v/release/Media-manager52/Media-manager?include_prereleases&sort=semver&label=release)](https://github.com/Media-manager52/Media-manager/releases)
@@ -15,46 +18,32 @@ exact Plex confirmation, and a built-in Stremio/Nuvio addon for streaming.
 
 **Latest beta: [v0.1.0-beta.81](https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.81)**
 
-[Install](#installation) · [Documentation](docs/README.md) · [Releases](https://github.com/Media-manager52/Media-manager/releases) · [Get help](.github/SUPPORT.md)
-
 Beta software · Danish interface · Linux amd64
 
 </div>
-
-Read the [Danish owner guide](docs/owner-guide-da.md) for a full walkthrough in
-Danish, from installation and connections to streaming, Plex and restore.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/overview-dark.png">
   <img src="docs/images/overview.png" alt="Media Manager overview showing upcoming episodes, the library and work that needs attention">
 </picture>
 
-Media Manager brings requests, release selection, verification and library status
-into one place. Add a title in the web UI or through [Seerr](https://github.com/seerr-team/seerr);
-Media Manager searches your indexers, acquires through [AltMount](https://github.com/javi11/altmount),
-checks the actual output and confirms the exact file in Plex.
+Media Manager treats a release name as a promise, not proof. It checks the
+actual video, audio and subtitles, publishes through managed Plex-safe links
+and, when Plex is enabled, waits for exact Plex confirmation before a title is
+considered ready. AltMount output stays read-only, and failed output stays
+visible for review.
 
-## What it does
+## Start here
 
-| Feature | Behavior |
-| --- | --- |
-| **Verifies the actual files** | Checks video, audio and subtitles against your quality and language rules. A release name is never proof. |
-| **Protects your library** | Replaces a working version only after Plex confirms the replacement. AltMount output stays read-only; failed output stays available for review. |
-| **Handles complete seasons** | Keeps a season pack as one acquisition job and verifies every expected episode before publication. |
-| **Respects indexer limits** | Uses persisted pacing, provider quotas, cooldowns and bounded recovery probes. Recent search results are reused only when their scope and evidence remain valid. |
-| **Keeps requests moving** | Supports Seerr, MDBList imports, missing-episode discovery and guarded recovery of broken files. Every attempt and owner action remains visible. |
-| **Supports Danish libraries** | Verifies required audio or subtitles from the release itself, learns from measured release-group results and includes a native OldBoys adapter. |
-| **Plays in Stremio and Nuvio** | A [built-in addon](deploy/stremio/README.md) shows your library and curated catalogs, streams Usenet releases for any title through AltMount, takes requests and has a kids profile. |
-| **Personal streaming pages** | Each person gets a Min side with QR install help, device settings and 30-day history; guest passes expire on their own, and Børn/Unge profiles filter their address. |
-
-An [OpenAPI reference](docs/reference/openapi.json),
-[MCP server](docs/operations/ai-agents.md) and scoped streaming API support
-automation and separate playback clients. Seerr connects directly through
-Media Manager's compatible movie and TV request APIs.
+- **New to Media Manager?** Read the [Danish owner guide](docs/owner-guide-da.md) for installation, connections, streaming, Plex and restore, or follow the [Danish step-by-step guide](docs/onboarding/kom-i-gang.da.md).
+- **Prefer the short version?** The [website](https://media-manager52.github.io/Media-manager/) shows real screens and the path from request to screen.
+- **Want the guarantees?** Read [system invariants](docs/invariants.md) and the [workflow architecture](docs/architecture/workflows.md).
 
 ## Installation
 
-Choose the installation path that fits your setup:
+The supported stack uses **Linux amd64, Docker Compose, Cosmos Cloud, AltMount
+and a Newznab indexer**. Plex is optional for streaming-only use, and Seerr is
+optional too.
 
 | Method | Start here |
 | --- | --- |
@@ -62,14 +51,8 @@ Choose the installation path that fits your setup:
 | **Published images** | [Install an immutable release image pair](docs/operations/install-release.md), without compiling the application. |
 | **From source** | [Build with the setup script](docs/getting-started.md#source-installation) and manage the Compose project yourself. |
 
-The supported stack uses **Linux amd64, Docker Compose, Cosmos Cloud, AltMount
-and a Newznab indexer**. The Plex library module requires Plex and can be hidden
-for streaming-only use; Seerr is optional. See the installation guides for
-versions, mounts, credentials and backup requirements.
-
 After installation, connect your services, choose library roots and quality
 profiles, then add your first title.
-[Dansk kom i gang](docs/onboarding/kom-i-gang.da.md) explains each step in Danish.
 
 ## How it works
 
@@ -83,43 +66,30 @@ flowchart LR
 ```
 
 PostgreSQL stores every workflow and retry so work can resume after a restart.
-A successful acquisition becomes available only after the required file checks
-and exact Plex confirmation. Read the [workflow guide](docs/architecture/workflows.md)
-and [system guarantees](docs/invariants.md) for the full lifecycle.
+Indexer pacing, provider quotas and cooldowns are persisted, complete seasons
+are verified episode by episode, and a working version stays in place until
+its replacement is confirmed.
 
-## Screenshots
-
-| Library | Title and season progress |
-| --- | --- |
-| ![Library with posters and status filters](docs/images/library.png) | ![Title page with season and episode progress](docs/images/title.png) |
-| **Needs attention** | **Calendar** |
-| ![Owner actions and explanations for waiting titles](docs/images/attention.png) | ![Upcoming episodes in the calendar](docs/images/calendar.png) |
-
-Light and dark themes are included. Screenshots use invented demo titles and
-locally drawn artwork; see [how to regenerate them](CONTRIBUTING.md#verification).
+The application uses Go, PostgreSQL, React and TypeScript. It also includes an
+[OpenAPI reference](docs/reference/openapi.json), an
+[MCP server](docs/operations/ai-agents.md) and a
+[built-in Stremio and Nuvio addon](deploy/stremio/README.md).
 
 ## Documentation
 
-| Looking for | Guide |
-| --- | --- |
-| Installation and first title | [Getting started](docs/getting-started.md) · [Dansk vejledning](docs/onboarding/kom-i-gang.da.md) |
-| New features in plain Danish | [Ejer-guide på dansk](docs/owner-guide-da.md) |
-| Configuration, updates and backups | [Operations runbook](docs/operations/runbook.md) · [Manual configuration](docs/operations/manual-install.md) |
-| Code, API and architecture | [Developer onboarding](docs/onboarding/README.md) · [API reference](docs/architecture/api.md) |
-| Changes and image identities | [Changelog](CHANGELOG.md) · [Release records](docs/README.md#releases) |
-| The full documentation set | [Documentation index](docs/README.md) |
-
-The application uses Go, PostgreSQL, React and TypeScript. Vite builds the UI;
-Docker Compose runs it behind the Cosmos Cloud authentication layer.
+- [Installation and first title](docs/getting-started.md)
+- [Operations, updates and backups](docs/operations/runbook.md)
+- [Configuration reference](docs/operations/manual-install.md)
+- [Developer onboarding](docs/onboarding/README.md)
+- [Documentation index](docs/README.md)
+- [Changelog](CHANGELOG.md) and [release records](docs/README.md#releases)
 
 ## Contributing and support
 
-Questions and reproducible bugs are welcome. Start with the [support guide](.github/SUPPORT.md)
-or read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
-Report security vulnerabilities through the [private reporting process](SECURITY.md).
-
-Media Manager is in beta. The [release notes](https://github.com/Media-manager52/Media-manager/releases)
-describe verification, schema requirements, upgrade instructions and known limitations.
+Questions and reproducible bugs are welcome. Start with the
+[support guide](.github/SUPPORT.md) or read [CONTRIBUTING.md](CONTRIBUTING.md)
+before opening a pull request. Report security vulnerabilities through the
+[private reporting process](SECURITY.md).
 
 ## License
 
