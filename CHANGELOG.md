@@ -4,6 +4,23 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+## [0.1.0-beta.83] - 2026-12-17
+
+Beta.83 brings the three selectable designs closer to the demo layouts while
+keeping every route, data loader and owner action shared. See the
+[release record](docs/releases/v0.1.0-beta.83.md) for verification details and
+rollback guidance.
+
+**Upgrade:** this release keeps the database schema at 91. Take a verified
+backup before upgrading.
+
+### Changed
+
+- **Nordisk ro** uses a fixed left sidebar on desktop with navigation icons.
+- **Biografmørkt** uses a cinematic overview hero with artwork and overlay, larger rounded cards and pill buttons.
+- **Redaktionelt** uses a magazine header with a large serif name, navigation between rules, double rules under page titles, serif card titles and square corners.
+- Corrected the OldBoys glossary and indexer conformance notes and recorded the provider-side treasure-maps request limit observed on 2026-12-17.
+
 ## [0.1.0-beta.82] - 2026-12-17
 
 Beta.82 adds three selectable designs and improves indexer searches and the
@@ -1286,6 +1303,7 @@ The first public beta: `main` at `0041902`, database schema 51. Everything Media
 - A subtitle-failed season output remained unpublished, undeleted, and visible for owner review as required.
 - The supported Docker stack, schema 30, production UI build, Go race suite, browser suite, and GitLab pipeline have passing evidence.
 
+[0.1.0-beta.83]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.83
 [0.1.0-beta.82]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.82
 [0.1.0-beta.81]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.81
 [0.1.0-beta.80]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.80

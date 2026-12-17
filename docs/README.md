@@ -70,6 +70,7 @@ The [changelog](../CHANGELOG.md) summarizes changes; the
 
 | Release record | Changes |
 | --- | --- |
+| [releases/v0.1.0-beta.83.md](releases/v0.1.0-beta.83.md) | Eighty-third public beta (2026-12-17) brings the three designs closer to the demo layouts with sidebar, cinematic hero and editorial rules. |
 | [releases/v0.1.0-beta.82.md](releases/v0.1.0-beta.82.md) | Eighty-second public beta (2026-12-17) adds three selectable designs and improves indexer search accuracy and UI states. |
 | [releases/v0.1.0-beta.81.md](releases/v0.1.0-beta.81.md) | Eighty-first public beta (2026-12-17) adds personal streaming pages, problem-report self-healing, catalog tools, stream relay and mobile layout fixes. |
 | [releases/v0.1.0-beta.80.md](releases/v0.1.0-beta.80.md) | Eightieth public beta (2026-12-13) improves OldBoys season discovery and series matching. |
