@@ -128,13 +128,19 @@ func TestStaleOutboxSummaryAndRetire(t *testing.T) {
 	activeLease := now.Add(time.Hour)
 	leasedOld := insert("workflow.search_requested", old, &activeLease)
 	oldBackup := insert("backup.create_requested", old, nil)
+	// An old event scheduled for later is still legacy queue work and counts.
+	scheduledID := uuid.NewV7()
+	if _, err := store.Pool.Exec(ctx, `INSERT INTO outbox_events(id,aggregate_type,aggregate_id,aggregate_revision,event_type,payload,occurred_at,available_at) VALUES($1,'workflow',$2,1,'workflow.search_requested','{}',$3,$4)`,
+		scheduledID.String(), uuid.NewV7().String(), old, now.Add(72*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
 
 	summary, err := store.StaleOutboxSummary(ctx, now.Add(-30*24*time.Hour), now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if summary.Total != 2 || len(summary.ByType) != 2 {
-		t.Fatalf("summary = %+v, want two stale rows across two types", summary)
+	if summary.Total != 3 || len(summary.ByType) != 2 {
+		t.Fatalf("summary = %+v, want three stale rows across two types", summary)
 	}
 	if summary.OldestAt == nil || summary.NewestAt == nil || !summary.OldestAt.Before(*summary.NewestAt) {
 		t.Fatalf("summary dates = %+v", summary)
@@ -144,10 +150,10 @@ func TestStaleOutboxSummaryAndRetire(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if retired != 2 {
-		t.Fatalf("retired = %d, want 2", retired)
+	if retired != 3 {
+		t.Fatalf("retired = %d, want 3", retired)
 	}
-	for name, id := range map[string]uuid.UUID{"stale search": staleSearch, "stale retrieve": staleRetrieve} {
+	for name, id := range map[string]uuid.UUID{"stale search": staleSearch, "stale retrieve": staleRetrieve, "stale scheduled": scheduledID} {
 		var completed *time.Time
 		var outcome string
 		if err := store.Pool.QueryRow(ctx, `SELECT completed_at,COALESCE(last_error,'') FROM outbox_events WHERE id=$1`, id.String()).Scan(&completed, &outcome); err != nil {

@@ -3071,7 +3071,7 @@ export interface paths {
         };
         /**
          * Old queued events, grouped by type, without changing anything
-         * @description Read-only report of uncompleted acquisition/workflow outbox events older than older_than_days (default 30, minimum 7). Backup, notification and cleanup events are never included. Old Plex-era backlog can be reviewed before retiring it. No state changes.
+         * @description Read-only report of uncompleted acquisition/workflow outbox events older than older_than_days (default 30, minimum 7). Backup, notification and cleanup events are never included. Old events scheduled for later are included; active leases are not. Old Plex-era backlog can be reviewed before retiring it. No state changes.
          *
          *     No state change and no provider contact. Always safe.
          */
@@ -3095,7 +3095,7 @@ export interface paths {
         put?: never;
         /**
          * Mark old queued events as retired
-         * @description Marks old uncompleted acquisition/workflow outbox events (workflow search/rescan, release retrieval, AltMount reconcile) as completed with reason retired_legacy_cleanup. Backup, notification and cleanup events are never touched. Rows are kept for audit and normal retention; active leases are skipped. Requires confirm=true and writes an audit event.
+         * @description Marks old uncompleted acquisition/workflow outbox events (workflow search/rescan, release retrieval, AltMount reconcile) as completed with reason retired_legacy_cleanup, including old events scheduled for later. Backup, notification and cleanup events are never touched. Rows are kept for audit and normal retention; active leases are skipped. Requires confirm=true and writes an audit event.
          *
          *     Changes Media Manager state or queues local work. Audited.
          */

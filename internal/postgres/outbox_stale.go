@@ -42,7 +42,6 @@ func staleOutboxRows(ctx context.Context, store *Store, cutoff, now time.Time) (
 		WHERE completed_at IS NULL
 		  AND `+staleOutboxTypeFilter+`
 		  AND occurred_at < $1
-		  AND available_at < $1
 		  AND (lease_until IS NULL OR lease_until < $2)
 		GROUP BY event_type
 		ORDER BY count(*) DESC, event_type`, cutoff.UTC(), now.UTC())
@@ -63,7 +62,7 @@ func staleOutboxRows(ctx context.Context, store *Store, cutoff, now time.Time) (
 
 // StaleOutboxSummary reports queued events older than cutoff without changing
 // anything. Active leases are left out so a running worker is never counted as
-// stale.
+// stale; old events scheduled for later are still old legacy work.
 func (store *Store) StaleOutboxSummary(ctx context.Context, cutoff, now time.Time) (StaleOutboxSummary, error) {
 	rows, err := staleOutboxRows(ctx, store, cutoff, now)
 	if err != nil {
@@ -104,7 +103,6 @@ func (store *Store) RetireStaleOutboxEvents(ctx context.Context, cutoff, now tim
 		WHERE completed_at IS NULL
 		  AND `+staleOutboxTypeFilter+`
 		  AND occurred_at < $1
-		  AND available_at < $1
 		  AND (lease_until IS NULL OR lease_until < $2)`, cutoff.UTC(), now.UTC())
 	if err != nil {
 		return 0, err
