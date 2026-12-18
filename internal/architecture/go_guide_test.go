@@ -16,7 +16,7 @@ type guideEntry struct {
 	Symbols []string
 }
 
-var guideRow = regexp.MustCompile("^\\| \\[([^]]+\\.go)\\]\\([.][.]/[.][.]/[.][.]/([^)]*\\.go)\\) \\| ([^|]+) \\| ([^|]+) \\|$")
+var guideRow = regexp.MustCompile(`^\| \[([^]]+\.go)\]\([.][.]/[.][.]/[.][.]/([^)]*\.go)\) \| ([^|]+) \| ([^|]+) \|$`)
 
 // TestGoGuide verifies a one-to-one mapping between source files and the
 // hand-written package guides. The optional export is a local, offline view.
