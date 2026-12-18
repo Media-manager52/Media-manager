@@ -70,6 +70,7 @@ The [changelog](../CHANGELOG.md) summarizes changes; the
 
 | Release record | Changes |
 | --- | --- |
+| [releases/v0.1.0-beta.88.md](releases/v0.1.0-beta.88.md) | Eighty-eighth public beta (2026-12-18) makes live playback respond quickly when a player cancels or closes its transfer. |
 | [releases/v0.1.0-beta.87.md](releases/v0.1.0-beta.87.md) | Eighty-seventh public beta (2026-12-18) adds live playback explanations and a learning release engine from measured upload reliability. |
 | [releases/v0.1.0-beta.86.md](releases/v0.1.0-beta.86.md) | Eighty-sixth public beta (2026-12-17) completes old Plex queue cleanup for scheduled legacy events. |
 | [releases/v0.1.0-beta.85.md](releases/v0.1.0-beta.85.md) | Eighty-fifth public beta (2026-12-17) allows old Plex queue cleanup from 7 days and older. |

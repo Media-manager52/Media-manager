@@ -4,6 +4,18 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+## [0.1.0-beta.88] - 2026-12-18
+
+Beta.88 makes live playback respond quickly when a player cancels or closes its transfer, while keeping the existing buffering, history and QoS timing rules. See the [release record](docs/releases/v0.1.0-beta.88.md) for verification details and rollback guidance.
+
+**Upgrade:** this release keeps the database schema at 91. Take a verified backup before upgrading.
+
+### Changed
+
+- Live playback now skips canceled/incomplete transfers from the active view after about 3 seconds instead of showing them as paused for up to 4 minutes; completed range responses keep the normal burst-buffering grace.
+- Failed zero-byte retries cannot resurrect a stopped playback, and chunked 206 responses with Content-Range are recognised as complete.
+- Afspilning polls every 3 seconds while active and labels inactive sessions “Ingen overførsel”; the overview and sidebar poll every 5 seconds.
+
 ## [0.1.0-beta.87] - 2026-12-18
 
 Beta.87 adds plain-Danish live playback explanations and a conservative learning release engine that applies measured upload reliability across titles. See the [release record](docs/releases/v0.1.0-beta.87.md) for verification details and rollback guidance.
@@ -1328,6 +1340,7 @@ The first public beta: `main` at `0041902`, database schema 51. Everything Media
 - A subtitle-failed season output remained unpublished, undeleted, and visible for owner review as required.
 - The supported Docker stack, schema 30, production UI build, Go race suite, browser suite, and GitLab pipeline have passing evidence.
 
+[0.1.0-beta.88]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.88
 [0.1.0-beta.87]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.87
 [0.1.0-beta.86]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.86
 [0.1.0-beta.85]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.85
