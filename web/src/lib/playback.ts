@@ -148,8 +148,8 @@ export function sharedLinkSummary(live: APIPlaybackSession[], history: APIPlayba
 
 /** Adaptive poll interval: quicker while someone watches, calmer when idle. */
 export function playbackPollInterval(liveCount: number, view: "section" | "card"): number {
-  if (view === "section") return liveCount > 0 ? 5_000 : 15_000
-  return liveCount > 0 ? 10_000 : 30_000
+  if (view === "section") return liveCount > 0 ? 3_000 : 15_000
+  return liveCount > 0 ? 5_000 : 30_000
 }
 
 /** A play counts as seen to the end from this share of the file. */
@@ -362,7 +362,7 @@ export function explainPlayback(session: APIPlaybackSession): PlaybackExplanatio
   const duration = session.duration_seconds ?? 0
   const needed = size > 0 && duration > 0 ? (size * 8) / duration : 0
   if (session.bits_per_second > 0) metrics.push(`Senest målte overførselshastighed var ${formatBitrate(session.bits_per_second)}.`)
-  else if (session.state === "paused") metrics.push("Serveren har ikke sendt data for nylig.")
+  else if (session.state === "paused") metrics.push("Serveren sender ikke data lige nu.")
   if (needed > 0) metrics.push(`Filen kræver cirka ${(needed / 1_000_000).toFixed(needed >= 10_000_000 ? 0 : 1).replace(".", ",")} Mbit/s i gennemsnit.`)
   if (size > 0 && session.position_bytes > 0) {
     const percent = progressPercent(session)
@@ -373,7 +373,7 @@ export function explainPlayback(session: APIPlaybackSession): PlaybackExplanatio
   if (session.failure_code) {
     advice = { tone: "warn", text: playbackFailureExplanation(session.failure_code) }
   } else if (session.state === "paused") {
-    advice = { tone: "info", text: "Serveren har ikke sendt data for nylig. Det kan betyde pause, buffering eller at afspilleren venter." }
+    advice = { tone: "info", text: "Serveren sender ikke data lige nu. Det kan skyldes pause, buffering eller en afbrudt forbindelse." }
   } else if (session.state === "stopped") {
     advice = { tone: "info", text: "Afspilningen er stoppet." }
   } else if (needed > 0 && session.bits_per_second > 0 && session.bits_per_second < needed * 0.9 && progressPercent(session) < 90) {

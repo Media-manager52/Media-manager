@@ -381,7 +381,8 @@ test("Afspilning viser flere aktive streams når skjoldet er aktivt", async ({ p
   await expect(page.getByRole("article", { name: "Liv ser Phineas and Ferb" })).toBeVisible()
   await expect(page.getByRole("article", { name: "Mor ser Marty Supreme" })).toBeVisible()
   await expect(page.getByRole("article", { name: "Far ser Frost" })).toBeVisible()
-  await expect(page.getByText("2 spiller · 1 på pause")).toBeVisible()
+  await expect(page.getByText("2 spiller · 1 uden aktiv overførsel")).toBeVisible()
+  await expect(page.getByRole("article", { name: "Far ser Frost" })).toContainText("Ingen overførsel")
   await expect(page.getByText("12 Mbit/s", { exact: true })).toBeVisible()
 })
 

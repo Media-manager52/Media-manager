@@ -45,9 +45,9 @@ describe("playback dashboard", () => {
     expect(remainingTimeText(session({ duration_seconds: 6000, position_bytes: 500, size_bytes: 1000 }))).toBe("50 min tilbage")
   })
   it("slows polling when nobody is watching", () => {
-    expect(playbackPollInterval(1, "section")).toBe(5_000)
+    expect(playbackPollInterval(1, "section")).toBe(3_000)
     expect(playbackPollInterval(0, "section")).toBe(15_000)
-    expect(playbackPollInterval(2, "card")).toBe(10_000)
+    expect(playbackPollInterval(2, "card")).toBe(5_000)
     expect(playbackPollInterval(0, "card")).toBe(30_000)
   })
   it("sums up who watched what, with episode runs per season", () => {
@@ -159,9 +159,9 @@ describe("explainPlayback", () => {
     expect(library.headline).toBe("Liv ser Frost fra biblioteket.")
     expect(library.metrics).toEqual([])
     const paused = explainPlayback(session({ state: "paused" }))
-    expect(paused.metrics).toContain("Serveren har ikke sendt data for nylig.")
+    expect(paused.metrics).toContain("Serveren sender ikke data lige nu.")
     expect(paused.advice.tone).toBe("info")
-    expect(paused.advice.text).toContain("pause, buffering eller at afspilleren venter")
+    expect(paused.advice.text).toContain("pause, buffering eller en afbrudt forbindelse")
     const stopped = explainPlayback(session({ state: "stopped", failure_code: "terminated_by_admin" }))
     expect(stopped.advice.text).toContain("stoppet fra Afspilning")
     const limited = explainPlayback(session({ state: "stopped", failure_code: "concurrent_stream_limit" }))

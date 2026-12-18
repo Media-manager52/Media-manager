@@ -392,7 +392,7 @@ type ViewerLink struct {
 
 // Playback returns the live sessions (newest first) and optionally the finished ones.
 func (server *Server) Playback(liveOnly bool) (live, history []PlaybackSession) {
-	return server.tracker.snapshotFor(liveOnly)
+	return server.tracker.liveView(liveOnly)
 }
 
 // PlaybackShield reports whether the live QoS Playback Shield is enabled and

@@ -280,3 +280,192 @@ func TestRenamedViewerKeepsOneHistory(t *testing.T) {
 		t.Fatalf("saved history = %+v", history)
 	}
 }
+
+func TestCanceledPlaybackLeavesActiveViewQuicklyButStaysForReporting(t *testing.T) {
+	start := time.Date(2026, 12, 18, 7, 0, 0, 0, time.UTC)
+	now := start
+	tracker := newPlaybackTracker(filepath.Join(t.TempDir(), "playback.json"))
+	tracker.now = func() time.Time { return now }
+	viewer := requestViewer{Name: "Ejer", Profile: "main"}
+	info := playbackInfo{Kind: "movie", Title: "Film", IMDb: "tt1234567", Source: "Usenet", SizeBytes: 4_000_000_000}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/usenet/choice", nil)
+	req.RemoteAddr = "198.51.100.7:40000"
+	req.Header.Set("User-Agent", "KSPlayer/1.0")
+	report := tracker.begin("main|Ejer|usenet/choice", viewer, info, req, 0)
+	now = start.Add(time.Second)
+	report(20<<20, false)
+	lastRead := now
+	now = now.Add(time.Second)
+	cancel() // app stopped or paused and closed the HTTP request
+	report(20<<20, true)
+
+	live, history := tracker.liveView(false)
+	if len(live) != 1 || live[0].State != "paused" {
+		t.Fatalf("immediately after cancel: live=%+v history=%+v, want one brief paused card", live, history)
+	}
+	if len(history) != 0 {
+		t.Fatalf("canceled session already in history: %+v", history)
+	}
+	now = now.Add(playbackDisconnectedGrace)
+	live, history = tracker.liveView(false)
+	if len(live) != 0 || len(history) != 0 {
+		t.Fatalf("after disconnect grace: active view=%+v history=%+v, want empty active view", live, history)
+	}
+	// Internal snapshot keeps the session for portal reporting and the normal
+	// history retention; the active view filter must not create a gap there.
+	internalLive, internalHistory := tracker.snapshot()
+	if len(internalLive) != 1 || len(internalHistory) != 0 {
+		t.Fatalf("internal snapshot during active-view grace: live=%+v history=%+v", internalLive, internalHistory)
+	}
+	now = lastRead.Add(playbackEndAfter)
+	live, history = tracker.liveView(false)
+	if len(live) != 0 || len(history) != 1 || history[0].State != "stopped" || history[0].EndedAt == nil || !history[0].EndedAt.Equal(lastRead) {
+		t.Fatalf("after normal retention: live=%+v history=%+v", live, history)
+	}
+}
+
+func TestCompletedRangeThenCanceledSocketStaysNormalBurst(t *testing.T) {
+	now := time.Date(2026, 12, 18, 7, 0, 0, 0, time.UTC)
+	tracker := newPlaybackTracker("")
+	tracker.now = func() time.Time { return now }
+	viewer := requestViewer{Name: "Ejer", Profile: "main"}
+	info := playbackInfo{Kind: "movie", Title: "Film", IMDb: "tt1234567", Source: "Usenet", SizeBytes: 4_000_000_000}
+	outcome := &playbackTransferOutcome{completed: true}
+	ctx, cancel := context.WithCancel(context.WithValue(context.Background(), playbackTransferOutcomeKey{}, outcome))
+	req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/usenet/choice", nil)
+	report := tracker.begin("main|Ejer|usenet/choice", viewer, info, req, 0)
+	report(20<<20, false)
+	now = now.Add(4 * time.Second)
+	cancel() // player closes immediately after receiving the complete range
+	report(20<<20, true)
+
+	live, _ := tracker.liveView(false)
+	if len(live) != 1 || live[0].State != "playing" {
+		t.Fatalf("completed range was misclassified as canceled: %+v", live)
+	}
+	now = now.Add(playbackPlayingGrace - 5*time.Second)
+	if live, _ := tracker.liveView(false); len(live) != 1 || live[0].State != "playing" {
+		t.Fatalf("completed range lost its burst grace: %+v", live)
+	}
+}
+
+func TestZeroByteFailedRetryDoesNotResurrectCanceledPlayback(t *testing.T) {
+	now := time.Date(2026, 12, 18, 7, 0, 0, 0, time.UTC)
+	tracker := newPlaybackTracker("")
+	tracker.now = func() time.Time { return now }
+	viewer := requestViewer{Name: "Ejer", Profile: "main"}
+	info := playbackInfo{Kind: "movie", Title: "Film", IMDb: "tt1234567", Source: "Usenet", SizeBytes: 4_000_000_000}
+	key := "main|Ejer|usenet/choice"
+
+	ctx, cancel := context.WithCancel(context.Background())
+	report := tracker.begin(key, viewer, info, httptest.NewRequestWithContext(ctx, http.MethodGet, "/usenet/choice", nil), 0)
+	report(20<<20, false)
+	now = now.Add(time.Second)
+	cancel()
+	report(20<<20, true)
+
+	now = now.Add(playbackDisconnectedGrace)
+	if live, _ := tracker.liveView(false); len(live) != 0 {
+		t.Fatalf("canceled playback still live after grace: %+v", live)
+	}
+	// Even a retry that opens a request and is canceled without sending
+	// media bytes must not resurrect or extend the disconnected session.
+	retryCtx, cancelRetry := context.WithCancel(context.Background())
+	retry := tracker.begin(key, viewer, info, httptest.NewRequestWithContext(retryCtx, http.MethodGet, "/usenet/choice", nil), 20<<20)
+	now = now.Add(time.Second)
+	if live, _ := tracker.liveView(false); len(live) != 0 {
+		t.Fatalf("zero-byte retry resurrected canceled playback while open: %+v", live)
+	}
+	cancelRetry()
+	retry(0, true)
+	now = now.Add(playbackDisconnectedGrace)
+	if live, _ := tracker.liveView(false); len(live) != 0 {
+		t.Fatalf("failed zero-byte retry resurrected canceled playback: %+v", live)
+	}
+}
+
+func TestCanceledTransferDoesNotHideAnotherOpenTransferOrSeek(t *testing.T) {
+	now := time.Date(2026, 12, 18, 7, 0, 0, 0, time.UTC)
+	tracker := newPlaybackTracker("")
+	tracker.now = func() time.Time { return now }
+	viewer := requestViewer{Name: "Ejer", Profile: "main"}
+	info := playbackInfo{Kind: "movie", Title: "Film", IMDb: "tt1234567", Source: "Usenet", SizeBytes: 4_000_000_000}
+	key := "main|Ejer|usenet/choice"
+
+	ctxA, cancelA := context.WithCancel(context.Background())
+	reqA := httptest.NewRequestWithContext(ctxA, http.MethodGet, "/usenet/choice", nil)
+	reportA := tracker.begin(key, viewer, info, reqA, 0)
+	reportA(20<<20, false)
+
+	ctxB, cancelB := context.WithCancel(context.Background())
+	reqB := httptest.NewRequestWithContext(ctxB, http.MethodGet, "/usenet/choice", nil)
+	reportB := tracker.begin(key, viewer, info, reqB, 20<<20)
+	reportB(20<<20, false)
+
+	cancelA()
+	reportA(20<<20, true)
+	now = now.Add(playbackDisconnectedGrace + time.Second)
+	live, _ := tracker.liveView(false)
+	if len(live) != 1 || live[0].State != "playing" {
+		t.Fatalf("cancel of one concurrent range hid the open range: %+v", live)
+	}
+
+	// Seeking cancels the active request and opens a new one: the watch must
+	// stay visible with its original start time.
+	started := live[0].StartedAt
+	cancelB()
+	reportB(20<<20, true)
+	now = now.Add(time.Second)
+	live, _ = tracker.liveView(false)
+	if len(live) != 1 || live[0].State != "paused" {
+		t.Fatalf("during seek gap: %+v", live)
+	}
+	ctxC, cancelC := context.WithCancel(context.Background())
+	defer cancelC()
+	reqC := httptest.NewRequestWithContext(ctxC, http.MethodGet, "/usenet/choice", nil)
+	reportC := tracker.begin(key, viewer, info, reqC, 40<<20)
+	reportC(20<<20, false)
+	live, _ = tracker.liveView(false)
+	if len(live) != 1 || live[0].State != "playing" || !live[0].StartedAt.Equal(started) {
+		t.Fatalf("after seek resumed: %+v, want started %v", live, started)
+	}
+}
+
+func TestCountingWriterCompletedRequiresFullResponseBody(t *testing.T) {
+	rec := httptest.NewRecorder()
+	cw := &countingWriter{ResponseWriter: rec, startedAt: time.Now()}
+	cw.Header().Set("Content-Length", "4")
+	cw.WriteHeader(http.StatusPartialContent)
+	if cw.completed() {
+		t.Fatal("empty partial response reported complete")
+	}
+	_, _ = cw.Write([]byte("abcd"))
+	if !cw.completed() {
+		t.Fatal("full response not reported complete")
+	}
+	cw2 := &countingWriter{ResponseWriter: rec, startedAt: time.Now()}
+	cw2.Header().Set("Content-Length", "4")
+	cw2.WriteHeader(http.StatusPartialContent)
+	_, _ = cw2.Write([]byte("ab"))
+	if cw2.completed() {
+		t.Fatal("short response reported complete")
+	}
+	cw3 := &countingWriter{ResponseWriter: rec, startedAt: time.Now()}
+	cw3.Header().Set("Content-Length", "4")
+	cw3.WriteHeader(http.StatusPartialContent)
+	cw3.writeFailed = true
+	_, _ = cw3.Write([]byte("abcd"))
+	if cw3.completed() {
+		t.Fatal("failed write reported complete")
+	}
+	// Chunked 206 without Content-Length but with finite Content-Range.
+	cw4 := &countingWriter{ResponseWriter: rec, startedAt: time.Now()}
+	cw4.Header().Set("Content-Range", "bytes 100-103/1000")
+	cw4.WriteHeader(http.StatusPartialContent)
+	_, _ = cw4.Write([]byte("abcd"))
+	if !cw4.completed() {
+		t.Fatal("complete chunked 206 with Content-Range not reported complete")
+	}
+}

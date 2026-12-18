@@ -188,6 +188,8 @@ func newProfileHandler(viewers *viewerStore, tracker *playbackTracker, profiles 
 				info = profiles[selected].describePlayback(r.Context(), rest)
 			}
 			streamCtx, cancelStream := context.WithCancel(r.Context())
+			transferOutcome := &playbackTransferOutcome{}
+			streamCtx = context.WithValue(streamCtx, playbackTransferOutcomeKey{}, transferOutcome)
 			// Never set a deadline on a connection after the handler has returned.
 			var finish sync.Once
 			defer finish.Do(cancelStream)
@@ -232,7 +234,10 @@ func newProfileHandler(viewers *viewerStore, tracker *playbackTracker, profiles 
 				onFirstByte: func(ttfbMs int64) { tracker.noteTTFB(key, ttfbMs) },
 				report:      report,
 			}
-			defer func() { report(counter.sent, true) }()
+			defer func() {
+				transferOutcome.completed = counter.completed()
+				report(counter.sent, true)
+			}()
 			w = counter
 		}
 		// <token>/uden-unge/... is the kids addon without its teen section.

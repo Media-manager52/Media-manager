@@ -62,6 +62,12 @@ type playbackInfo struct {
 
 const (
 	playbackPlayingGrace = 50 * time.Second
+	// playbackDisconnectedGrace keeps a playback whose HTTP request was
+	// canceled (app stopped, paused, sought or a network drop) briefly in the
+	// active view so a quick seek does not flicker the card; after it the
+	// session is no longer shown as live, while the tracker keeps its ordinary
+	// history and admission retention.
+	playbackDisconnectedGrace = 3 * time.Second
 	// How often a running stream looks for an earlier, finished watch of the
 	// same person to move to the history.
 	playbackRetireCheckEvery   = 10 * time.Second
@@ -99,13 +105,27 @@ func (owner terminatedOwner) matches(viewer Viewer) bool {
 	return strings.EqualFold(owner.name, viewer.Name)
 }
 
+// playbackTransferOutcome lets the HTTP writer tell admit's final report
+// whether the response body was fully delivered even if the client closed the
+// connection immediately afterwards.
+type playbackTransferOutcome struct {
+	completed bool
+}
+
+type playbackTransferOutcomeKey struct{}
+
 type liveSession struct {
 	PlaybackSession
 	tailStart, tailEnd int64
 	open               int
-	samples            []rateSample
-	burstStartAt       time.Time
-	burstStartSent     int64
+	// clientClosedAt is set when the player canceled its HTTP request instead
+	// of completing the range. Burst-buffering players complete their range and
+	// keep the normal grace; a closed connection is a much clearer sign that
+	// the app stopped, paused or sought.
+	clientClosedAt time.Time
+	samples        []rateSample
+	burstStartAt   time.Time
+	burstStartSent int64
 }
 
 func (s *liveSession) isMessage() bool { return s != nil && s.Kind == playbackKindMessage }
@@ -395,6 +415,7 @@ func fillPlaybackInfoFromSession(info playbackInfo, prev PlaybackSession) playba
 // one atomic decision. Description lookup and all network writes stay outside mu.
 func (tracker *playbackTracker) admit(key string, viewer requestViewer, info playbackInfo, r *http.Request, rangeStart int64, stop context.CancelFunc) (func(int64, bool), int) {
 	now := tracker.now()
+	requestCtx := r.Context()
 	tracker.mu.Lock()
 	tracker.loadLocked()
 	prev := tracker.sessions[key]
@@ -473,6 +494,7 @@ func (tracker *playbackTracker) admit(key string, viewer requestViewer, info pla
 		session.BytesSent += delta
 		var retired historyWrite
 		if delta > 0 {
+			session.clientClosedAt = time.Time{}
 			session.LastActivity = at
 			session.notePosition(rangeStart, sent)
 			session.samples = append(session.samples, rateSample{at: at, bytes: session.BytesSent})
@@ -496,6 +518,26 @@ func (tracker *playbackTracker) admit(key string, viewer requestViewer, info pla
 		}
 		if done {
 			session.open--
+			if session.open == 0 {
+				completed := false
+				if outcome, ok := requestCtx.Value(playbackTransferOutcomeKey{}).(*playbackTransferOutcome); ok && outcome != nil {
+					completed = outcome.completed
+				}
+				canceled := requestCtx != nil && requestCtx.Err() != nil
+				if completed && sent > 0 {
+					// A completed finite range stays a normal burst-buffered
+					// session even if the player closes the socket at once.
+					session.clientClosedAt = time.Time{}
+				} else if canceled && sent > 0 {
+					// The player closed/canceled an incomplete range after
+					// transferring media. Keep any earlier disconnect time so
+					// a failed zero-byte retry cannot extend the grace.
+					if session.clientClosedAt.IsZero() {
+						session.clientClosedAt = at
+					}
+				}
+				// Zero-byte failures/cancellations preserve the previous state.
+			}
 			tracker.notifyIdleLocked(at)
 		}
 		tracker.mu.Unlock()

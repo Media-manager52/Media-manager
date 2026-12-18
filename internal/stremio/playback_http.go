@@ -164,10 +164,49 @@ type countingWriter struct {
 	sized       bool
 	startedAt   time.Time
 	firstByte   bool
+	writeFailed bool
 	onTotal     func(total int64)
 	onFirstByte func(ttfbMs int64)
 	report      func(sent int64, done bool)
 	last        time.Time
+}
+
+// completed reports whether the response body announced by Content-Length was
+// delivered in full, so a client closing right after a complete range is not
+// mistaken for an interrupted playback.
+func (writer *countingWriter) completed() bool {
+	if writer.writeFailed || (writer.status != http.StatusOK && writer.status != http.StatusPartialContent) {
+		return false
+	}
+	expected, ok := responseExpectedBytes(writer.Header(), writer.status)
+	return ok && writer.sent >= expected
+}
+
+// responseExpectedBytes returns the response body length from Content-Length,
+// or for a chunked 206 response from a finite single Content-Range.
+func responseExpectedBytes(header http.Header, status int) (int64, bool) {
+	if raw := strings.TrimSpace(header.Get("Content-Length")); raw != "" {
+		length, err := strconv.ParseInt(raw, 10, 64)
+		return length, err == nil && length >= 0
+	}
+	if status != http.StatusPartialContent {
+		return 0, false
+	}
+	raw := strings.TrimSpace(header.Get("Content-Range"))
+	span, _, found := strings.Cut(strings.TrimPrefix(raw, "bytes "), "/")
+	if !found || !strings.HasPrefix(raw, "bytes ") {
+		return 0, false
+	}
+	startRaw, endRaw, found := strings.Cut(span, "-")
+	if !found {
+		return 0, false
+	}
+	start, errStart := strconv.ParseInt(startRaw, 10, 64)
+	end, errEnd := strconv.ParseInt(endRaw, 10, 64)
+	if errStart != nil || errEnd != nil || start < 0 || end < start {
+		return 0, false
+	}
+	return end - start + 1, true
 }
 
 func (writer *countingWriter) noteSize() {
@@ -231,6 +270,9 @@ func (writer *countingWriter) Write(data []byte) (int, error) {
 		return n + m, err
 	}
 	n, err := writer.ResponseWriter.Write(data)
+	if err != nil {
+		writer.writeFailed = true
+	}
 	writer.recordSent(int64(n))
 	return n, err
 }
@@ -299,6 +341,7 @@ func (writer *countingWriter) ReadFrom(src io.Reader) (int64, error) {
 			if errors.Is(err, io.EOF) {
 				return total, nil
 			}
+			writer.writeFailed = true
 			return total, err
 		}
 		if n < chunk {

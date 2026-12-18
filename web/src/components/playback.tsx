@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Activity, Clock, Film, Gauge, Link2Off, MessageSquare, Pause, Radio, RefreshCw, ShieldAlert, Trash2, Tv, Users, X } from "lucide-react"
+import { Activity, Clock, Film, Gauge, Link2Off, MessageSquare, Radio, RefreshCw, ShieldAlert, Trash2, Tv, Users, X } from "lucide-react"
 import { useState, type ReactNode } from "react"
 import { Link } from "react-router"
 
@@ -181,9 +181,9 @@ function LiveSessionCard({ session, onStop }: { session: APIPlaybackSession; onS
                   <span className="relative inline-flex size-2 rounded-full bg-good" />
                 </span>
               ) : (
-                <Pause aria-hidden className="size-3" />
+                <Clock aria-hidden className="size-3" />
               )}
-              {message ? "Besked" : playing ? "Spiller" : "Pause"}
+              {message ? "Besked" : playing ? "Spiller" : "Ingen overførsel"}
             </Badge>
           </div>
           <div className="mt-2.5 flex flex-wrap gap-1.5">
@@ -365,7 +365,7 @@ export function PlaybackSection({ days = "7" }: { days?: DayWindow }) {
     ? "Ingen aktive streams lige nu"
     : pausedCount === 0
       ? `${playingCount} spiller aktivt`
-      : `${playingCount} spiller · ${pausedCount} på pause`
+      : `${playingCount} spiller · ${pausedCount} uden aktiv overførsel`
 
   const bandwidthDetail = liveBytes > 0 ? `${formatBytes(liveBytes)} streamet i aktive sessioner` : "Ingen aktiv overførsel"
   const playsDetail = totalSeconds > 0 ? `${formatPlayTime(totalSeconds)} set i perioden` : `Ingen registreret spilletid (${windowLabels[days]})`
@@ -428,7 +428,7 @@ export function PlaybackSection({ days = "7" }: { days?: DayWindow }) {
             ) : null}
             Ser lige nu
           </h2>
-          {live.length > 0 ? <span className="text-xs text-text-3">Opdaterer automatisk hvert 5. sekund</span> : null}
+          {live.length > 0 ? <span className="text-xs text-text-3">Opdaterer automatisk hvert {Math.round(playbackPollInterval(live.length, "section") / 1000)}. sekund</span> : null}
         </div>
         {live.length === 0 ? (
           <Card>
@@ -668,7 +668,7 @@ export function NowPlayingCard() {
                   <div className="flex items-start justify-between gap-2">
                     <span className="line-clamp-2 break-words text-sm font-semibold">{session.title}{episodeLabel(session) ? ` · ${episodeLabel(session)}` : ""}</span>
                     <Badge tone={session.state === "playing" ? "good" : "neutral"} className="shrink-0">
-                      {session.state === "playing" ? "Spiller" : "Pause"}
+                      {session.state === "playing" ? "Spiller" : "Ingen data"}
                     </Badge>
                   </div>
                   <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-text-2">

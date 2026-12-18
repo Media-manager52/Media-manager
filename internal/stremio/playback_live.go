@@ -120,10 +120,21 @@ func sessionBitrate(session *liveSession, now time.Time) int64 {
 // streams belonging to the same person watching the same title from the same
 // address are merged into one card using the earliest StartedAt of the group.
 func (tracker *playbackTracker) snapshot() (live []PlaybackSession, history []PlaybackSession) {
-	return tracker.snapshotFor(false)
+	return tracker.snapshotMode(false, false)
 }
 
 func (tracker *playbackTracker) snapshotFor(liveOnly bool) (live, history []PlaybackSession) {
+	return tracker.snapshotMode(liveOnly, false)
+}
+
+// liveView is the owner-facing live list. Unlike the internal snapshot used by
+// history and reporting, a canceled HTTP transfer leaves this view quickly
+// instead of lingering as a paused card for minutes.
+func (tracker *playbackTracker) liveView(liveOnly bool) (live, history []PlaybackSession) {
+	return tracker.snapshotMode(liveOnly, true)
+}
+
+func (tracker *playbackTracker) snapshotMode(liveOnly, activeOnly bool) (live, history []PlaybackSession) {
 	now := tracker.now()
 	tracker.mu.Lock()
 	tracker.loadLocked()
@@ -135,11 +146,17 @@ func (tracker *playbackTracker) snapshotFor(liveOnly bool) (live, history []Play
 		if !message && (session.BytesSent == 0 || (session.BytesSent < playbackMinimumBytes && session.open == 0)) {
 			continue
 		}
+		if activeOnly && !session.clientClosedAt.IsZero() && now.Sub(session.clientClosedAt) >= playbackDisconnectedGrace {
+			continue
+		}
 		view := session.PlaybackSession
 		idle := now.Sub(session.LastActivity)
 		nearEOF := session.SizeBytes >= 16<<20 && session.PositionBytes >= session.SizeBytes*96/100
 		view.State = "paused"
-		if message {
+		if activeOnly && !session.clientClosedAt.IsZero() {
+			// A canceled connection stays inactive until fresh media bytes
+			// arrive, even if a zero-byte retry briefly opens a request.
+		} else if message {
 			if session.open > 0 && idle < playbackPlayingGrace {
 				view.State = "playing"
 			}
