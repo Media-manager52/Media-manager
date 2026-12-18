@@ -308,7 +308,7 @@ If you add a service handler, keep it idempotent: events are at-least-once.
   `tvairdate` attribute is used only as a fallback when the release name has
   no broadcast token and no episode-number evidence, and only when it maps
   exactly to a date in the frozen season expectation.
-- Danish group record (`danish_groups.go`, `postgres/danish_groups.go`): each
+- Danish group record (`danish_groups.go`, `postgres/groupstore/danish_groups.go`): each
   release group's measured Danish outcomes (`output_verified` versus
   `subtitle_requirements_unverified`, 90 days, profiles requiring Danish,
   titles not originally Danish, names without a Danish clue), cached for 30

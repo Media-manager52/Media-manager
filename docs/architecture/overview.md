@@ -86,7 +86,7 @@ There is no queue service. Work is state + events in PostgreSQL.
   the state change, so an event can never exist without its state or vice versa.
 - **Consumer side.** `platform.Worker` (`internal/platform/worker.go`):
   - Each lane claims one event at a time through
-    [ClaimOutboxLane](../../internal/postgres/outbox.go). Matching rows must
+    [ClaimOutboxLane](../../internal/postgres/outboxstore/outbox.go). Matching rows must
     be due, incomplete and outside an active lease. `FOR UPDATE SKIP LOCKED`
     prevents competing claims on the same row within a transaction.
   - The main lane prioritizes lifecycle events, then lifecycle events with
@@ -320,7 +320,7 @@ These summarize [acquisition-safety.md](acquisition-safety.md), [../invariants.m
 | --- | --- |
 | How does startup wiring work? | `cmd/media-manager/main.go`, `serve.go` and `background.go` |
 | What routes exist and how is auth done? | `internal/httpapi/api_catalog.go` (`routes()`), `internal/httpapi/server.go` (auth, errors), one file per area (`workflows.go`, `media.go`, `settings.go`, …) |
-| How does the worker work? | `internal/platform/worker.go`, `internal/postgres/outbox.go` |
+| How does the worker work? | `internal/platform/worker.go`, `internal/postgres/outboxstore/outbox.go` |
 | What are the legal workflow transitions? | `internal/workflows/model.go` |
 | How are searches planned/executed? | `internal/acquisition/search.go`, `internal/adapters/newznab/` |
 | How is a release evaluated? | `internal/releases/evidence.go` |

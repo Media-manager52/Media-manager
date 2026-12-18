@@ -12,7 +12,7 @@ import { GlobalSearch } from "@/components/global-search"
 import { PageBoundary } from "@/components/page-boundary"
 import { cx, ListSkeleton } from "@/components/ui"
 import { formatNumber } from "@/format"
-import { playbackPollInterval } from "@/lib/playback"
+import { playbackPollInterval } from "@/features/playback"
 
 type NavItem = {
   to: string

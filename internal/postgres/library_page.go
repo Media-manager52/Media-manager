@@ -7,6 +7,8 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/media-manager/media-manager/internal/postgres/mediastore"
+
 	"golang.org/x/text/collate"
 	"golang.org/x/text/language"
 
@@ -167,7 +169,7 @@ func (store *Store) LibraryPage(ctx context.Context, query LibraryQuery) (Librar
 		items[index] = entry.item
 		idStrings[index] = entry.item.ID.String()
 	}
-	items, err = store.attachMediaDetails(ctx, items, idStrings)
+	items, err = store.AttachMediaDetails(ctx, items, idStrings)
 	if err != nil {
 		return LibraryPage{}, err
 	}
@@ -216,7 +218,7 @@ func (store *Store) libraryCandidates(ctx context.Context) ([]libraryCandidate, 
 		if original != "" {
 			search.Names = append(search.Names, original)
 		}
-		search.Names = append(search.Names, metadataAliasNames(aliasesJSON)...)
+		search.Names = append(search.Names, mediastore.MetadataAliasNames(aliasesJSON)...)
 		candidates = append(candidates, libraryCandidate{item: item, search: search})
 	}
 	if err := rows.Err(); err != nil {

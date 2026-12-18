@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/media-manager/media-manager/internal/postgres/outboxstore"
+
 	"uuid"
 
 	"github.com/media-manager/media-manager/internal/catalog"
@@ -41,7 +43,7 @@ func TestClaimOutboxPrefersLifecycleWorkOverSearchBacklog(t *testing.T) {
 	// hangs) goes after healthy lifecycle work, though it is the oldest, and
 	// still before the search backlog.
 	failing := insert("altmount.repair_sweep_requested", 4*time.Hour)
-	if _, err := store.Pool.Exec(ctx, `UPDATE outbox_events SET attempts=$2 WHERE id=$1`, failing.String(), outboxFailingAttempts); err != nil {
+	if _, err := store.Pool.Exec(ctx, `UPDATE outbox_events SET attempts=$2 WHERE id=$1`, failing.String(), outboxstore.FailingAttempts); err != nil {
 		t.Fatal(err)
 	}
 	// Not yet due work is never claimed early, whatever its class.

@@ -7,6 +7,7 @@ behavioral truth is always the code and the SQL migrations.
 
 | Audience | Path |
 | --- | --- |
+| Dansk Go-filguide | [Find filen, ansvaret og de tilhørende test](architecture/go/README.md) |
 | Dansk udviklerguide | [Fra brugerønske til verificeret ændring](onboarding/udvikling-da.md) · arkitektur, fejlfinding, test og overdragelse |
 | Dansk begyndervejledning | [owner-guide-da.md](owner-guide-da.md) — den samlede danske ejervejledning til installation, streaming, Plex og sikker gendannelse |
 | Dansk onboarding | [onboarding/kom-i-gang.da.md](onboarding/kom-i-gang.da.md) — installation, forbindelser, første titel og sikker gendannelse |

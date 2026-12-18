@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 	"uuid"
+
+	"github.com/media-manager/media-manager/internal/postgres/groupstore"
 )
 
 // TestDanishGroupRecordsLearnFromMeasuredOutputs proves what the group record
@@ -53,7 +55,7 @@ func TestDanishGroupRecordsLearnFromMeasuredOutputs(t *testing.T) {
 	}
 	job(t, danish.ID, "Dansk.Original.2020.1080p.WEB-DL-BAD", "output_verified")
 
-	records, err := loadDanishGroupRecords(f.ctx, f.store.Pool)
+	records, err := groupstore.LoadDanishGroupRecords(f.ctx, f.store.Pool)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +72,7 @@ func TestDanishGroupRecordsLearnFromMeasuredOutputs(t *testing.T) {
 	if _, err := f.store.Pool.Exec(f.ctx, `UPDATE quality_profiles SET policy=policy-'required_subtitle_languages'||'{"required_audio_languages":["da"]}'::jsonb WHERE id=$1`, f.profile.ID.String()); err != nil {
 		t.Fatal(err)
 	}
-	records, err = loadDanishGroupRecords(f.ctx, f.store.Pool)
+	records, err = groupstore.LoadDanishGroupRecords(f.ctx, f.store.Pool)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +82,7 @@ func TestDanishGroupRecordsLearnFromMeasuredOutputs(t *testing.T) {
 	if _, err := f.store.Pool.Exec(f.ctx, `UPDATE quality_profiles SET policy=policy-'required_audio_languages' WHERE id=$1`, f.profile.ID.String()); err != nil {
 		t.Fatal(err)
 	}
-	if records, err = loadDanishGroupRecords(f.ctx, f.store.Pool); err != nil || len(records.Subtitles)+len(records.Audio) != 0 {
+	if records, err = groupstore.LoadDanishGroupRecords(f.ctx, f.store.Pool); err != nil || len(records.Subtitles)+len(records.Audio) != 0 {
 		t.Fatalf("a profile without a Danish requirement teaches nothing: %+v err=%v", records, err)
 	}
 }

@@ -14,7 +14,7 @@ import (
 
 const (
 	module       = "github.com/media-manager/media-manager/"
-	maxFileLines = 1000
+	maxFileLines = 500
 )
 
 // domainPackages hold pure rules and durable types. They do no I/O and know
@@ -143,6 +143,11 @@ func TestLayerBoundaries(t *testing.T) {
 			}
 			for _, rule := range rules {
 				if !within(file.pkg, rule.layer) {
+					continue
+				}
+				// Go's nested internal directory makes this a private part of
+				// the addon. The child itself still cannot import any MM code.
+				if file.pkg == "internal/stremio" && imported == "internal/stremio/internal/playback" && rule.layer == "internal/stremio" {
 					continue
 				}
 				for _, forbidden := range rule.forbidden {

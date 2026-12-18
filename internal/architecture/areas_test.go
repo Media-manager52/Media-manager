@@ -1,6 +1,8 @@
 package architecture
 
 import (
+	"go/parser"
+	"go/token"
 	"os"
 	"path/filepath"
 	"strings"
@@ -93,5 +95,35 @@ func TestStorageSubjectsStayApart(t *testing.T) {
 	}
 	if subjects == 0 {
 		t.Fatal("found no storage subject packages; the walk is broken")
+	}
+}
+
+// TestPlaybackRulesStayPure protects the small exception for the addon's own
+// private package. Even indirect dependencies on player I/O or storage would
+// make the fast state tests depend on the rest of Media Manager.
+func TestPlaybackRulesStayPure(t *testing.T) {
+	dir := filepath.Join(repoRoot(t), "internal/stremio/internal/playback")
+	files, err := filepath.Glob(filepath.Join(dir, "*.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	count := 0
+	for _, file := range files {
+		if strings.HasSuffix(file, "_test.go") {
+			continue
+		}
+		count++
+		src, err := parser.ParseFile(token.NewFileSet(), file, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, dep := range src.Imports {
+			if dep.Path.Value != `"time"` {
+				t.Errorf("%s imports %s; live rules consume measurements and time only", file, dep.Path.Value)
+			}
+		}
+	}
+	if count == 0 {
+		t.Fatal("playback rules missing")
 	}
 }

@@ -93,7 +93,7 @@ func (store *Store) LoadSeerrStatusSyncContext(ctx context.Context, instanceID s
 	if err != nil {
 		return SeerrStatusSyncContext{}, err
 	}
-	result.Identities, err = store.identities(ctx, result.MediaID)
+	result.Identities, err = store.Identities(ctx, result.MediaID)
 	if err != nil {
 		return SeerrStatusSyncContext{}, err
 	}

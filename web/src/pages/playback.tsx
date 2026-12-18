@@ -2,7 +2,7 @@ import { useState } from "react"
 import { Link } from "react-router"
 import { Settings } from "lucide-react"
 
-import { PlaybackSection, type DayWindow } from "@/components/playback"
+import { PlaybackSection, type DayWindow } from "@/features/playback/views"
 import { PageHeader, Segmented } from "@/components/ui"
 
 export function PlaybackPage() {

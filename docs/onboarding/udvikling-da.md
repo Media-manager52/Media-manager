@@ -1,5 +1,7 @@
 # Media Manager · Fra brugerønske til verificeret ændring
 
+Find en bestemt funktion eller test via [filguiden til Go](../architecture/go/README.md).
+
 Denne guide følger en titel gennem systemet. Den viser, hvor en beslutning træffes, hvad der beviser den, og hvordan man ændrer den sikkert. Brug [områdekortet](../architecture/areas.md) til at finde en bestemt skærm og [ordlisten](../reference/glossary.md) ved ukendte begreber.
 
 ## 1. Find den rigtige version

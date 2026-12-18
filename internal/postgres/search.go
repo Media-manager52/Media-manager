@@ -170,7 +170,7 @@ func (store *Store) LoadSearchContext(ctx context.Context, workflowID uuid.UUID)
 	result.PolicyVersion = uint64(policyVersion)
 	result.ProfilePolicyVersion = uint64(policyVersion)
 	result.Policy = append(json.RawMessage(nil), policy...)
-	result.Media.Identities, err = store.identities(ctx, result.Media.ID)
+	result.Media.Identities, err = store.Identities(ctx, result.Media.ID)
 	if err != nil {
 		return SearchContext{}, err
 	}

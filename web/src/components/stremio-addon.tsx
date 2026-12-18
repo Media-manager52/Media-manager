@@ -10,7 +10,7 @@ import { useToast } from "@/components/toast"
 import { Badge, Button, Card, Dialog, Empty, ErrorBox, ListSkeleton } from "@/components/ui"
 import { StreamingSettingsCard } from "@/components/streaming-settings"
 import { errorMessage, streamDevices } from "@/i18n"
-import { networksPerViewer, sharedAddressNetworks } from "@/lib/playback"
+import { networksPerViewer, sharedAddressNetworks } from "@/features/playback"
 
 /** stremio:// opens the address in the Stremio app instead of the browser. */
 export function stremioAppLink(manifestURL: string): string {

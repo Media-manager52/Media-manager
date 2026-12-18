@@ -99,7 +99,7 @@ func (tracker *playbackTracker) admitMessage(key string, viewer requestViewer, m
 		session.Title = message
 		session.SizeBytes = size
 		session.FailureCode = concurrentLimitFailure
-		if len(session.samples) == 0 || now.Sub(session.samples[len(session.samples)-1].at) > playbackRateWindow {
+		if len(session.samples) == 0 || now.Sub(session.samples[len(session.samples)-1].At) > playbackRateWindow {
 			session.burstStartAt = now
 			session.burstStartSent = session.BytesSent
 		}

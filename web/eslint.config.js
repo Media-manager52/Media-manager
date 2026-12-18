@@ -16,5 +16,17 @@ export default tseslint.config(
       "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_" }],
     },
   },
+  {
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: ["src/features/playback/**"],
+    rules: {
+      "no-restricted-imports": ["error", {
+        patterns: [{
+          regex: "(^|/)features/playback/(?!views$)",
+          message: "Use @/features/playback for shared helpers or @/features/playback/views for UI.",
+        }],
+      }],
+    },
+  },
   { files: ["server.mjs", "*.config.ts", "tests/**", "src/**/*.test.{ts,mjs}"], languageOptions: { globals: { ...globals.node, ...globals.browser } } },
 )

@@ -3,6 +3,8 @@ package stremio
 import (
 	"sort"
 	"time"
+
+	"github.com/media-manager/media-manager/internal/stremio/internal/playback"
 )
 
 func moreActiveLiveSession(a, b PlaybackSession) bool {
@@ -86,34 +88,8 @@ func mergeLiveSessions(views []liveCandidate) []PlaybackSession {
 }
 
 func sessionBitrate(session *liveSession, now time.Time) int64 {
-	if len(session.samples) == 0 {
-		return 0
-	}
-	last := session.samples[len(session.samples)-1]
-	if session.open > 0 {
-		if len(session.samples) > 1 {
-			first := session.samples[0]
-			if seconds := last.at.Sub(first.at).Seconds(); seconds > 0 && last.bytes > first.bytes {
-				return int64(float64(last.bytes-first.bytes) * 8 / seconds)
-			}
-		}
-		delta := last.bytes - session.burstStartSent
-		seconds := max(last.at.Sub(session.burstStartAt).Seconds(), now.Sub(session.burstStartAt).Seconds())
-		if delta > 0 && seconds > 0 {
-			return int64(float64(delta) * 8 / max(seconds, 1))
-		}
-		return 0
-	}
-	startAt, startBytes := session.burstStartAt, session.burstStartSent
-	if len(session.samples) > 1 && session.samples[0].bytes < last.bytes && (startAt.IsZero() || session.samples[0].at.Before(startAt)) {
-		startAt, startBytes = session.samples[0].at, session.samples[0].bytes
-	}
-	delta := last.bytes - startBytes
-	if delta <= 0 || startAt.IsZero() {
-		return 0
-	}
-	seconds := max(now.Sub(startAt).Seconds(), 1)
-	return int64(float64(delta) * 8 / seconds)
+	burst := playback.Sample{At: session.burstStartAt, Bytes: session.burstStartSent}
+	return playback.Bitrate(session.samples, burst, session.open > 0, now)
 }
 
 // Playback returns the live sessions, newest first, and the history. Live
@@ -142,33 +118,18 @@ func (tracker *playbackTracker) snapshotMode(liveOnly, activeOnly bool) (live, h
 	tracker.observeSharingLocked(now)
 	var candidates []liveCandidate
 	for _, session := range tracker.sessions {
-		message := session.isMessage()
-		if !message && (session.BytesSent == 0 || (session.BytesSent < playbackMinimumBytes && session.open == 0)) {
-			continue
-		}
-		if activeOnly && !session.clientClosedAt.IsZero() && now.Sub(session.clientClosedAt) >= playbackDisconnectedGrace {
-			continue
+		transfer := playback.Transfer{
+			Open: session.open > 0, Message: session.isMessage(),
+			LastActivity: session.LastActivity, ClosedAt: session.clientClosedAt,
+			BytesSent: session.BytesSent, SizeBytes: session.SizeBytes, PositionBytes: session.PositionBytes,
 		}
 		view := session.PlaybackSession
-		idle := now.Sub(session.LastActivity)
-		nearEOF := session.SizeBytes >= 16<<20 && session.PositionBytes >= session.SizeBytes*96/100
-		view.State = "paused"
-		if activeOnly && !session.clientClosedAt.IsZero() {
-			// A canceled connection stays inactive until fresh media bytes
-			// arrive, even if a zero-byte retry briefly opens a request.
-		} else if message {
-			if session.open > 0 && idle < playbackPlayingGrace {
-				view.State = "playing"
-			}
-		} else {
-			if session.open > 0 && idle < playbackPlayingGrace {
-				view.State = "playing"
-			} else if session.open == 0 && idle < playbackPlayingGrace && !(nearEOF && idle >= 20*time.Second) {
-				view.State = "playing"
-			}
-			if view.State == "playing" {
-				view.BitsPerSecond = sessionBitrate(session, now)
-			}
+		view.State = transfer.State(now, activeOnly)
+		if view.State == "" {
+			continue
+		}
+		if view.State == "playing" && !transfer.Message {
+			view.BitsPerSecond = sessionBitrate(session, now)
 		}
 		candidates = append(candidates, liveCandidate{PlaybackSession: view, open: session.open > 0})
 	}

@@ -134,7 +134,7 @@ func (store *Store) ListCollections(ctx context.Context, limit int) ([]MediaColl
 		return nil, err
 	}
 	memberRows.Close()
-	identitiesByMedia, err := store.identitiesByMediaIDs(ctx, mediaIDs)
+	identitiesByMedia, err := store.IdentitiesByMediaIDs(ctx, mediaIDs)
 	if err != nil {
 		return nil, err
 	}

@@ -22,6 +22,11 @@ truthful, and safe for an owner-operated production media system.
 
 ## Code map
 
+Look up the owning Go file and its tests in [the Go guide](docs/architecture/go/README.md).
+Keep each file focused on one responsibility. Update its guide row when
+adding, renaming, deleting or changing that responsibility. Check the guide
+with `go test ./internal/architecture -run '^TestGoGuide$' -count=1`.
+
 `docs/architecture/areas.md` maps each product area to its code, page and quick
 test (`scripts/dev/test-area.sh <area>`). Start there for a change or a bug.
 
@@ -47,13 +52,19 @@ test (`scripts/dev/test-area.sh <area>`). Start there for a change or a bug.
   browser tests mock the API; unexpected external network access must remain
   blocked.
 
+Start small changes with `scripts/dev/check-area.sh <area>` from the repository
+root. Add `--browser` for mapped UI changes. For playback, keep live decisions
+in `internal/stremio/internal/playback` and UI logic in `web/src/features/playback`.
+See [the area map](docs/architecture/areas.md) for the public entry points.
+A quick result never replaces the full checks below.
+
 ## Guardrails
 
 - `docs/invariants.md` lists the guarantees (S01–S24) and the tests that
   prove them. Never weaken one silently.
 - `docs/architecture/boundaries.md` lists the layer rules.
   `internal/architecture` fails the build when a change crosses a layer or
-  grows a file past 1,000 lines; its allowlist may only shrink.
+  grows a file past 500 lines; its allowlist may only shrink.
 - CI also runs pinned `staticcheck` and `govulncheck`.
 
 Follow an existing nearby pattern before adding a new abstraction. Prefer a

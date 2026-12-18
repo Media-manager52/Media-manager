@@ -3,12 +3,18 @@ package postgres
 import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/media-manager/media-manager/internal/postgres/accountstore"
+	"github.com/media-manager/media-manager/internal/postgres/auditstore"
 	"github.com/media-manager/media-manager/internal/postgres/backupstore"
 	"github.com/media-manager/media-manager/internal/postgres/commissioningstore"
 	"github.com/media-manager/media-manager/internal/postgres/errorlogstore"
+	"github.com/media-manager/media-manager/internal/postgres/groupstore"
 	"github.com/media-manager/media-manager/internal/postgres/importliststore"
+	"github.com/media-manager/media-manager/internal/postgres/measurementstore"
+	"github.com/media-manager/media-manager/internal/postgres/mediastore"
 	"github.com/media-manager/media-manager/internal/postgres/noticestore"
 	"github.com/media-manager/media-manager/internal/postgres/notificationstore"
+	"github.com/media-manager/media-manager/internal/postgres/outboxstore"
+	"github.com/media-manager/media-manager/internal/postgres/runtimestore"
 	"github.com/media-manager/media-manager/internal/postgres/servarrstore"
 	"github.com/media-manager/media-manager/internal/postgres/streamingstore"
 )
@@ -24,6 +30,12 @@ type Store struct {
 	relocateCheckpoint func() error
 
 	backupstore.Backups
+	mediastore.MediaLibrary
+	runtimestore.RuntimeSettings
+	auditstore.IntegrationAudit
+	groupstore.GroupHistory
+	measurementstore.Measurements
+	outboxstore.Outbox
 	accountstore.Accounts
 	streamingstore.Streaming
 	notificationstore.Notifications
@@ -36,16 +48,22 @@ type Store struct {
 
 func newStore(pool *pgxpool.Pool) *Store {
 	return &Store{
-		Pool:          pool,
-		Backups:       backupstore.Backups{Pool: pool},
-		Accounts:      accountstore.Accounts{Pool: pool},
-		Streaming:     streamingstore.Streaming{Pool: pool},
-		Notifications: notificationstore.Notifications{Pool: pool},
-		Notices:       noticestore.Notices{Pool: pool},
-		ImportLists:   importliststore.ImportLists{Pool: pool},
-		ServarrViews:  servarrstore.ServarrViews{Pool: pool},
-		ErrorLogs:     errorlogstore.ErrorLogs{Pool: pool},
-		Commissioning: commissioningstore.Commissioning{Pool: pool},
+		Pool:             pool,
+		MediaLibrary:     mediastore.MediaLibrary{Pool: pool},
+		RuntimeSettings:  runtimestore.RuntimeSettings{Pool: pool},
+		IntegrationAudit: auditstore.IntegrationAudit{Pool: pool},
+		GroupHistory:     groupstore.GroupHistory{Pool: pool},
+		Measurements:     measurementstore.Measurements{Pool: pool},
+		Outbox:           outboxstore.Outbox{Pool: pool},
+		Backups:          backupstore.Backups{Pool: pool},
+		Accounts:         accountstore.Accounts{Pool: pool},
+		Streaming:        streamingstore.Streaming{Pool: pool},
+		Notifications:    notificationstore.Notifications{Pool: pool},
+		Notices:          noticestore.Notices{Pool: pool},
+		ImportLists:      importliststore.ImportLists{Pool: pool},
+		ServarrViews:     servarrstore.ServarrViews{Pool: pool},
+		ErrorLogs:        errorlogstore.ErrorLogs{Pool: pool},
+		Commissioning:    commissioningstore.Commissioning{Pool: pool},
 	}
 }
 
@@ -110,3 +128,31 @@ type IndexerSettingsPatch = commissioningstore.IndexerSettingsPatch
 var ErrInvalidOldBoysBudget = commissioningstore.ErrInvalidOldBoysBudget
 var OldBoysMediaAllowed = commissioningstore.OldBoysMediaAllowed
 var ReservationLockKeyForTest = commissioningstore.ReservationLockKeyForTest
+
+type OutboxEvent = outboxstore.OutboxEvent
+type OutboxLane = outboxstore.OutboxLane
+type StaleOutboxType = outboxstore.StaleOutboxType
+type StaleOutboxSummary = outboxstore.StaleOutboxSummary
+
+const OutboxHistoryRetention = outboxstore.OutboxHistoryRetention
+
+type OutboxTiming = outboxstore.OutboxTiming
+
+type StreamMeasurement = measurementstore.StreamMeasurement
+type StreamMeasurementKey = measurementstore.StreamMeasurementKey
+
+type DanishGroupRecord = groupstore.DanishGroupRecord
+type DanishGroupRecords = groupstore.DanishGroupRecords
+
+type PlexAccessAudit = auditstore.PlexAccessAudit
+type AltMountSwitchAudit = auditstore.AltMountSwitchAudit
+type UsenetServerAudit = auditstore.UsenetServerAudit
+
+const UsenetServerCreated = auditstore.UsenetServerCreated
+const UsenetServerChanged = auditstore.UsenetServerChanged
+const UsenetServerDeleted = auditstore.UsenetServerDeleted
+const UsenetServerReordered = auditstore.UsenetServerReordered
+
+type MediaTitleGuess = mediastore.MediaTitleGuess
+type MediaTitleCandidate = mediastore.MediaTitleCandidate
+type MediaTitleMatch = mediastore.MediaTitleMatch

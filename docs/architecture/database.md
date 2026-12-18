@@ -189,24 +189,34 @@ non-obvious.
 
 ## 4. Repository (`*Store`) file map
 
-All SQL lives in `internal/postgres`. The package exposes one `Store` with
-`Pool *pgxpool.Pool`; services call typed methods. There are 212 `*Store`
-methods at the snapshot. Group by file:
+The `postgres.Store` facade embeds subject repositories. They share the
+pool created in `store.go` and wired by `newStore` in `stores.go`. Subject
+packages can use `dbcore`, never another storage subject. Callers keep the
+same public method names and type aliases. One PostgreSQL schema and one
+migration sequence remain authoritative. Operations with a shared transaction
+remain together, even when they touch multiple tables.
 
-| File | Domain (approx. methods) |
+| Files under `internal/postgres` | Responsibility |
 | --- | --- |
-| `store.go` | Open/Close/Ping, media+workflow creation (14), metadata persistence, error sentinels. |
+| `workflow_create.go`, `workflow_state.go` | Atomic creation, reads and revision-checked workflow transitions. |
+| `seerr_delivery.go` | Deduplicate a webhook and enqueue reconciliation in the same commit. |
+| `store.go`, `stores.go` | Open, close, readiness, subject composition and compatibility names. |
 | `migrations/migrate.go` | Migration runner, `CurrentSchemaVersion`, `SchemaVersion`. |
-| `outbox.go` | Claim/complete/fail/defer/renew lease (9). |
-| `readmodels.go` | Dashboard, activity, managed files, media detail, calendar, wanted, tasks, source status, release candidates, system health (14). |
-| `settings.go` | Integrations, library roots, quality profiles (14). |
-| `search.go` | Search context load + `PersistSearch` + indexer outcomes (9). |
-| `submission.go` | Retrieval context, retrieval failures, submission intent/state (9). |
-| `altmount.go` | Job load/attach/observe/inventory/import-complete (13). |
-| `acquisition_rounds.go` | Round snapshot, attributable failures, exclusions, open next round (8). |
-| `publication.go` | Publication context/plans/complete/fail; Plex scans/confirmations/displacement (21). |
-| `plex_publication_integration_test.go` etc. | Lifecycle tests (build-tagged by env var). |
-| `recycle.go` | Plan/move/restore/purge entries, adopted restore confirmations (11). |
+| `outboxstore/` | Event claims, lease lifecycle, delivery, timing and retention. |
+| `mediastore/` | Library reads, title matching, identity joins and metadata. |
+| `measurementstore/` | Measurements keyed by upload and episode. |
+| `groupstore/` | Learned history of release groups and Danish tracks. |
+| `auditstore/` | Audit entries for Plex, AltMount and Usenet server edits. |
+| `runtimestore/` | Runtime setting values stored as JSON. |
+| `readmodels.go`, `managed_files.go`, `media_detail.go`, `wanted_calendar.go` | Dashboard, files, media detail and calendar read models. |
+| `task_status.go`, `source_status.go`, `system_health.go` | Background tasks, providers and system readiness. |
+| `settings*.go` | Integration configuration, library roots and profile versions. |
+| `search*.go`, `release_candidates.go` | Search context, candidate reads and indexer outcomes. |
+| `submission*.go` | Retrieval, duplicate handling, submission intent and result. |
+| `altmount*.go`, `repair_*.go` | Queue, inventory, import and repair state. |
+| `acquisition_rounds.go` | Round snapshots, failures and exclusions. |
+| `publication*.go`, `plex_scan*.go` | Publication plan and Plex confirmation. |
+| `recycle*.go` | Move, retain, restore and purge. |
 | `adoption.go` | Batches/items/review/approval (9). |
 | `adoption_execution.go` | Execution context, operations, rollback, Plex confirm (12). |
 | `adopted_upgrade.go`, `adopted_restore.go`, `adoption_monitoring.go` | Upgrade authorization, restoration, post-Plex monitoring (8+). |
@@ -215,7 +225,7 @@ methods at the snapshot. Group by file:
 | `airing.go` | Episode air-date expectations and dispatch (5). |
 | `blocklist.go` | Blocklist CRUD + matching (6). |
 | `collections.go` | Collections + preview (5). |
-| `activity.go` | Merged audit/workflow timeline (5). |
+| `activity_events.go`, `workflow_summaries.go` | Recent activity and workflow state. |
 | `metadata.go` | Metadata load/persist/refresh. |
 | `subtitles.go`, `subtitle_reverification.go` | Verification records, retained-output reverification. |
 | `seerr_intake.go`, `seerr_status.go`, `seerr_requests.go` | Seerr dedup, status sync, request read models. |

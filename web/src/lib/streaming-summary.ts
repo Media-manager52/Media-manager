@@ -1,7 +1,6 @@
 import type { APIPlaybackSession, APIPlaybackShield, APIReadiness } from "@/api/client"
 
-import { viewerLabel } from "./playback"
-import { dailyStats } from "./playback-stats"
+import { dailyStats, viewerLabel } from "@/features/playback"
 
 export type StreamingDay = { label: string; plays: number }
 

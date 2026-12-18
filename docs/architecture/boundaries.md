@@ -13,6 +13,8 @@ rules below on every test run.
 | Services | `acquisition`, `publication`, `intake`, `adoptionexec`, `commissioning*`, … | domain, storage, adapters | HTTP |
 | HTTP | `internal/httpapi` | services, storage, domain | adapters |
 | MCP | `internal/mcpserver` | the public HTTP API only | anything in `internal/` |
+| Stremio | `internal/stremio` | the public HTTP API and its own private playback rules | unrelated internal packages, direct storage access |
+| Playback rules | `internal/stremio/internal/playback` | `time` | all other imports |
 | Wiring | `cmd/media-manager` | everything | — |
 
 ## Storage subjects
@@ -39,7 +41,7 @@ logic into services removes them.
 
 ## File size
 
-Production Go files stay at or below 1,000 lines. Files that are already
+Production Go files stay at or below 500 lines. Files that are already
 larger have a ceiling in the same allowlist; they may shrink, never grow.
 
 ## Static analysis
