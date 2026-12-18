@@ -73,7 +73,7 @@ func exploreRank(r usenetRelease, danishGroups map[string]bool) (rank [3]int, ok
 // titles; "" when there is no group.
 func exploreReleaseGroup(title string) string {
 	index := strings.LastIndex(title, "-")
-	if index < 0 || index < strings.LastIndex(title, ".") {
+	if index < 0 {
 		return ""
 	}
 	group := normalizeExploreGroup(title[index+1:])

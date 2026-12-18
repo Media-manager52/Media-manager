@@ -131,7 +131,7 @@ var formatSuffixes = map[string]bool{
 // is a release format such as WEB-DL.
 func releaseGroupName(title string) string {
 	index := strings.LastIndex(title, "-")
-	if index < 0 || index < strings.LastIndex(title, ".") {
+	if index < 0 {
 		return ""
 	}
 	group := normalizeReleaseGroup(title[index+1:])
