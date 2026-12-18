@@ -373,7 +373,7 @@ export function explainPlayback(session: APIPlaybackSession): PlaybackExplanatio
   if (session.failure_code) {
     advice = { tone: "warn", text: playbackFailureExplanation(session.failure_code) }
   } else if (session.state === "paused") {
-    advice = { tone: "info", text: "Afspilningen er sat på pause. Der hentes først nye data, når den fortsætter eller bufferen løber tør." }
+    advice = { tone: "info", text: "Serveren har ikke sendt data for nylig. Det kan betyde pause, buffering eller at afspilleren venter." }
   } else if (session.state === "stopped") {
     advice = { tone: "info", text: "Afspilningen er stoppet." }
   } else if (needed > 0 && session.bits_per_second > 0 && session.bits_per_second < needed * 0.9 && progressPercent(session) < 90) {

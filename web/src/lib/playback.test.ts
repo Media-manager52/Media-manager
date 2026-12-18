@@ -161,7 +161,7 @@ describe("explainPlayback", () => {
     const paused = explainPlayback(session({ state: "paused" }))
     expect(paused.metrics).toContain("Serveren har ikke sendt data for nylig.")
     expect(paused.advice.tone).toBe("info")
-    expect(paused.advice.text).toContain("bufferen løber tør")
+    expect(paused.advice.text).toContain("pause, buffering eller at afspilleren venter")
     const stopped = explainPlayback(session({ state: "stopped", failure_code: "terminated_by_admin" }))
     expect(stopped.advice.text).toContain("stoppet fra Afspilning")
     const limited = explainPlayback(session({ state: "stopped", failure_code: "concurrent_stream_limit" }))

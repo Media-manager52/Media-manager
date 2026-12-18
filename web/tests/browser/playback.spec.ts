@@ -183,13 +183,18 @@ test("a blocked stream shows the Danish screen-limit message on Afspilning", asy
     ...live, id: "message|main|Liv|play/2", viewer: "Liv", profile: "main", kind: "message",
     title: "Der ses allerede på 2 skærme", season: undefined, episode: undefined, source: "Media Manager",
     quality: "", size_bytes: 0, position_bytes: 0, bytes_sent: 0, bits_per_second: 0, state: "playing",
+    failure_code: "concurrent_stream_limit",
   }
-  await page.route("**/api/v1/system/playback**", (route) => route.fulfill({ json: { data: { live: [blocked], history: [] } } }))
+  const terminated = { ...finished, id: "main||usenet/9", title: "Stoppet film", failure_code: "terminated_by_admin" }
+  await page.route("**/api/v1/system/playback**", (route) => route.fulfill({ json: { data: { live: [blocked], history: [terminated] } } }))
   await page.goto("/afspilning")
   const card = page.getByRole("article", { name: "Liv ser Der ses allerede på 2 skærme" })
   await expect(card).toBeVisible()
   await expect(card.getByText("Der ses allerede på 2 skærme")).toBeVisible()
   await expect(card.getByText("Besked", { exact: true })).toBeVisible()
+  await expect(card).toContainText("Grænsen for samtidige afspilninger blev nået.")
+  const recent = page.getByRole("list", { name: "Seneste afspilninger" }).getByRole("listitem").filter({ hasText: "Stoppet film" })
+  await expect(recent).toContainText("Afspilningen blev stoppet fra Afspilning.")
 })
 
 test("an owner confirms stopping only the selected playback session", async ({ page }) => {

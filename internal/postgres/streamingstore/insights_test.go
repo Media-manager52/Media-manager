@@ -66,19 +66,30 @@ func TestReliabilityRankUsesConservativeThresholds(t *testing.T) {
 func TestReliabilityRejectsFormatSuffixesAndDeduplicatesCopies(t *testing.T) {
 	t.Parallel()
 	for title, want := range map[string]string{
-		"Film.2020.1080p.WEB-DL":     "",
-		"Film.2020.1080p.Blu-Ray":    "",
-		"Film.2020.1080p.WEB-DL-NTb": "ntb",
+		"Film.2020.1080p.WEB-DL":                 "",
+		"Film.2020.1080p.Blu-Ray":                "",
+		"Film.2020.1080p.WEB-DL.DDP5.1.H264":     "",
+		"Film.2020.1080p.WEB-DL-NTb":             "ntb",
+		"Film.2020.1080p.WEB-DL.DDP5.1.H264-NTb": "ntb",
 	} {
 		if got := releaseGroupName(title); got != want {
 			t.Errorf("releaseGroupName(%q) = %q, want %q", title, got, want)
 		}
 	}
-	if got := reliabilityTitleKey("The.Matrix.1999.1080p.WEB-DL-NTb"); got != "thematrix1999" {
-		t.Fatalf("title key = %q, want thematrix1999", got)
+	if got := reliabilityTitleKey("The.Matrix.1999.1080p.WEB-DL-NTb"); got != "thematrix" {
+		t.Fatalf("title key = %q, want thematrix", got)
 	}
-	if got := reliabilityTitleKey("The.Matrix.1999.2160p.BluRay-NTb"); got != "thematrix1999" {
-		t.Fatalf("title key for 2160p = %q, want thematrix1999", got)
+	if got := reliabilityTitleKey("1917.2019.1080p.WEB-DL-NTb"); got != "1917" {
+		t.Fatalf("title key for 1917 = %q, want 1917", got)
+	}
+	for _, title := range []string{
+		"Film.2020.NORDiC.1080p.WEB-DL-GRP",
+		"Film.2020.MULTi.2160p.BluRay-GRP",
+		"Film.S01E02.DANiSH.1080p.WEB-DL-GRP",
+	} {
+		if got := reliabilityTitleKey(title); got != "film" {
+			t.Fatalf("title key %q = %q, want film", title, got)
+		}
 	}
 
 	tallies := map[string]*reliabilityTally{}
@@ -91,8 +102,19 @@ func TestReliabilityRejectsFormatSuffixesAndDeduplicatesCopies(t *testing.T) {
 		addReliabilityMeasurement(tallies, "Film.2020.1080p.WEB-DL-Good", "measured", fmt.Sprintf("hash%d", i), "")
 	}
 	tally := tallies["good"]
-	if tally == nil || tally.measured != 10 || tally.unreadable != 0 || len(tally.titles) != 1 {
+	if tally == nil || tally.measured != 9 || tally.unreadable != 1 || len(tally.titles) != 1 {
 		t.Fatalf("dedup tally = %+v", tally)
+	}
+	// Duplicate uploads with conflicting outcomes are order-independent:
+	// unreadable wins in both insertion orders.
+	for _, order := range [][]string{{"measured", "unreadable"}, {"unreadable", "measured"}} {
+		conflict := map[string]*reliabilityTally{}
+		for _, outcome := range order {
+			addReliabilityMeasurement(conflict, "Film.2020.1080p.WEB-DL-Good", outcome, "conflict", "")
+		}
+		if got := conflict["good"]; got == nil || got.measured != 0 || got.unreadable != 1 {
+			t.Fatalf("conflict order %v tally = %+v, want 1 unreadable", order, got)
+		}
 	}
 	if got := finalizeReliabilityGroups(tallies); len(got) != 1 || got[0].Rank != 0 {
 		t.Fatalf("one-title copies got rank: %+v", got)
@@ -104,10 +126,10 @@ func TestFinalizeReliabilityGroupsKeepsRankedGroupsBeyondLimit(t *testing.T) {
 	tallies := map[string]*reliabilityTally{}
 	for i := 0; i < reliabilityGroupLimit+5; i++ {
 		name := fmt.Sprintf("neutral%02d", i)
-		tallies[name] = &reliabilityTally{measured: 3, titles: map[string]struct{}{"a": {}, "b": {}}, uploads: map[string]struct{}{}}
+		tallies[name] = &reliabilityTally{measured: 3, titles: map[string]struct{}{"a": {}, "b": {}}, uploads: map[string]string{}}
 	}
-	tallies["bad"] = &reliabilityTally{measured: 2, unreadable: 8, titles: map[string]struct{}{"a": {}, "b": {}}, uploads: map[string]struct{}{}}
-	tallies["good"] = &reliabilityTally{measured: 10, titles: map[string]struct{}{"a": {}, "b": {}}, uploads: map[string]struct{}{}}
+	tallies["bad"] = &reliabilityTally{measured: 2, unreadable: 8, titles: map[string]struct{}{"a": {}, "b": {}}, uploads: map[string]string{}}
+	tallies["good"] = &reliabilityTally{measured: 10, titles: map[string]struct{}{"a": {}, "b": {}}, uploads: map[string]string{}}
 	groups := finalizeReliabilityGroups(tallies)
 	seen := map[string]int{}
 	for _, group := range groups {

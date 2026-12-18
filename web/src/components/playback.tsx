@@ -9,7 +9,7 @@ import { PlaybackStats } from "@/components/playback-stats"
 import { useToast } from "@/components/toast"
 import { Badge, Button, Card, CardHeader, cx, Dialog, Empty, ErrorBox, ListSkeleton, SearchField, ShowMore } from "@/components/ui"
 import { formatBytes, formatDateTime, formatRelative } from "@/format"
-import { errorMessage } from "@/i18n"
+import { errorMessage, playbackFailureExplanation } from "@/i18n"
 import {
   episodeLabel,
   explainPlayback,
@@ -244,6 +244,11 @@ function LiveSessionCard({ session, onStop }: { session: APIPlaybackSession; onS
           </section>
         )
       })() : null}
+      {message && session.failure_code ? (
+        <p role="status" className="relative mt-3 rounded-xl border border-warn/30 bg-warn-soft/60 px-3 py-2 text-xs leading-relaxed text-warn">
+          {playbackFailureExplanation(session.failure_code)}
+        </p>
+      ) : null}
       <div className="relative mt-3 flex justify-end">
         <Button className="h-8 text-xs text-bad" variant="secondary" onClick={onStop}>Afslut stream</Button>
       </div>
@@ -563,6 +568,9 @@ export function PlaybackSection({ days = "7" }: { days?: DayWindow }) {
                       <span className="sm:hidden">{viewer} · </span>
                       {[session.quality, session.source, session.device].filter(Boolean).join(" · ")}
                     </div>
+                    {session.failure_code ? (
+                      <p className="mt-1 text-xs leading-snug text-warn">{playbackFailureExplanation(session.failure_code)}</p>
+                    ) : null}
                     {pct > 0 ? (
                       <div className="mt-1.5 flex max-w-44 items-center gap-2">
                         <div className="h-1 flex-1 overflow-hidden rounded-full bg-surface-3">

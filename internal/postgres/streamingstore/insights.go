@@ -131,30 +131,49 @@ var formatSuffixes = map[string]bool{
 // is a release format such as WEB-DL.
 func releaseGroupName(title string) string {
 	index := strings.LastIndex(title, "-")
-	if index < 0 {
+	if index < 0 || index < strings.LastIndex(title, ".") {
 		return ""
 	}
 	group := normalizeReleaseGroup(title[index+1:])
-	if group == "" || formatSuffixes[group] {
+	if group == "" || isFormatSuffix(group) {
 		return ""
 	}
 	return group
 }
 
-var reliabilityTitleCut = regexp.MustCompile(`(?i)(?:^|[.\s_-])(?:2160p|1080p|720p|480p|4k|uhd|web-?dl|webrip|web|blu-?ray|bdrip|brrip|remux|hdtv|dvdrip)(?:[.\s_-]|$)`)
-
-// reliabilityTitleKey groups releases of the same title across resolutions
-// and sources, so one film copied ten times cannot satisfy the cross-title
-// requirement.
-func reliabilityTitleKey(title string) string {
-	lower := strings.ToLower(title)
-	if loc := reliabilityTitleCut.FindStringIndex(lower); loc != nil && loc[0] > 0 {
-		lower = lower[:loc[0]]
+// isFormatSuffix catches both single format words and compound tails such as
+// DDP5.1/H264 that survive normalization when a title has no release group.
+func isFormatSuffix(group string) bool {
+	if formatSuffixes[group] {
+		return true
 	}
+	for _, prefix := range []string{"dl", "ray", "rip", "web", "bluray", "bdrip", "brrip", "hdrip", "hdtv", "remux", "x264", "x265", "h264", "h265", "hevc", "av1", "aac", "ac3", "eac3", "dts", "ddp", "dd", "truehd", "atmos", "flac", "opus", "10bit", "hdr"} {
+		if strings.HasPrefix(group, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+var reliabilityTitleMetadata = regexp.MustCompile(`^(?:(?:19|20)[0-9]{2}|nordic|danish|multi|dk|dkdub|s[0-9]{1,3}(?:e[0-9]{1,4})?|e[0-9]{1,4}|2160p|1080p|720p|480p|4k|uhd|hdr|hdr10|web|webdl|webrip|web-?dl|bluray|blu-?ray|bdrip|brrip|hdrip|remux|hdtv|dvdrip)$`)
+
+// reliabilityTitleKey groups releases of the same title across resolutions,
+// language tags and episode markers, so one film copied many times cannot
+// satisfy the cross-title requirement.
+func reliabilityTitleKey(title string) string {
+	tokens := strings.FieldsFunc(title, func(r rune) bool {
+		return r == '.' || r == ' ' || r == '_' || r == '-'
+	})
 	var key strings.Builder
-	for _, r := range lower {
-		if unicode.IsLetter(r) || unicode.IsDigit(r) {
-			key.WriteRune(r)
+	for _, token := range tokens {
+		lower := strings.ToLower(token)
+		if key.Len() > 0 && reliabilityTitleMetadata.MatchString(lower) {
+			break
+		}
+		for _, r := range lower {
+			if unicode.IsLetter(r) || unicode.IsDigit(r) {
+				key.WriteRune(r)
+			}
 		}
 	}
 	return key.String()
@@ -163,7 +182,7 @@ func reliabilityTitleKey(title string) string {
 type reliabilityTally struct {
 	measured, unreadable int
 	titles               map[string]struct{}
-	uploads              map[string]struct{}
+	uploads              map[string]string
 }
 
 func addReliabilityMeasurement(tallies map[string]*reliabilityTally, title, outcome, hash, part string) {
@@ -173,24 +192,32 @@ func addReliabilityMeasurement(tallies map[string]*reliabilityTally, title, outc
 	}
 	tally := tallies[group]
 	if tally == nil {
-		tally = &reliabilityTally{titles: map[string]struct{}{}, uploads: map[string]struct{}{}}
+		tally = &reliabilityTally{titles: map[string]struct{}{}, uploads: map[string]string{}}
 		tallies[group] = tally
+	}
+	if key := reliabilityTitleKey(title); key != "" {
+		tally.titles[key] = struct{}{}
 	}
 	key := hash + "|" + part
 	if hash == "" {
 		key = title + "|" + part
 	}
-	if _, duplicate := tally.uploads[key]; duplicate {
+	if previous, duplicate := tally.uploads[key]; duplicate {
+		// Same upload seen through two indexers: unreadable wins regardless of
+		// scan order, so duplicate rows can never hide a bad copy.
+		if previous == "unreadable" || outcome != "unreadable" {
+			return
+		}
+		tally.measured--
+		tally.unreadable++
+		tally.uploads[key] = "unreadable"
 		return
 	}
-	tally.uploads[key] = struct{}{}
+	tally.uploads[key] = outcome
 	if outcome == "unreadable" {
 		tally.unreadable++
 	} else {
 		tally.measured++
-	}
-	if key := reliabilityTitleKey(title); key != "" {
-		tally.titles[key] = struct{}{}
 	}
 }
 

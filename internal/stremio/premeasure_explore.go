@@ -73,14 +73,26 @@ func exploreRank(r usenetRelease, danishGroups map[string]bool) (rank [3]int, ok
 // titles; "" when there is no group.
 func exploreReleaseGroup(title string) string {
 	index := strings.LastIndex(title, "-")
-	if index < 0 {
+	if index < 0 || index < strings.LastIndex(title, ".") {
 		return ""
 	}
 	group := normalizeExploreGroup(title[index+1:])
-	if group == "" || formatSuffixes[group] {
+	if group == "" || isExploreFormatSuffix(group) {
 		return ""
 	}
 	return group
+}
+
+func isExploreFormatSuffix(group string) bool {
+	if formatSuffixes[group] {
+		return true
+	}
+	for _, prefix := range []string{"dl", "ray", "rip", "web", "bluray", "bdrip", "brrip", "hdrip", "hdtv", "remux", "x264", "x265", "h264", "h265", "hevc", "av1", "aac", "ac3", "eac3", "dts", "ddp", "dd", "truehd", "atmos", "flac", "opus", "10bit", "hdr"} {
+		if strings.HasPrefix(group, prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 func normalizeExploreGroup(value string) string {

@@ -103,6 +103,12 @@ func (server *Server) RetryPremeasure(ctx context.Context, input PremeasureRetry
 		}
 		return PremeasureRetryResult{}, context.Canceled
 	}
+	if u := a.usenet; u != nil && u.exploreLeft.Load() > 0 {
+		if u.exploreGroups == nil {
+			u.exploreGroups = a.loadExploreGroups(ctx)
+		}
+		u.exploreReliability = a.loadReliabilityRanks(ctx)
+	}
 	var result premeasureResult
 	if a.cfg.KidsMode {
 		result = a.premeasureOneWith(ctx, film, true)

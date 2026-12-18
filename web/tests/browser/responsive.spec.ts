@@ -334,7 +334,7 @@ test("Klargøring at phone size shows tables that scroll in place", async ({ pag
   await page.getByText("Detaljer om indexere").click()
   await page.getByText("Vis målinger pr. indexer").click()
   await page.getByText("Vis udbytte pr. indexer").click()
-  await expect(page.getByRole("table")).toHaveCount(4)
+  await expect(page.getByRole("table")).toHaveCount(5)
   await page.waitForLoadState("networkidle")
   await expectLayout(page)
   await page.getByText(/Se manglende film/).click()

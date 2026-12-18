@@ -3,6 +3,7 @@ package stremio
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -22,6 +23,9 @@ func TestReliabilityRankForNormalizesGroupAndIgnoresEmpty(t *testing.T) {
 	}
 	if got := reliabilityRankFor(ranks, "Film.2020.1080p.Blu-Ray"); got != 0 {
 		t.Fatalf("Blu-Ray suffix rank = %d, want 0", got)
+	}
+	if got := reliabilityRankFor(ranks, "Film.2020.1080p.WEB-DL.DDP5.1.H264"); got != 0 {
+		t.Fatalf("compound suffix rank = %d, want 0", got)
 	}
 	if got := reliabilityRankFor(nil, "Film.2020.1080p.WEB-DL-Good"); got != 0 {
 		t.Fatalf("nil ranks = %d, want 0", got)
@@ -54,9 +58,18 @@ func TestLoadReliabilityRanksCachesSuccessAndRetriesFailure(t *testing.T) {
 }
 
 func TestEntryLessDemotesUnreliableGroupBelowNeutral(t *testing.T) {
-	good := streamEntry{release: usenetRelease{ID: "good", Title: "Film.2020.1080p.WEB-DL-Good"}, size: 1 << 30, groupRank: 1}
-	neutral := streamEntry{release: usenetRelease{ID: "neutral", Title: "Film.2020.1080p.WEB-DL-Neutral"}, size: 2 << 30}
-	bad := streamEntry{release: usenetRelease{ID: "bad", Title: "Film.2020.1080p.WEB-DL-Bad"}, size: 3 << 30, groupRank: -1}
+	entry := func(id, title string, bitrate, size int64, rank int) streamEntry {
+		return streamEntry{
+			release: usenetRelease{ID: id, Title: title, Facts: []releaseFact{
+				{Name: "bitrate", Values: []string{fmt.Sprint(bitrate)}, State: "observed"},
+				{Name: "size", Values: []string{fmt.Sprint(size)}, State: "observed"},
+			}},
+			size: size, groupRank: rank,
+		}
+	}
+	good := entry("good", "Film.2020.1080p.WEB-DL-Good", 5, 1<<30, 1)
+	neutral := entry("neutral", "Film.2020.1080p.WEB-DL-Neutral", 10, 2<<30, 0)
+	bad := entry("bad", "Film.2020.1080p.WEB-DL-Bad", 20, 3<<30, -1)
 	if !entryLessKind(good, neutral, false, false, false) || !entryLessKind(neutral, bad, false, false, false) {
 		t.Fatal("reliability rank did not order good > neutral > bad across different sizes")
 	}
