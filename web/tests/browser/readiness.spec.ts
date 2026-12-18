@@ -26,6 +26,12 @@ test("Klargøring shows coverage, why films are missing and the latest searches 
   await expect(groups).toBeVisible()
   await expect(groups).toContainText("goodgrp")
   await expect(groups).toContainText("75 %")
+  const reliability = page.getByRole("table", { name: "Udgivergruppers pålidelighed" })
+  await expect(reliability).toBeVisible()
+  await expect(reliability).toContainText("solidgrp")
+  await expect(reliability).toContainText("Foretrækkes")
+  await expect(reliability).toContainText("flakygrp")
+  await expect(reliability).toContainText("Nedprioriteres")
   await expect(page.getByText("Udgivergrupper uden et dansk mærke i navnet med mindst to målinger, sorteret efter hvor ofte målingen fandt dansk tale.")).toBeVisible()
   await expect(page.getByText(/mindst halvdelen af mindst to uploads/)).toHaveCount(0)
   await expect(page.getByRole("progressbar", { name: "Forsiden" })).toHaveAttribute("aria-valuenow", "100")
@@ -75,7 +81,7 @@ test("Klargøring keeps indexer tables in their own scroll regions without page 
   await expect(page.getByRole("heading", { name: "Indexer-ROI" })).toBeVisible()
   await page.getByText("Vis målinger pr. indexer").click()
   await page.getByText("Vis udbytte pr. indexer").click()
-  for (const name of ["Indexere", "Navnemærker", "Udgivergrupper uden dansk mærke", "Indexer-ROI"]) {
+  for (const name of ["Indexere", "Navnemærker", "Udgivergrupper uden dansk mærke", "Udgivergruppers pålidelighed", "Indexer-ROI"]) {
     const region = page.getByRole("region", { name })
     await expect(region).toBeVisible()
     await expect(region.locator("table")).toBeVisible()

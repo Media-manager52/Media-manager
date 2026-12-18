@@ -4615,6 +4615,7 @@ export interface components {
             groups?: components["schemas"]["Postgres_ReleaseGroupInsight"][];
             hints?: components["schemas"]["Postgres_NameHintInsight"][];
             indexers?: components["schemas"]["Postgres_IndexerInsight"][];
+            reliability_groups?: components["schemas"]["Postgres_ReleaseGroupReliability"][];
         };
         Postgres_MediaRelocation: {
             /** Format: uuid */
@@ -4775,6 +4776,12 @@ export interface components {
             danish_audio?: number;
             measured?: number;
             name?: string;
+        };
+        Postgres_ReleaseGroupReliability: {
+            measured?: number;
+            name?: string;
+            rank?: number;
+            unreadable?: number;
         };
         Postgres_SearchRunIndexerOutcome: {
             /** Format: date-time */

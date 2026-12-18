@@ -434,7 +434,7 @@ func qualityOrder(r usenetRelease) releaseQuality {
 	return q
 }
 
-func compareQuality(a, b releaseQuality) int {
+func compareQualityCore(a, b releaseQuality) int {
 	if a.resolution != b.resolution {
 		return compareInt(a.resolution, b.resolution)
 	}
@@ -446,6 +446,13 @@ func compareQuality(a, b releaseQuality) int {
 	}
 	if a.audio != b.audio {
 		return compareInt(a.audio, b.audio)
+	}
+	return 0
+}
+
+func compareQuality(a, b releaseQuality) int {
+	if cmp := compareQualityCore(a, b); cmp != 0 {
+		return cmp
 	}
 	if a.bitrate != b.bitrate {
 		if a.bitrate > b.bitrate {

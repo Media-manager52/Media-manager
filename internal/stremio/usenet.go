@@ -141,8 +141,9 @@ type usenetService struct {
 	exploreLeft atomic.Int32
 	// exploreGroups holds the release groups with a good measured
 	// Danish-audio record for this night's premeasure run.
-	exploreGroups map[string]bool
-	rawLoads      map[string]*rawSearchLoad
+	exploreGroups      map[string]bool
+	exploreReliability map[string]int
+	rawLoads           map[string]*rawSearchLoad
 }
 type streamEntry struct {
 	release        usenetRelease
@@ -150,6 +151,7 @@ type streamEntry struct {
 	verified       bool
 	size           int64
 	completeSeries bool
+	groupRank      int
 }
 
 const (
@@ -451,6 +453,11 @@ func (u *usenetService) searchEntries(ctx context.Context, t target) ([]streamEn
 		return nil, err
 	}
 	entries = applyDolbyVisionChoice(ctx, entries)
+	if ranks := u.a.loadReliabilityRanks(ctx); len(ranks) > 0 {
+		for index := range entries {
+			entries[index].groupRank = reliabilityRankFor(ranks, entries[index].release.Title)
+		}
+	}
 	// Kids prefer Danish speech before quality and before applying the limit.
 	// Main keeps its resolution order, preferring Danish evidence within each
 	// resolution tier.

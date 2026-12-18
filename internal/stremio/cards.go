@@ -497,7 +497,17 @@ func entryLessKind(a, b streamEntry, kids, readyFirst, series bool) bool {
 	if na, nb := needsDolbyVision(a.release), needsDolbyVision(b.release); na != nb {
 		return nb
 	}
-	// Quality next: source, HDR, audio and bitrate/size.
+	// Quality next: source, HDR and audio. Exact bitrate/size ties are
+	// decided later so measured group reliability can break them.
+	if cmp := compareQualityCore(qa, qb); cmp != 0 {
+		return cmp > 0
+	}
+	// A release group with a reliable measured record across titles wins a
+	// tie, and a group with many unreadable uploads is demoted below neutral
+	// groups. Hard language, device and quality rules above are unchanged.
+	if a.groupRank != b.groupRank {
+		return a.groupRank > b.groupRank
+	}
 	if cmp := compareQuality(qa, qb); cmp != 0 {
 		return cmp > 0
 	}

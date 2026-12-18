@@ -240,8 +240,11 @@ func (a *addon) premeasureTonightRun(ctx context.Context, films []premeasureFilm
 	if u == nil || len(films) == 0 {
 		return
 	}
-	if u.exploreLeft.Load() > 0 && u.exploreGroups == nil {
-		u.exploreGroups = a.loadExploreGroups(ctx)
+	if u.exploreLeft.Load() > 0 {
+		if u.exploreGroups == nil {
+			u.exploreGroups = a.loadExploreGroups(ctx)
+		}
+		u.exploreReliability = a.loadReliabilityRanks(ctx)
 	}
 	indexes := make([]int, len(films))
 	for i := range films {

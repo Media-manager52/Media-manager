@@ -5,7 +5,7 @@ import { useState } from "react"
 import { loadIndexerROI, loadMeasurementInsights, loadReadiness, retryPremeasure, type APIIndexerROIRow, type APILastRun, type APINextPremeasure, type APIReadiness } from "@/api/client"
 import { Badge, Button, Card, CardHeader, Dot, Empty, ErrorBox, ListSkeleton, PageHeader, Segmented } from "@/components/ui"
 import { formatDateTime, formatNumber, formatRelative } from "@/format"
-import { errorMessage, indexerROIAmbiguousNameHint, indexerROIVerdictLabel, indexerROIVerdictTone, nameHintLabel, premeasureRetryResultText } from "@/i18n"
+import { errorMessage, indexerROIAmbiguousNameHint, indexerROIVerdictLabel, indexerROIVerdictTone, nameHintLabel, premeasureRetryResultText, reliabilityRankLabel } from "@/i18n"
 import type { ExplainedMissingTitle } from "@/lib/readiness"
 
 const profileNames: Record<string, string> = { main: "Voksen", kids: "Børn og Unge" }
@@ -362,6 +362,36 @@ function Insights() {
                       <td className="py-1.5 pr-3 font-medium">{row.name}</td>
                       <td className="tabular px-2 py-1.5 text-right">{row.measured}</td>
                       <td className="tabular py-1.5 pl-2 text-right">{share(row.danish_audio, row.measured)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="mt-1 text-xs text-text-3 sm:hidden">Træk til siden for at se alle kolonner.</p>
+          </section>
+          <section className="px-5 py-4">
+            <h3 className="text-sm font-semibold">Udgivergruppers pålidelighed</h3>
+            <p className="mt-0.5 text-xs text-text-3">Målt på tværs af titler: om uploads kunne læses. Efter mindst 10 forsøg foretrækkes grupper med højst 10 % ulæselige, og grupper med 30 % eller flere nedprioriteres i listen og i klargøringen.</p>
+            <div className="mt-2 overflow-x-auto" tabIndex={0} role="region" aria-label="Udgivergruppers pålidelighed">
+              <table className="w-full text-sm sm:min-w-[36rem]" aria-label="Udgivergruppers pålidelighed">
+                <thead className="text-left text-text-3">
+                  <tr className="border-b border-line">
+                    <th className="py-1.5 pr-3 font-medium">Gruppe</th>
+                    <th className="px-2 py-1.5 text-right font-medium">Målt</th>
+                    <th className="px-2 py-1.5 text-right font-medium">Ulæselige</th>
+                    <th className="py-1.5 pl-2 text-right font-medium">Vurdering</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {(insights.reliability_groups ?? []).length === 0 ? <tr><td colSpan={4} className="py-2 text-text-3">Ingen grupper med nok forsøg endnu.</td></tr> : null}
+                  {(insights.reliability_groups ?? []).map((row) => (
+                    <tr key={row.name}>
+                      <td className="py-1.5 pr-3 font-medium">{row.name}</td>
+                      <td className="tabular px-2 py-1.5 text-right">{row.measured}</td>
+                      <td className="tabular px-2 py-1.5 text-right">{row.unreadable}</td>
+                      <td className={`py-1.5 pl-2 text-right ${row.rank > 0 ? "text-good" : row.rank < 0 ? "text-bad" : "text-text-3"}`}>
+                        {reliabilityRankLabel(row.rank)}
+                      </td>
                     </tr>
                   ))}
                 </tbody>

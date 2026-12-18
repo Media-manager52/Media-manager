@@ -25,6 +25,16 @@ const premeasureExplorePerRun = 40
 // two uploads from it were measured and at least half had Danish audio.
 const exploreGroupMinMeasurements = 2
 
+// formatSuffixes are release-format words after a "-" that are not release
+// groups (for example WEB-DL and Blu-Ray), matching insights grouping.
+var formatSuffixes = map[string]bool{
+	"dl": true, "ray": true, "rip": true, "web": true, "webdl": true, "webrip": true,
+	"bluray": true, "bdrip": true, "brrip": true, "hdrip": true, "hdtv": true,
+	"remux": true, "x264": true, "x265": true, "h264": true, "h265": true,
+	"hevc": true, "av1": true, "aac": true, "ac3": true, "dts": true,
+	"proper": true, "repack": true, "internal": true,
+}
+
 var (
 	exploreRetail = regexp.MustCompile(`(?i)\bretail\b|dksub`)
 	exploreBluRay = regexp.MustCompile(`(?i)blu-?ray|bdrip|brrip`)
@@ -66,7 +76,11 @@ func exploreReleaseGroup(title string) string {
 	if index < 0 {
 		return ""
 	}
-	return normalizeExploreGroup(title[index+1:])
+	group := normalizeExploreGroup(title[index+1:])
+	if group == "" || formatSuffixes[group] {
+		return ""
+	}
+	return group
 }
 
 func normalizeExploreGroup(value string) string {
@@ -112,7 +126,7 @@ func (a *addon) loadExploreGroups(ctx context.Context) map[string]bool {
 // may be prepared now (honouring the viewers' reserve of grabs).
 func (u *usenetService) pickExploreCandidate(t target, entries []streamEntry, tried map[string]bool) (premeasureCandidate, bool) {
 	var best premeasureCandidate
-	var bestKey [4]int
+	var bestKey [5]int
 	found := false
 	for position, entry := range entries {
 		r := entry.release
@@ -127,7 +141,9 @@ func (u *usenetService) pickExploreCandidate(t target, entries []streamEntry, tr
 		if !usable {
 			continue
 		}
-		key := [4]int{rank[0], rank[1], rank[2], position}
+		// 2 - reliability puts a preferred group (+1) before neutral (0)
+		// and a demoted group (-1) last, without overriding source/resolution.
+		key := [5]int{rank[0], rank[1], rank[2], 2 - reliabilityRankFor(u.exploreReliability, r.Title), position}
 		if !found || lessKey(key[:], bestKey[:]) {
 			best, bestKey, found = premeasureCandidate{entry: entry, id: id}, key, true
 		}

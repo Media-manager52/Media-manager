@@ -1,4 +1,5 @@
 import type { APIPlaybackSession } from "@/api/client"
+import { playbackFailureExplanation } from "@/i18n"
 
 /** 0-100: how far into the file the player has read. */
 export function progressPercent(session: APIPlaybackSession): number {
@@ -324,3 +325,68 @@ export function networksPerViewer(history: APIPlaybackSession[]): Map<string, nu
 
 /** From this many networks in a week a personal address looks shared. */
 export const sharedAddressNetworks = 4
+
+export type PlaybackExplanation = {
+  headline: string
+  release?: string
+  metrics: string[]
+  advice: { tone: "good" | "warn" | "info"; text: string }
+}
+
+const sourceExplanation: Record<string, string> = {
+  Usenet: "Usenet",
+  Bibliotek: "biblioteket",
+  Plex: "biblioteket",
+}
+
+/**
+ * A plain-Danish explanation of what the server knows about one playback:
+ * source, release, first-byte wait, current transfer speed and how much of
+ * the file the player has read. It cannot see the player's buffer or screen,
+ * so low speed is only phrased as a possible cause, never as a fact.
+ */
+export function explainPlayback(session: APIPlaybackSession): PlaybackExplanation {
+  const who = viewerLabel(session)
+  const quality = session.quality ? ` i ${session.quality}` : ""
+  const source = sourceExplanation[session.source] ?? (session.source ? session.source.toLowerCase() : "ukendt kilde")
+  const via = session.indexer ? ` via ${session.indexer}` : ""
+  const episode = episodeLabel(session)
+  const what = episode ? `${session.title} (${episode})` : session.title
+  const headline = `${who} ser ${what}${quality} fra ${source}${via}.`
+
+  const metrics: string[] = []
+  if (session.ttfb_ms && session.ttfb_ms > 0) {
+    metrics.push(`Første data kom efter ${(session.ttfb_ms / 1000).toFixed(session.ttfb_ms >= 10_000 ? 0 : 1).replace(".", ",")} sekunder.`)
+  }
+  const size = session.size_bytes ?? 0
+  const duration = session.duration_seconds ?? 0
+  const needed = size > 0 && duration > 0 ? (size * 8) / duration : 0
+  if (session.bits_per_second > 0) metrics.push(`Senest målte overførselshastighed var ${formatBitrate(session.bits_per_second)}.`)
+  else if (session.state === "paused") metrics.push("Serveren har ikke sendt data for nylig.")
+  if (needed > 0) metrics.push(`Filen kræver cirka ${(needed / 1_000_000).toFixed(needed >= 10_000_000 ? 0 : 1).replace(".", ",")} Mbit/s i gennemsnit.`)
+  if (size > 0 && session.position_bytes > 0) {
+    const percent = progressPercent(session)
+    metrics.push(`Afspilleren er nået cirka ${Math.round(percent)} % ind i filen.`)
+  }
+
+  let advice: PlaybackExplanation["advice"] = { tone: "info", text: "Afspilningen er i gang." }
+  if (session.failure_code) {
+    advice = { tone: "warn", text: playbackFailureExplanation(session.failure_code) }
+  } else if (session.state === "paused") {
+    advice = { tone: "info", text: "Afspilningen er sat på pause. Der hentes først nye data, når den fortsætter eller bufferen løber tør." }
+  } else if (session.state === "stopped") {
+    advice = { tone: "info", text: "Afspilningen er stoppet." }
+  } else if (needed > 0 && session.bits_per_second > 0 && session.bits_per_second < needed * 0.9 && progressPercent(session) < 90) {
+    advice = { tone: "warn", text: "Den senest målte hastighed ser lav ud i forhold til filen. Det kan give hakken, hvis den fortsætter sådan." }
+  } else if (session.ttfb_ms != null && session.ttfb_ms > 8000) {
+    advice = { tone: "warn", text: "Det tog længere tid at få de første data fra serveren. Det kan mærkes som langsom opstart." }
+  } else if (needed > 0 && session.bits_per_second >= needed * 0.9) {
+    advice = { tone: "good", text: "Den senest målte hastighed ser tilstrækkelig ud til denne udgivelse." }
+  } else if (session.bits_per_second > 0 && session.state === "playing") {
+    advice = { tone: "good", text: "Afspilningen kører, og serveren har sendt data for nylig." }
+  } else if (session.state === "playing") {
+    advice = { tone: "info", text: "Serveren har ikke sendt data for nylig. Det kan være buffer eller pause i afspilleren." }
+  }
+
+  return { headline, release: session.release, metrics, advice }
+}

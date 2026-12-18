@@ -44,7 +44,13 @@ type addon struct {
 	minSide *minSideLimiter
 	// insights reads measured upload statistics when wired by
 	// cmd/media-manager; nil keeps exploring unchanged.
-	insights MeasurementInsightsBackend
+	insights           MeasurementInsightsBackend
+	reliabilityMu      sync.Mutex
+	reliabilityRanks   map[string]int
+	reliabilityAt      time.Time
+	reliabilityLoaded  bool
+	reliabilityLoading bool
+	reliabilityWait    chan struct{}
 	// catalogSet holds the curated catalog settings; SaveCatalogConfig
 	// swaps it when the owner saves new settings, without a restart.
 	catalogSet       atomic.Pointer[catalogSet]

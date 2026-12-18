@@ -698,6 +698,7 @@ export type MeasurementInsights = {
   indexers: Array<{ integration_id: string; name: string; measured: number; danish_audio: number; danish_subtitles: number }>
   hints: Array<{ hint: string; measured: number; danish_audio: number; danish_subtitles: number }>
   groups: Array<{ name: string; measured: number; danish_audio: number }>
+  reliability_groups?: Array<{ name: string; measured: number; unreadable: number; rank: number }>
 }
 export const loadMeasurementInsights = (signal?: AbortSignal) => requestJSON<MeasurementInsights>("/api/v1/system/streaming/insights", { signal })
 

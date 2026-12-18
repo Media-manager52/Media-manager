@@ -12,9 +12,10 @@ import (
 // speech and Danish subtitles: per indexer, per release-name hint and per
 // release group.
 type MeasurementInsights struct {
-	Indexers []IndexerInsight      `json:"indexers"`
-	Hints    []NameHintInsight     `json:"hints"`
-	Groups   []ReleaseGroupInsight `json:"groups"`
+	Indexers          []IndexerInsight          `json:"indexers"`
+	Hints             []NameHintInsight         `json:"hints"`
+	Groups            []ReleaseGroupInsight     `json:"groups"`
+	ReliabilityGroups []ReleaseGroupReliability `json:"reliability_groups"`
 }
 
 // IndexerInsight is one indexer's measured uploads.
@@ -44,11 +45,42 @@ type ReleaseGroupInsight struct {
 	DanishAudio int    `json:"danish_audio"`
 }
 
+// ReleaseGroupReliability is how reliably one release group's uploads could
+// be read by ffprobe across titles. Rank is +1 (prefer), 0 (neutral) or -1
+// (demote).
+type ReleaseGroupReliability struct {
+	Name       string `json:"name"`
+	Measured   int    `json:"measured"`
+	Unreadable int    `json:"unreadable"`
+	Rank       int    `json:"rank"`
+}
+
 const (
-	noNameHint               = "none"
-	insightsGroupMinMeasured = 2
-	insightsGroupLimit       = 30
+	noNameHint                  = "none"
+	insightsGroupMinMeasured    = 2
+	insightsGroupLimit          = 30
+	reliabilityGroupMinAttempts = 2
+	reliabilityMinAttempts      = 10
+	reliabilityGroupLimit       = 50
 )
+
+// reliabilityRank is the conservative learning rule: a group needs at least
+// 10 independent attempts across at least two titles; at most 10 %
+// unreadable earns a preference, 30 % or more earns a demotion. Everything
+// else stays neutral.
+func reliabilityRank(measured, unreadable, distinctTitles int) int {
+	attempts := measured + unreadable
+	if attempts < reliabilityMinAttempts || distinctTitles < 2 {
+		return 0
+	}
+	if unreadable*10 <= attempts {
+		return 1
+	}
+	if unreadable*10 >= attempts*3 {
+		return -1
+	}
+	return 0
+}
 
 // danishAudioTrackSQL is true when a measurement has programme audio in
 // Danish. Commentary and audio description (extra) are not programme audio.
@@ -84,14 +116,164 @@ func nameHint(title string) string {
 	return noNameHint
 }
 
+// formatSuffixes are trailing release-format words after a "-" that are not
+// release groups (for example WEB-DL and Blu-Ray).
+var formatSuffixes = map[string]bool{
+	"dl": true, "ray": true, "rip": true, "web": true, "webdl": true, "webrip": true,
+	"bluray": true, "bdrip": true, "brrip": true, "hdrip": true, "hdtv": true,
+	"remux": true, "x264": true, "x265": true, "h264": true, "h265": true,
+	"hevc": true, "av1": true, "aac": true, "ac3": true, "dts": true,
+	"proper": true, "repack": true, "internal": true,
+}
+
 // releaseGroupName is the text after the last "-" of a release title,
-// lowercased and alphanumeric only; "" when there is no group.
+// lowercased and alphanumeric only; "" when there is no group or the suffix
+// is a release format such as WEB-DL.
 func releaseGroupName(title string) string {
 	index := strings.LastIndex(title, "-")
 	if index < 0 {
 		return ""
 	}
-	return normalizeReleaseGroup(title[index+1:])
+	group := normalizeReleaseGroup(title[index+1:])
+	if group == "" || formatSuffixes[group] {
+		return ""
+	}
+	return group
+}
+
+var reliabilityTitleCut = regexp.MustCompile(`(?i)(?:^|[.\s_-])(?:2160p|1080p|720p|480p|4k|uhd|web-?dl|webrip|web|blu-?ray|bdrip|brrip|remux|hdtv|dvdrip)(?:[.\s_-]|$)`)
+
+// reliabilityTitleKey groups releases of the same title across resolutions
+// and sources, so one film copied ten times cannot satisfy the cross-title
+// requirement.
+func reliabilityTitleKey(title string) string {
+	lower := strings.ToLower(title)
+	if loc := reliabilityTitleCut.FindStringIndex(lower); loc != nil && loc[0] > 0 {
+		lower = lower[:loc[0]]
+	}
+	var key strings.Builder
+	for _, r := range lower {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			key.WriteRune(r)
+		}
+	}
+	return key.String()
+}
+
+type reliabilityTally struct {
+	measured, unreadable int
+	titles               map[string]struct{}
+	uploads              map[string]struct{}
+}
+
+func addReliabilityMeasurement(tallies map[string]*reliabilityTally, title, outcome, hash, part string) {
+	group := releaseGroupName(title)
+	if group == "" {
+		return
+	}
+	tally := tallies[group]
+	if tally == nil {
+		tally = &reliabilityTally{titles: map[string]struct{}{}, uploads: map[string]struct{}{}}
+		tallies[group] = tally
+	}
+	key := hash + "|" + part
+	if hash == "" {
+		key = title + "|" + part
+	}
+	if _, duplicate := tally.uploads[key]; duplicate {
+		return
+	}
+	tally.uploads[key] = struct{}{}
+	if outcome == "unreadable" {
+		tally.unreadable++
+	} else {
+		tally.measured++
+	}
+	if key := reliabilityTitleKey(title); key != "" {
+		tally.titles[key] = struct{}{}
+	}
+}
+
+func finalizeReliabilityGroups(tallies map[string]*reliabilityTally) []ReleaseGroupReliability {
+	all := make([]ReleaseGroupReliability, 0, len(tallies))
+	for name, tally := range tallies {
+		if tally.measured+tally.unreadable < reliabilityGroupMinAttempts {
+			continue
+		}
+		all = append(all, ReleaseGroupReliability{
+			Name: name, Measured: tally.measured, Unreadable: tally.unreadable,
+			Rank: reliabilityRank(tally.measured, tally.unreadable, len(tally.titles)),
+		})
+	}
+	sort.Slice(all, func(i, j int) bool {
+		a, b := all[i], all[j]
+		if a.Rank != b.Rank {
+			return a.Rank > b.Rank
+		}
+		if a.Measured != b.Measured {
+			return a.Measured > b.Measured
+		}
+		return a.Name < b.Name
+	})
+	// Keep every preferred and demoted group; only trim neutral filler on the
+	// owner-facing list so a demotion can never be pushed out by neutral data.
+	ranked := 0
+	for _, group := range all {
+		if group.Rank != 0 {
+			ranked++
+		}
+	}
+	keepNeutral := reliabilityGroupLimit - ranked
+	if keepNeutral < 0 {
+		keepNeutral = 0
+	}
+	out := make([]ReleaseGroupReliability, 0, min(reliabilityGroupLimit, len(all)))
+	for _, group := range all {
+		if group.Rank != 0 {
+			out = append(out, group)
+			continue
+		}
+		if keepNeutral > 0 {
+			out = append(out, group)
+			keepNeutral--
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		if a.Rank != b.Rank {
+			return a.Rank > b.Rank
+		}
+		if a.Measured != b.Measured {
+			return a.Measured > b.Measured
+		}
+		return a.Name < b.Name
+	})
+	return out
+}
+
+// ReleaseGroupReliability is the lightweight query used by live stream lists:
+// it only needs titles, outcomes, upload hashes and parts, not the JSON media
+// scans required for owner-facing Danish insights.
+func (store *Streaming) ReleaseGroupReliability(ctx context.Context) ([]ReleaseGroupReliability, error) {
+	rows, err := store.Pool.Query(ctx, `
+		SELECT title, outcome, encode(nzb_sha256, 'hex'), part
+		FROM stream_media_measurements`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	tallies := map[string]*reliabilityTally{}
+	for rows.Next() {
+		var title, outcome, hash, part string
+		if err := rows.Scan(&title, &outcome, &hash, &part); err != nil {
+			return nil, err
+		}
+		addReliabilityMeasurement(tallies, title, outcome, hash, part)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return finalizeReliabilityGroups(tallies), nil
 }
 
 func normalizeReleaseGroup(value string) string {
@@ -109,9 +291,10 @@ func normalizeReleaseGroup(value string) string {
 // hint and (for uploads without a Danish hint) per release group. Only rows
 // with outcome measured count. Reads only.
 func (store *Streaming) MeasurementInsights(ctx context.Context) (MeasurementInsights, error) {
-	insights := MeasurementInsights{Indexers: []IndexerInsight{}, Hints: []NameHintInsight{}, Groups: []ReleaseGroupInsight{}}
+	insights := MeasurementInsights{Indexers: []IndexerInsight{}, Hints: []NameHintInsight{}, Groups: []ReleaseGroupInsight{}, ReliabilityGroups: []ReleaseGroupReliability{}}
 	rows, err := store.Pool.Query(ctx, `
-		SELECT indexer.id::text, indexer.name, measurement.title,
+		SELECT indexer.id::text, indexer.name, measurement.title, measurement.outcome,
+			encode(measurement.nzb_sha256, 'hex'), measurement.part,
 			`+danishAudioTrackSQL+`,
 			EXISTS (
 				SELECT 1 FROM jsonb_array_elements(
@@ -122,8 +305,7 @@ func (store *Streaming) MeasurementInsights(ctx context.Context) (MeasurementIns
 					AND track->>'forced' IS DISTINCT FROM 'true'
 			)
 		FROM stream_media_measurements measurement
-		JOIN integration_instances indexer ON indexer.id = measurement.integration_id
-		WHERE measurement.outcome = 'measured'`)
+		JOIN integration_instances indexer ON indexer.id = measurement.integration_id`)
 	if err != nil {
 		return MeasurementInsights{}, err
 	}
@@ -133,11 +315,16 @@ func (store *Streaming) MeasurementInsights(ctx context.Context) (MeasurementIns
 	hints := map[string]*NameHintInsight{}
 	type groupTally struct{ measured, danishAudio int }
 	groups := map[string]*groupTally{}
+	reliability := map[string]*reliabilityTally{}
 	for rows.Next() {
-		var integrationID, indexer, title string
+		var integrationID, indexer, title, outcome, hash, part string
 		var danishAudio, danishSubtitles bool
-		if err := rows.Scan(&integrationID, &indexer, &title, &danishAudio, &danishSubtitles); err != nil {
+		if err := rows.Scan(&integrationID, &indexer, &title, &outcome, &hash, &part, &danishAudio, &danishSubtitles); err != nil {
 			return MeasurementInsights{}, err
+		}
+		addReliabilityMeasurement(reliability, title, outcome, hash, part)
+		if outcome != "measured" {
+			continue
 		}
 		byIndexer := indexers[integrationID]
 		if byIndexer == nil {
@@ -230,5 +417,6 @@ func (store *Streaming) MeasurementInsights(ctx context.Context) (MeasurementIns
 	if len(insights.Groups) > insightsGroupLimit {
 		insights.Groups = insights.Groups[:insightsGroupLimit]
 	}
+	insights.ReliabilityGroups = finalizeReliabilityGroups(reliability)
 	return insights, nil
 }

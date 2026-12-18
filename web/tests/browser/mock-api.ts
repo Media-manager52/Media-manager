@@ -109,6 +109,10 @@ const routes: Array<[RegExp, (url: URL) => unknown]> = [
       { name: "goodgrp", measured: 4, danish_audio: 3 },
       { name: "halfgrp", measured: 2, danish_audio: 1 },
     ],
+    reliability_groups: [
+      { name: "solidgrp", measured: 20, unreadable: 1, rank: 1 },
+      { name: "flakygrp", measured: 5, unreadable: 8, rank: -1 },
+    ],
   })],
   [/^\/api\/v1\/system\/streaming\/indexer-roi$/, () => ({
     window_days: 30,

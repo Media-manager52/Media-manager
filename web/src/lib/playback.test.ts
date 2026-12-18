@@ -128,3 +128,52 @@ describe("networksPerViewer", () => {
     expect(counts.has("")).toBe(false)
   })
 })
+
+describe("explainPlayback", () => {
+  it("explains a healthy usenet playback in plain Danish", async () => {
+    const { explainPlayback } = await import("@/lib/playback")
+    const explanation = explainPlayback(session({
+      viewer: "Mikkel", profile: "main", title: "Testfilmen", source: "Usenet", quality: "1080p",
+      release: "Testfilmen.2024.1080p-GRP", indexer: "NZBgeek", size_bytes: 4_000_000_000,
+      duration_seconds: 6000, position_bytes: 1_000_000_000, bits_per_second: 20_000_000,
+      peak_bits_per_second: 20_000_000, ttfb_ms: 1200,
+    }))
+    expect(explanation.headline).toBe("Mikkel ser Testfilmen i 1080p fra Usenet via NZBgeek.")
+    expect(explanation.metrics).toContain("Første data kom efter 1,2 sekunder.")
+    expect(explanation.metrics).toContain("Senest målte overførselshastighed var 20 Mbit/s.")
+    expect(explanation.metrics).toContain("Afspilleren er nået cirka 25 % ind i filen.")
+    expect(explanation.advice.tone).toBe("good")
+    expect(explanation.advice.text).toBe("Den senest målte hastighed ser tilstrækkelig ud til denne udgivelse.")
+  })
+  it("warns when the live speed is below what the file needs", async () => {
+    const { explainPlayback } = await import("@/lib/playback")
+    const explanation = explainPlayback(session({
+      size_bytes: 6_000_000_000, duration_seconds: 6000, position_bytes: 500_000_000, bits_per_second: 4_000_000,
+    }))
+    expect(explanation.advice.tone).toBe("warn")
+    expect(explanation.advice.text).toContain("Den senest målte hastighed ser lav ud")
+  })
+  it("explains library playback, pause and failures without inventing data", async () => {
+    const { explainPlayback } = await import("@/lib/playback")
+    const library = explainPlayback(session({ title: "Frost", source: "Bibliotek", release: undefined, indexer: undefined, quality: undefined, duration_seconds: undefined, position_bytes: 0 }))
+    expect(library.headline).toBe("Liv ser Frost fra biblioteket.")
+    expect(library.metrics).toEqual([])
+    const paused = explainPlayback(session({ state: "paused" }))
+    expect(paused.metrics).toContain("Serveren har ikke sendt data for nylig.")
+    expect(paused.advice.tone).toBe("info")
+    expect(paused.advice.text).toContain("bufferen løber tør")
+    const stopped = explainPlayback(session({ state: "stopped", failure_code: "terminated_by_admin" }))
+    expect(stopped.advice.text).toContain("stoppet fra Afspilning")
+    const limited = explainPlayback(session({ state: "stopped", failure_code: "concurrent_stream_limit" }))
+    expect(limited.advice.text).toContain("Grænsen for samtidige afspilninger")
+    const buffered = explainPlayback(session({ state: "playing", bits_per_second: 0, size_bytes: 1_000_000_000, duration_seconds: 3600 }))
+    expect(buffered.advice.text).toContain("har ikke sendt data for nylig")
+    expect(buffered.advice.tone).toBe("info")
+    const seeked = explainPlayback(session({ size_bytes: 1_000_000_000, position_bytes: 500_000_000, bytes_sent: 50_000_000, bits_per_second: 20_000_000, duration_seconds: 3600 }))
+    expect(seeked.metrics).toContain("Afspilleren er nået cirka 50 % ind i filen.")
+    expect(seeked.metrics.join(" ")).not.toContain("læst")
+    const slowStart = explainPlayback(session({ ttfb_ms: 12_000, bits_per_second: 20_000_000, size_bytes: 1_000_000_000, duration_seconds: 3600, position_bytes: 100_000_000 }))
+    expect(slowStart.advice.tone).toBe("warn")
+    expect(slowStart.advice.text).toContain("langsom opstart")
+  })
+})

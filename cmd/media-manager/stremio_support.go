@@ -171,6 +171,18 @@ func newPGMeasurementInsightsBackend(store *postgres.Store) stremio.MeasurementI
 	return pgMeasurementInsightsBackend{store: store}
 }
 
+func (b pgMeasurementInsightsBackend) ReleaseGroupReliability(ctx context.Context) ([]stremio.ReleaseGroupReliability, error) {
+	groups, err := b.store.ReleaseGroupReliability(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]stremio.ReleaseGroupReliability, 0, len(groups))
+	for _, group := range groups {
+		out = append(out, stremio.ReleaseGroupReliability{Name: group.Name, Measured: group.Measured, Unreadable: group.Unreadable, Rank: group.Rank})
+	}
+	return out, nil
+}
+
 func (b pgMeasurementInsightsBackend) MeasurementInsights(ctx context.Context) (stremio.MeasurementInsights, error) {
 	insights, err := b.store.MeasurementInsights(ctx)
 	if err != nil {
@@ -179,6 +191,9 @@ func (b pgMeasurementInsightsBackend) MeasurementInsights(ctx context.Context) (
 	out := stremio.MeasurementInsights{}
 	for _, group := range insights.Groups {
 		out.Groups = append(out.Groups, stremio.ReleaseGroupInsight{Name: group.Name, Measured: group.Measured, DanishAudio: group.DanishAudio})
+	}
+	for _, group := range insights.ReliabilityGroups {
+		out.Reliability = append(out.Reliability, stremio.ReleaseGroupReliability{Name: group.Name, Measured: group.Measured, Unreadable: group.Unreadable, Rank: group.Rank})
 	}
 	return out, nil
 }

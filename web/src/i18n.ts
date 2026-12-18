@@ -366,6 +366,22 @@ export function playbackFailureLabel(code: string | undefined): string {
   return playbackFailureLabels[code] ?? humanize(code)
 }
 
+const playbackFailureExplanations: Record<string, string> = {
+  terminated_by_admin: "Afspilningen blev stoppet fra Afspilning. Personen kan starte igen om to minutter.",
+  concurrent_stream_limit: "Grænsen for samtidige afspilninger blev nået. Luk en anden afspilning, eller hæv grænsen under personens indstillinger.",
+}
+
+/** Plain Danish explanation of why a live or stopped playback failed. */
+export function playbackFailureExplanation(code: string): string {
+  return playbackFailureExplanations[code] ?? "Serveren meldte en fejl under afspilningen. Prøv et andet valg på listen; kilden kan være i stykker."
+}
+
+export function reliabilityRankLabel(rank: number): string {
+  if (rank > 0) return "Foretrækkes"
+  if (rank < 0) return "Nedprioriteres"
+  return "Neutral"
+}
+
 const nameHintLabels: Record<string, string> = {
   NORDiC: "NORDiC",
   DANiSH: "DANiSH",

@@ -2689,6 +2689,12 @@
               "$ref": "#/components/schemas/Postgres_IndexerInsight"
             },
             "type": "array"
+          },
+          "reliability_groups": {
+            "items": {
+              "$ref": "#/components/schemas/Postgres_ReleaseGroupReliability"
+            },
+            "type": "array"
           }
         },
         "type": "object"
@@ -3112,6 +3118,23 @@
           },
           "name": {
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Postgres_ReleaseGroupReliability": {
+        "properties": {
+          "measured": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "rank": {
+            "type": "integer"
+          },
+          "unreadable": {
+            "type": "integer"
           }
         },
         "type": "object"

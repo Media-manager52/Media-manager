@@ -458,6 +458,7 @@ func (a *addon) premeasurePass(ctx context.Context, until time.Time) {
 	u := a.usenet
 	u.exploreLeft.Store(premeasureExplorePerRun)
 	u.exploreGroups = a.loadExploreGroups(ctx)
+	u.exploreReliability = a.loadReliabilityRanks(ctx)
 	films := a.premeasureFilms()
 	report := premeasureReport{Started: a.scheduleNow().UTC(), Running: true, Catalog: a.cfg.PremeasureCatalog, Rows: a.premeasureRows(),
 		Depth: a.cfg.PremeasureDepth, Total: len(films), PreparationsByIndexer: map[string]int{}}

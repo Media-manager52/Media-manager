@@ -106,6 +106,13 @@ func TestMeasurementInsightsCountsIndexersHintsAndGroups(t *testing.T) {
 	if !slices.Equal(insights.Groups, wantGroups) {
 		t.Fatalf("groups = %+v, want %+v", insights.Groups, wantGroups)
 	}
+	lightweight, err := store.ReleaseGroupReliability(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(lightweight, insights.ReliabilityGroups) {
+		t.Fatalf("lightweight reliability = %+v, want %+v", lightweight, insights.ReliabilityGroups)
+	}
 }
 
 // TestMeasurementInsightsKeepsIndexersWithTheSameNameApart proves statistics
@@ -199,6 +206,13 @@ func TestMeasurementInsightsIgnoresNonProgrammeDanishTracks(t *testing.T) {
 	}
 	if !slices.Equal(insights.Groups, wantGroups) {
 		t.Fatalf("groups = %+v, want %+v", insights.Groups, wantGroups)
+	}
+	lightweight, err := store.ReleaseGroupReliability(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(lightweight, insights.ReliabilityGroups) {
+		t.Fatalf("lightweight reliability = %+v, want %+v", lightweight, insights.ReliabilityGroups)
 	}
 }
 

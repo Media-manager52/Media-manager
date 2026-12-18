@@ -12,6 +12,7 @@ import { formatBytes, formatDateTime, formatRelative } from "@/format"
 import { errorMessage } from "@/i18n"
 import {
   episodeLabel,
+  explainPlayback,
   formatBitrate,
   formatPlayTime,
   isSharedLinkSession,
@@ -226,6 +227,23 @@ function LiveSessionCard({ session, onStop }: { session: APIPlaybackSession; onS
           </div>
         </div>
       ) : null}
+      {!message ? (() => {
+        const explanation = explainPlayback(session)
+        const toneClass = explanation.advice.tone === "good" ? "border-good/25 bg-good-soft/60" : explanation.advice.tone === "warn" ? "border-warn/30 bg-warn-soft/60" : "border-line bg-surface-2/70"
+        return (
+          <section aria-label="Sådan går afspilningen" className="relative mt-3 rounded-xl border border-line/80 bg-surface-2/50 px-3 py-2.5 text-xs">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-text-3">Sådan går afspilningen</div>
+            <p className="mt-1 break-words text-[13px] font-medium leading-snug text-text">{explanation.headline}</p>
+            {explanation.release ? <p className="mt-0.5 break-all font-mono text-[11px] text-text-3">{explanation.release}</p> : null}
+            {explanation.metrics.length > 0 ? (
+              <ul className="mt-1.5 space-y-0.5 text-text-2">
+                {explanation.metrics.map((line) => <li key={line} className="flex gap-1.5"><span aria-hidden>·</span><span>{line}</span></li>)}
+              </ul>
+            ) : null}
+            <p className={cx("mt-2 rounded-lg border px-2.5 py-1.5 leading-relaxed", toneClass, explanation.advice.tone === "good" ? "text-good" : explanation.advice.tone === "warn" ? "text-warn" : "text-text-2")}>{explanation.advice.text}</p>
+          </section>
+        )
+      })() : null}
       <div className="relative mt-3 flex justify-end">
         <Button className="h-8 text-xs text-bad" variant="secondary" onClick={onStop}>Afslut stream</Button>
       </div>
