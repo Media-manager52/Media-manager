@@ -4,6 +4,17 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+## [0.1.0-beta.87] - 2026-12-18
+
+Beta.87 adds plain-Danish live playback explanations and a conservative learning release engine that applies measured upload reliability across titles. See the [release record](docs/releases/v0.1.0-beta.87.md) for verification details and rollback guidance.
+
+**Upgrade:** this release keeps the database schema at 91. Take a verified backup before upgrading.
+
+### Added
+
+- **Live-forklaring:** Active playback cards explain who is watching what, quality, source, indexer, first-byte wait, latest measured transfer speed and file progress. Failure codes and stopped sessions are explained in history, while pauses are described as observed inactivity with possible causes.
+- **Lærende udgavemotor:** Release groups with at least 10 independent measured attempts across at least two titles are preferred when at most 10 % of uploads were unreadable and demoted at 30 % or more. The ranking is applied in stream lists, evening exploration and manual pre-measure retries; identical uploads count once with unreadable taking precedence, format suffixes are ignored, and the result is shown under Klargøring → Indexer-indsigt.
+
 ## [0.1.0-beta.86] - 2026-12-17
 
 Beta.86 completes the old Plex queue cleanup by also retiring old search and retrieval events that were scheduled for later once they are older than the selected age. See the [release record](docs/releases/v0.1.0-beta.86.md).
@@ -1317,6 +1328,7 @@ The first public beta: `main` at `0041902`, database schema 51. Everything Media
 - A subtitle-failed season output remained unpublished, undeleted, and visible for owner review as required.
 - The supported Docker stack, schema 30, production UI build, Go race suite, browser suite, and GitLab pipeline have passing evidence.
 
+[0.1.0-beta.87]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.87
 [0.1.0-beta.86]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.86
 [0.1.0-beta.85]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.85
 [0.1.0-beta.84]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.84
