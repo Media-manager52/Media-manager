@@ -4,6 +4,18 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+## [0.1.0-beta.89] - 2026-12-18
+
+Beta.89 restructures the Go backend and database layer into small, focused parts and adds a searchable Go file guide, without changing the interface or behaviour. See the [release record](docs/releases/v0.1.0-beta.89.md) for verification details and rollback guidance.
+
+**Upgrade:** this release keeps the database schema at 91. Take a verified backup before upgrading.
+
+### Changed
+
+- Go services, adapters, API handlers and the PostgreSQL layer are split into smaller files and packages with one responsibility, enforced by the architecture test and a 500-line ceiling per production file.
+- Playback rules live in their own package with a focused browser check and quick area test.
+- Added a Danish searchable Go file guide covering every file, its responsibility and related tests, with an automatic completeness check and an HTML snapshot.
+
 ## [0.1.0-beta.88] - 2026-12-18
 
 Beta.88 makes live playback respond quickly when a player cancels or closes its transfer, while keeping the existing buffering, history and QoS timing rules. See the [release record](docs/releases/v0.1.0-beta.88.md) for verification details and rollback guidance.
@@ -1340,6 +1352,7 @@ The first public beta: `main` at `0041902`, database schema 51. Everything Media
 - A subtitle-failed season output remained unpublished, undeleted, and visible for owner review as required.
 - The supported Docker stack, schema 30, production UI build, Go race suite, browser suite, and GitLab pipeline have passing evidence.
 
+[0.1.0-beta.89]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.89
 [0.1.0-beta.88]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.88
 [0.1.0-beta.87]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.87
 [0.1.0-beta.86]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.86
