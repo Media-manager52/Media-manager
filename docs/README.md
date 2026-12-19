@@ -71,6 +71,7 @@ The [changelog](../CHANGELOG.md) summarizes changes; the
 
 | Release record | Changes |
 | --- | --- |
+| [releases/v0.1.0-beta.90.md](releases/v0.1.0-beta.90.md) | Ninetieth public beta (2026-12-19) adds the built-in Silo API v2, learned stream selection with a shared night grab budget and automatic hiding of repeatedly failing releases. |
 | [releases/v0.1.0-beta.89.md](releases/v0.1.0-beta.89.md) | Eighty-ninth public beta (2026-12-18) splits the Go backend and database layer into focused files and adds a searchable Go file guide. |
 | [releases/v0.1.0-beta.88.md](releases/v0.1.0-beta.88.md) | Eighty-eighth public beta (2026-12-18) makes live playback respond quickly when a player cancels or closes its transfer. |
 | [releases/v0.1.0-beta.87.md](releases/v0.1.0-beta.87.md) | Eighty-seventh public beta (2026-12-18) adds live playback explanations and a learning release engine from measured upload reliability. |

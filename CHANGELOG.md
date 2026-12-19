@@ -4,6 +4,12 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+## [0.1.0-beta.90] - 2026-12-19
+
+Beta.90 adds a built-in Silo-compatible API v2 alongside the Stremio/Nuvio addon and makes stream measurement and selection learn from measured tracks. See the [release record](docs/releases/v0.1.0-beta.90.md) for verification details and rollback guidance.
+
+**Upgrade:** this release keeps the database schema at 91. Take a verified backup before upgrading.
+
 ### Added
 
 - **Silo-kompatibel API v2:** The addon listener also serves the Silo iPhone/iPad API under `/api/v2/` with sign-in through existing Media Manager viewers, library and search browsing, playback plans, direct Range streaming, progress, favorites, watchlist and watched state, and on-demand Usenet preparation with fallback to a library file.
@@ -1363,6 +1369,7 @@ The first public beta: `main` at `0041902`, database schema 51. Everything Media
 - A subtitle-failed season output remained unpublished, undeleted, and visible for owner review as required.
 - The supported Docker stack, schema 30, production UI build, Go race suite, browser suite, and GitLab pipeline have passing evidence.
 
+[0.1.0-beta.90]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.90
 [0.1.0-beta.89]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.89
 [0.1.0-beta.88]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.88
 [0.1.0-beta.87]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.87
