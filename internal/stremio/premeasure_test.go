@@ -196,6 +196,7 @@ func TestPremeasureTriesTheNextPromisingUploadUntilDanish(t *testing.T) {
 		t.Fatal("a file that left AltMount still counts as ready")
 	}
 	// The next night prepares the measured Danish upload again.
+	gone.clock = newFakePremeasureClock(time.Now().In(copenhagen).AddDate(0, 0, 1))
 	gone.cfg.PremeasureRows, gone.cfg.PremeasureDepth = a.cfg.PremeasureRows, a.cfg.PremeasureDepth
 	if result := gone.premeasureOne(context.Background(), films[0]); result.Outcome != premeasureCovered ||
 		len(result.Attempts) != 1 || result.Attempts[0].Result != attemptPreparedAgain {

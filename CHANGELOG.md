@@ -4,6 +4,12 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Changed
+
+- Stream selection learns separately from measured programme audio, readability and Dolby Vision compatibility. Only measured programme tracks confirm Danish speech. The addon identifies language information inherited from another episode.
+- With measuring on open enabled, one background choice serves each uncovered list. The children's night job shares its budget across retries, rotates between titles and can explore after a misleading hint. Viewer reservations and Playback Shield remain in force.
+- **Klargøring** shows actual NZB requests, reuse, unresolved costs, forecast accuracy, reasons for individual choices and coverage over recent runs. The new observations use existing measurement JSON and bounded profile state. The database schema is unchanged.
+
 ## [0.1.0-beta.89] - 2026-12-18
 
 Beta.89 restructures the Go backend and database layer into small, focused parts and adds a searchable Go file guide, without changing the interface or behaviour. See the [release record](docs/releases/v0.1.0-beta.89.md) for verification details and rollback guidance.

@@ -14,3 +14,4 @@ Pakken deler forbindelsespulje med [det fælles lager](postgres.md). Den må kun
 | --- | --- | --- |
 | [store.go](../../../internal/postgres/measurementstore/store.go) | Definerer lageret til streammålinger | `Measurements` |
 | [stream_measurements.go](../../../internal/postgres/measurementstore/stream_measurements.go) | Gemmer og henter målte streamegenskaber | `SaveStreamMeasurement` |
+| [training.go](../../../internal/postgres/measurementstore/training.go) | Henter de seneste målinger én gang pr. NZB | `RecentStreamSamples` |

@@ -38,12 +38,15 @@ const (
 
 // MeasuredMedia is the stored description of one prepared upload.
 type MeasuredMedia struct {
-	Version         int     `json:"version"`
-	File            string  `json:"file"`
-	DurationSeconds float64 `json:"duration_seconds,omitempty"`
-	Width           int     `json:"width,omitempty"`
-	Height          int     `json:"height,omitempty"`
-	VideoCodec      string  `json:"video_codec,omitempty"`
+	// Only information known before preparing this upload is used to
+	// learn from subsequent track measurements.
+	Selection       *StreamSelection `json:"selection,omitempty"`
+	Version         int              `json:"version"`
+	File            string           `json:"file"`
+	DurationSeconds float64          `json:"duration_seconds,omitempty"`
+	Width           int              `json:"width,omitempty"`
+	Height          int              `json:"height,omitempty"`
+	VideoCodec      string           `json:"video_codec,omitempty"`
 	// DynamicRange is "pq" (HDR10 family) or "hlg"; Dolby Vision is not
 	// visible in the fields read, so the release name still decides that.
 	DynamicRange string `json:"dynamic_range,omitempty"`
@@ -91,7 +94,7 @@ type streamMeasureState struct {
 
 // measureAfterPrepare starts a background measurement of a prepared upload.
 // It never delays or fails the preparation itself.
-func (p *StreamPreparer) measureAfterPrepare(key postgres.StreamMeasurementKey, title string, nzb []byte, prepared PreparedStream) {
+func (p *StreamPreparer) measureAfterPrepare(key postgres.StreamMeasurementKey, choice browseChoice, nzb []byte, prepared PreparedStream) {
 	if p.MediaProbe == nil || p.Browse == nil || p.Browse.Search == nil || p.Browse.Search.Store == nil {
 		return
 	}
@@ -116,11 +119,11 @@ func (p *StreamPreparer) measureAfterPrepare(key postgres.StreamMeasurementKey, 
 		}()
 		ctx, cancel := context.WithTimeout(context.Background(), measureTimeout)
 		defer cancel()
-		_ = p.measureUpload(ctx, key, title, hash, prepared.Path)
+		_ = p.measureUpload(ctx, key, choice, hash, prepared.Path)
 	}()
 }
 
-func (p *StreamPreparer) measureUpload(ctx context.Context, key postgres.StreamMeasurementKey, title string, hash [32]byte, preparedPath string) error {
+func (p *StreamPreparer) measureUpload(ctx context.Context, key postgres.StreamMeasurementKey, choice browseChoice, hash [32]byte, preparedPath string) error {
 	store := p.Browse.Search.Store
 	existing, err := store.StreamMeasurements(ctx, []postgres.StreamMeasurementKey{key})
 	if err != nil {
@@ -128,7 +131,9 @@ func (p *StreamPreparer) measureUpload(ctx context.Context, key postgres.StreamM
 	}
 	if previous, found := existing[key]; found && previous.NZBSHA256 == hash {
 		age := time.Since(previous.MeasuredAt)
-		if previous.Outcome == "measured" && age < remeasureAfter || previous.Outcome == "unreadable" && age < unreadableRetryAfter {
+		var old MeasuredMedia
+		sameFile := json.Unmarshal(previous.Media, &old) == nil && old.Version == MeasuredMediaVersion && old.File == preparedPath
+		if previous.Outcome == "measured" && sameFile && age < remeasureAfter || previous.Outcome == "unreadable" && age < unreadableRetryAfter {
 			return nil
 		}
 	}
@@ -152,7 +157,7 @@ func (p *StreamPreparer) measureUpload(ctx context.Context, key postgres.StreamM
 	if clean, err := library.ValidateRelative(relative); root == "" || err != nil || clean != relative {
 		return errors.New("prepared file is not on a known mount")
 	}
-	measurement := postgres.StreamMeasurement{IntegrationID: key.IntegrationID, NativeGUID: key.NativeGUID, Part: key.Part, Title: title, NZBSHA256: hash, MeasuredAt: time.Now().UTC()}
+	measurement := postgres.StreamMeasurement{IntegrationID: key.IntegrationID, NativeGUID: key.NativeGUID, Part: key.Part, Title: choice.observation.Title, NZBSHA256: hash, MeasuredAt: time.Now().UTC()}
 	evidence, err := p.inspectPrepared(ctx, root, relative)
 	if err != nil && !definitiveMediaError(err) {
 		// A slow or briefly missing mount file says nothing about the
@@ -184,6 +189,7 @@ func (p *StreamPreparer) measureUpload(ctx context.Context, key postgres.StreamM
 		}
 		measurement.FileSize = siblings.videoSize
 	}
+	media.Selection = &StreamSelection{ID: choice.input.identityKey(), Year: int(choice.input.Year), Season: int(choice.input.Season), Audio: observedAudio(choice.observation.Facts)}
 	raw, err := json.Marshal(media)
 	if err != nil {
 		return err

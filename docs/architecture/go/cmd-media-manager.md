@@ -28,6 +28,7 @@ Relevante områdetest omfatter `scripts/dev/check-area.sh stremio`.
 | [settings.go](../../../cmd/media-manager/settings.go) | Indlæser hemmeligheder og sikrer backupnøgle | `connectionSecretResolver` |
 | [stream_relay.go](../../../cmd/media-manager/stream_relay.go) | Starter den separate streamingproxy | `runStreamRelay` |
 | [stremio.go](../../../cmd/media-manager/stremio.go) | Kobler interne HTTP-kald og Stremio til serveren | `RoundTrip` |
+| [stremio_learning.go](../../../cmd/media-manager/stremio_learning.go) | Omsætter tidligere målinger til eksempler for streamvalg | `StreamSamples` |
 | [stremio_library.go](../../../cmd/media-manager/stremio_library.go) | Omsætter katalogposter til Stremios bibliotek | `LoadLibrary` |
 | [stremio_sharing.go](../../../cmd/media-manager/stremio_sharing.go) | Gemmer og henter advarsler om kontodeling | `LoadSharingAlerts` |
 | [stremio_streaming.go](../../../cmd/media-manager/stremio_streaming.go) | Oversætter mellem afspilningssessioner og databasens poster | `LoadHistory` |

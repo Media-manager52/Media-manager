@@ -16,7 +16,7 @@ import (
 // open. A failed or empty answer is cached too, so a release costs at most
 // one NFO request per cache period.
 func (s *BrowseService) backgroundNFO(client *newznab.Client, providerID string, observation releases.Observation) releases.Observation {
-	if hasProviderSubtitles(observation) {
+	if hasProviderSubtitles(observation) && hasProviderAudio(observation) {
 		return observation
 	}
 	key := providerID + "|" + observation.NativeGUID
@@ -25,15 +25,16 @@ func (s *BrowseService) backgroundNFO(client *newznab.Client, providerID string,
 	defer s.mu.Unlock()
 	if cached, ok := s.detailCache[key]; ok && now.Before(cached.until) {
 		// Callers infer title facts in place; never hand out the cached copy.
-		return cloneObservation(cached.observation)
+		observation.Facts = withDetailLanguages(observation.Facts, cached, now)
+		return cloneObservation(observation)
 	}
 	if s.nfoFlights == nil {
-		s.nfoFlights = map[string]bool{}
+		s.nfoFlights = map[string]chan struct{}{}
 	}
-	if s.nfoFlights[key] || len(s.nfoFlights) >= maxBackgroundNFO {
+	if s.nfoFlights[key] != nil || len(s.nfoFlights) >= maxBackgroundNFO {
 		return observation
 	}
-	s.nfoFlights[key] = true
+	s.nfoFlights[key] = make(chan struct{})
 	work := cloneObservation(observation)
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), backgroundNFOTimeout)
@@ -47,6 +48,7 @@ func (s *BrowseService) backgroundNFO(client *newznab.Client, providerID string,
 		var retry interface{ RetryAt() time.Time }
 		s.mu.Lock()
 		defer s.mu.Unlock()
+		close(s.nfoFlights[key])
 		delete(s.nfoFlights, key)
 		switch {
 		case err == nil:
@@ -100,19 +102,40 @@ func (s *BrowseService) hasFreshDetail(providerID, nativeGUID string, now time.T
 // remains bounded to one release per provider, but no longer stops at the
 // first matching result just because it already has subtitles or is cached.
 func (s *BrowseService) selectEnrichmentIndex(observations []releases.Observation, media catalog.MediaItem, in BrowseInput, providerID string, now time.Time) (int, bool) {
+	return s.selectDetail(observations, media, in, providerID, now, nil)
+}
+func (s *BrowseService) selectDetail(observations []releases.Observation, media catalog.MediaItem, in BrowseInput, providerID string, now time.Time, audioClient *newznab.Client) (int, bool) {
 	bestIndex, bestRank := -1, 0
 	for index, observation := range observations {
 		if releases.FullDiscRelease(observation.Title) {
 			continue
 		}
 		inferred := releases.InferTitleFacts(cloneObservation(observation), now)
-		if !browseMatches(inferred, media, in) || hasProviderSubtitles(inferred) {
+		if !browseMatches(inferred, media, in) {
+			continue
+		}
+		if audioClient != nil {
+			if hasProviderAudio(inferred) || !audioClient.AdvertisesNFO(observation) {
+				continue
+			}
+		} else if hasProviderSubtitles(inferred) {
 			continue
 		}
 		if s.hasFreshDetail(providerID, observation.NativeGUID, now) {
 			continue
 		}
 		rank := browseRank(inferred.Facts)
+		if audioClient != nil {
+			rank = 0
+			for _, f := range inferred.Facts {
+				if f.Name == "audio_language_hints" {
+					rank += 4
+				}
+				if f.Name == "resolution" && slices.Contains(f.Values, "1080p") {
+					rank += 2
+				}
+			}
+		}
 		if bestIndex < 0 || rank > bestRank {
 			bestIndex, bestRank = index, rank
 		}
@@ -124,7 +147,7 @@ func (s *BrowseService) selectEnrichmentIndex(observations []releases.Observatio
 // The same release is otherwise inspected again for every episode that hits
 // the provider's search result.
 func (s *BrowseService) enrichObservation(ctx context.Context, client *newznab.Client, providerID string, observation releases.Observation) releases.Observation {
-	if hasProviderSubtitles(observation) {
+	if hasProviderSubtitles(observation) && hasProviderAudio(observation) {
 		return observation
 	}
 	key := providerID + "|" + observation.NativeGUID
@@ -133,7 +156,8 @@ func (s *BrowseService) enrichObservation(ctx context.Context, client *newznab.C
 	cached, ok := s.detailCache[key]
 	s.mu.Unlock()
 	if ok && now.Before(cached.until) {
-		return cloneObservation(cached.observation)
+		observation.Facts = withDetailLanguages(observation.Facts, cached, now)
+		return cloneObservation(observation)
 	}
 	enriched, err := client.InspectMedia(ctx, observation)
 	if waitBrowsePacing(ctx, err) {

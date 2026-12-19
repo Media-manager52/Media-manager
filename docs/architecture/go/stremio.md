@@ -76,8 +76,9 @@ Relevante områdetest omfatter `scripts/dev/check-area.sh stremio`.
 | [logging.go](../../../internal/stremio/logging.go) | Logger hændelser fra tilføjelsen | `redactLogMessage` |
 | [main.go](../../../internal/stremio/main.go) | Indlæser tilføjelsens grundkonfiguration | `loadConfig` |
 | [measure.go](../../../internal/stremio/measure.go) | Måler udgivelsens afspilningsegenskaber | `mayHaveDanishSpeech` |
-| [measure_candidates.go](../../../internal/stremio/measure_candidates.go) | Udvælger kandidater til måling | `skipMeasuring` |
+| [measure_candidates.go](../../../internal/stremio/measure_candidates.go) | Vælger ét mål ved listeåbning når profilen mangler en klar udgave | `skipMeasuring` |
 | [measure_copy.go](../../../internal/stremio/measure_copy.go) | Vælger kopi inden for en gruppe og genbruger målinger | `pickGroupCopy` |
+| [measurement_cost.go](../../../internal/stremio/measurement_cost.go) | Følger et baggrundsforsøgs forbrug hos indexeren | `meteredPreparation` |
 | [measurement_insights.go](../../../internal/stremio/measurement_insights.go) | Sammenfatter erfaringer fra målinger | `MeasurementInsights` |
 | [mediamanager.go](../../../internal/stremio/mediamanager.go) | Omsætter bibliotekets medier til interne typer | `Error` |
 | [mediamanager_client.go](../../../internal/stremio/mediamanager_client.go) | Kalder Media Managers API | `newMediaManager` |
@@ -129,9 +130,11 @@ Relevante områdetest omfatter `scripts/dev/check-area.sh stremio`.
 | [portal_week.go](../../../internal/stremio/portal_week.go) | Viser ugens indhold i portalen | `portalWeekSummary` |
 | [premeasure.go](../../../internal/stremio/premeasure.go) | Definerer forhåndsmåling af streams | `init` |
 | [premeasure_attempts.go](../../../internal/stremio/premeasure_attempts.go) | Tæller måleforsøg | `premeasurePass` |
+| [premeasure_budget.go](../../../internal/stremio/premeasure_budget.go) | Reserverer nattens grabs og udforskning på tværs af genstarter | `reserveNight` |
 | [premeasure_checked.go](../../../internal/stremio/premeasure_checked.go) | Genbruger tidligere kontroller | `premeasureShortcut` |
 | [premeasure_coverage.go](../../../internal/stremio/premeasure_coverage.go) | Opgør hvilke titler der er målt | `coveredPack` |
-| [premeasure_explore.go](../../../internal/stremio/premeasure_explore.go) | Finder nye mål for måling | `exploreRank` |
+| [premeasure_demand.go](../../../internal/stremio/premeasure_demand.go) | Prioriterer nyligt efterspurgte titler og samordner samtidige målinger | `prioritizeDemand` |
+| [premeasure_explore.go](../../../internal/stremio/premeasure_explore.go) | Vælger én udgave uden danske spor i metadata ud fra tidligere målinger | `exploreRank` |
 | [premeasure_files.go](../../../internal/stremio/premeasure_files.go) | Håndterer filer til forhåndsmåling | `saveCovered` |
 | [premeasure_first_seen.go](../../../internal/stremio/premeasure_first_seen.go) | Registrerer første visning af lister og dansk tilgængelighed | `noteList` |
 | [premeasure_library.go](../../../internal/stremio/premeasure_library.go) | Udvælger bibliotekstitler til måling | `libraryHasDanishSpeech` |
@@ -141,15 +144,16 @@ Relevante områdetest omfatter `scripts/dev/check-area.sh stremio`.
 | [premeasure_pass.go](../../../internal/stremio/premeasure_pass.go) | Gennemløber en målerunde | `premeasurePriorityPhase` |
 | [premeasure_personal.go](../../../internal/stremio/premeasure_personal.go) | Finder næste episode ud fra igangværende afspilninger | `premeasureContinueWatching` |
 | [premeasure_prepare.go](../../../internal/stremio/premeasure_prepare.go) | Klargør kandidat før måling | `premeasurePrepare` |
-| [premeasure_rank.go](../../../internal/stremio/premeasure_rank.go) | Rangerer mål til forhåndsmåling | `premeasureTier` |
+| [premeasure_queue.go](../../../internal/stremio/premeasure_queue.go) | Giver titler i samme fase et første forsøg før genforsøg | `premeasureRun` |
+| [premeasure_rank.go](../../../internal/stremio/premeasure_rank.go) | Rangerer tegn på dansk tale før klargøring | `premeasureTier` |
 | [premeasure_ready.go](../../../internal/stremio/premeasure_ready.go) | Genkender allerede klargjorte valg | `premeasureSearch` |
 | [premeasure_report.go](../../../internal/stremio/premeasure_report.go) | Rapporterer målekørslens udfald | `coveredOutcome` |
 | [premeasure_reserve.go](../../../internal/stremio/premeasure_reserve.go) | Reserverer kapacitet til måling | `reserved` |
 | [premeasure_retry.go](../../../internal/stremio/premeasure_retry.go) | Vælger hvornår en måling skal gentages | `RetryPremeasure` |
 | [premeasure_rows.go](../../../internal/stremio/premeasure_rows.go) | Udvælger katalogrækker til måling | `premeasureRows` |
-| [premeasure_run.go](../../../internal/stremio/premeasure_run.go) | Styrer en hel målekørsel | `premeasureRun` |
+| [premeasure_run.go](../../../internal/stremio/premeasure_run.go) | Udfører en målerunde med pauser og begrænset samtidighed | `premeasureRound` |
 | [premeasure_schedule.go](../../../internal/stremio/premeasure_schedule.go) | Planlægger kommende målekørsler | `NextPremeasureSchedule` |
-| [premeasure_selection.go](../../../internal/stremio/premeasure_selection.go) | Vælger hvilke kandidater der måles | `isPackEntry` |
+| [premeasure_selection.go](../../../internal/stremio/premeasure_selection.go) | Vælger udgave og tilgængelig kopi ud fra skøn, cache og reserver | `isPackEntry` |
 | [premeasure_settings.go](../../../internal/stremio/premeasure_settings.go) | Fortolker indstillinger til forhåndsmåling | `loadPremeasureSettings` |
 | [premeasure_store.go](../../../internal/stremio/premeasure_store.go) | Gemmer tilstand for forhåndsmåling | `effectiveEpisode` |
 | [premeasure_summary.go](../../../internal/stremio/premeasure_summary.go) | Opsummerer målingernes status | `summarizePremeasureRun` |
@@ -167,7 +171,7 @@ Relevante områdetest omfatter `scripts/dev/check-area.sh stremio`.
 | [quality_facts.go](../../../internal/stremio/quality_facts.go) | Udleder tekniske fakta til kvalitetsvalg | `qualityFromFacts` |
 | [quality_source.go](../../../internal/stremio/quality_source.go) | Rangerer kildetyper | `titleSourceRank` |
 | [raw_search_cache.go](../../../internal/stremio/raw_search_cache.go) | Genbruger rå søgeresultater | `cloneStreamEntries` |
-| [readiness.go](../../../internal/stremio/readiness.go) | Forklarer hvad der er klar til streaming og hvad der mangler | `ExplainReadiness` |
+| [readiness.go](../../../internal/stremio/readiness.go) | Forklarer dækning, valg og forbrug for profilen | `ExplainReadiness` |
 | [ready_candidates.go](../../../internal/stremio/ready_candidates.go) | Finder klargjorte kandidater | `serveReadyCatalog` |
 | [ready_choices.go](../../../internal/stremio/ready_choices.go) | Danner valg fra klargjorte streams | `persistReadyChoice` |
 | [ready_for_you.go](../../../internal/stremio/ready_for_you.go) | Bygger det personlige katalog med klare titler | `readyForYouManifestRows` |
@@ -179,6 +183,9 @@ Relevante områdetest omfatter `scripts/dev/check-area.sh stremio`.
 | [reliability.go](../../../internal/stremio/reliability.go) | Indlæser udgivergruppers pålidelighed | `loadReliabilityRanks` |
 | [request.go](../../../internal/stremio/request.go) | Viser og indsender ønsker om film og sæsoner | `requestPage` |
 | [request_log.go](../../../internal/stremio/request_log.go) | Logger profilkald med svarstatus og overførsel | `WriteHeader` |
+| [selection_comparison.go](../../../internal/stremio/selection_comparison.go) | Sammenligner den tidligere og den nye rangering inden for udforskningens kvote | `compareChoices` |
+| [selection_log.go](../../../internal/stremio/selection_log.go) | Gemmer profilens valg, begrundelser og fravalg | `recordSelection` |
+| [selection_summary.go](../../../internal/stremio/selection_summary.go) | Opsummerer forbrug, træfsikkerhed og dækning | `selectionSummary` |
 | [server_environment.go](../../../internal/stremio/server_environment.go) | Læser miljø, datasti og offentlig URL | `getenv` |
 | [server_options.go](../../../internal/stremio/server_options.go) | Definerer serverens valgmuligheder | `Enabled` |
 | [server_playback.go](../../../internal/stremio/server_playback.go) | Kobler afspilning til serveren | `Playback` |
@@ -193,7 +200,9 @@ Relevante områdetest omfatter `scripts/dev/check-area.sh stremio`.
 | [sources.go](../../../internal/stremio/sources.go) | Viser udbydernes status og seneste rapport | `providerStatus` |
 | [sportsdb.go](../../../internal/stremio/sportsdb.go) | Henter sportsdata fra TheSportsDB | `wait` |
 | [statefile.go](../../../internal/stremio/statefile.go) | Skriver tilstandsfiler i rækkefølge og gentager efter fejl | `schedule` |
-| [stream_cache.go](../../../internal/stremio/stream_cache.go) | Genbruger svar med streamvalg | `startStreamLoad` |
+| [stream_cache.go](../../../internal/stremio/stream_cache.go) | Genbruger streamlister og samordner klargøring ved åbning | `startStreamLoad` |
+| [stream_forecast.go](../../../internal/stremio/stream_forecast.go) | Skønner dansk tale, læsbarhed og billedkompatibilitet for en udgave | `streamFeatures` |
+| [stream_learning.go](../../../internal/stremio/stream_learning.go) | Lærer af tidligere målte spor og tilpasser kvoten for udforskning | `trainStreams` |
 | [support.go](../../../internal/stremio/support.go) | Håndterer seerens fejlmeldinger | `supportLanguageCategory` |
 | [support_heal.go](../../../internal/stremio/support_heal.go) | Forsøger at rette indmeldte problemer og registrerer handlinger | `healSupportReport` |
 | [teen.go](../../../internal/stremio/teen.go) | Filtrerer titler i ungdomsprofiler | `ServeHTTP` |
@@ -282,6 +291,7 @@ Relevante områdetest omfatter `scripts/dev/check-area.sh stremio`.
 | [logging_test.go](../../../internal/stremio/logging_test.go) | Test · Logger hændelser fra tilføjelsen | `TestLogfRedactsTokensAndAPIKeysAndMarksFailures` |
 | [measure_test.go](../../../internal/stremio/measure_test.go) | Test · Måler udgivelsens afspilningsegenskaber | `TestMeasuredTracksDecideDanishSpeech` |
 | [measurement_insights_test.go](../../../internal/stremio/measurement_insights_test.go) | Test · Sammenfatter erfaringer fra målinger | `TestLoadExploreGroupsNeedsTwoMeasurementsAndHalfDanishAudio` |
+| [measurement_policy_test.go](../../../internal/stremio/measurement_policy_test.go) | Test · Afprøver sprogvalg, budget og én klargøring ved listeåbning | `TestExploreAfterOneDisprovedHint` |
 | [meta_danish_test.go](../../../internal/stremio/meta_danish_test.go) | Test · Vælger danske metadata | `TestApplyDanishMetaDanishTitleAndMissingOverviewFallback` |
 | [meta_test.go](../../../internal/stremio/meta_test.go) | Test · Koordinerer opslag og mellemlagring af metadata | `TestSeriesMetaAddsEpisodesOnlyTVDBHas` |
 | [min_side_ratelimit_test.go](../../../internal/stremio/min_side_ratelimit_test.go) | Test · Begrænser forespørgsler til Min side | `TestMinSideLimiterAllowsUpToLimit` |
@@ -337,6 +347,7 @@ Relevante områdetest omfatter `scripts/dev/check-area.sh stremio`.
 | [sports_fixtures_test.go](../../../internal/stremio/sports_fixtures_test.go) | Test af sportsdata | `TestWrestlingParsingFixtures` |
 | [statefile_test.go](../../../internal/stremio/statefile_test.go) | Test · Skriver tilstandsfiler i rækkefølge og gentager efter fejl | `TestOrderedFileWriterNeverLetsOlderSnapshotWin` |
 | [stream_cache_test.go](../../../internal/stremio/stream_cache_test.go) | Test · Genbruger svar med streamvalg | `TestStreamCacheCapacity` |
+| [stream_learning_test.go](../../../internal/stremio/stream_learning_test.go) | Test · Kontrollerer skøn, adskilte sprogkilder og optælling | `TestStreamLearningUsesIndependentLabels` |
 | [stream_limit_test.go](../../../internal/stremio/stream_limit_test.go) | Test af grænse for samtidige streams | `TestStreamLimitRangeAndGuestPassDefault` |
 | [stream_list_contract_test.go](../../../internal/stremio/stream_list_contract_test.go) | Test af streamlistens kontrakt | `TestStreamListsCarryStremioContractFields` |
 | [stremio_fixes_test.go](../../../internal/stremio/stremio_fixes_test.go) | Test af tidligere fejl i tilføjelsen | `TestReadyFirstSavedPackCardFallsBackToSearchList` |

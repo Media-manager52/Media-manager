@@ -3698,6 +3698,7 @@ export interface components {
     schemas: {
         Acquisition_BrowseInput: {
             aired_at?: string;
+            audio_priority?: boolean;
             background?: boolean;
             episode?: number;
             event_id?: string;
@@ -3716,9 +3717,12 @@ export interface components {
             facts?: components["schemas"]["Releases_Fact"][];
             id?: string;
             indexer?: string;
+            nzb_cached?: boolean;
             /** Format: date-time */
             observed_at?: string;
+            recently_unreadable?: boolean;
             title?: string;
+            upload_key?: string;
         };
         Acquisition_BrowseResult: {
             /** Format: date-time */
@@ -5395,11 +5399,30 @@ export interface components {
             providers?: components["schemas"]["Stremio_SearchProvider"][];
             title?: string;
         };
+        Stremio_SelectionSummary: {
+            attempts?: number;
+            compared?: number;
+            correct?: number;
+            covered?: number;
+            explore_limit?: number;
+            explored?: number;
+            found?: number;
+            grabs?: number;
+            history?: components["schemas"]["Stremio_coveragePoint"][];
+            indexers?: components["schemas"]["Stremio_claimAccuracy"][];
+            open_attempts?: number;
+            open_grabs?: number;
+            open_unknown?: number;
+            recent?: components["schemas"]["Stremio_selectionLog"][];
+            samples?: number;
+            unknown_cost?: number;
+        };
         Stremio_StreamingReadiness: {
             last_run?: components["schemas"]["Stremio_PremeasureRunSummary"];
             premeasure?: components["schemas"]["Stremio_PremeasureSummary"];
             profile?: string;
             searches?: components["schemas"]["Stremio_SearchReport"][];
+            selection?: components["schemas"]["Stremio_SelectionSummary"];
             shield?: components["schemas"]["Stremio_PlaybackShieldStatus"];
         };
         Stremio_ViewerLink: {
@@ -5427,9 +5450,60 @@ export interface components {
             viewer?: string;
             viewer_id?: string;
         };
+        Stremio_claimAccuracy: {
+            claims?: number;
+            confirmed?: number;
+            name?: string;
+        };
+        Stremio_coveragePoint: {
+            /** Format: date-time */
+            at?: string;
+            covered?: number;
+            opened?: number;
+            ready?: number;
+            total?: number;
+        };
+        Stremio_premeasureAttempt: {
+            audio?: string[];
+            comparison?: components["schemas"]["Stremio_selectionComparison"];
+            explored?: boolean;
+            forecast?: components["schemas"]["Stremio_streamForecast"];
+            grab?: boolean;
+            indexer?: string;
+            release?: string;
+            result?: string;
+            unknown_cost?: boolean;
+        };
         Stremio_premeasureCount: {
             covered?: number;
             films?: number;
+        };
+        Stremio_selectionComparison: {
+            chance?: number;
+            control?: boolean;
+            previous?: string;
+            proposed?: string;
+        };
+        Stremio_selectionLog: {
+            /** Format: date-time */
+            at?: string;
+            attempts?: components["schemas"]["Stremio_premeasureAttempt"][];
+            covered?: boolean;
+            on_open?: boolean;
+            reason?: string;
+            skipped?: components["schemas"]["Stremio_selectionSkip"][];
+            title?: string;
+        };
+        Stremio_selectionSkip: {
+            reason?: string;
+            release?: string;
+        };
+        Stremio_streamForecast: {
+            audio?: number;
+            compatible?: number;
+            matches?: number;
+            readable?: number;
+            reason?: string;
         };
         SupportTicketView: {
             actions?: components["schemas"]["Postgres_SupportAction"][];

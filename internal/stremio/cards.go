@@ -48,7 +48,7 @@ const (
 )
 
 func measuredDanishAudio(r usenetRelease) bool {
-	return isMeasured(r) && hasDanish(r.values("audio_languages"))
+	return isMeasured(r) && hasDanish(r.values("audio_languages")) && (r.value("program_audio") == "" || r.value("program_audio") == "danish")
 }
 
 func (c streamCard) name() string {
@@ -60,7 +60,7 @@ func (c streamCard) name() string {
 	if c.kids && hasDanishAudio(r) {
 		// Kids' lists put Danish speech first; orderProfileStreams reads it here.
 		badge := danishAudioBadge
-		if !c.inherited && measuredDanishAudio(r) {
+		if !c.inherited && r.value("pack_languages") == "" && measuredDanishAudio(r) {
 			badge = confirmedSpeech
 		}
 		picture = joinNonEmpty(" · ", badge, picture)
@@ -104,6 +104,9 @@ func (c streamCard) text() string {
 	pack := c.pack
 	if pack == "" {
 		pack = friendlyPack(r)
+	}
+	if !c.inherited && r.value("pack_languages") == "inherited" {
+		pack = joinNonEmpty(" · ", pack, "Sprog fra sæsonpakken")
 	}
 	subtitles := friendlySubtitles(r)
 	if hasDanishAudio(r) && subtitles != "Danske undertekster" {

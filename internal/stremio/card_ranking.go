@@ -129,6 +129,9 @@ func entryLessKind(a, b streamEntry, kids, readyFirst, series bool) bool {
 	if pa, pb := fightPart(a.release.Title), fightPart(b.release.Title); pa != pb {
 		return pa < pb
 	}
+	if kids && a.speechRank != b.speechRank {
+		return a.speechRank > b.speechRank
+	}
 	if series {
 		if da, db := danishScore(a.release), danishScore(b.release); da != db {
 			return da > db

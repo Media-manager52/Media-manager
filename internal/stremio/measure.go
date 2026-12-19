@@ -7,8 +7,8 @@ import (
 	"time"
 )
 
-// Measuring when a stream list opens: the top cards whose file has not been
-// read yet are prepared in the background. Preparing registers the upload with
+// A list considers up to five candidates and prepares at most one in the
+// background. Preparing registers the upload with
 // AltMount (one NZB from the indexer, nothing is downloaded); Media Manager
 // then reads the file's tracks and the upload's NFO and remembers them for
 // that exact upload. The next time the list opens, those cards say which
@@ -54,6 +54,7 @@ var (
 type measureState struct {
 	mu      sync.Mutex
 	targets map[target]time.Time
+	busy    map[target]bool
 	budget  prewarmBudget
 }
 
@@ -75,7 +76,7 @@ const (
 
 // measuredLanguageFacts are the facts a measurement states about one exact
 // file; they must not describe a card that plays another file.
-var measuredLanguageFacts = map[string]bool{measuredFactName: true, measuredPathName: true, "audio_languages": true,
+var measuredLanguageFacts = map[string]bool{"pack_languages": true, "program_audio": true, measuredFactName: true, measuredPathName: true, "audio_languages": true,
 	"subtitle_languages": true, "forced_subtitle_languages": true, "extra_audio_languages": true}
 
 // isMeasured reports whether Media Manager read this exact upload's file.

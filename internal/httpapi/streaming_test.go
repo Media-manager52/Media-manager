@@ -139,7 +139,7 @@ func TestStreamingPrepareSubmitsToAltMountAndReturnsOnlyTheMountPath(t *testing.
 	if _, err = store.Pool.Exec(ctx, `UPDATE integration_instances SET enabled=(id=$1) WHERE kind='altmount'`, altMount.ID.String()); err != nil {
 		t.Fatal(err)
 	}
-	var uploads atomic.Int32
+	var uploads, downloads atomic.Int32
 	var altMountKey, category, uploaded string
 	transport := browseTransport(func(r *http.Request) (*http.Response, error) {
 		respond := func(body string) (*http.Response, error) {
@@ -160,6 +160,7 @@ func TestStreamingPrepareSubmitsToAltMountAndReturnsOnlyTheMountPath(t *testing.
 			}
 			return respond(`{"streams":[{"url":"http://altmount:8080/api/files/stream?path=%2Fnuvio%2FExample.2020.1080p.WEB-DL%2FExample.2020.1080p.WEB-DL.mkv&download_key=secret-download-key","name":"Example.2020.1080p.WEB-DL.mkv"}],"_queue_item_id":7}`)
 		case r.URL.Host == "indexer.example" && r.URL.Query().Get("t") == "get":
+			downloads.Add(1)
 			return respond(`<?xml version="1.0"?><nzb xmlns="http://www.newzbin.com/DTD/2003/nzb"><file poster="x" date="0" subject="Example.2020.1080p.WEB-DL.mkv"><groups><group>alt.binaries.test</group></groups><segments><segment bytes="1" number="1">x@y</segment></segments></file></nzb>`)
 		case r.URL.Host == "indexer.example":
 			return respond(`<rss xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/"><channel><item><title>Example.2020.1080p.WEB-DL</title><guid>release-one</guid><newznab:attr name="imdbid" value="0000123"/></item></channel></rss>`)
@@ -202,11 +203,27 @@ func TestStreamingPrepareSubmitsToAltMountAndReturnsOnlyTheMountPath(t *testing.
 	if err = json.Unmarshal(w.Body.Bytes(), &search); err != nil || len(search.Data.Releases) != 1 {
 		t.Fatalf("search result %s", w.Body)
 	}
+	path := "/api/v1/streaming/releases/" + search.Data.Releases[0].ID + "/prepare"
+	prepare := func(mode string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("POST", path, nil)
+		r.Header.Set("Authorization", "Bearer "+player)
+		r.Header.Set("X-MM-Preparation", mode)
+		w := httptest.NewRecorder()
+		server.Handler().ServeHTTP(w, r)
+		return w
+	}
+	browse.NZBCache, err = acquisition.NewNZBCache(t.TempDir(), 1<<20, 1<<20, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := prepare("cached"); got.Code != 503 || got.Header().Get("X-MM-Grab") != "false" || downloads.Load() != 0 || uploads.Load() != 0 {
+		t.Fatal("cache-only mode spent a grab", got)
+	}
 	// The NZB request shares the indexer's pacing with the search just made
 	// (at least 3 s apart), so the first attempt is deferred with 503 and the
 	// client retries, as the addon does.
 	for attempt := 0; ; attempt++ {
-		w = call(server, "/api/v1/streaming/releases/"+search.Data.Releases[0].ID+"/prepare", "")
+		w = prepare("background")
 		if w.Code != 503 || attempt == 2 {
 			break
 		}
@@ -231,6 +248,15 @@ func TestStreamingPrepareSubmitsToAltMountAndReturnsOnlyTheMountPath(t *testing.
 	}
 	if uploads.Load() != 1 || altMountKey != "altmount-api-key" || category != "nuvio" || !strings.Contains(uploaded, "<segment") {
 		t.Fatalf("AltMount upload count=%d key=%q category=%q", uploads.Load(), altMountKey, category)
+	}
+	if w.Header().Get("X-MM-Grab") != "true" || downloads.Load() != 1 {
+		t.Fatal("missing grab receipt")
+	}
+	if got := prepare("cached"); got.Code != 200 || got.Header().Get("X-MM-Grab") != "false" || downloads.Load() != 1 {
+		t.Fatal("cached choice grabbed again", got)
+	}
+	if got := call(server, path, ""); got.Code != 200 || got.Header().Get("X-MM-Grab") != "" || downloads.Load() != 1 {
+		t.Fatal("viewer changed", got)
 	}
 	var grabs, workflows int
 	_ = store.Pool.QueryRow(ctx, "SELECT count(*) FROM workflows").Scan(&workflows)

@@ -92,17 +92,33 @@ func (s *BrowseService) Download(ctx context.Context, token string) ([]byte, str
 	if e := json.Unmarshal(choice.integration.Config, &cfg); e != nil {
 		return nil, "", BrowseInput{}, e
 	}
-	nzb, e := s.NZBCache.Get(ctx, downloadCacheKey(choice), func(work context.Context) (newznab.NZBPackage, error) {
-		// Not cached: a real grab. An indexer whose grabs are used up is
-		// not asked (a listed cached upload may have left the cache since).
-		if blocked, err := s.grabsUsedUp(work, choice.integration.Name); err != nil || blocked {
-			if err == nil {
-				err = ErrGrabsUsedUp
-			}
-			return newznab.NZBPackage{}, err
+	meter := backgroundPreparation(ctx)
+	source := downloadCacheKey(choice)
+	var nzb newznab.NZBPackage
+	var e error
+	if meter != nil && meter.CacheOnly {
+		digest := sha256.Sum256([]byte(source))
+		var ok bool
+		if s.NZBCache != nil {
+			nzb, ok = s.NZBCache.load(fmt.Sprintf("%x", digest))
+			nzb.Body = append([]byte(nil), nzb.Body...)
 		}
-		return s.downloadChoice(work, choice, cfg, guard)
-	})
+		if !ok {
+			return nil, "", BrowseInput{}, ErrBackgroundDeferred
+		}
+	} else {
+		nzb, e = s.NZBCache.Get(ctx, source, func(work context.Context) (newznab.NZBPackage, error) {
+			// Not cached: a real grab. An indexer whose grabs are used up is
+			// not asked (a listed cached upload may have left the cache since).
+			if blocked, err := s.grabsUsedUp(work, choice.integration.Name); err != nil || blocked {
+				if err == nil {
+					err = ErrGrabsUsedUp
+				}
+				return newznab.NZBPackage{}, err
+			}
+			return s.downloadChoice(work, choice, cfg, meter.requestGuard(guard))
+		})
+	}
 	if e != nil {
 		return nil, "", BrowseInput{}, e
 	}

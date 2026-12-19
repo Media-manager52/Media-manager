@@ -98,6 +98,25 @@ hvor mange søgninger og afspilninger den har givet, og en enkel dom:
 *Giver meget*, *Giver lidt*, *Bruger kun forespørgsler* eller *Ingen data
 endnu*.
 
+Under **Udbytte af klargøring** kan du se, hvor mange titler der blev klar
+pr. 100 grabs det seneste døgn. Et grab er en forespørgsel om en NZB hos
+indexeren. Genbrug af en gemt NZB koster ingen nye grabs. Mangler systemet
+svar om forbruget, står der en streg ved udbyttet. Automatiske forsøg ved
+listeåbning vises for sig.
+
+Vælg **Børn og Unge** og åbn **Seneste valg og fravalg** for at sammenholde
+et skøn med den faktiske måling. Procenten er et skøn ud fra lignende
+udgaver. Fluebenet ved *Dansk tale* kræver et målt dansk lydspor i selve
+programmet. Ved *Sprog fra sæsonpakken* er sproget målt i et andet afsnit.
+Under **Dækning over tid** kan du følge, hvor ofte en dansk udgave lå klar,
+allerede da en seer åbnede listen første gang den dag.
+
+Ved listeåbning klargøres højst én udgave automatisk, når måling er slået
+til, og profilen mangler en brugbar udgave. Natjobbet for børn kan bruge
+højst to grabs på samme film eller afsnit pr. dansk kalenderdag. Et manuelt
+genforsøg deler dette budget. En afspilning valgt af seeren har sin egen
+reserve.
+
 **Hvor finder du det:** Menuen **Klargøring**.
 
 **Tip:** Brug Indexer-regnskabet til at se, om en indexer reelt giver dig

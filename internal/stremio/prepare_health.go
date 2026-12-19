@@ -22,13 +22,19 @@ func (u *usenetService) prepareUnlessDead(ctx context.Context, id string) (strin
 	return u.prepareUpstream(ctx, id)
 }
 
+var errBackgroundDeferred = errors.New("Klargøringen er udsat af hensyn til seernes reserve eller en udløbet cachepost")
+
 // A server or transport failure says nothing about the release itself.
 // Keep the original choice's failed attempt, without hiding the release
 // in new search results or submitting a second NZB on an uncertain outcome.
 func preparationHTTPError(response *http.Response) error {
 	switch response.StatusCode {
 	case http.StatusServiceUnavailable:
-		if mmErrorCode(response) == "streaming_retrieval_unavailable" {
+		code := mmErrorCode(response)
+		if code == "streaming_background_deferred" {
+			return errBackgroundDeferred
+		}
+		if code == "streaming_retrieval_unavailable" {
 			return &prepareFailure{message: "Indexeren kunne ikke levere udgivelsen. Vælg en anden kilde.", safe: true}
 		}
 		return &prepareFailure{message: "Media Manager kan ikke klargøre lige nu. Åbn listen igen senere.", skipBlock: true}

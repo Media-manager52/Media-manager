@@ -44,6 +44,7 @@ func TestExplainReadinessCoversEveryState(t *testing.T) {
 	}{
 		{ReadinessReady, "Klar til afspilning med det samme.", "good", false},
 		{ReadinessNotMeasured, "Titlen er ikke målt endnu.", "neutral", false},
+		{ReadinessUnknownSpeech, "Det er endnu uafklaret, om der er dansk tale.", "neutral", false},
 		{ReadinessNoDanishAudio, "Ingen udgave har dansk tale ifølge målingen.", "warn", false},
 		{ReadinessNoDanishSubtitles, "Ingen udgave har danske undertekster ifølge målingen.", "warn", false},
 		{ReadinessIndexerLimit, "Indexerens kvote er opbrugt lige nu.", "warn", false},
@@ -115,10 +116,24 @@ func TestReadinessPayloadIncludesExplanationForReadyAndUnreadyTitles(t *testing.
 		t.Fatalf("payload missing titles = %+v", decoded.Premeasure.MissingTitles)
 	}
 	explanation := decoded.Premeasure.MissingTitles[0].Explanation
-	if explanation.State != string(ReadinessNoDanishAudio) || explanation.Sentence != "Ingen udgave har dansk tale ifølge målingen." || explanation.Severity != "warn" {
+	// No upload was measured. A missing hint cannot establish a negative.
+	if explanation.State != string(ReadinessUnknownSpeech) || explanation.Sentence != "Det er endnu uafklaret, om der er dansk tale." || explanation.Severity != "neutral" {
 		t.Fatalf("payload explanation = %+v", explanation)
 	}
 	if !strings.Contains(string(payload), `"explanation"`) {
 		t.Fatalf("readiness payload has no explanation field: %s", payload)
+	}
+}
+
+func TestReadinessDistinguishesPoolAndLanguage(t *testing.T) {
+	for reason, want := range map[string]ReadinessState{
+		titleBudgetUsed: ReadinessWaitingNightRun,
+		"Ingen af de 3 udgaver tyder på dansk tale. Udforskningens kvote er brugt.":  ReadinessWaitingNightRun,
+		"Alle 2 lovende udgaver prøvet: 1 med uafklaret lydsprog, 1 uden dansk tale": ReadinessUnknownSpeech,
+		"Alle 2 lovende udgaver prøvet: 2 uden dansk tale":                           ReadinessNoDanishAudio,
+	} {
+		if got := missingTitleState(reason); got != want {
+			t.Errorf("%s => %v, want %v", reason, got, want)
+		}
 	}
 }

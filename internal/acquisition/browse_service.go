@@ -13,6 +13,10 @@ import (
 )
 
 type BrowseRelease struct {
+	cachedHash [32]byte
+	UploadKey  string          `json:"upload_key,omitempty"`
+	Cached     bool            `json:"nzb_cached,omitempty"`
+	Unreadable bool            `json:"recently_unreadable,omitempty"`
 	ID         string          `json:"id"`
 	Title      string          `json:"title"`
 	Indexer    string          `json:"indexer"`
@@ -51,7 +55,7 @@ type BrowseService struct {
 	oldBoysCache  map[string]oldBoysBrowseCache
 	seasonCache   map[string]seasonBrowseCache
 	detailCache   map[string]detailBrowseCache
-	nfoFlights    map[string]bool
+	nfoFlights    map[string]chan struct{}
 	answers       map[string]providerAnswer
 	EnrichDetails bool
 	flights       singleflight.Group
@@ -83,7 +87,8 @@ func (s *BrowseService) Browse(ctx context.Context, in BrowseInput) (BrowseResul
 	}
 	in.Title = strings.TrimSpace(in.Title)
 	background := in.Background
-	in.Background = false
+	audioPriority := background && in.AudioPriority
+	in.Background, in.AudioPriority = false, false
 	allowances, err := s.Search.Store.StreamingGrabAllowances(ctx, time.Now().UTC())
 	if err != nil {
 		return BrowseResult{}, err
@@ -92,14 +97,14 @@ func (s *BrowseService) Browse(ctx context.Context, in BrowseInput) (BrowseResul
 	cached, ok := s.cache[in]
 	s.mu.Unlock()
 	if ok && time.Now().Before(cached.until) {
-		return s.withMeasurements(ctx, filterBrowseGrabBudgets(cached.result, allowances, s.grabFree)), nil
+		return s.streamEvidence(ctx, filterBrowseGrabBudgets(cached.result, allowances, s.grabFree), audioPriority), nil
 	}
 	key, _ := json.Marshal(in)
 	result := s.flights.DoChan(string(key), func() (any, error) {
 		// A single disconnected viewer must not cancel a shared bounded search.
 		work, cancel := context.WithTimeout(context.Background(), 35*time.Second)
 		defer cancel()
-		return s.search(work, in, allowances, background)
+		return s.search(work, in, allowances, background, audioPriority)
 	})
 	select {
 	case <-ctx.Done():
@@ -108,6 +113,6 @@ func (s *BrowseService) Browse(ctx context.Context, in BrowseInput) (BrowseResul
 		if r.Err != nil {
 			return BrowseResult{}, r.Err
 		}
-		return s.withMeasurements(ctx, filterBrowseGrabBudgets(r.Val.(BrowseResult), allowances, s.grabFree)), nil
+		return s.streamEvidence(ctx, filterBrowseGrabBudgets(r.Val.(BrowseResult), allowances, s.grabFree), audioPriority), nil
 	}
 }

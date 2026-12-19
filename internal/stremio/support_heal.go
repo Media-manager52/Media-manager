@@ -132,7 +132,9 @@ func (s *Server) checkReportLanguage(ctx context.Context, report SupportReport, 
 		}
 		select {
 		case measureSlots <- struct{}{}:
-			ok := u.measureOne(release.ID)
+			work, cancel := context.WithTimeout(ctx, prewarmTimeout)
+			ok := u.measureOne(work, release.ID) == nil
+			cancel()
 			<-measureSlots
 			if !ok {
 				action.Status = supportActionFailed
@@ -152,7 +154,12 @@ func (s *Server) checkReportLanguage(ctx context.Context, report SupportReport, 
 		}
 		release = measured
 	}
-	if hasDanishAudio(release) {
+	if release.value("program_audio") == "unknown" || len(release.values("audio_languages")) == 0 {
+		action.Status = supportActionSkip
+		action.Detail = "Lydsporenes sprog er uafklaret, så udgaven er ikke skjult."
+		return action, ""
+	}
+	if measuredDanishAudio(release) {
 		action.Status = supportActionNoChange
 		action.Detail = "Målingen viser dansk tale. Udgaven er ikke skjult."
 		return action, ""

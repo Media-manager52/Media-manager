@@ -13,11 +13,14 @@ type releaseFact struct {
 	State  string   `json:"state"`
 }
 type usenetRelease struct {
-	ID      string        `json:"id"`
-	Title   string        `json:"title"`
-	Indexer string        `json:"indexer"`
-	Facts   []releaseFact `json:"facts"`
-	Sources int           `json:"-"`
+	UploadKey  string        `json:"upload_key,omitempty"`
+	Cached     bool          `json:"nzb_cached,omitempty"`
+	Unreadable bool          `json:"recently_unreadable,omitempty"`
+	ID         string        `json:"id"`
+	Title      string        `json:"title"`
+	Indexer    string        `json:"indexer"`
+	Facts      []releaseFact `json:"facts"`
+	Sources    int           `json:"-"`
 }
 type usenetResults struct {
 	Releases  []usenetRelease  `json:"releases"`
@@ -38,22 +41,26 @@ type preparedStream struct {
 	// before the reserved provider may be used for retrieval.
 	FallbackUnconfirmed bool `json:"-"`
 	SkipBlock           bool `json:"skip_block,omitempty"`
+	deferred            bool // the API refused a background request before any grab
 	done                chan struct{}
 }
 type choiceInfo struct {
-	resolution   string // canonical resolution, measured facts before title
-	media        string
-	indexer      string
-	title        string
-	displayTitle string
-	evidence     string
-	size         int64
-	healthKey    string
-	year         int
-	target       target
-	seasonPack   bool
-	danishAudio  bool
-	measured     bool
+	uploadKey          string
+	cached, unreadable bool
+	forecast           streamForecast
+	resolution         string // canonical resolution, measured facts before title
+	media              string
+	indexer            string
+	title              string
+	displayTitle       string
+	evidence           string
+	size               int64
+	healthKey          string
+	year               int
+	target             target
+	seasonPack         bool
+	danishAudio        bool
+	measured           bool
 	// measuredPath is the file the measurement was read from.
 	measuredPath string
 	// needsDolbyVision: measured Dolby Vision without an HDR10 fallback.
@@ -87,6 +94,7 @@ type usenetService struct {
 	a               *addon
 	pre             prewarmState
 	measures        measureState
+	learning        streamLearning
 	premeasured     premeasureStore
 	reserve         premeasureReserve
 	limited         map[string]providerLimit

@@ -187,9 +187,10 @@ measured Danish speech, which can come from the same season in the same upload.
 The requested episode's own measurement wins, followed by episode one and then
 another measured episode in that season. Inherited tracks say “Sprog fra sæsonpakken”.
 
-Ready-first lists skip speculative preparation when a file is already ready.
-When no file is ready, preparation on list opening follows the profile's
-`STREMIO_MEASURE_ON_OPEN` or `STREMIO_KIDS_MEASURE_ON_OPEN` setting. Scheduled
+Ready-first lists skip speculative preparation once the profile has a usable
+choice. The kids profile requires Danish programme audio. List preparation
+follows the profile's `STREMIO_MEASURE_ON_OPEN` or
+`STREMIO_KIDS_MEASURE_ON_OPEN` setting. Scheduled
 catalog jobs and next-episode preparation continue separately. A confirmed
 damaged file is excluded from saved packs for two hours, even after restart.
 Reusing exactly the same path for a repaired file can delay its reappearance.
@@ -544,12 +545,13 @@ read. Stream lists then show its measured spoken and embedded
 subtitle languages; a copy of the same release on another indexer keeps its own
 facts, and a ready card that plays another copy's file shows no measured
 languages. For the NFO to be read, AltMount's `allowed_file_extensions` must
-include `.nfo`. `STREMIO_KIDS_MEASURE_ON_OPEN` (default `true`) prepares up to
-five unmeasured cards of each opened kids list in the background (two at a
-time, 100 a day, 30 minutes per title, never treasure-maps copies or
-whole-series packs, never a fallback release; a season pack is measured from
-one episode); `STREMIO_MEASURE_ON_OPEN=true` does the same
-for the main profile.
+include `.nfo`. When `STREMIO_KIDS_MEASURE_ON_OPEN` (default `true`) or
+`STREMIO_MEASURE_ON_OPEN` is enabled, the addon chooses at most one upload
+for an uncovered list. This includes preparing a previously measured file
+that has left the mount. The addon shortlists five candidates and runs at
+most two list preparations across profiles, with a 30-minute cooldown per
+title and at most 100 per profile per day. A season pack is eligible.
+Whole-series packs and treasure-maps copies stay excluded.
 
 Measuring on open comes too late for the list a child sees first, and Nuvio
 does not fetch an open list again. `STREMIO_KIDS_PREMEASURE_AT=HH:MM`
@@ -567,30 +569,51 @@ catalog's home movie and series rows outside teen libraries), then the rest of
 those rows,
 and with `STREMIO_KIDS_PREMEASURE_SCOPE=catalog` every other film of the kids
 catalog (teen rows last), each title once. The first
-screen is checked in full every run; another film is skipped while its upload is
-still ready, and after a check is looked at again after a week (a day when an
-indexer had reached its limit or did not answer). It works on two films at a time
+screen is rechecked unless covered in the last 12 hours. Other covered titles
+are skipped while their files remain available. A missing title normally
+returns after a week, or after 20 hours for budget limits and temporary errors. It works on two films at a time
 from 22:00 to 07:00 and on one during the day.
 
-A film is covered when a library file has measured Danish speech, or when one
-upload is prepared in AltMount and its own file was measured with Danish speech
-(not Dolby Vision without an HDR10 fallback). Otherwise the most promising
-unmeasured upload is prepared and measured: a Danish original, a Danish voice
-track named by the name or the indexer, or `NORDiC.ENG`; after those a Danish
-name tag (`DANiSH`, `DAN.ENG`); 1080p before 720p and 2160p, a Dolby Vision name
-last. When its file has no Danish speech, the next promising upload is tried
-until the film is covered or none is left. Searches, grabs and preparations go
-through Media Manager as for a viewer, so each indexer's limits and pauses and
-Media Manager's grab allowances apply; treasure-maps copies and whole-series
-packs are never prepared (another indexer's copy of the same release is). It leaves a
-reserve for viewers: no copy is prepared from an indexer with a quarter or less
-of its daily grabs left (another indexer's copy is used, else the film is tried
-again the next day), and it pauses while an indexer has a quarter or less of its
-daily queries left (`GET /api/v1/streaming/budgets`). A covered
-film's card stays ready after a restart while its file is on the mount; a
-measured Danish upload whose file left the mount is prepared again.
+A kids title is covered by measured Danish programme audio from the library
+or a prepared, present upload that also passes the Dolby Vision check. A
+commentary track, an indexer claim, an NFO or a name tag cannot confirm
+speech. Season languages may be inherited within a verified pack. The card
+identifies this separately. Each search can reuse fresh NFO languages by
+exact provider configuration and GUID. A background kids search can request
+one advertised NFO per provider for missing audio even with known subtitles.
+Interactive lists never wait for that request.
 
-The kids state folder's `premeasure/` keeps `report.json` (the current or last
+The addon refreshes a local model about every 15 minutes using at most 5,000
+unique NZB hashes from the last 180 days. New measurements retain the
+pre-probe language claim and catalogue identity alongside the track data.
+The model blends sparse groups with starting estimates for Danish audio,
+readability and picture compatibility. It uses group, source, resolution,
+provider, release tags and available catalogue and series information.
+An explicit Danish audio claim starts ahead of a Danish original alone.
+Foreign-language hints reduce priority. Missing language is inconclusive.
+
+Within each phase, recent demand helps order the first screen and catalogue.
+Up to eight kids titles take turns before retries. The night job reserves up
+to two grabs per film or episode per Copenhagen calendar day, including
+manual retries and exploration. Each visit stops after four attempts even
+when cached NZBs are available. An interrupted or unreported retrieval keeps
+its reservation. A confirmed cache hit releases it. A cache-only request
+cannot silently spend a grab after eviction. A quarter of each indexer's
+allowance stays reserved for viewers. Playback Shield still pauses the job.
+
+After a complete search with no promising uploads left, the kids job can
+explore one untagged choice, including after a single disproved hint. The
+initial daily allowance of 40 adjusts between 8 and 40 after at least 20
+eligible outcomes. When the learned and former exploration orders disagree,
+the former has a 10% selection chance if it does not cost more. The two
+rankings are compared on the same eligible choices without extra grabs.
+Only measured outcomes count toward forecast accuracy. This selected sample
+cannot establish how many untested releases would have worked.
+
+The profile's `premeasure/` folder stores a bounded `selection.jsonl` log of
+choices, estimates, disagreements and observed grab costs. Kids also keep
+`night-budget.json` to enforce the allowance across restarts. The folder
+keeps `report.json` (the current or last
 run: every film's outcome, the reason a film is still missing, preparations per
 indexer, the first screen's coverage and the measure set), a line per finished
 run in `history.jsonl`, `covered.json` and `checked.json`, and

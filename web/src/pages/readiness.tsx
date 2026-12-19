@@ -3,6 +3,7 @@ import { ChevronDown, Gauge, Shield } from "lucide-react"
 import { useState } from "react"
 
 import { loadIndexerROI, loadMeasurementInsights, loadReadiness, retryPremeasure, type APIIndexerROIRow, type APILastRun, type APINextPremeasure, type APIReadiness } from "@/api/client"
+import { SelectionInsights } from "@/components/selection-insights"
 import { Badge, Button, Card, CardHeader, Dot, Empty, ErrorBox, ListSkeleton, PageHeader, Segmented } from "@/components/ui"
 import { formatDateTime, formatNumber, formatRelative } from "@/format"
 import { errorMessage, indexerROIAmbiguousNameHint, indexerROIVerdictLabel, indexerROIVerdictTone, nameHintLabel, premeasureRetryResultText, reliabilityRankLabel } from "@/i18n"
@@ -502,6 +503,7 @@ export function ReadinessPage() {
       {readiness.isPending ? <Card><ListSkeleton rows={4} /></Card> : null}
       {shield ? <PlaybackShieldState shield={shield} /> : null}
       {current ? <ProfileReadiness status={current} /> : null}
+      {current?.selection ? <SelectionInsights key={current.profile} data={current.selection} kids={current.profile === "kids"} /> : null}
       {readiness.data && profiles.length === 0 ? <Card><Empty title="Stremio og Nuvio er slået fra">Slå tilføjelsen til under Indstillinger → Stremio og Nuvio.</Empty></Card> : null}
       <Card>
         <details className="group">

@@ -46,18 +46,43 @@ func (b budgetCount) reserved() bool {
 // budget at once, so two films at a time never both take the last grab
 // above the reserve between two reads.
 func (u *usenetService) takeGrab(indexer string) bool {
-	u.reserve.mu.Lock()
-	defer u.reserve.mu.Unlock()
-	budget, ok := u.reserve.budgets[indexer]
+	return u.reserveGrab(choiceInfo{indexer: indexer}) != nil
+}
+
+// Hold one slot until we know whether the API requested the NZB. A fresh
+// budget read supersedes this local reservation and must never be inflated.
+func (u *usenetService) reserveGrab(info choiceInfo) func(*measurementCost) {
+	noop := func(*measurementCost) {}
+	if info.cached {
+		return noop
+	}
+	r := &u.reserve
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	budget, ok := r.budgets[info.indexer]
 	if !ok {
-		return true
+		return noop
 	}
 	if budget.Grabs.reserved() {
-		return false
+		return nil
 	}
 	budget.Grabs.Remaining--
-	u.reserve.budgets[indexer] = budget
-	return true
+	r.budgets[info.indexer] = budget
+	at := r.at
+	return func(cost *measurementCost) {
+		if cost != nil {
+			state := cost.state.Load()
+			if state == costPaid || state == costUnknown {
+				return
+			}
+		}
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		if b, ok := r.budgets[info.indexer]; ok && r.at == at {
+			b.Grabs.Remaining++
+			r.budgets[info.indexer] = b
+		}
+	}
 }
 
 type premeasureReserve struct {

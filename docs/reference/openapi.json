@@ -6,6 +6,9 @@
           "aired_at": {
             "type": "string"
           },
+          "audio_priority": {
+            "type": "boolean"
+          },
           "background": {
             "type": "boolean"
           },
@@ -61,11 +64,20 @@
           "indexer": {
             "type": "string"
           },
+          "nzb_cached": {
+            "type": "boolean"
+          },
           "observed_at": {
             "format": "date-time",
             "type": "string"
           },
+          "recently_unreadable": {
+            "type": "boolean"
+          },
           "title": {
+            "type": "string"
+          },
+          "upload_key": {
             "type": "string"
           }
         },
@@ -4910,6 +4922,68 @@
         },
         "type": "object"
       },
+      "Stremio_SelectionSummary": {
+        "properties": {
+          "attempts": {
+            "type": "integer"
+          },
+          "compared": {
+            "type": "integer"
+          },
+          "correct": {
+            "type": "integer"
+          },
+          "covered": {
+            "type": "integer"
+          },
+          "explore_limit": {
+            "type": "integer"
+          },
+          "explored": {
+            "type": "integer"
+          },
+          "found": {
+            "type": "integer"
+          },
+          "grabs": {
+            "type": "integer"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/Stremio_coveragePoint"
+            },
+            "type": "array"
+          },
+          "indexers": {
+            "items": {
+              "$ref": "#/components/schemas/Stremio_claimAccuracy"
+            },
+            "type": "array"
+          },
+          "open_attempts": {
+            "type": "integer"
+          },
+          "open_grabs": {
+            "type": "integer"
+          },
+          "open_unknown": {
+            "type": "integer"
+          },
+          "recent": {
+            "items": {
+              "$ref": "#/components/schemas/Stremio_selectionLog"
+            },
+            "type": "array"
+          },
+          "samples": {
+            "type": "integer"
+          },
+          "unknown_cost": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "Stremio_StreamingReadiness": {
         "properties": {
           "last_run": {
@@ -4926,6 +5000,9 @@
               "$ref": "#/components/schemas/Stremio_SearchReport"
             },
             "type": "array"
+          },
+          "selection": {
+            "$ref": "#/components/schemas/Stremio_SelectionSummary"
           },
           "shield": {
             "$ref": "#/components/schemas/Stremio_PlaybackShieldStatus"
@@ -5004,6 +5081,76 @@
         },
         "type": "object"
       },
+      "Stremio_claimAccuracy": {
+        "properties": {
+          "claims": {
+            "type": "integer"
+          },
+          "confirmed": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Stremio_coveragePoint": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "covered": {
+            "type": "integer"
+          },
+          "opened": {
+            "type": "integer"
+          },
+          "ready": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "Stremio_premeasureAttempt": {
+        "properties": {
+          "audio": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "comparison": {
+            "$ref": "#/components/schemas/Stremio_selectionComparison"
+          },
+          "explored": {
+            "type": "boolean"
+          },
+          "forecast": {
+            "$ref": "#/components/schemas/Stremio_streamForecast"
+          },
+          "grab": {
+            "type": "boolean"
+          },
+          "indexer": {
+            "type": "string"
+          },
+          "release": {
+            "type": "string"
+          },
+          "result": {
+            "type": "string"
+          },
+          "unknown_cost": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "Stremio_premeasureCount": {
         "properties": {
           "covered": {
@@ -5011,6 +5158,87 @@
           },
           "films": {
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "Stremio_selectionComparison": {
+        "properties": {
+          "chance": {
+            "type": "integer"
+          },
+          "control": {
+            "type": "boolean"
+          },
+          "previous": {
+            "type": "string"
+          },
+          "proposed": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Stremio_selectionLog": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "attempts": {
+            "items": {
+              "$ref": "#/components/schemas/Stremio_premeasureAttempt"
+            },
+            "type": "array"
+          },
+          "covered": {
+            "type": "boolean"
+          },
+          "on_open": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "skipped": {
+            "items": {
+              "$ref": "#/components/schemas/Stremio_selectionSkip"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Stremio_selectionSkip": {
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "release": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Stremio_streamForecast": {
+        "properties": {
+          "audio": {
+            "type": "integer"
+          },
+          "compatible": {
+            "type": "integer"
+          },
+          "matches": {
+            "type": "integer"
+          },
+          "readable": {
+            "type": "integer"
+          },
+          "reason": {
+            "type": "string"
           }
         },
         "type": "object"

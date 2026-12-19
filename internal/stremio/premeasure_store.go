@@ -15,10 +15,11 @@ import (
 
 // premeasuredFilm is a covered film's prepared upload.
 type premeasuredFilm struct {
-	Pack      *savedPack `json:"pack,omitempty"`
-	Release   string     `json:"release"`
-	Path      string     `json:"path"`
-	CoveredAt time.Time  `json:"covered_at"`
+	VerifiedSpeech bool       `json:"verified_speech,omitempty"`
+	Pack           *savedPack `json:"pack,omitempty"`
+	Release        string     `json:"release"`
+	Path           string     `json:"path"`
+	CoveredAt      time.Time  `json:"covered_at"`
 	// Season and Episode identify a prepared episode of a series. Missing
 	// values in an older file mean its first episode.
 	Season  int `json:"season,omitempty"`
@@ -75,6 +76,7 @@ func premeasureResultFor(film premeasureFilm) premeasureResult {
 }
 
 type premeasureStore struct {
+	night     nightBudget
 	mu        sync.Mutex
 	version   uint64
 	films     map[string]premeasuredFilm

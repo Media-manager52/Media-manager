@@ -78,6 +78,9 @@ func (s *BrowseService) grabsUsedUp(ctx context.Context, indexer string) (bool, 
 		return false, err
 	}
 	allowance, ok := allowances[indexer]
+	if backgroundPreparation(ctx) != nil && (!ok || allowance.Blocked || allowance.Limit > 0 && allowance.Remaining*4 <= allowance.Limit) {
+		return true, ErrBackgroundDeferred
+	}
 	return ok && allowance.Blocked && allowance.Limit > 0, nil
 }
 

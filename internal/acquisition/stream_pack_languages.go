@@ -17,14 +17,14 @@ func packLanguages(media MeasuredMedia) MeasuredMedia {
 
 // packLanguageFacts are what one measured episode states for the other
 // episodes of its season pack.
-var packLanguageFacts = map[string]bool{MeasuredFact: true, MeasuredPathFact: true, "audio_languages": true,
+var packLanguageFacts = map[string]bool{"program_audio": true, MeasuredFact: true, MeasuredPathFact: true, "audio_languages": true,
 	"subtitle_languages": true, "forced_subtitle_languages": true, "extra_audio_languages": true}
 
 // applyPackLanguages puts the measured episode's languages on another episode
 // of the same season pack. Only languages: the episode's own resolution,
 // sound and length stay as the indexer or the name state them.
 func applyPackLanguages(facts []releases.Fact, media MeasuredMedia, at time.Time) []releases.Fact {
-	replace := map[string]bool{"audio_language_hints": true}
+	replace := map[string]bool{"audio_language_hints": true, "pack_languages": true}
 	var measured []releases.Fact
 	for name := range packLanguageFacts {
 		replace[name] = true
@@ -43,5 +43,6 @@ func applyPackLanguages(facts []releases.Fact, media MeasuredMedia, at time.Time
 			out = append(out, fact)
 		}
 	}
+	out = append(out, releases.Fact{Name: "pack_languages", Values: []string{"inherited"}, State: releases.FactObserved, ObservedAt: at.UTC()})
 	return append(out, measured...)
 }
