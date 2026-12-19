@@ -2,7 +2,7 @@
 
 This is the normal installation path for a release. It starts the published API
 and UI images without compiling source. The current release is
-[`v0.1.0-beta.89`](https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.89);
+[`v0.1.0-beta.90`](https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.90);
 its release page lists the exact image digests to use below.
 
 ## Prerequisites
