@@ -188,10 +188,22 @@ func (u *usenetService) recordPrepareOutcome(id string, err error) {
 	switch {
 	case err == nil:
 		u.clearDead(info.healthKey)
+		clearAutomaticReleaseFailure(info.target, info.title)
 	case errors.Is(err, errDeadRelease):
 		u.markReleaseDead(info.healthKey, info.indexer, info.title)
 	case blockablePrepareError(err):
 		u.blockRelease(info.healthKey, info.indexer, info.title)
+	case countablePrepareFailure(err):
+		var backend ReleaseFailureBackend
+		if u.a != nil {
+			backend = u.a.failures
+		}
+		if noteAutomaticReleaseFailure(context.Background(), backend, info.target, info.title, "Klargøringen mislykkedes gentagne gange") {
+			if u.a != nil {
+				u.a.invalidateRelease(info.title)
+			}
+			logf("Hiding repeatedly failing release %s for %s", info.title, info.target.stremioID())
+		}
 	}
 }
 func (u *usenetService) recentlyProbed(key string) bool {

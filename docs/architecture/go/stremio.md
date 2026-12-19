@@ -251,6 +251,22 @@ Relevante områdetest omfatter `scripts/dev/check-area.sh stremio`.
 | [wrestling_events.go](../../../internal/stremio/wrestling_events.go) | Finder wrestlingbegivenheder | `wrestlingEvents` |
 | [wrestling_wiki.go](../../../internal/stremio/wrestling_wiki.go) | Henter oplysninger om wrestling fra wiki | `eventID` |
 
+| [silo_auth.go](../../../internal/stremio/silo_auth.go) | Håndterer Silo-login, tokens og kontoprofiler | `newSiloServer` |
+| [silo_browse.go](../../../internal/stremio/silo_browse.go) | Besvarer Silo-biblioteker, forsider og katalogforespørgsler | `siloBrowseRoutes` |
+| [silo_browse_cards.go](../../../internal/stremio/silo_browse_cards.go) | Danner Silo-kort for film, serier og episoder | `siloCardForItem` |
+| [silo_compat.go](../../../internal/stremio/silo_compat.go) | Svarer på Silo-kompatibilitetsendepunkter og systemoplysninger | `handleSystemInfo` |
+| [silo_item.go](../../../internal/stremio/silo_item.go) | Viser Silo-titelkort, versioner og detaljer | `handleCatalogItem` |
+| [silo_ondemand.go](../../../internal/stremio/silo_ondemand.go) | Finder og omdanner on-demand-udgivelser til Silo-versioner | `siloUsenetVersions` |
+| [silo_plan.go](../../../internal/stremio/silo_plan.go) | Bygger Silo-afspilningsplanen og vælger medietype og spor | `siloPlanMimeType` |
+| [silo_playback.go](../../../internal/stremio/silo_playback.go) | Starter Silo-afspilning og klargør Usenet-udgivelser | `handlePlaybackStart` |
+| [silo_playback_session.go](../../../internal/stremio/silo_playback_session.go) | Følger Silo-afspilningens fremdrift og stop | `handlePlaybackProgress` |
+| [silo_probe.go](../../../internal/stremio/silo_probe.go) | Måler og registrerer filer til Silo-afspilning | `probeFile` |
+| [silo_probe_format.go](../../../internal/stremio/silo_probe_format.go) | Normaliserer Silo-codecs, opløsninger og mediefiler | `normalizeSiloContainer` |
+| [silo_seasons.go](../../../internal/stremio/silo_seasons.go) | Viser Silo-sæsoner og episoder | `handleSeriesSeasons` |
+| [silo_state.go](../../../internal/stremio/silo_state.go) | Gemmer Silo-fremdrift, favoritter og huskeliste | `newSiloState` |
+| [silo_state_routes.go](../../../internal/stremio/silo_state_routes.go) | Håndterer Silo-ruter for fremdrift og lister | `siloStateRoutes` |
+| [silo_util.go](../../../internal/stremio/silo_util.go) | Danner Silo-id'er og læser JSON-svar | `siloViewerKey` |
+
 ## Test og testhjælp
 
 | Fil | Ansvar | Én indgang i filen |
@@ -378,3 +394,5 @@ Relevante områdetest omfatter `scripts/dev/check-area.sh stremio`.
 | [watchlist_test.go](../../../internal/stremio/watchlist_test.go) | Test · Vedligeholder seerens huskeliste | `TestMinListeSearchesOwnCatalogAndBecomesAPersonalRow` |
 | [wrestling_test.go](../../../internal/stremio/wrestling_test.go) | Test · Definerer wrestlingindhold | `TestWrestlingRowsAndCollection` |
 | [wrestling_wiki_test.go](../../../internal/stremio/wrestling_wiki_test.go) | Test · Henter oplysninger om wrestling fra wiki | `TestWrestlingRowsFromWikipedia` |
+| [silo_test.go](../../../internal/stremio/silo_test.go) | Test · Afprøver Silo-login, katalog og afspilning | `TestSiloLoginProfilesRefreshAndCapabilities` |
+| [release_failures_auto_test.go](../../../internal/stremio/release_failures_auto_test.go) | Test · Afprøver automatisk udelukkelse efter gentagne klargøringsfejl | `TestAutomaticReleaseFailureNeedsThreeCountableFailuresForSameTitle` |

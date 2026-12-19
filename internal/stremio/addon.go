@@ -30,6 +30,8 @@ type addon struct {
 	live *liveProfile
 	// watchlist holds Min liste per person (nil without PostgreSQL).
 	watchlist WatchlistBackend
+	// failures stores title-scoped releases that repeatedly failed.
+	failures ReleaseFailureBackend
 	// minSide counts the Min side form posts per token (nil: unlimited).
 	minSide *minSideLimiter
 	// insights reads measured upload statistics when wired by

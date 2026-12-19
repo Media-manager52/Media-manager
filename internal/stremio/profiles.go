@@ -115,10 +115,15 @@ func newProfileHandler(viewers *viewerStore, tracker *playbackTracker, profiles 
 		}
 		return list
 	}
+	silo := newSiloServer(viewers, tracker, profiles)
 	return logProfileRequests(allTokens, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		startedAt := time.Now()
 		if r.URL.Path == "/healthz" && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
 			_, _ = w.Write([]byte("ok\n"))
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, "/api/v2/") {
+			silo.ServeHTTP(w, r)
 			return
 		}
 		if strings.HasPrefix(r.URL.Path, "/assets/") {

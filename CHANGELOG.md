@@ -4,10 +4,15 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Added
+
+- **Silo-kompatibel API v2:** The addon listener also serves the Silo iPhone/iPad API under `/api/v2/` with sign-in through existing Media Manager viewers, library and search browsing, playback plans, direct Range streaming, progress, favorites, watchlist and watched state, and on-demand Usenet preparation with fallback to a library file.
+
 ### Changed
 
 - Stream selection learns separately from measured programme audio, readability and Dolby Vision compatibility. Only measured programme tracks confirm Danish speech. The addon identifies language information inherited from another episode.
 - With measuring on open enabled, one background choice serves each uncovered list. The children's night job shares its budget across retries, rotates between titles and can explore after a misleading hint. Viewer reservations and Playback Shield remain in force.
+- Releases that fail three countable preparation attempts for the same title within 24 hours are hidden for that title for seven days; timeouts, network errors and unsettled retrieval errors do not count. Dead articles still hide immediately, and Silo falls back to the library file when a prepared Usenet release fails.
 - **Klargøring** shows actual NZB requests, reuse, unresolved costs, forecast accuracy, reasons for individual choices and coverage over recent runs. The new observations use existing measurement JSON and bounded profile state. The database schema is unchanged.
 
 ## [0.1.0-beta.89] - 2026-12-18
