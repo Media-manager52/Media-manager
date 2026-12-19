@@ -19,7 +19,7 @@ func applyMeasuredFacts(facts []releases.Fact, media MeasuredMedia, at time.Time
 	// (a file without subtitles must not keep "Sandsynligvis danske
 	// undertekster" from its name). The indexer's own "language" attribute
 	// about this upload stays as a fallback for untagged tracks.
-	replace := map[string]bool{MeasuredFact: true, MeasuredPathFact: true, DVProfileFact: true, DVCompatibilityFact: true, "audio_languages": true, "audio_language_hints": true, "subtitle_languages": true,
+	replace := map[string]bool{"pack_languages": true, "program_audio": true, MeasuredFact: true, MeasuredPathFact: true, DVProfileFact: true, DVCompatibilityFact: true, "audio_languages": true, "audio_language_hints": true, "subtitle_languages": true,
 		"forced_subtitle_languages": true, "extra_audio_languages": true, "resolution": true}
 	for _, fact := range measured {
 		if fact.Name == "duration" {
@@ -73,6 +73,13 @@ func measuredFacts(media MeasuredMedia, at time.Time) []releases.Fact {
 	if media.File != "" {
 		out = append(out, fact(MeasuredPathFact, media.File))
 	}
+	verdict := "unknown"
+	if danish, known := media.TrackVerdict(); danish {
+		verdict = "danish"
+	} else if known {
+		verdict = "other"
+	}
+	out = append(out, fact("program_audio", verdict))
 	spoken, extra, _ := spokenLanguages(media)
 	if len(spoken) > 0 {
 		out = append(out, fact("audio_languages", spoken...))

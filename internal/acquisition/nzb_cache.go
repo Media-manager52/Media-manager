@@ -27,6 +27,7 @@ type cachedNZB struct {
 	Identity [sha256.Size]byte `json:"identity"`
 	Body     []byte            `json:"body"`
 	used     time.Time
+	bodyHash [sha256.Size]byte
 }
 
 // NZBCache keeps validated, immutable NZB bytes across viewer choices and
@@ -169,6 +170,7 @@ func (c *NZBCache) keepMemory(key string, entry cachedNZB) {
 	if old, ok := c.memory[key]; ok {
 		c.memoryBytes -= int64(len(old.Body))
 	}
+	entry.bodyHash = sha256.Sum256(entry.Body)
 	c.memory[key] = entry
 	c.memoryBytes += int64(len(entry.Body))
 	for c.memoryBytes > c.maxMemory {
@@ -248,4 +250,16 @@ func (c *NZBCache) pruneDisk() {
 			total -= file.size
 		}
 	}
+}
+
+// knownHash only uses a validated, fresh memory entry. Never read every
+// disk-cached NZB to assemble a list, or infer equality from a release name.
+func (c *NZBCache) knownHash(source string) [sha256.Size]byte {
+	digest := sha256.Sum256([]byte(source))
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if entry, ok := c.memory[hex.EncodeToString(digest[:])]; ok && c.now().Sub(entry.At) < c.ttl {
+		return entry.bodyHash
+	}
+	return [sha256.Size]byte{}
 }

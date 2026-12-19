@@ -112,7 +112,7 @@ func (a *addon) completeStreams(ctx context.Context, t target, cacheKey string, 
 		// viewer disconnected mid-search.
 		return streams, ctx.Err()
 	}
-	hadReady := anyStartsAtOnce(streams)
+	allChoices := streams
 	a.orderProfileStreams(streams)
 	viewer := viewerFrom(ctx)
 	orderForPreferences(streams, nil, nil, viewer.Device, viewer.Language, a.cfg.KidsMode)
@@ -137,19 +137,12 @@ func (a *addon) completeStreams(ctx context.Context, t target, cacheKey string, 
 	// An incomplete list may still be missing the Danish releases of a slow
 	// provider; preparing its top card could be the wrong file.
 	if !load.searchFailed && a.usenet != nil && ctx.Value(noListPrewarm{}) == nil && !a.usenet.wasIncomplete(key) {
-		// Ready-first lists use the owner's measurement setting. No speculative
-		// grab is needed if the viewer already has a playable file.
-		if a.cfg.ReadyFirst && (!a.measureOnOpen() || hadReady) {
-			return streams, nil
+		if a.measureOnOpen() {
+			// One shared decision replaces the speculative prewarm PLUS batch.
+			a.usenet.measureList(t, allChoices, "")
+		} else if !a.cfg.ReadyFirst && !a.playbackShieldActive() {
+			a.usenet.prewarmList(t, streams)
 		}
-		var claimed string
-		if !a.playbackShieldActive() {
-			// Speculative preparation of the top card is background work;
-			// under the Playback Shield only the viewer-facing measurement
-			// below runs, capped at one choice (measureChoices).
-			claimed = a.usenet.prewarmList(t, streams)
-		}
-		a.usenet.measureList(t, streams, claimed)
 	}
 	return streams, nil
 }

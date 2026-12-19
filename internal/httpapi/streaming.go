@@ -65,7 +65,17 @@ func (s *Server) streamingPrepare(w http.ResponseWriter, r *http.Request) {
 	// AltMount may take up to its timeout to make the file readable; extend
 	// this response's write deadline past the server-wide limit.
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(s.config.StreamPreparer.EffectiveTimeout() + 45*time.Second))
-	prepared, err := s.config.StreamPreparer.Prepare(r.Context(), r.PathValue("id"))
+	work := r.Context()
+	mode := r.Header.Get("X-MM-Preparation")
+	var meter *acquisition.BackgroundPreparation
+	if mode == "background" || mode == "cached" {
+		meter = &acquisition.BackgroundPreparation{CacheOnly: mode == "cached"}
+		work = meter.Context(work)
+	}
+	prepared, err := s.config.StreamPreparer.Prepare(work, r.PathValue("id"))
+	if meter != nil && work.Err() == nil {
+		w.Header().Set("X-MM-Grab", strconv.FormatBool(meter.Requested()))
+	}
 	if err != nil {
 		status, code, message := streamingPrepareError(err)
 		writeError(w, status, code, message)
@@ -82,6 +92,8 @@ func streamingPrepareError(err error) (int, string, string) {
 		return 410, "streaming_choice_expired", "Refresh the stream list and choose the release again"
 	case errors.Is(err, acquisition.ErrStreamPreparationUnavailable):
 		return 503, "streaming_preparation_unavailable", "Stream preparation is not configured"
+	case errors.Is(err, acquisition.ErrBackgroundDeferred):
+		return 503, "streaming_background_deferred", "The background preparation must wait"
 	case errors.Is(err, acquisition.ErrStreamRetrieval):
 		return 503, "streaming_retrieval_unavailable", "The selected release could not be retrieved; retry later"
 	case errors.Is(err, acquisition.ErrStreamReleaseDead):

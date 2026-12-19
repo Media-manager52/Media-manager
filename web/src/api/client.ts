@@ -660,7 +660,24 @@ export type APILastRun = {
   running: boolean
   finished?: string
 }
+export type APISelection = {
+  samples: number; explore_limit: number; attempts: number; grabs: number; unknown_cost: number; covered: number
+  open_attempts: number; open_grabs: number; open_unknown: number
+  compared: number; correct: number; explored: number; found: number
+  indexers?: Array<{ name: string; claims: number; confirmed: number }>
+  history?: Array<{ at: string; covered: number; total: number; opened: number; ready: number }>
+  recent?: Array<{
+    at: string; title: string; covered?: boolean; on_open?: boolean; reason?: string
+    skipped?: Array<{ release: string; reason: string }>
+    attempts?: Array<{
+      release: string; indexer: string; result: string; grab?: boolean; unknown_cost?: boolean; explored?: boolean
+      comparison?: { previous: string; proposed: string; chance: number; control?: boolean }
+      forecast?: { audio: number; readable: number; compatible: number; matches: number; reason: string }
+    }>
+  }>
+}
 export type APIReadiness = {
+  selection?: APISelection
   profile: string
   /** The global Playback Shield state (same on every profile). */
   shield?: { enabled: boolean; active: boolean; live_streams: number }

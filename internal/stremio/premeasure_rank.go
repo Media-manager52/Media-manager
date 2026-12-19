@@ -5,12 +5,14 @@ import (
 	"strings"
 )
 
-// premeasureTier: 3 for an upload with reported Danish speech (or a Danish
-// original), 2 for a NORDiC.ENG hint, 1 for a Danish name tag only, 0 for one
+// premeasureTier favours specific speech evidence over the language of
+// the original, then Nordic and Danish name hints, returning 0 for one
 // that gives no reason to expect it. A season pack goes first within a tier.
 func premeasureTier(r usenetRelease, danishOriginal bool) int {
 	switch {
-	case danishOriginal || hasDanishAudio(r):
+	case hasDanishAudio(r):
+		return 4
+	case danishOriginal:
 		return 3
 	case nordicEnglishTag.MatchString(r.Title):
 		return 2
@@ -53,9 +55,11 @@ func premeasureMissingReason(entries []streamEntry, attempts []premeasureAttempt
 	if len(entries) == 0 {
 		return "Ingen udgaver fundet hos indexerne"
 	}
-	noDanish, dolbyVision, failed, notMeasured, other := 0, 0, 0, 0, 0
+	noDanish, dolbyVision, failed, notMeasured, other, unknown := 0, 0, 0, 0, 0, 0
 	for _, attempt := range attempts {
 		switch {
+		case attempt.Result == attemptUnknownSpeech:
+			unknown++
 		case attempt.Result == attemptNoDanish:
 			noDanish++
 		case attempt.Result == attemptDanishDV:
@@ -75,6 +79,9 @@ func premeasureMissingReason(entries []streamEntry, attempts []premeasureAttempt
 		return fmt.Sprintf("Ingen af de %d udgaver tyder på dansk tale (hverken navn eller indexer)", len(entries))
 	}
 	var parts []string
+	if unknown > 0 {
+		parts = append(parts, fmt.Sprintf("%d med uafklaret lydsprog", unknown))
+	}
 	if noDanish > 0 {
 		parts = append(parts, fmt.Sprintf("%d uden dansk tale", noDanish))
 	}
@@ -92,6 +99,9 @@ func premeasureMissingReason(entries []streamEntry, attempts []premeasureAttempt
 	}
 	if len(attempts) == 1 && attempts[0].Explored {
 		return fmt.Sprintf("Ingen af de %d udgaver tyder på dansk tale; den mest sandsynlige blev målt: %s", len(entries), strings.Join(parts, ", "))
+	}
+	if attempts[len(attempts)-1].Explored {
+		return fmt.Sprintf("%d prøvet, heraf én uden sproghint. %s", len(attempts), strings.Join(parts, ", "))
 	}
 	return fmt.Sprintf("Alle %d lovende udgaver prøvet: %s", len(attempts), strings.Join(parts, ", "))
 }

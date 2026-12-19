@@ -31,9 +31,9 @@ func (u *usenetService) premeasurePrepare(ctx context.Context, id string) (strin
 
 // waitMeasured waits until Media Manager has stored the measurement of the
 // upload just prepared and returns it as the list now shows it.
-func (u *usenetService) waitMeasured(ctx context.Context, t target, title string) (usenetRelease, bool) {
+func (u *usenetService) waitMeasured(ctx context.Context, t target, id string, info choiceInfo, raw string) (usenetRelease, bool) {
 	deadline := time.Now().Add(premeasureMeasureWaitDuration())
-	name := normalizeReleaseTitle(title)
+
 	for time.Now().Before(deadline) {
 		select {
 		case <-ctx.Done():
@@ -45,7 +45,12 @@ func (u *usenetService) waitMeasured(ctx context.Context, t target, title string
 			continue
 		}
 		for _, entry := range entries {
-			if normalizeReleaseTitle(entry.release.Title) == name && isMeasured(entry.release) {
+			r := entry.release
+			same := r.ID == id
+			if info.uploadKey != "" {
+				same = r.UploadKey == info.uploadKey
+			}
+			if same && isMeasured(r) && (measuredPath(r) == "" || measuredUpload(measuredPath(r), raw, info.seasonPack)) {
 				return entry.release, true
 			}
 		}

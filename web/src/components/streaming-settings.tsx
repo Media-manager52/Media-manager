@@ -44,7 +44,7 @@ function Editor({ initial }: { initial: APIStreamingSettings }) {
             <SwitchRow
               id={`measure-${id}`}
               title="Mål valgene, når en liste åbnes"
-              help="Tjekker sprog og undertekster på de øverste valg, så de bedste står først. Bruger lidt af indexernes kvote."
+              help={id === "kids" ? "Måler højst én udgave, når der mangler en klar udgave med bekræftet dansk tale. Det kan koste ét grab." : "Måler højst én udgave, når der mangler en klar udgave. Det kan koste ét grab."}
               checked={profile.measure_on_open}
               onChange={(value) => setProfile(id, { measure_on_open: value })}
             />

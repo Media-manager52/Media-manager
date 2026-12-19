@@ -65,10 +65,14 @@ type premeasureResult struct {
 }
 
 type premeasureAttempt struct {
-	Release string   `json:"release"`
-	Indexer string   `json:"indexer"`
-	Result  string   `json:"result"`
-	Audio   []string `json:"audio,omitempty"`
+	Comparison  *selectionComparison `json:"comparison,omitempty"`
+	Grab        bool                 `json:"grab,omitempty"`
+	UnknownCost bool                 `json:"unknown_cost,omitempty"`
+	Forecast    *streamForecast      `json:"forecast,omitempty"`
+	Release     string               `json:"release"`
+	Indexer     string               `json:"indexer"`
+	Result      string               `json:"result"`
+	Audio       []string             `json:"audio,omitempty"`
 	// Explored marks an upload measured although its name gave no hint of
 	// Danish speech (premeasure_explore.go).
 	Explored bool `json:"explored,omitempty"`

@@ -37,11 +37,19 @@ func newUsenet(a *addon) *usenetService {
 // independent search & AltMount pass across device/Dolby Vision preferences)
 // and returns every usable entry adapted and ordered for the current viewer.
 func (u *usenetService) searchEntries(ctx context.Context, t target) ([]streamEntry, error) {
+	u.refreshLearning(ctx, false)
 	entries, err := u.sharedRawSearchEntries(ctx, t)
 	if err != nil {
 		return nil, err
 	}
 	entries = applyDolbyVisionChoice(ctx, entries)
+	if u.a.cfg.KidsMode && u.learning.model.Load() != nil {
+		for i, entry := range entries {
+			if !isMeasured(entry.release) {
+				entries[i].speechRank = u.listedChoice(entry.release.ID).forecast.priority(true)
+			}
+		}
+	}
 	if ranks := u.a.loadReliabilityRanks(ctx); len(ranks) > 0 {
 		for index := range entries {
 			entries[index].groupRank = reliabilityRankFor(ranks, entries[index].release.Title)
@@ -147,6 +155,9 @@ func (u *usenetService) fetchRawSearchEntries(ctx context.Context, t target) ([]
 	}
 	if ctx.Value(backgroundSearch{}) != nil {
 		in["background"] = true
+		if u.a.cfg.KidsMode {
+			in["audio_priority"] = true
+		}
 	}
 	if err := u.a.mm.do(ctx, "POST", "/api/v1/streaming/search", in, &result); err != nil {
 		return nil, err
@@ -156,7 +167,7 @@ func (u *usenetService) fetchRawSearchEntries(ctx context.Context, t target) ([]
 	healthChecked := map[string]bool{}
 	for _, release := range result.Releases {
 		key := releaseHealthKey(release)
-		if u.isBlocked(key) || releaseBanned(release.Title) {
+		if u.isBlocked(key) || releaseBannedFor(t, release.Title) || releaseFailedFor(t, release.Title) {
 			continue
 		}
 		entries = append(entries, u.rememberChoiceWithHealth(ctx, release, t, title, year, ctx.Value(backgroundSearch{}) != nil, healthChecked))

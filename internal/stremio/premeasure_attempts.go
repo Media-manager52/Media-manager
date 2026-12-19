@@ -16,7 +16,8 @@ func (a *addon) premeasurePass(ctx context.Context, until time.Time) {
 		return
 	}
 	u := a.usenet
-	u.exploreLeft.Store(premeasureExplorePerRun)
+	u.refreshLearning(ctx, true)
+	u.exploreLeft.Store(int32(u.exploreAllowance()))
 	u.exploreGroups = a.loadExploreGroups(ctx)
 	u.exploreReliability = a.loadReliabilityRanks(ctx)
 	films := a.premeasureFilms()
@@ -36,6 +37,8 @@ func (a *addon) premeasurePass(ctx context.Context, until time.Time) {
 			rest = append(rest, i)
 		}
 	}
+	u.prioritizeDemand(films, first, a.scheduleNow())
+	u.prioritizeDemand(films, rest, a.scheduleNow())
 	priority = append(priority, first...)
 	logf("premeasure: run started: %d films, %d personal, %d on the first screen", len(films), len(priority)-len(first), len(measureSet))
 	// The first run's first screen becomes the measure set.

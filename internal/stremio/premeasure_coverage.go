@@ -57,7 +57,7 @@ func (u *usenetService) rememberPremeasured(t target, release string) {
 	if raw == "" {
 		return
 	}
-	film := premeasuredFilm{Release: release, Path: raw, CoveredAt: time.Now().UTC()}
+	film := premeasuredFilm{VerifiedSpeech: u.a.cfg.KidsMode, Release: release, Path: raw, CoveredAt: time.Now().UTC()}
 	if t.Kind == "series" {
 		film.Season, film.Episode = effectiveEpisode(t.Season, t.Episode)
 	}

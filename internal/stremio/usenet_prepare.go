@@ -16,6 +16,10 @@ func (u *usenetService) prepare(ctx context.Context, id string) (string, error) 
 	if err := u.dropStalePrepared(ctx, id); err != nil {
 		return "", err
 	}
+	return u.waitForPreparation(ctx, id, true)
+}
+
+func (u *usenetService) waitForPreparation(ctx context.Context, id string, retry bool) (string, error) {
 	p, err := u.startPreparation(ctx, id)
 	if err != nil {
 		return "", err
@@ -24,6 +28,14 @@ func (u *usenetService) prepare(ctx context.Context, id string) (string, error) 
 	case <-ctx.Done():
 		return "", ctx.Err()
 	case <-p.done:
+	}
+	if p.deferred {
+		if retry && ctx.Value(measurementCostKey{}) == nil && ctx.Err() == nil {
+			// A viewer sharing a declined cache-only request may use their own
+			// reserve. The API has confirmed that no submission occurred.
+			return u.waitForPreparation(ctx, id, false)
+		}
+		return "", &prepareFailure{message: errBackgroundDeferred.Error(), skipBlock: true}
 	}
 	if p.Error != "" {
 		return "", &prepareFailure{message: preparedErrorMessage(p.Error), safe: p.FallbackSafe, skipBlock: p.SkipBlock}
@@ -149,7 +161,10 @@ func (u *usenetService) startPreparation(ctx context.Context, id string) (*prepa
 			u.discardPreparationIntent(id, p, replacementCommitted(e))
 			return nil, &prepareFailure{message: "Kunne ikke gemme klargøringen. Prøv igen.", skipBlock: true}
 		}
-		go u.finishPreparation(id, p)
+		if meter, _ := ctx.Value(measurementCostKey{}).(*measurementCost); meter != nil {
+			meter.state.Store(costUnknown)
+		}
+		go u.finishPreparation(context.WithoutCancel(ctx), id, p)
 		return p, nil
 	}
 }

@@ -103,7 +103,7 @@ func (u *usenetService) savedPackCards(t target, requireDanishSpeech bool) ([]ma
 		}
 		id := readyChoiceID(t, prepared)
 		release, inherited := pack.episodeRelease(t.Season, prepared)
-		if requireDanishSpeech && (!isMeasured(release) || !hasDanishAudio(release)) {
+		if requireDanishSpeech && !measuredDanishAudio(release) {
 			continue
 		}
 		info := choiceInfo{resolution: qualityFromFacts(release), needsDolbyVision: needsDolbyVision(release), media: t.Kind + ":" + t.IMDb, indexer: pack.Indexer, title: pack.Release, displayTitle: pack.Title, evidence: release.subtitleLabel(), size: pack.Size, year: pack.Year, target: t, seasonPack: true,

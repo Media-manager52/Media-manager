@@ -19,6 +19,7 @@ const (
 const (
 	attemptDanish        = "Dansk tale"
 	attemptDanishDV      = "Dansk tale, men kræver Dolby Vision-tv"
+	attemptUnknownSpeech = "Lydsporenes sprog er uafklaret"
 	attemptNoDanish      = "Ingen dansk tale"
 	attemptNotMeasured   = "Klargjort, men ikke målt"
 	attemptPreparedAgain = "Målt dansk udgave klargjort igen"

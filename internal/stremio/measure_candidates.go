@@ -4,7 +4,6 @@ import (
 	"context"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 )
 
@@ -15,15 +14,58 @@ func skipMeasuring(indexer string) bool {
 	return strings.Contains(strings.ToLower(indexer), "treasure")
 }
 
-// measureList picks up to measurePerList cards of a fresh stream list whose
-// upload was not measured and measures them in the background. claimed is
-// the card the list prewarm is already preparing.
+// A list owns at most one speculative preparation, even across device
+// variants. Checking mount state and refreshing reserves stay off the request.
 func (u *usenetService) measureList(t target, streams []map[string]any, claimed string) {
-	ids := u.measureCandidates(t, streams, claimed)
-	if len(ids) == 0 || !u.measures.claim(t, time.Now()) {
+	if len(streams) == 0 || !u.a.measureOnOpen() || !u.measures.claim(t, time.Now()) {
 		return
 	}
-	go u.measureChoices(t, ids)
+	go func() {
+		if !u.measures.start(t) {
+			return
+		}
+		defer u.measures.finish(t)
+		if u.listCovered(t, streams) {
+			return
+		}
+		ids := u.measureCandidates(t, streams, claimed)
+		if len(ids) > 0 {
+			u.measureChoices(t, ids)
+		}
+	}()
+}
+
+func (u *usenetService) listCovered(t target, streams []map[string]any) bool {
+	libraryListed := false
+	for _, stream := range streams {
+		address, _ := stream["url"].(string)
+		if strings.Contains(address, "/play/") || strings.Contains(address, "/share/") {
+			libraryListed = true
+		}
+		if u.a.cfg.KidsMode {
+			continue
+		}
+		if _, id, ok := strings.Cut(address, "/usenet/"); ok && releaseIDPattern.MatchString(id) {
+			info := u.choice(id)
+			if info.target == t && !info.unreadable && !info.needsDolbyVision && !camTag.MatchString(info.title) && !u.isBlocked(info.healthKey) && !releaseBannedFor(t, info.title) && !releaseFailedFor(t, info.title) && u.choiceReady(info) {
+				return true
+			}
+		}
+	}
+	if !u.a.cfg.KidsMode {
+		return libraryListed
+	}
+	u.a.streamsMu.Lock()
+	library := u.a.libraryDanish[t.Kind+":"+t.stremioID()]
+	u.a.streamsMu.Unlock()
+	return libraryListed && library || u.listHasReadyDanish(streams)
+}
+
+func (u *usenetService) canRestore(info choiceInfo) bool {
+	if u.a.cfg.KidsMode {
+		return info.danishAudio
+	}
+	return info.measuredPath != ""
 }
 
 func (u *usenetService) measureCandidates(t target, streams []map[string]any, claimed string) []string {
@@ -40,7 +82,8 @@ func (u *usenetService) measureCandidates(t target, streams []map[string]any, cl
 		info := u.choice(id)
 		// A season pack is measured from one episode (its languages are
 		// every episode's); a whole-series pack is left out.
-		if info.target != t || info.measured || skipMeasuring(info.indexer) || multiSeasonTag.MatchString(info.title) || fightPart(info.title) > 1 || u.choiceReady(info) {
+		if info.target != t || info.unreadable || info.needsDolbyVision || info.measured && !u.canRestore(info) ||
+			camTag.MatchString(info.title) || releaseBannedFor(t, info.title) || releaseFailedFor(t, info.title) || skipMeasuring(info.indexer) || multiSeasonTag.MatchString(info.title) || fightPart(info.title) > 1 || u.choiceReady(info) {
 			continue
 		}
 		ids = append(ids, id)
@@ -50,6 +93,18 @@ func (u *usenetService) measureCandidates(t target, streams []map[string]any, cl
 	// first, which covers the season.
 	sort.SliceStable(ids, func(i, j int) bool {
 		a, b := u.choice(ids[i]), u.choice(ids[j])
+		if a.measured != b.measured {
+			return a.measured
+		}
+		if a.cached != b.cached && !u.a.cfg.KidsMode {
+			return a.cached
+		}
+		if pa, pb := a.forecast.priority(u.a.cfg.KidsMode), b.forecast.priority(u.a.cfg.KidsMode); pa != pb {
+			return pa > pb
+		}
+		if a.cached != b.cached {
+			return a.cached
+		}
 		na, nb := nordicEnglishTag.MatchString(a.title), nordicEnglishTag.MatchString(b.title)
 		if na != nb {
 			return na
@@ -76,61 +131,67 @@ func (m *measureState) claim(t target, now time.Time) bool {
 }
 
 func (u *usenetService) measureChoices(t target, ids []string) {
-	var wg sync.WaitGroup
-	batchCap := len(ids)
-	if u.a != nil && u.a.playbackShieldActive() && batchCap > 1 {
-		// Under active playback, throttle speculative per-list measurements to
-		// one candidate so ffprobe bursts do not contend with live AltMount I/O.
-		batchCap = 1
+	// Drop speculative work under pressure instead of building a queue
+	// of stale requests. An explicit play always has its own path.
+	select {
+	case measureSlots <- struct{}{}:
+	default:
+		return
 	}
-	ids = ids[:batchCap]
-	for _, id := range ids {
-		measureSlots <- struct{}{}
-		// The list prewarm or a viewer may have prepared it meanwhile.
-		if info := u.choice(id); u.choiceReady(info) || !u.measures.takeBudget(time.Now()) {
-			<-measureSlots
-			continue
-		}
-		wg.Add(1)
-		go func(id string) {
-			defer func() { <-measureSlots; wg.Done() }()
-			if u.measureOne(id) {
-				u.refreshAfterMeasuring(t)
-			}
-		}(id)
-	}
-	wg.Wait()
-}
-
-// measureOne prepares exactly this choice. Unlike a prewarm it never falls
-// back to another release: measuring must not grab a copy it was told to
-// leave alone (treasure-maps, a season pack) or bypass its daily budget.
-func (u *usenetService) measureOne(id string) bool {
+	defer func() { <-measureSlots }()
 	ctx, cancel := context.WithTimeout(context.Background(), prewarmTimeout)
 	defer cancel()
+	u.refreshReserve(ctx)
+	for _, id := range ids {
+		info := u.listedChoice(id)
+		if info.target != t || !u.a.measureOnOpen() || u.isBlocked(info.healthKey) || releaseBannedFor(t, info.title) || releaseFailedFor(t, info.title) ||
+			u.choiceReady(info) || u.indexerOff(info.indexer) || info.unreadable || info.needsDolbyVision || info.measured && !u.canRestore(info) {
+			continue
+		}
+		settleGrab := u.reserveGrab(info)
+		if settleGrab == nil {
+			continue
+		}
+		if !u.measures.takeBudget(time.Now()) {
+			settleGrab(nil)
+			return
+		}
+		work, cost := meteredPreparation(ctx, info.cached)
+		err := u.measureOne(work, id)
+		settleGrab(cost)
+		if err == nil {
+			u.refreshAfterMeasuring(t)
+		}
+		u.recordOpenMeasurement(info, cost, err)
+		return
+	}
+}
+
+// Measure only the selected upload. An automatic fallback would bypass
+// the eligibility checks and could incur a second, unbudgeted grab.
+func (u *usenetService) measureOne(ctx context.Context, id string) error {
 	info := u.choice(id)
 	raw, err := u.prepare(ctx, id)
 	if err != nil {
 		if blockablePrepareError(err) {
 			u.blockRelease(info.healthKey, info.indexer, info.title)
 		}
-		logf("could not prepare %s for measuring: %v", info.title, err)
-		return false
+		return err
 	}
 	u.rememberReady(info, raw)
 	u.markReleaseHealthy(info.healthKey)
-	logf("prepared %s for measuring", info.title)
-	return true
+	return nil
 }
 
 // choiceReady reports a choice whose file is prepared: a saved season pack
 // holding its episode, or a prepared release.
 func (u *usenetService) choiceReady(info choiceInfo) bool {
 	if info.seasonPack {
-		_, ok := u.packedEpisode(info)
-		return ok
+		raw, ok := u.packedEpisode(info)
+		return ok && u.validPrepared(raw)
 	}
-	return u.isPrepared(info.title)
+	raw, ok := u.preparedFor(info.title)
+	return ok && u.validPrepared(raw)
 }
 
 // rememberReady remembers a prepared choice: a season pack as a saved pack,

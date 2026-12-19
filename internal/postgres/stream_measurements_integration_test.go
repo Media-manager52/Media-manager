@@ -81,7 +81,7 @@ func TestStreamMeasurementsBelongToOneExactUpload(t *testing.T) {
 	if err := store.SaveStreamMeasurement(ctx, unreadable); err != nil {
 		t.Fatal(err)
 	}
-	newest := StreamMeasurement{IntegrationID: first.ID, NativeGUID: "pack", Part: "S01E02", Title: "Show.S01.1080p-GRP", NZBSHA256: [32]byte{2}, Outcome: "measured", Media: json.RawMessage(`{"version":1}`), MeasuredAt: now.Add(time.Second)}
+	newest := StreamMeasurement{IntegrationID: first.ID, NativeGUID: "pack", Part: "S01E02", Title: "Show.S01.1080p-GRP2", NZBSHA256: [32]byte{2}, Outcome: "measured", Media: json.RawMessage(`{"version":1}`), MeasuredAt: now.Add(time.Second)}
 	if err := store.SaveStreamMeasurement(ctx, newest); err != nil {
 		t.Fatal(err)
 	}
@@ -92,6 +92,36 @@ func TestStreamMeasurementsBelongToOneExactUpload(t *testing.T) {
 	}
 	if len(uploads) != 1 || uploads[thirdEpisode].Part != "S01E02" || uploads[thirdEpisode].NZBSHA256 != newest.NZBSHA256 {
 		t.Fatalf("upload measurements = %+v, want the same season's newest measured episode only", uploads)
+	}
+	// Even a second provider listing the same bytes only contributes
+	// one observation to the model. The latest known copy wins.
+	twin := newest
+	twin.IntegrationID = second.ID
+	twin.MeasuredAt = now.Add(2 * time.Minute)
+	twin.Media = json.RawMessage(`{"version":1,"file":"/private","selection":{"id":"tt0000001","audio":["da"]}}`)
+	if err := store.SaveStreamMeasurement(ctx, twin); err != nil {
+		t.Fatal(err)
+	}
+	samples, err := store.RecentStreamSamples(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	copies := 0
+	for _, sample := range samples {
+		if sample.Title != twin.Title {
+			continue
+		}
+		if sample.Indexer != "Second" {
+			t.Fatal("duplicate or outdated NZB", sample.Indexer)
+		}
+		copies++
+		var fields map[string]any
+		if json.Unmarshal(sample.Media, &fields) != nil || fields["file"] != nil || fields["selection"] == nil {
+			t.Fatal("unexpected training fields")
+		}
+	}
+	if copies != 1 {
+		t.Fatalf("expected a single new sample, got %v", samples)
 	}
 	episode.Part = "S1E1"
 	if err := store.SaveStreamMeasurement(ctx, episode); err == nil {

@@ -18,7 +18,7 @@ import (
 	"github.com/media-manager/media-manager/internal/releases"
 )
 
-func (s *BrowseService) search(ctx context.Context, in BrowseInput, allowances map[string]postgres.IndexerAllowance, background bool) (BrowseResult, error) {
+func (s *BrowseService) search(ctx context.Context, in BrowseInput, allowances map[string]postgres.IndexerAllowance, background, audioPriority bool) (BrowseResult, error) {
 	releaseSlot, err := s.acquireSearchSlot(ctx, background)
 	if err != nil {
 		return BrowseResult{}, err
@@ -152,21 +152,23 @@ func (s *BrowseService) search(ctx context.Context, in BrowseInput, allowances m
 			// opening a title cannot fan out hundreds of API requests. A short
 			// budget keeps a slow details/NFO endpoint from delaying playback
 			// choices; the unenriched extended-search facts remain usable.
-			if e == nil && client != nil && !s.EnrichDetails && client.FetchesNFOInBackground() {
-				// Without detail enrichment, a provider whose NFO lists the
-				// languages its search answer omits gets that NFO fetched
-				// after this answer, so its releases are never late; later
-				// opens read the cached facts. Choose the best-ranked release
-				// that actually still lacks subtitle metadata.
-				if index, ok := s.selectEnrichmentIndex(observations, media, in, i.ID.String(), time.Now().UTC()); ok {
-					observations[index] = s.backgroundNFO(client, i.ID.String(), observations[index])
-				}
-			}
-			if e == nil && client != nil && s.EnrichDetails {
-				enrichCtx, cancel := context.WithTimeout(ctx, browseEnrichmentTimeout)
-				defer cancel()
-				if index, ok := s.selectEnrichmentIndex(observations, media, in, i.ID.String(), time.Now().UTC()); ok {
-					observations[index] = s.enrichObservation(enrichCtx, client, i.ID.String(), observations[index])
+			if e == nil && client != nil {
+				providerID := detailProvider(i)
+				if audioPriority {
+					// Start at most one optional request. Keep the provider answer independent of it.
+					if n, ok := s.selectDetail(observations, media, in, providerID, time.Now(), client); ok && s.detailBudget(ctx, i, in, observations[n].NativeGUID) {
+						s.backgroundNFO(client, providerID, observations[n])
+					}
+				} else if s.EnrichDetails || client.FetchesNFOInBackground() {
+					if n, ok := s.selectEnrichmentIndex(observations, media, in, providerID, time.Now()); ok {
+						if s.EnrichDetails {
+							enrichCtx, cancel := context.WithTimeout(ctx, browseEnrichmentTimeout)
+							defer cancel()
+							observations[n] = s.enrichObservation(enrichCtx, client, providerID, observations[n])
+						} else {
+							s.backgroundNFO(client, providerID, observations[n])
+						}
+					}
 				}
 			}
 			seen := map[string]bool{}

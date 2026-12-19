@@ -137,12 +137,13 @@ func (a *addon) loadExploreGroups(ctx context.Context) map[string]bool {
 // pickExploreCandidate is the most likely upload without a Danish hint that
 // may be prepared now (honouring the viewers' reserve of grabs).
 func (u *usenetService) pickExploreCandidate(t target, entries []streamEntry, tried map[string]bool) (premeasureCandidate, bool) {
-	var best premeasureCandidate
-	var bestKey [5]int
+	var best, previous premeasureCandidate
+	var oldKey [5]int
+	var bestKey [7]int
 	found := false
 	for position, entry := range entries {
 		r := entry.release
-		if isMeasured(r) || premeasureTier(r, false) != 0 || tried[normalizeReleaseTitle(r.Title)] || isPackEntry(entry) || fightPart(r.Title) > 1 || u.onMount(t, entry, true) {
+		if releaseBannedFor(t, r.Title) || releaseFailedFor(t, r.Title) || isMeasured(r) || premeasureTier(r, false) != 0 || tried[normalizeReleaseTitle(r.Title)] || isPackEntry(entry) || fightPart(r.Title) > 1 || u.onMount(t, entry, true) {
 			continue
 		}
 		rank, ok := exploreRank(r, u.exploreGroups)
@@ -155,12 +156,17 @@ func (u *usenetService) pickExploreCandidate(t target, entries []streamEntry, tr
 		}
 		// 2 - reliability puts a preferred group (+1) before neutral (0)
 		// and a demoted group (-1) last, without overriding source/resolution.
-		key := [5]int{rank[0], rank[1], rank[2], 2 - reliabilityRankFor(u.exploreReliability, r.Title), position}
+		p := u.selectionForecast(t, r, id, false)
+		key := [7]int{-p.priority(true), cacheOrder(r.Cached || u.listedChoice(id).cached), rank[0], rank[1], rank[2], 2 - reliabilityRankFor(u.exploreReliability, r.Title), position}
+		if !found || lessKey(key[2:], oldKey[:]) {
+			previous = premeasureCandidate{entry: entry, id: id}
+			copy(oldKey[:], key[2:])
+		}
 		if !found || lessKey(key[:], bestKey[:]) {
 			best, bestKey, found = premeasureCandidate{entry: entry, id: id}, key, true
 		}
 	}
-	return best, found
+	return u.compareExplore(best, previous), found
 }
 
 // takeExplore uses one of tonight's exploring measurements.

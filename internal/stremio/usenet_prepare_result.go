@@ -33,10 +33,18 @@ func (u *usenetService) discardPreparationIntent(id string, p *preparedStream, c
 	}
 }
 
-func (u *usenetService) finishPreparation(id string, p *preparedStream) {
-	work, cancel := context.WithTimeout(context.Background(), 125*time.Second)
+func (u *usenetService) finishPreparation(ctx context.Context, id string, p *preparedStream) {
+	work, cancel := context.WithTimeout(ctx, 125*time.Second)
 	defer cancel()
 	play, e := u.prepareUnlessDead(work, id)
+	if errors.Is(e, errBackgroundDeferred) {
+		// The API declined before the provider grab and the AltMount submission.
+		u.mu.Lock()
+		p.deferred = true
+		u.mu.Unlock()
+		u.discardPreparationIntent(id, p, true)
+		return
+	}
 	u.recordPrepareOutcome(id, e)
 	u.lockRecordIdle(id)
 	p.URL = play
@@ -72,11 +80,28 @@ func (u *usenetService) applyPreparationWriteFailure(p *preparedStream, err erro
 func (u *usenetService) prepareUpstream(ctx context.Context, id string) (string, error) {
 	request, _ := http.NewRequestWithContext(ctx, "POST", u.a.cfg.MMBaseURL+"/api/v1/streaming/releases/"+id+"/prepare", nil)
 	request.Header.Set("Authorization", "Bearer "+u.a.cfg.MMOwnerToken)
+	meter, _ := ctx.Value(measurementCostKey{}).(*measurementCost)
+	if meter != nil {
+		meter.state.Store(costUnknown)
+		mode := "background"
+		if meter.cachedOnly {
+			mode = "cached"
+		}
+		request.Header.Set("X-MM-Preparation", mode)
+	}
 	response, err := u.client.Do(request)
 	if err != nil {
 		return "", errors.New("Klargøringen blev afbrudt. Åbn listen med kilder igen og prøv igen.")
 	}
 	defer response.Body.Close()
+	if meter != nil {
+		switch response.Header.Get("X-MM-Grab") {
+		case "true":
+			meter.state.Store(costPaid)
+		case "false":
+			meter.state.Store(costFree)
+		}
+	}
 	if response.StatusCode != http.StatusOK {
 		return "", preparationHTTPError(response)
 	}

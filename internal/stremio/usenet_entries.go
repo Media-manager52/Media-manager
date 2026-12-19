@@ -17,6 +17,7 @@ type streamEntry struct {
 	size           int64
 	completeSeries bool
 	groupRank      int
+	speechRank     int
 }
 
 const (

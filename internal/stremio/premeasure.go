@@ -7,36 +7,19 @@ import (
 	"time"
 )
 
-// Pre-measuring (kids profile only). Measuring when a list opens (measure.go)
-// comes too late for the list a child sees first: preparing and reading a file
-// takes seconds to a minute, and Nuvio does not fetch an open list again. So
-// the kids profile goes through its films ahead of time and makes sure each
-// has one upload that is prepared in AltMount and whose Danish speech was
-// measured from the file itself (premeasure_pass.go orders the films: the
-// first screen of the home rows first, then the rest of the rows and, with
-// STREMIO_KIDS_PREMEASURE_SCOPE=catalog, every other film of the catalog):
+// The night job prepares titles before the viewer opens a list. Personal
+// titles and the next episode have priority, followed by the first screen,
+// the remaining home rows and (optionally) the catalogue.
 //
-//   - A film whose library file has a measured Danish track is covered.
-//   - A list that already has a ready, measured Danish card (not Dolby Vision
-//     without an HDR10 fallback) is covered.
-//   - A measured Danish upload that is no longer ready is prepared again.
-//   - Otherwise the most promising unmeasured upload is prepared, which makes
-//     Media Manager measure it exactly as for a viewer. Promising: a Danish
-//     original, a Danish voice track named by the name or the indexer, or a
-//     NORDiC.ENG upload; after those, a Danish name tag (DANiSH, DAN.ENG).
-//     1080p comes before 720p and 2160p, and a Dolby Vision name last. If its
-//     file has no Danish speech, the next promising upload is tried, until
-//     the film is covered or no promising upload is left.
+// Main needs a usable library file or healthy prepared upload. Kids need
+// measured Danish programme audio and a compatible picture. Try to restore
+// a missing measured file first, then rank available hints using prior
+// outcomes. Explore can take one turn even after a disproved audio hint.
+// No whole-series packs or treasure-maps copies are prepared for measuring.
 //
-// Searches, grabs and preparations go through Media Manager exactly as for a
-// viewer, so every indexer's own limits, pauses and Media Manager's grab
-// allowances apply. treasure-maps copies and season packs are never prepared
-// (skipMeasuring). Each run writes a report with every film's outcome, the
-// reason a film is still missing, and the preparations per indexer.
-//
-// A covered film is remembered with its prepared file: after a restart its
-// card is still "ready" as long as the file is on the AltMount mount, not only
-// for the 24 hours a viewer's preparation is kept.
+// Each profile remembers ready files across restarts. The kids night budget
+// survives restarts too. A missing file must be prepared again before it
+// counts toward coverage.
 const (
 	premeasureDefaultDepth = 8
 	premeasureDir          = "premeasure"

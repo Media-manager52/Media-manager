@@ -31,14 +31,15 @@ func (u *usenetService) premeasureSearch(ctx context.Context, t target) ([]strea
 // playableDanish is a measured upload with Danish speech that every TV shows
 // right (not Dolby Vision without an HDR10 fallback).
 func playableDanish(r usenetRelease) bool {
-	return isMeasured(r) && hasDanishAudio(r) && !needsDolbyVision(r)
+	return measuredDanishAudio(r) && !needsDolbyVision(r)
 }
 
 // readyDanishEntry is a ready card of the list whose own file was measured
 // with Danish speech and is still on the mount.
 func (u *usenetService) readyDanishEntry(t target, entries []streamEntry) (streamEntry, bool) {
 	for _, entry := range entries {
-		if playableDanish(entry.release) && !isPackEntry(entry) && u.onMount(t, entry, false) {
+		if !entry.release.Unreadable && playableDanish(entry.release) && !isPackEntry(entry) && u.onMount(t, entry, false) &&
+			(measuredPath(entry.release) == "" || measuredUpload(measuredPath(entry.release), u.readyPathFor(t, entry.release), isSeasonPackEntry(entry))) {
 			return entry, true
 		}
 	}

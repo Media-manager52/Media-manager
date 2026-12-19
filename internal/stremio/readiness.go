@@ -12,7 +12,8 @@ import (
 // StreamingReadiness is the owner's view of how ready one profile's catalog
 // is to play at once, and how its latest searches went.
 type StreamingReadiness struct {
-	Profile string `json:"profile"`
+	Selection *SelectionSummary `json:"selection,omitempty"`
+	Profile   string            `json:"profile"`
 	// Shield is the live Playback Shield state. It is global, so every
 	// profile carries the same snapshot.
 	Shield     *PlaybackShieldStatus `json:"shield,omitempty"`
@@ -69,6 +70,7 @@ type ReadinessState string
 const (
 	ReadinessReady             ReadinessState = "ready"
 	ReadinessNotMeasured       ReadinessState = "not_measured"
+	ReadinessUnknownSpeech     ReadinessState = "unknown_speech"
 	ReadinessNoDanishAudio     ReadinessState = "no_danish_audio"
 	ReadinessNoDanishSubtitles ReadinessState = "no_danish_subtitles"
 	ReadinessIndexerLimit      ReadinessState = "indexer_limit"
@@ -82,6 +84,7 @@ const readinessUnknownState = "unknown"
 var readinessExplanations = map[ReadinessState]ReadinessExplanation{
 	ReadinessReady:             {State: string(ReadinessReady), Sentence: "Klar til afspilning med det samme.", Severity: "good"},
 	ReadinessNotMeasured:       {State: string(ReadinessNotMeasured), Sentence: "Titlen er ikke målt endnu.", Severity: "neutral"},
+	ReadinessUnknownSpeech:     {State: string(ReadinessUnknownSpeech), Sentence: "Det er endnu uafklaret, om der er dansk tale.", Severity: "neutral"},
 	ReadinessNoDanishAudio:     {State: string(ReadinessNoDanishAudio), Sentence: "Ingen udgave har dansk tale ifølge målingen.", Severity: "warn"},
 	ReadinessNoDanishSubtitles: {State: string(ReadinessNoDanishSubtitles), Sentence: "Ingen udgave har danske undertekster ifølge målingen.", Severity: "warn"},
 	ReadinessIndexerLimit:      {State: string(ReadinessIndexerLimit), Sentence: "Indexerens kvote er opbrugt lige nu.", Severity: "warn"},
@@ -107,6 +110,10 @@ func ExplainReadiness(state ReadinessState) ReadinessExplanation {
 func missingTitleState(reason string) ReadinessState {
 	normalized := strings.ToLower(strings.TrimSpace(reason))
 	switch {
+	case strings.Contains(normalized, "udsat") || strings.Contains(normalized, "udforskningens kvote") || strings.Contains(normalized, "udforskning er sat på pause"):
+		return ReadinessWaitingNightRun
+	case strings.Contains(normalized, "uafklaret lydsprog") || strings.Contains(normalized, "tyder på dansk tale") && !strings.Contains(normalized, "uden dansk tale"):
+		return ReadinessUnknownSpeech
 	case normalized == "" || strings.Contains(normalized, "ikke målt"):
 		return ReadinessNotMeasured
 	case strings.Contains(normalized, "dansk tale"):
@@ -160,6 +167,7 @@ func (server *Server) Readiness() []StreamingReadiness {
 		}
 		status := StreamingReadiness{Profile: profile.profileID(), Shield: shield, Searches: []SearchReport{}}
 		if u := profile.usenet; u != nil {
+			status.Selection = u.selectionSummary(time.Now())
 			if report, ok := readPremeasureReport(u.premeasurePath("report.json")); ok {
 				status.Premeasure = summarizePremeasureSummary(report)
 				status.LastRun = summarizePremeasureRun(report)

@@ -30,7 +30,7 @@ const MeasuredFieldsFact = "media_measured_fields"
 
 // choiceIdentity names the exact indexer upload behind a stream choice, and
 // for a series the episode that was prepared from it.
-func (s *BrowseService) choiceIdentity(ctx context.Context, token string) (postgres.StreamMeasurementKey, string, bool) {
+func (s *BrowseService) choiceIdentity(ctx context.Context, token string) (postgres.StreamMeasurementKey, browseChoice, bool) {
 	s.mu.Lock()
 	choice, ok := s.choices[token]
 	s.mu.Unlock()
@@ -41,9 +41,14 @@ func (s *BrowseService) choiceIdentity(ctx context.Context, token string) (postg
 		}
 	}
 	if !ok || choice.observation.NativeGUID == "" {
-		return postgres.StreamMeasurementKey{}, "", false
+		return postgres.StreamMeasurementKey{}, browseChoice{}, false
 	}
-	return measurementKey(choice), choice.observation.Title, true
+	// Merge only pre-probe facts for this exact choice, as in the list.
+	s.mu.Lock()
+	detail := s.detailCache[detailProvider(choice.integration)+"|"+choice.observation.NativeGUID]
+	s.mu.Unlock()
+	choice.observation.Facts = withDetailLanguages(choice.observation.Facts, detail, time.Now())
+	return measurementKey(choice), choice, true
 }
 
 func measurementKey(choice browseChoice) postgres.StreamMeasurementKey {
@@ -117,13 +122,20 @@ func (s *BrowseService) withMeasurements(ctx context.Context, result BrowseResul
 			continue
 		}
 		measurement, found := measurements[byRelease[index]]
+		hash := out.Releases[index].cachedHash
+		if found && hash != ([32]byte{}) && measurement.NZBSHA256 != hash {
+			continue
+		}
 		inherited := false
+		if found && measurement.Outcome == "unreadable" && time.Since(measurement.MeasuredAt) < unreadableRetryAfter {
+			out.Releases[index].Unreadable = true
+		}
 		if !found || measurement.Outcome != "measured" {
 			// An episode this NZB could not be read from takes its
 			// season's languages only from the same NZB.
 			own := measurement
 			measurement, found = uploads[byRelease[index]]
-			if own.Outcome != "" && own.NZBSHA256 != measurement.NZBSHA256 {
+			if (own.Outcome != "" && own.NZBSHA256 != measurement.NZBSHA256) || (hash != ([32]byte{}) && hash != measurement.NZBSHA256) {
 				found = false
 			}
 			inherited = true
@@ -136,6 +148,7 @@ func (s *BrowseService) withMeasurements(ctx context.Context, result BrowseResul
 			continue
 		}
 		if inherited {
+			out.Releases[index].Unreadable = false
 			out.Releases[index].Facts = applyPackLanguages(out.Releases[index].Facts, packLanguages(media), measurement.MeasuredAt)
 			continue
 		}

@@ -25,6 +25,12 @@ func (a *addon) premeasureOneMainWith(ctx context.Context, film premeasureFilm, 
 	ctx = context.WithValue(ctx, backgroundSearch{}, true)
 	u.refreshReserve(ctx)
 	result = premeasureResultFor(film)
+	if !u.measures.start(t) {
+		result.Outcome, result.Limited, result.Reason = premeasureMissing, true, "Titlen er allerede ved at blive målt"
+		return result
+	}
+	defer u.measures.finish(t)
+
 	if !force {
 		if earlier, ok := u.premeasureShortcut(film, time.Now()); ok {
 			return earlier
@@ -46,7 +52,9 @@ func (a *addon) premeasureOneMainWith(ctx context.Context, film premeasureFilm, 
 		result.Outcome, result.Reason = premeasureLibrary, "Allerede i biblioteket"
 		return result
 	}
+	u.refreshLearning(ctx, true)
 	entries, err := u.premeasureSearch(ctx, t)
+	defer func() { u.recordSelection(film, entries, result) }()
 	if err != nil {
 		result.Outcome, result.Reason, result.Limited = premeasureMissing, "Søgningen hos indexerne fejlede", true
 		return result
@@ -82,8 +90,12 @@ func (a *addon) premeasureOneMainWith(ctx context.Context, film premeasureFilm, 
 			return result
 		}
 		info := u.choice(next.id)
-		attempt := premeasureAttempt{Release: next.entry.release.Title, Indexer: info.indexer}
-		if !u.takeGrab(info.indexer) {
+		attempt := premeasureAttempt{Release: info.title, Indexer: info.indexer}
+		if !info.measured {
+			attempt.Forecast = &info.forecast
+		}
+		settleGrab := u.reserveGrab(info)
+		if settleGrab == nil {
 			result.Limited = true
 			if rejected++; rejected < 3 {
 				continue
@@ -93,7 +105,10 @@ func (a *addon) premeasureOneMainWith(ctx context.Context, film premeasureFilm, 
 			return result
 		}
 		tried[normalizeReleaseTitle(next.entry.release.Title)] = true
-		raw, prepErr := u.premeasurePrepare(ctx, next.id)
+		work, meter := meteredPreparation(ctx, info.cached)
+		raw, prepErr := u.premeasurePrepare(work, next.id)
+		meter.record(&attempt)
+		settleGrab(meter)
 		if prepErr != nil {
 			attempt.Result = attemptFailedPrefix + prepErr.Error()
 			result.Attempts = append(result.Attempts, attempt)
@@ -114,13 +129,14 @@ func (a *addon) premeasureOneMainWith(ctx context.Context, film premeasureFilm, 
 		return result
 	}
 	result.Outcome = premeasureMissing
+	result.Limited = true
 	result.Reason = "Klargøringen af topkandidaterne fejlede"
 	return result
 }
 
 func (u *usenetService) readyMainEntry(t target, entries []streamEntry) (streamEntry, bool) {
 	for _, entry := range entries {
-		if camTag.MatchString(entry.release.Title) || needsDolbyVision(entry.release) || fightPart(entry.release.Title) > 1 {
+		if entry.release.Unreadable || camTag.MatchString(entry.release.Title) || needsDolbyVision(entry.release) || fightPart(entry.release.Title) > 1 {
 			continue
 		}
 		if u.onMount(t, entry, true) {
@@ -135,7 +151,7 @@ func (u *usenetService) pickMainPremeasureCandidate(t target, entries []streamEn
 	ids := make([]string, 0, len(entries))
 	for _, entry := range entries {
 		r := entry.release
-		if tried[normalizeReleaseTitle(r.Title)] || camTag.MatchString(r.Title) || isPackEntry(entry) || fightPart(r.Title) > 1 || needsDolbyVision(r) || u.onMount(t, entry, false) {
+		if releaseBannedFor(t, r.Title) || releaseFailedFor(t, r.Title) || tried[normalizeReleaseTitle(r.Title)] || camTag.MatchString(r.Title) || isPackEntry(entry) || fightPart(r.Title) > 1 || needsDolbyVision(r) || u.onMount(t, entry, false) {
 			continue
 		}
 		id, ok := u.measurableCopy(t, r, reserve)
@@ -149,5 +165,13 @@ func (u *usenetService) pickMainPremeasureCandidate(t target, entries []streamEn
 		return premeasureCandidate{}, false
 	}
 	pick := recommendedKind(eligible, t.Kind == "series")
+	// Preserve the usual recommendation when the expected playability
+	// and retrieval cost are similar.
+	for i, id := range ids {
+		a, b := u.listedChoice(id), u.listedChoice(ids[pick])
+		if a.cached && !b.cached || a.cached == b.cached && a.forecast.priority(false) > b.forecast.priority(false)+1 {
+			pick = i
+		}
+	}
 	return premeasureCandidate{entry: eligible[pick], id: ids[pick]}, true
 }

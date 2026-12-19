@@ -37,6 +37,7 @@ func NewServer(ctx context.Context, options Options) (*Server, error) {
 			profile.watchlist = options.WatchlistBackend
 			profile.insights = options.MeasurementInsightsBackend
 			profile.lanes = options.LanePauseBackend
+			profile.failures = options.ReleaseFailureBackend
 		}
 	}
 	tracker, err := newPlaybackTrackerWithBackend(ctx, dataPath("playback-history.json"), options.PlaybackBackend)

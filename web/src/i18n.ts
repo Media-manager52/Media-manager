@@ -778,6 +778,7 @@ const errorCodes: Record<string, string> = {
   streaming_preparation_unavailable: "Klargøring af udgivelser er ikke sat op.",
   streaming_release_ambiguous: "AltMount fandt ikke præcis én afspillelig videofil i udgivelsen. Vælg en anden.",
   streaming_release_dead: "Dele af udgivelsen mangler hos Usenet. Vælg en anden udgivelse.",
+  streaming_background_deferred: "Klargøringen venter på ledig kvote eller en ny udgave i cachen.",
   streaming_retrieval_unavailable: "Den valgte udgivelse kunne ikke hentes. Prøv igen senere.",
   streaming_search_unavailable: "Søgningen kunne ikke gennemføres. Prøv igen om lidt.",
   streaming_unavailable: "Streaming er ikke tilgængeligt lige nu.",

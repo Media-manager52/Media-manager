@@ -69,6 +69,98 @@ func releaseFailedFor(t target, title string) bool {
 	return ok && expires.After(now)
 }
 
+const (
+	automaticFailureThreshold = 3
+	automaticFailureWindow    = 24 * time.Hour
+)
+
+// countablePrepareFailure reports whether a preparation error is specific
+// enough to the release to count toward the repeated-failure blacklist.
+// Transient service, timeout, retrieval and network errors never count.
+func countablePrepareFailure(err error) bool {
+	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return false
+	}
+	var failure *prepareFailure
+	if errors.As(err, &failure) && failure.skipBlock {
+		message := strings.ToLower(failure.message)
+		if strings.Contains(message, "klargøringen mislykkedes") {
+			return true
+		}
+	}
+	return false
+}
+
+type automaticFailureEntry struct {
+	count int
+	first time.Time
+}
+
+var automaticPrepareFailures = struct {
+	mu     sync.Mutex
+	counts map[string]automaticFailureEntry
+}{counts: map[string]automaticFailureEntry{}}
+
+// noteAutomaticReleaseFailure remembers preparation failures that are not
+// immediately classified as dead or blocked. After three failures of the same
+// release for the same title inside the window it is skipped for that title
+// like a reported failed release, so the stream list stops offering a release
+// that reliably fails without blocking it for other titles. Success clears
+// the counter.
+func noteAutomaticReleaseFailure(ctx context.Context, backend ReleaseFailureBackend, t target, release, reason string) bool {
+	key := normalizeReleaseTitle(release)
+	if key == "" || t.Kind == "" || t.IMDb == "" {
+		return false
+	}
+	scope := releaseScopeKey(t.Kind, t.IMDb)
+	now := time.Now().UTC()
+	entryKey := scope + "|" + key
+	automaticPrepareFailures.mu.Lock()
+	entry := automaticPrepareFailures.counts[entryKey]
+	if entry.first.IsZero() || now.Sub(entry.first) > automaticFailureWindow {
+		entry = automaticFailureEntry{first: now}
+	}
+	entry.count++
+	automaticPrepareFailures.counts[entryKey] = entry
+	reached := entry.count >= automaticFailureThreshold
+	if reached {
+		delete(automaticPrepareFailures.counts, entryKey)
+	}
+	automaticPrepareFailures.mu.Unlock()
+	if !reached {
+		return false
+	}
+	failure := ReleaseFailure{
+		ScopeKey: scope, ReleaseKey: key, Release: release, ScopeKind: t.Kind, ScopeIMDb: t.IMDb,
+		Reason: reason, RecordedAt: now, ExpiresAt: now.Add(releaseFailureTTL),
+	}
+	if backend != nil {
+		addCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		err := backend.Add(addCtx, failure)
+		cancel()
+		if err != nil {
+			logf("release failure %s: %v", release, err)
+		}
+	}
+	releaseFailures.mu.Lock()
+	if releaseFailures.active[scope] == nil {
+		releaseFailures.active[scope] = map[string]time.Time{}
+	}
+	releaseFailures.active[scope][key] = failure.ExpiresAt
+	releaseFailures.mu.Unlock()
+	return true
+}
+
+func clearAutomaticReleaseFailure(t target, release string) {
+	key := normalizeReleaseTitle(release)
+	if key == "" || t.Kind == "" || t.IMDb == "" {
+		return
+	}
+	automaticPrepareFailures.mu.Lock()
+	delete(automaticPrepareFailures.counts, releaseScopeKey(t.Kind, t.IMDb)+"|"+key)
+	automaticPrepareFailures.mu.Unlock()
+}
+
 func (s *Server) reloadReleaseFailures(ctx context.Context) error {
 	if s.failures == nil {
 		setReleaseFailures(nil, time.Now())

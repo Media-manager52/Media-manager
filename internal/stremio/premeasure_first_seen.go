@@ -71,7 +71,7 @@ func (u *usenetService) listHasReadyDanish(streams []map[string]any) bool {
 			continue
 		}
 		info := u.choice(id)
-		if !info.measured || !info.danishAudio || info.needsDolbyVision {
+		if !info.measured || !info.danishAudio || info.unreadable || info.needsDolbyVision || u.isBlocked(info.healthKey) || releaseBannedFor(info.target, info.title) || releaseFailedFor(info.target, info.title) {
 			continue
 		}
 		var raw string

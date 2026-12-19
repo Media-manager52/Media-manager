@@ -18,22 +18,26 @@ func (u *usenetService) rememberChoice(release usenetRelease, t target, displayT
 
 func (u *usenetService) rememberChoiceWithHealth(ctx context.Context, release usenetRelease, t target, displayTitle string, year int, background bool, healthChecked map[string]bool) streamEntry {
 	size, _ := strconv.ParseInt(release.value("size"), 10, 64)
+	forecast := u.forecast(t, release, year, false)
 	u.mu.Lock()
 	previous, known := u.choices[release.ID]
 	if !known {
 		u.capChoicesLocked(background)
 	}
 	background = background && (!known || previous.background)
-	info := choiceInfo{
+	info := choiceInfo{uploadKey: release.UploadKey, cached: release.Cached, unreadable: release.Unreadable, forecast: forecast,
 		resolution: qualityFromFacts(release), background: background, seenAt: time.Now(),
 		media: t.Kind + ":" + t.IMDb, indexer: release.Indexer, title: release.Title, displayTitle: displayTitle,
 		evidence: release.subtitleLabel(), size: size, healthKey: releaseHealthKey(release), year: year, target: t,
 		seasonPack:  release.value("release_scope") == "season_pack" || isSeasonPack(release.Title),
-		danishAudio: hasDanishAudio(release), measured: isMeasured(release), measuredPath: measuredPath(release),
+		danishAudio: measuredDanishAudio(release) || !isMeasured(release) && hasDanishAudio(release), measured: isMeasured(release), measuredPath: measuredPath(release),
 		needsDolbyVision: needsDolbyVision(release),
 	}
 	if info.measured {
 		info.audio, info.subtitles = release.values("audio_languages"), release.values("subtitle_languages")
+		if release.value("program_audio") == "unknown" {
+			info.audio = nil
+		}
 	}
 	info.preferredPack = info.seasonPack && preferredPack(streamEntry{release: release, completeSeries: multiSeasonTag.MatchString(release.Title)})
 	u.choices[release.ID] = info
@@ -106,10 +110,14 @@ func (u *usenetService) evictPrepared(title string) {
 	u.mu.Unlock()
 	u.forgetPremeasured(title, "")
 }
-func (u *usenetService) choice(id string) choiceInfo {
+func (u *usenetService) listedChoice(id string) choiceInfo {
 	u.mu.Lock()
-	info := u.choices[id]
-	u.mu.Unlock()
+	defer u.mu.Unlock()
+	return u.choices[id]
+}
+
+func (u *usenetService) choice(id string) choiceInfo {
+	info := u.listedChoice(id)
 	if info.target.Kind == "" && releaseIDPattern.MatchString(id) {
 		var saved preparedStream
 		if raw, err := os.ReadFile(u.recordPath(id)); err == nil && json.Unmarshal(raw, &saved) == nil && saved.Target != nil {

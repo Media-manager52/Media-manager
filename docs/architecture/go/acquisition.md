@@ -19,7 +19,8 @@ Relevante områdetest omfatter `scripts/dev/check-area.sh search`, `scripts/dev/
 | [browse_choices.go](../../../internal/acquisition/browse_choices.go) | Sammensætter brugerens valgmuligheder | `persistChoices` |
 | [browse_deadline.go](../../../internal/acquisition/browse_deadline.go) | Fordeler tid på opslag under en tidsfrist | `waitForBrowseProviders` |
 | [browse_download.go](../../../internal/acquisition/browse_download.go) | Henter den valgte udgivelse | `Download` |
-| [browse_enrich.go](../../../internal/acquisition/browse_enrich.go) | Supplerer søgeresultater med ekstra oplysninger | `backgroundNFO` |
+| [browse_enrich.go](../../../internal/acquisition/browse_enrich.go) | Supplerer uafklarede sprog med et begrænset NFO-opslag | `backgroundNFO` |
+| [browse_evidence.go](../../../internal/acquisition/browse_evidence.go) | Genbruger sprog og NZB-hash for præcis den fundne udgave | `streamEvidence` |
 | [browse_fight.go](../../../internal/acquisition/browse_fight.go) | Fortolker og matcher kampkort ud fra kæmpere og stævne | `parseFightCard` |
 | [browse_match.go](../../../internal/acquisition/browse_match.go) | Matcher forslag med det ønskede medie | `browseMatches` |
 | [browse_oldboys.go](../../../internal/acquisition/browse_oldboys.go) | Henter forslag fra OldBoys | `oldBoysBrowseInput` |
@@ -71,13 +72,15 @@ Relevante områdetest omfatter `scripts/dev/check-area.sh search`, `scripts/dev/
 | [seerr_webhook.go](../../../internal/acquisition/seerr_webhook.go) | Behandler indgående webhook fra Seerr | `SeerrWebhook` |
 | [stream_apply_facts.go](../../../internal/acquisition/stream_apply_facts.go) | Anvender fundne fakta på streamkandidater | `applyMeasuredFacts` |
 | [stream_audio.go](../../../internal/acquisition/stream_audio.go) | Vurderer lydspor til streaming | `spokenLanguages` |
+| [stream_grabs.go](../../../internal/acquisition/stream_grabs.go) | Skelner hentninger hos indexeren fra genbrug i baggrunden | `BackgroundPreparation` |
 | [stream_inspection.go](../../../internal/acquisition/stream_inspection.go) | Undersøger en streamkandidats indhold | `inspectPrepared` |
 | [stream_languages.go](../../../internal/acquisition/stream_languages.go) | Fortolker sprog for streams | `trackLanguage` |
-| [stream_measure.go](../../../internal/acquisition/stream_measure.go) | Måler en streams egenskaber | `measureAfterPrepare` |
+| [stream_measure.go](../../../internal/acquisition/stream_measure.go) | Måler en streams egenskaber og gemmer grundlaget for valget | `measureAfterPrepare` |
 | [stream_measure_facts.go](../../../internal/acquisition/stream_measure_facts.go) | Omsætter måleresultater til fakta | `choiceIdentity` |
 | [stream_pack_languages.go](../../../internal/acquisition/stream_pack_languages.go) | Vurderer sprog for episoder i en pakke | `packLanguages` |
 | [stream_prepare.go](../../../internal/acquisition/stream_prepare.go) | Klargør det valgte streamindhold | `Configured` |
 | [stream_probe.go](../../../internal/acquisition/stream_probe.go) | Afprøver streamkilden | `ValidSourceProbePath` |
+| [stream_selection.go](../../../internal/acquisition/stream_selection.go) | Holder oplysninger fra før valget adskilt fra målte lydspor | `TrackVerdict` |
 | [stream_sidecars.go](../../../internal/acquisition/stream_sidecars.go) | Finder tilhørende filer til streaming | `readSiblings` |
 | [usenet_servers.go](../../../internal/acquisition/usenet_servers.go) | Håndterer Usenet-servere til anskaffelse | `UsenetServerRefusal` |
 
@@ -95,6 +98,7 @@ Relevante områdetest omfatter `scripts/dev/check-area.sh search`, `scripts/dev/
 | [browse_cache_race_test.go](../../../internal/acquisition/browse_cache_race_test.go) | Test af samtidige opslag i visningens mellemlager | `TestBrowseCachesIsolateConcurrentCallers` |
 | [browse_capacity_test.go](../../../internal/acquisition/browse_capacity_test.go) | Test · Begrænser samtidige liveopslag | `TestBrowseCapacityReservesSlotsForLiveViewers` |
 | [browse_deadline_test.go](../../../internal/acquisition/browse_deadline_test.go) | Test · Fordeler tid på opslag under en tidsfrist | `TestWaitForBrowseProvidersStopsAtSoftDeadlineWithDanish` |
+| [browse_evidence_test.go](../../../internal/acquisition/browse_evidence_test.go) | Test · Afgrænser sprog og cache til udbyder og upload | `TestCachedLanguagesFollowOnlyTheExactChoice` |
 | [browse_fight_test.go](../../../internal/acquisition/browse_fight_test.go) | Test · Fortolker og matcher kampkort ud fra kæmpere og stævne | `TestFightCardQueryAndMatches` |
 | [browse_nfo_test.go](../../../internal/acquisition/browse_nfo_test.go) | Test af NFO i søgeresultater | `TestBackgroundNFOFetchesOnceAndNeverDelaysTheAnswer` |
 | [browse_oldboys_identity_integration_test.go](../../../internal/acquisition/browse_oldboys_identity_integration_test.go) | Integrationstest af identitet i OldBoys-resultater | `TestOldBoysWrongMovieChoiceIsRejectedBeforeGrabAfterRestart` |

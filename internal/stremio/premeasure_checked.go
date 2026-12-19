@@ -33,7 +33,8 @@ func (u *usenetService) premeasureShortcut(film premeasureFilm, now time.Time) (
 	if premeasurePriorityPhase(film.Phase) && (!isChecked || age >= premeasureFirstScreenRecheck || !coveredOutcome(check.Outcome)) {
 		return result, false
 	}
-	if isCovered {
+	// Recheck older children’s records once. Those could be based on a provider fallback.
+	if isCovered && (!u.a.cfg.KidsMode || covered.VerifiedSpeech) && !releaseBannedFor(film.target(), covered.Release) && !releaseFailedFor(film.target(), covered.Release) {
 		if raw := u.readyPathFor(film.target(), usenetRelease{Title: covered.Release}); raw != "" && raw == covered.Path && u.validPrepared(raw) {
 			reason := "Klar udgave fra en tidligere kørsel"
 			if u.a.cfg.KidsMode {

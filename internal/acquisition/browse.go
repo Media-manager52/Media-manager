@@ -65,6 +65,9 @@ type BrowseInput struct {
 	// Background marks pre-measuring searches so live viewer searches always
 	// keep dedicated concurrency slots ahead of background work.
 	Background bool `json:"background,omitempty"`
+	// AudioPriority asks for a paced spoken-language lookup during a
+	// children's background search. It never changes the search identity.
+	AudioPriority bool `json:"audio_priority,omitempty"`
 }
 
 var browseEvent = regexp.MustCompile(`^[a-z]{2,12}:[0-9]{4}-[0-9]{2}-[0-9]{2}$`)

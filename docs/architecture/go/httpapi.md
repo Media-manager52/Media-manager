@@ -64,7 +64,7 @@ Pakken ligger i `internal/httpapi`.
 | [settings.go](../../../internal/httpapi/settings.go) | Administrerer ejerens indstillinger | `listIntegrations` |
 | [setup.go](../../../internal/httpapi/setup.go) | Gemmer integrationsnøgler og forbindelser | `saveIntegrationSecret` |
 | [setup_status.go](../../../internal/httpapi/setup_status.go) | Viser hvor langt opsætningen er | `setupStatus` |
-| [streaming.go](../../../internal/httpapi/streaming.go) | Modtager streamsøgning, NZB og klargøring | `streamingSearch` |
+| [streaming.go](../../../internal/httpapi/streaming.go) | Modtager streamsøgning og klargøring og oplyser om NZB-hentning | `streamingSearch` |
 | [streaming_bans.go](../../../internal/httpapi/streaming_bans.go) | Administrerer blokerede streamudgivelser | `listReleaseBans` |
 | [streaming_budgets.go](../../../internal/httpapi/streaming_budgets.go) | Viser budgetter til streaming | `streamingBudgets` |
 | [streaming_probe.go](../../../internal/httpapi/streaming_probe.go) | Afprøver streamingkilder | `streamingProbe` |
