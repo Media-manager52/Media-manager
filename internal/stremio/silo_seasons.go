@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -169,7 +168,7 @@ func (s *siloServer) handleWatch(w http.ResponseWriter, r *http.Request, v Viewe
 	ctx := siloViewerContext(r, v)
 	var item mediaItem
 	var meta map[string]any
-	watch := map[string]any{}
+	var watch map[string]any
 	var views []siloFileView
 	switch ref.Kind {
 	case "movie":
@@ -291,10 +290,4 @@ func (s *siloServer) handleWatch(w http.ResponseWriter, r *http.Request, v Viewe
 		watch["user_data"] = s.watchUserData(v, contentID)
 	}
 	writeSiloJSON(w, http.StatusOK, watch)
-}
-
-// The direct watch detail URL helper keeps the URL path unescaped for any
-// future callers that build a link from a content id.
-func siloWatchPath(id string) string {
-	return "/api/v2/watch/" + url.PathEscape(id)
 }

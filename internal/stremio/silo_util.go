@@ -15,10 +15,6 @@ import (
 	"time"
 )
 
-type siloAccessViewer struct {
-	Viewer
-}
-
 func siloViewerKey(v Viewer) string {
 	if strings.TrimSpace(v.ID) != "" {
 		return v.ID

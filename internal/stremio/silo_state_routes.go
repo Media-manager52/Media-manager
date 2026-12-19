@@ -1,7 +1,6 @@
 package stremio
 
 import (
-	"context"
 	"net/http"
 	"sort"
 	"strings"
@@ -153,15 +152,4 @@ func (s *siloServer) handleHistory(w http.ResponseWriter, _ *http.Request, v Vie
 		s.state.mu.Unlock()
 	}
 	writeSiloJSON(w, http.StatusOK, map[string]any{"items": items})
-}
-
-// siloContentCardContext is a small helper for tests and future callers that
-// build a card for one content id from metadata.
-func siloContentCardContext(ctx context.Context, id string) string {
-	select {
-	case <-ctx.Done():
-		return ""
-	default:
-		return id
-	}
 }

@@ -403,11 +403,10 @@ func (s *siloServer) siloUsenetVersions(ctx context.Context, a *addon, ref siloC
 			filename = title + ".mkv"
 		}
 		synthetic := managedFile{ID: "usenet:" + releaseID, SourceRelative: filename, DestinationRelative: filename, SourceSizeBytes: size}
-		numeric := strconv.FormatInt(hashFileID(synthetic.ID), 10)
 		if s.failedRelease(siloContentIDForRef(ref), normalizeReleaseTitle(info.title)) {
 			continue
 		}
-		numeric = s.registerUsenetFile(synthetic, releaseID, ref, map[string]any{
+		numeric := s.registerUsenetFile(synthetic, releaseID, ref, map[string]any{
 			"Title": title, "Filename": filename, "CardName": name, "CardTitle": notes,
 			"Resolution": res, "VideoCodec": video, "AudioCodec": audio, "Container": container, "HDR": hdr,
 			"Size": size, "Target": info.target,

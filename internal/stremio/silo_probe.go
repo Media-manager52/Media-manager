@@ -175,9 +175,6 @@ func parseSiloProbe(raw []byte) (siloMediaProbe, error) {
 			track.Language = normalizeLanguageTag(siloString(stream.Tags["language"]))
 			track.Title = cmpOrString(siloString(stream.Tags["title"]), siloString(stream.Tags["handler_name"]))
 		}
-		if track.Default || track.Language != "" {
-			// Kept below; fields are assigned above.
-		}
 		if n, err := strconv.ParseInt(stream.BitRate, 10, 64); err == nil {
 			track.BitRate = n
 		}
