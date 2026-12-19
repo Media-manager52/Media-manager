@@ -43,9 +43,6 @@ func (a *addon) catalogDispatch(w http.ResponseWriter, r *http.Request) {
 	if a.readyForYouCatalog(w, r, kind, catalogID, extraRaw) {
 		return
 	}
-	if a.continueWatchingCatalog(w, r, kind, catalogID, extraRaw) {
-		return
-	}
 	if a.snapshotCatalogServed(catalogID) {
 		mediaType := kind
 		if def, ok := a.cat().Lookup(catalogID); ok {

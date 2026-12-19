@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"sort"
 	"strconv"
 	"sync"
 	"time"
@@ -358,40 +357,6 @@ func (s *siloServer) watchUserData(v Viewer, itemID string) map[string]any {
 		data["duration_seconds"] = duration
 	}
 	return data
-}
-
-func (s *siloServer) continueWatchingCards(v Viewer) []any {
-	if s.state == nil {
-		return nil
-	}
-	key := siloViewerKey(v)
-	s.state.mu.Lock()
-	byViewer := s.state.Data.Progress[key]
-	type entry struct {
-		id string
-		e  siloProgressEntry
-	}
-	list := []entry{}
-	for id, e := range byViewer {
-		if e != nil && !e.Played && e.Position > 1 {
-			list = append(list, entry{id: id, e: *e})
-		}
-	}
-	s.state.mu.Unlock()
-	sort.SliceStable(list, func(i, j int) bool { return list[i].e.UpdatedAt > list[j].e.UpdatedAt })
-	cards := []any{}
-	for _, item := range list {
-		card := s.cardByID(item.id)
-		if card == nil {
-			continue
-		}
-		card = s.applyCardState(v, card)
-		cards = append(cards, card)
-		if len(cards) >= 20 {
-			break
-		}
-	}
-	return cards
 }
 
 func siloContentIDForRef(ref siloContentRef) string {

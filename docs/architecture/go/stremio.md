@@ -49,7 +49,6 @@ Relevante områdetest omfatter `scripts/dev/check-area.sh stremio`.
 | [collection_editor.go](../../../internal/stremio/collection_editor.go) | Håndterer redigering af samlinger | `Collections` |
 | [collections.go](../../../internal/stremio/collections.go) | Danner kataloger ud fra samlinger | `manifestID` |
 | [configure.go](../../../internal/stremio/configure.go) | Viser opsætningssiden | `configure` |
-| [continue_watching.go](../../../internal/stremio/continue_watching.go) | Finder afspilninger der kan fortsættes | `continueWatchingEntries` |
 | [deadlines.go](../../../internal/stremio/deadlines.go) | Tildeler tid til eksterne opslag og genkender timeout | `dependencyBudget` |
 | [episode_cards.go](../../../internal/stremio/episode_cards.go) | Danner kort for enkelte episoder | `airLabel` |
 | [episode_catalog.go](../../../internal/stremio/episode_catalog.go) | Bygger episodevisningen i kataloget | `episodeRow` |
@@ -290,7 +289,6 @@ Relevante områdetest omfatter `scripts/dev/check-area.sh stremio`.
 | [collection_editor_test.go](../../../internal/stremio/collection_editor_test.go) | Test · Håndterer redigering af samlinger | `TestCollectionEditorSavesChecksAndRemovesArt` |
 | [collections_test.go](../../../internal/stremio/collections_test.go) | Test · Danner kataloger ud fra samlinger | `TestNuvioCollectionHasOneTilePerLibrary` |
 | [concurrency_smoke_test.go](../../../internal/stremio/concurrency_smoke_test.go) | Test af samtidige kald til tilføjelsen | `TestAddonConcurrentSmoke` |
-| [continue_watching_test.go](../../../internal/stremio/continue_watching_test.go) | Test · Finder afspilninger der kan fortsættes | `TestContinueWatchingSelectorOrdersNewestFirst` |
 | [episodes_test.go](../../../internal/stremio/episodes_test.go) | Test · Samler episodernes data | `TestEpisodeRowsListNewAndUpcomingEpisodes` |
 | [family_popular_test.go](../../../internal/stremio/family_popular_test.go) | Test · Definerer familiens populære titler | `TestBuiltinFamilyPopularRowIsAvailableInKatalogstudie` |
 | [genres_test.go](../../../internal/stremio/genres_test.go) | Test · Normaliserer genrer til visning | `TestManifestListsEachLibraryAsItsOwnTypeWithDanishGenres` |

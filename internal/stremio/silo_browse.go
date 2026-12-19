@@ -164,13 +164,6 @@ func (s *siloServer) homeSections(ctx context.Context, v Viewer, withItems bool)
 		return []any{}
 	}
 	sections := []any{}
-	if cards := s.continueWatchingCards(v); len(cards) > 0 {
-		sections = append(sections, map[string]any{
-			"id": "continue_watching", "section_type": "continue_watching", "title": "Fortsæt",
-			"featured": false, "item_limit": 20, "total_count": len(cards),
-			"is_custom": false, "customized": false, "items": cards,
-		})
-	}
 	for _, kind := range []string{"movie", "series"} {
 		id, name, _ := siloLibraryInfo(kind)
 		items := s.mediaItems(ctx, a, kind)

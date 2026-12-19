@@ -88,7 +88,6 @@ func (a *addon) manifest(w http.ResponseWriter, r *http.Request) {
 	})
 	catalogs = append(watchlist, catalogs...)
 	catalogs = append(catalogs, run.rows("ready-for-you", func() []map[string]any { return a.readyForYouManifestRows(r.Context()) })...)
-	catalogs = append(catalogs, run.rows("continue-watching", func() []map[string]any { return a.continueWatchingManifestRows(r.Context()) })...)
 	catalogs = append(catalogs, run.rows("episodes", a.episodeManifestRows)...)
 	catalogs = append(catalogs, run.rows("live", func() []map[string]any { return a.liveManifestRows(r.Context()) })...)
 	catalogs = append(catalogs, run.rows("tmdb-search", a.tmdbSearchManifestRows)...)
