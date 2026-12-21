@@ -25,7 +25,8 @@ func (s *siloServer) siloStateRoutes() {
 }
 
 func (s *siloServer) handleListMembers(list string) func(http.ResponseWriter, *http.Request, Viewer) {
-	return func(w http.ResponseWriter, _ *http.Request, v Viewer) {
+	return func(w http.ResponseWriter, r *http.Request, v Viewer) {
+		a := s.addonFor(v)
 		members := s.members(list, siloViewerKey(v))
 		type row struct {
 			id string
@@ -33,6 +34,9 @@ func (s *siloServer) handleListMembers(list string) func(http.ResponseWriter, *h
 		}
 		rows := make([]row, 0, len(members))
 		for id, at := range members {
+			if a != nil && a.cfg.KidsMode && !s.siloContentAllowed(r.Context(), a, v, id) {
+				continue
+			}
 			rows = append(rows, row{id: id, at: at})
 		}
 		sort.SliceStable(rows, func(i, j int) bool { return rows[i].at > rows[j].at })
@@ -59,6 +63,10 @@ func siloPlaceholderCard(itemID string) map[string]any {
 func (s *siloServer) handleGetMember(list string) func(http.ResponseWriter, *http.Request, Viewer) {
 	return func(w http.ResponseWriter, r *http.Request, v Viewer) {
 		id := r.PathValue("item_id")
+		if a := s.addonFor(v); a != nil && a.cfg.KidsMode && !s.siloContentAllowed(r.Context(), a, v, id) {
+			siloProblem(w, http.StatusNotFound, "not_found", "The item is not on this list.")
+			return
+		}
 		at, ok := s.member(list, siloViewerKey(v), id)
 		if !ok {
 			siloProblem(w, http.StatusNotFound, "not_found", "The item is not on this list.")
@@ -71,6 +79,10 @@ func (s *siloServer) handleGetMember(list string) func(http.ResponseWriter, *htt
 func (s *siloServer) handleMembership(list string) func(http.ResponseWriter, *http.Request, Viewer) {
 	return func(w http.ResponseWriter, r *http.Request, v Viewer) {
 		id := r.PathValue("item_id")
+		if a := s.addonFor(v); a != nil && a.cfg.KidsMode && !s.siloContentAllowed(r.Context(), a, v, id) {
+			writeSiloJSON(w, http.StatusOK, map[string]any{"item_id": id, "is_member": false})
+			return
+		}
 		at, ok := s.member(list, siloViewerKey(v), id)
 		resp := map[string]any{"item_id": id, "is_member": ok}
 		if ok {
@@ -82,42 +94,82 @@ func (s *siloServer) handleMembership(list string) func(http.ResponseWriter, *ht
 
 func (s *siloServer) handleSetMember(list string, add bool) func(http.ResponseWriter, *http.Request, Viewer) {
 	return func(w http.ResponseWriter, r *http.Request, v Viewer) {
-		s.setMember(list, siloViewerKey(v), r.PathValue("item_id"), add)
+		id := r.PathValue("item_id")
+		if add {
+			ref, ok := parseSiloContentID(id)
+			if !ok {
+				siloProblem(w, http.StatusBadRequest, "invalid_request", "Item id is invalid.")
+				return
+			}
+			a := s.addonFor(v)
+			if a == nil {
+				siloProblem(w, http.StatusNotFound, "not_found", "Item not found.")
+				return
+			}
+			if _, allowed := s.siloTitleAllowed(r.Context(), a, v, ref.Kind, ref.IMDb); !allowed {
+				siloProblem(w, http.StatusNotFound, "not_found", "Item not found.")
+				return
+			}
+		}
+		s.setMember(list, siloViewerKey(v), id, add)
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
 
 func (s *siloServer) handleWatched(played bool) func(http.ResponseWriter, *http.Request, Viewer) {
 	return func(w http.ResponseWriter, r *http.Request, v Viewer) {
-		s.setProgress(siloViewerKey(v), r.PathValue("id"), 0, 0, &played)
+		id := r.PathValue("id")
+		ref, ok := parseSiloContentID(id)
+		if !ok {
+			siloProblem(w, http.StatusBadRequest, "invalid_request", "Item id is invalid.")
+			return
+		}
+		a := s.addonFor(v)
+		if a == nil {
+			siloProblem(w, http.StatusNotFound, "not_found", "Item not found.")
+			return
+		}
+		if _, allowed := s.siloTitleAllowed(r.Context(), a, v, ref.Kind, ref.IMDb); !allowed {
+			siloProblem(w, http.StatusNotFound, "not_found", "Item not found.")
+			return
+		}
+		s.setProgress(siloViewerKey(v), id, 0, 0, &played)
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
 
-func (s *siloServer) handleProgressList(w http.ResponseWriter, _ *http.Request, v Viewer) {
+func (s *siloServer) handleProgressList(w http.ResponseWriter, r *http.Request, v Viewer) {
 	key := siloViewerKey(v)
-	items := []any{}
+	a := s.addonFor(v)
+	type row struct {
+		id    string
+		entry siloProgressEntry
+	}
+	var rows []row
 	if s.state != nil {
 		s.state.mu.Lock()
-		byViewer := s.state.Data.Progress[key]
-		ids := make([]string, 0, len(byViewer))
-		for id := range byViewer {
-			ids = append(ids, id)
-		}
-		sort.SliceStable(ids, func(i, j int) bool {
-			return byViewer[ids[i]].UpdatedAt > byViewer[ids[j]].UpdatedAt
-		})
-		for _, id := range ids {
-			e := byViewer[id]
-			if e == nil {
-				continue
+		func() {
+			defer s.state.mu.Unlock()
+			for id, e := range s.state.Data.Progress[key] {
+				if e == nil {
+					continue
+				}
+				rows = append(rows, row{id: id, entry: *e})
 			}
-			items = append(items, map[string]any{
-				"media_item_id": id, "position_seconds": e.Position, "duration_seconds": e.Duration,
-				"completed": e.Played, "updated_at": e.UpdatedAt,
-			})
+		}()
+	}
+	sort.SliceStable(rows, func(i, j int) bool {
+		return rows[i].entry.UpdatedAt > rows[j].entry.UpdatedAt
+	})
+	items := []any{}
+	for _, row := range rows {
+		if a != nil && a.cfg.KidsMode && !s.siloContentAllowed(r.Context(), a, v, row.id) {
+			continue
 		}
-		s.state.mu.Unlock()
+		items = append(items, map[string]any{
+			"media_item_id": row.id, "position_seconds": row.entry.Position, "duration_seconds": row.entry.Duration,
+			"completed": row.entry.Played, "updated_at": row.entry.UpdatedAt,
+		})
 	}
 	writeSiloJSON(w, http.StatusOK, map[string]any{"items": items})
 }
@@ -127,29 +179,43 @@ func (s *siloServer) handleClearProgress(w http.ResponseWriter, r *http.Request,
 	key := siloViewerKey(v)
 	if s.state != nil {
 		s.state.mu.Lock()
+		defer s.state.mu.Unlock()
 		if byViewer := s.state.Data.Progress[key]; byViewer != nil {
 			delete(byViewer, id)
 		}
 		s.state.saveLocked()
-		s.state.mu.Unlock()
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (s *siloServer) handleHistory(w http.ResponseWriter, _ *http.Request, v Viewer) {
+func (s *siloServer) handleHistory(w http.ResponseWriter, r *http.Request, v Viewer) {
 	key := siloViewerKey(v)
-	items := []any{}
+	a := s.addonFor(v)
+	type row struct {
+		id    string
+		entry siloProgressEntry
+	}
+	var rows []row
 	if s.state != nil {
 		s.state.mu.Lock()
-		for id, e := range s.state.Data.Progress[key] {
-			if e != nil && e.Played {
-				items = append(items, map[string]any{
-					"media_item_id": id, "position_seconds": 0, "duration_seconds": e.Duration,
-					"completed": true, "updated_at": e.UpdatedAt,
-				})
+		func() {
+			defer s.state.mu.Unlock()
+			for id, e := range s.state.Data.Progress[key] {
+				if e != nil && e.Played {
+					rows = append(rows, row{id: id, entry: *e})
+				}
 			}
+		}()
+	}
+	items := []any{}
+	for _, row := range rows {
+		if a != nil && a.cfg.KidsMode && !s.siloContentAllowed(r.Context(), a, v, row.id) {
+			continue
 		}
-		s.state.mu.Unlock()
+		items = append(items, map[string]any{
+			"media_item_id": row.id, "position_seconds": 0, "duration_seconds": row.entry.Duration,
+			"completed": true, "updated_at": row.entry.UpdatedAt,
+		})
 	}
 	writeSiloJSON(w, http.StatusOK, map[string]any{"items": items})
 }

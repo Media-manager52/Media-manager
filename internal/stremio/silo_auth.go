@@ -23,6 +23,7 @@ type siloServer struct {
 	viewers  *viewerStore
 	tracker  *playbackTracker
 	profiles []*addon
+	teens    map[*addon]*teenFilter
 	key      []byte
 	serverID string
 	mux      *http.ServeMux
@@ -50,10 +51,16 @@ func newSiloServer(viewers *viewerStore, tracker *playbackTracker, profiles []*a
 		viewers:  viewers,
 		tracker:  tracker,
 		profiles: profiles,
+		teens:    map[*addon]*teenFilter{},
 		mux:      http.NewServeMux(),
 		sessions: map[string]*siloSession{},
 		files:    map[int64]siloFileRef{},
 		probes:   map[string]siloProbeCache{},
+	}
+	for _, a := range profiles {
+		if a != nil && a.cfg.KidsMode && a.cat() != nil && a.hasTeen() {
+			s.teens[a] = newTeenFilter(a, nil)
+		}
 	}
 	if len(profiles) > 0 {
 		a := profiles[0]
@@ -74,8 +81,9 @@ func newSiloServer(viewers *viewerStore, tracker *playbackTracker, profiles []*a
 }
 
 func (s *siloServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+	w.Header().Set("Referrer-Policy", "no-referrer")
 	if r.Method == http.MethodOptions {
-		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Profile-Id")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS")
 		w.WriteHeader(http.StatusNoContent)
@@ -116,15 +124,18 @@ type siloTokenPayload struct {
 	Sub  string `json:"sub"`
 	FP   string `json:"fp"`
 	Kind string `json:"kind"`
+	Iat  int64  `json:"iat,omitempty"`
 	Exp  int64  `json:"exp"`
 }
 
 func (s *siloServer) signToken(v Viewer, kind string, ttl time.Duration) string {
+	now := time.Now()
 	payload := siloTokenPayload{
 		Sub:  siloViewerKey(v),
 		FP:   siloTokenFingerprint(v.Token),
 		Kind: kind,
-		Exp:  time.Now().Add(ttl).Unix(),
+		Iat:  now.UnixNano(),
+		Exp:  now.Add(ttl).Unix(),
 	}
 	raw, _ := json.Marshal(payload)
 	body := base64.RawURLEncoding.EncodeToString(raw)
@@ -154,6 +165,9 @@ func (s *siloServer) parseToken(token, wantKind string) (Viewer, bool) {
 		return Viewer{}, false
 	}
 	if payload.Kind != wantKind || time.Now().Unix() >= payload.Exp {
+		return Viewer{}, false
+	}
+	if revoked := s.revokedBefore(payload.Sub); revoked > 0 && payload.Iat <= revoked {
 		return Viewer{}, false
 	}
 	v, ok := s.viewerByKey(payload.Sub)
@@ -260,7 +274,30 @@ func (s *siloServer) handleRefresh(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (s *siloServer) handleLogout(w http.ResponseWriter, _ *http.Request) {
+func (s *siloServer) handleLogout(w http.ResponseWriter, r *http.Request) {
+	v, ok := s.parseToken(s.bearer(r), "access")
+	if !ok {
+		var body struct {
+			RefreshToken string `json:"refresh_token"`
+		}
+		if r.Body != nil {
+			defer r.Body.Close()
+			if json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&body) == nil && strings.TrimSpace(body.RefreshToken) != "" {
+				v, ok = s.parseToken(strings.TrimSpace(body.RefreshToken), "refresh")
+			}
+		}
+	}
+	if ok {
+		key := siloViewerKey(v)
+		s.revokeViewerTokens(key)
+		s.mu.Lock()
+		for id, sess := range s.sessions {
+			if sess.ViewerKey == key {
+				delete(s.sessions, id)
+			}
+		}
+		s.mu.Unlock()
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 

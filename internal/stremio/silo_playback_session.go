@@ -1,6 +1,12 @@
 package stremio
 
-import "net/http"
+import (
+	"context"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+)
 
 func (s *siloServer) sessionFor(w http.ResponseWriter, r *http.Request, v Viewer) (*siloSession, bool) {
 	id := r.PathValue("id")
@@ -33,6 +39,7 @@ func (s *siloServer) handlePlaybackProgress(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	s.mu.Lock()
+	session.LastActive = time.Now()
 	outcome := "applied"
 	switch {
 	case body.Sequence < session.LastSequence:
@@ -67,6 +74,7 @@ func (s *siloServer) handlePlaybackReplan(w http.ResponseWriter, r *http.Request
 		return
 	}
 	s.mu.Lock()
+	session.LastActive = time.Now()
 	if pos, ok := body["position_seconds"].(float64); ok && pos >= 0 {
 		session.Position = pos
 	}
@@ -121,12 +129,12 @@ func (s *siloServer) handlePlaybackStop(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	var body struct {
-		InstallationID string  `json:"installation_id"`
-		StopID         string  `json:"stop_id"`
-		Position       float64 `json:"position"`
-		IsPaused       bool    `json:"is_paused"`
+		InstallationID string   `json:"installation_id"`
+		StopID         string   `json:"stop_id"`
+		Position       *float64 `json:"position"`
+		IsPaused       bool     `json:"is_paused"`
 	}
-	if !decodeJSONBody(w, r, &body) {
+	if !decodeOptionalJSONBody(w, r, &body) {
 		return
 	}
 	if body.InstallationID != "" && body.InstallationID != session.InstallationID {
@@ -135,8 +143,8 @@ func (s *siloServer) handlePlaybackStop(w http.ResponseWriter, r *http.Request, 
 	}
 	s.mu.Lock()
 	position := session.Position
-	if body.Position > 0 {
-		position = body.Position
+	if body.Position != nil && *body.Position >= 0 {
+		position = *body.Position
 	}
 	viewerKey, contentID, duration := session.ViewerKey, session.ContentID, float64(session.Duration)
 	delete(s.sessions, session.ID)
@@ -149,6 +157,107 @@ func (s *siloServer) handlePlaybackStop(w http.ResponseWriter, r *http.Request, 
 		resp["stop_id"] = body.StopID
 	}
 	writeSiloJSON(w, http.StatusOK, resp)
+}
+
+// admitSiloStream gates GET /api/v2/stream/{id} through the shared playback
+// tracker so Silo streams honour concurrent-stream limits, guest passes,
+// owner termination, Playback Shield and live playback visibility.
+func (s *siloServer) admitSiloStream(w http.ResponseWriter, r *http.Request, v Viewer, session *siloSession) (http.ResponseWriter, *http.Request, func(), bool) {
+	noop := func() {}
+	if s.tracker == nil || r.Method != http.MethodGet {
+		return w, r, noop, true
+	}
+	startedAt := time.Now()
+	viewer := requestViewer{
+		ID: v.ID, Name: v.Name, Profile: addonProfile(v.Profile), ViewerProfile: v.Profile,
+		DolbyVision: v.DolbyVision, Device: v.Device, Language: v.Language,
+		MaxConcurrentStreams: v.MaxConcurrentStreams,
+	}
+	rest := "play/" + session.File.ID
+	if session.PreparedRaw != "" {
+		rest = "usenet/" + session.FileRef.FileID
+	}
+	key := playbackRequestKey(viewer, rest, r)
+	info := playbackInfo{}
+	if !s.tracker.known(key) {
+		info = s.describeSiloPlayback(r.Context(), session)
+	}
+	streamCtx, cancelStream := context.WithCancel(r.Context())
+	transferOutcome := &playbackTransferOutcome{}
+	streamCtx = context.WithValue(streamCtx, playbackTransferOutcomeKey{}, transferOutcome)
+	var finish sync.Once
+	control := http.NewResponseController(w)
+	stop := func() {
+		finish.Do(func() {
+			cancelStream()
+			_ = control.SetWriteDeadline(time.Now())
+		})
+	}
+	r = r.WithContext(streamCtx)
+	report, status := s.tracker.admit(key, viewer, info, r, rangeStart(r), stop)
+	switch status {
+	case http.StatusGone:
+		finish.Do(cancelStream)
+		siloProblem(w, status, "terminated", "Afspilningen blev afsluttet af administratoren.")
+		return nil, nil, noop, false
+	case http.StatusTooManyRequests:
+		finish.Do(cancelStream)
+		message := streamLimitMessage(1)
+		if counted, ok := s.tracker.limitMessageFor(viewer, info, clientAddress(r)); ok {
+			message = counted
+		}
+		w.Header().Set("Retry-After", "30")
+		siloProblem(w, status, "stream_limit", message)
+		return nil, nil, noop, false
+	}
+	counter := &countingWriter{
+		ResponseWriter: w,
+		startedAt:      startedAt, ctx: streamCtx,
+		onTotal:     func(total int64) { s.tracker.noteFileSize(key, total) },
+		onFirstByte: func(ttfbMs int64) { s.tracker.noteTTFB(key, ttfbMs) },
+		report:      report,
+	}
+	cleanup := func() {
+		transferOutcome.completed = counter.completed()
+		report(counter.sent, true)
+		finish.Do(cancelStream)
+	}
+	return counter, r, cleanup, true
+}
+
+func (s *siloServer) describeSiloPlayback(ctx context.Context, session *siloSession) playbackInfo {
+	if session.PreparedRaw != "" {
+		info := session.UsenetInfo
+		title := info.displayTitle
+		if title == "" {
+			title = info.title
+		}
+		return playbackInfo{
+			Kind: info.target.Kind, Title: title, Year: info.year, IMDb: info.target.IMDb,
+			Season: info.target.Season, Episode: info.target.Episode,
+			Release: info.title, Source: "Usenet", Indexer: info.indexer,
+			Quality: session.View.Resolution, SizeBytes: session.View.Size, DurationSeconds: float64(session.Duration),
+		}
+	}
+	if session.Addon != nil {
+		if described := session.Addon.describePlayback(ctx, "play/"+session.File.ID); described.Title != "" {
+			return described
+		}
+	}
+	kind := "movie"
+	if session.FileRef.Kind == "episode" || session.FileRef.Kind == "series" {
+		kind = "series"
+	}
+	title := strings.TrimSpace(session.File.DestinationRelative)
+	if title == "" {
+		title = session.ContentID
+	}
+	return playbackInfo{
+		Kind: kind, Title: title, IMDb: session.FileRef.IMDb,
+		Season: session.FileRef.Season, Episode: session.FileRef.Episode,
+		Source: "Bibliotek", Quality: session.View.Resolution,
+		SizeBytes: session.View.Size, DurationSeconds: float64(session.Duration),
+	}
 }
 
 func (s *siloServer) handlePlaybackRouteEvent(w http.ResponseWriter, r *http.Request, _ Viewer) {

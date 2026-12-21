@@ -73,24 +73,25 @@ func siloFallbackItem(ref siloContentRef, kind string, meta map[string]any) medi
 	}
 }
 
-func (s *siloServer) mediaItemByIMDb(ctx context.Context, a *addon, kind, imdb string, season, episode int) (mediaItem, mediaDetail, bool, error) {
+func (s *siloServer) mediaItemByIMDb(ctx context.Context, a *addon, v Viewer, kind, imdb string, season, episode int) (mediaItem, mediaDetail, bool, error) {
+	resolved, allowed := s.siloTitleAllowed(ctx, a, v, kind, imdb)
+	if !allowed {
+		return mediaItem{}, mediaDetail{}, false, nil
+	}
 	var item mediaItem
 	var found bool
 	var err error
 	if a.cfg.ReadyFirst {
-		item, found, err = a.mm.Lookup(ctx, kind, imdb)
+		item, found, err = a.mm.Lookup(ctx, kind, resolved)
 	} else {
 		var library *libraryIndex
 		library, err = a.mm.Library(ctx)
 		if err == nil && library != nil {
-			item, found = library.byIMDb[imdb]
+			item, found = library.byIMDb[resolved]
 		}
 	}
 	if err != nil || !found || item.Kind != kind {
 		return mediaItem{}, mediaDetail{}, found, err
-	}
-	if a.cfg.KidsMode && !a.kidsAllowed(target{Kind: kind, IMDb: imdb}) {
-		return mediaItem{}, mediaDetail{}, false, nil
 	}
 	detail, err := a.mm.Detail(ctx, item.ID)
 	if err != nil {
@@ -127,10 +128,15 @@ func (s *siloServer) handleCatalogItem(w http.ResponseWriter, r *http.Request, v
 		return
 	}
 	ctx := siloViewerContext(r, v)
+	resolved, allowed := s.siloTitleAllowed(ctx, a, v, ref.Kind, ref.IMDb)
+	if !allowed {
+		siloProblem(w, http.StatusNotFound, "not_found", "Item not found.")
+		return
+	}
 	switch ref.Kind {
 	case "movie":
-		item, _, found, _ := s.mediaItemByIMDb(ctx, a, "movie", ref.IMDb, 0, 0)
-		meta := s.fetchMeta(ctx, a, "movie", ref.IMDb)
+		item, _, found, _ := s.mediaItemByIMDb(ctx, a, v, "movie", resolved, 0, 0)
+		meta := s.fetchMeta(ctx, a, "movie", resolved)
 		if !found {
 			if len(meta) == 0 {
 				siloProblem(w, http.StatusNotFound, "not_found", "Item not found.")
@@ -140,12 +146,12 @@ func (s *siloServer) handleCatalogItem(w http.ResponseWriter, r *http.Request, v
 		}
 		var views []siloFileView
 		if found {
-			views, _ = s.fileViews(ctx, a, "movie", ref.IMDb, 0, 0)
+			views, _ = s.fileViews(ctx, a, v, "movie", resolved, 0, 0)
 		}
 		writeSiloJSON(w, http.StatusOK, s.catalogDetail(a, item, meta, nil, views, "movie", ref))
 	case "series":
-		item, _, found, _ := s.mediaItemByIMDb(ctx, a, "series", ref.IMDb, 0, 0)
-		meta := s.fetchMeta(ctx, a, "series", ref.IMDb)
+		item, _, found, _ := s.mediaItemByIMDb(ctx, a, v, "series", resolved, 0, 0)
+		meta := s.fetchMeta(ctx, a, "series", resolved)
 		if !found {
 			if len(meta) == 0 {
 				siloProblem(w, http.StatusNotFound, "not_found", "Item not found.")
@@ -155,8 +161,8 @@ func (s *siloServer) handleCatalogItem(w http.ResponseWriter, r *http.Request, v
 		}
 		writeSiloJSON(w, http.StatusOK, s.seriesDetail(a, item, meta, ref))
 	case "episode":
-		item, _, found, _ := s.mediaItemByIMDb(ctx, a, "series", ref.IMDb, ref.Season, ref.Episode)
-		meta := s.fetchMeta(ctx, a, "series", ref.IMDb)
+		item, _, found, _ := s.mediaItemByIMDb(ctx, a, v, "series", resolved, ref.Season, ref.Episode)
+		meta := s.fetchMeta(ctx, a, "series", resolved)
 		if !found {
 			if len(meta) == 0 {
 				siloProblem(w, http.StatusNotFound, "not_found", "Item not found.")
@@ -164,19 +170,22 @@ func (s *siloServer) handleCatalogItem(w http.ResponseWriter, r *http.Request, v
 			}
 			item = siloFallbackItem(ref, "series", meta)
 		}
+		var views []siloFileView
+		if found {
+			views, _ = s.fileViews(ctx, a, v, "series", resolved, ref.Season, ref.Episode)
+		}
 		card, _, _ := s.episodeCard(a, item, meta, ref.Season, ref.Episode)
+		if card == nil && len(views) > 0 {
+			card = siloSyntheticEpisodeCard(resolved, item, ref.Season, ref.Episode)
+		}
 		if card == nil {
 			siloProblem(w, http.StatusNotFound, "not_found", "Episode not found.")
 			return
 		}
-		var views []siloFileView
-		if found {
-			views, _ = s.fileViews(ctx, a, "series", ref.IMDb, ref.Season, ref.Episode)
-		}
 		writeSiloJSON(w, http.StatusOK, s.catalogDetail(a, item, meta, card, views, "episode", ref))
 	case "season":
-		item, _, found, _ := s.mediaItemByIMDb(ctx, a, "series", ref.IMDb, 0, 0)
-		meta := s.fetchMeta(ctx, a, "series", ref.IMDb)
+		item, _, found, _ := s.mediaItemByIMDb(ctx, a, v, "series", resolved, 0, 0)
+		meta := s.fetchMeta(ctx, a, "series", resolved)
 		if !found {
 			if len(meta) == 0 {
 				siloProblem(w, http.StatusNotFound, "not_found", "Item not found.")
@@ -222,6 +231,20 @@ func siloVideosForSeason(meta map[string]any, season int) []map[string]any {
 	return out
 }
 
+func siloSyntheticEpisodeCard(imdb string, series mediaItem, season, episode int) map[string]any {
+	return map[string]any{
+		"content_id":     fmt.Sprintf("episode:%s:%d:%d", imdb, season, episode),
+		"type":           "episode",
+		"title":          fmt.Sprintf("Afsnit %d", episode),
+		"status":         "matched",
+		"genres":         []string{},
+		"series_id":      "series:" + imdb,
+		"series_title":   series.Title,
+		"season_number":  season,
+		"episode_number": episode,
+	}
+}
+
 func (s *siloServer) episodeCard(a *addon, series mediaItem, meta map[string]any, season, episode int) (map[string]any, int, int) {
 	imdb := series.identity("imdb")
 	raw, _ := meta["videos"].([]any)
@@ -230,7 +253,7 @@ func (s *siloServer) episodeCard(a *addon, series mediaItem, meta map[string]any
 		if video == nil {
 			continue
 		}
-		if siloInt(video["season"]) == season && (siloInt(video["episode"]) == episode || siloInt(video["number"]) == episode) {
+		if siloInt(video["season"]) == season && episode > 0 && siloVideoEpisode(video) == episode {
 			card, _, _ := siloEpisodeFromVideo(imdb, series.Title, series, video)
 			return card, season, episode
 		}
@@ -444,7 +467,13 @@ func (s *siloServer) handleCatalogItemVersions(w http.ResponseWriter, r *http.Re
 		siloProblem(w, http.StatusNotFound, "not_found", "Item not found.")
 		return
 	}
-	views := s.viewsForRef(r.Context(), a, ref)
+	resolved, allowed := s.siloTitleAllowed(r.Context(), a, v, ref.Kind, ref.IMDb)
+	if !allowed {
+		siloProblem(w, http.StatusNotFound, "not_found", "Item not found.")
+		return
+	}
+	ref.IMDb = resolved
+	views := s.viewsForRef(r.Context(), a, v, ref)
 	out := make([]any, 0, len(views))
 	for _, view := range views {
 		out = append(out, siloFileVersion(view, false))
@@ -452,13 +481,13 @@ func (s *siloServer) handleCatalogItemVersions(w http.ResponseWriter, r *http.Re
 	writeSiloJSON(w, http.StatusOK, map[string]any{"items": out})
 }
 
-func (s *siloServer) viewsForRef(ctx context.Context, a *addon, ref siloContentRef) []siloFileView {
+func (s *siloServer) viewsForRef(ctx context.Context, a *addon, v Viewer, ref siloContentRef) []siloFileView {
 	switch ref.Kind {
 	case "movie":
-		views, _ := s.fileViews(ctx, a, "movie", ref.IMDb, 0, 0)
+		views, _ := s.fileViews(ctx, a, v, "movie", ref.IMDb, 0, 0)
 		return views
 	case "episode":
-		views, _ := s.fileViews(ctx, a, "series", ref.IMDb, ref.Season, ref.Episode)
+		views, _ := s.fileViews(ctx, a, v, "series", ref.IMDb, ref.Season, ref.Episode)
 		return views
 	}
 	return nil

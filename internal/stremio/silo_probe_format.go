@@ -1,8 +1,9 @@
 package stremio
 
 import (
+	"context"
+	"mime"
 	"net/http"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -95,12 +96,13 @@ func isHDRVideo(track siloProbeTrack) bool {
 	return false
 }
 
-func siloPreparedFileSize(a *addon, relative string) int64 {
-	full, err := containedPath(a.cfg.AltMountRoot, relative)
+func siloWaitPreparedSize(ctx context.Context, a *addon, relative string) int64 {
+	handle, _, err := openContainedWhenVisible(ctx, a.cfg.AltMountRoot, relative, preparedVisibleWait)
 	if err != nil {
 		return 0
 	}
-	info, err := os.Stat(full)
+	defer handle.Close()
+	info, err := handle.Stat()
 	if err != nil || !info.Mode().IsRegular() {
 		return 0
 	}
@@ -110,11 +112,7 @@ func siloPreparedFileSize(a *addon, relative string) int64 {
 // serveSiloFile streams a verified file from the read-only AltMount mount with
 // Range support, so the Silo player can seek.
 func (s *siloServer) serveSiloFile(w http.ResponseWriter, r *http.Request, a *addon, relative string) bool {
-	full, err := containedPath(a.cfg.AltMountRoot, relative)
-	if err != nil {
-		return false
-	}
-	handle, _, err := openContainedWhenVisible(r.Context(), a.cfg.AltMountRoot, relative, 2*time.Second)
+	handle, full, err := openContainedWhenVisible(r.Context(), a.cfg.AltMountRoot, relative, 2*time.Second)
 	if err != nil {
 		return false
 	}
@@ -125,6 +123,9 @@ func (s *siloServer) serveSiloFile(w http.ResponseWriter, r *http.Request, a *ad
 	}
 	ext := strings.ToLower(filepath.Ext(full))
 	contentType := videoTypes[ext]
+	if contentType == "" {
+		contentType = mime.TypeByExtension(ext)
+	}
 	if contentType == "" {
 		contentType = "application/octet-stream"
 	}

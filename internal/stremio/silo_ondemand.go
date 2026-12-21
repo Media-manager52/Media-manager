@@ -2,8 +2,6 @@ package stremio
 
 import (
 	"context"
-	"encoding/json"
-	"net/http"
 	"net/url"
 	"path"
 	"regexp"
@@ -116,7 +114,7 @@ func siloCardFromMeta(meta map[string]any, fallbackKind string) map[string]any {
 
 // siloHomeSectionRows returns the curated home rows of the addon's catalog
 // configuration that have titles in its snapshot.
-func siloHomeSectionRows(a *addon, now time.Time) []map[string]any {
+func siloHomeSectionRows(a *addon, now time.Time, teenRows, teenOnly map[string]bool) []map[string]any {
 	if a == nil || a.cat() == nil {
 		return nil
 	}
@@ -127,7 +125,7 @@ func siloHomeSectionRows(a *addon, now time.Time) []map[string]any {
 	rows := []map[string]any{}
 	seen := map[string]bool{}
 	for _, def := range a.cat().defs {
-		if def.Search || def.Playback != "" || !def.showInHome(now) {
+		if def.Search || def.Playback != "" || !def.showInHome(now) || teenRows[def.ID] {
 			continue
 		}
 		items := snapshot.Catalogs[def.ID]
@@ -136,12 +134,22 @@ func siloHomeSectionRows(a *addon, now time.Time) []map[string]any {
 		}
 		seen[def.ID] = true
 		cards := make([]any, 0, min(len(items), siloSectionLimit))
-		for i := 0; i < len(items) && i < siloSectionLimit; i++ {
-			cards = append(cards, siloSnapshotCard(items[i]))
+		total := 0
+		for _, item := range items {
+			if teenOnly[item.ID] {
+				continue
+			}
+			total++
+			if len(cards) < siloSectionLimit {
+				cards = append(cards, siloSnapshotCard(item))
+			}
+		}
+		if len(cards) == 0 {
+			continue
 		}
 		rows = append(rows, map[string]any{
 			"id": "cat-" + def.ID, "section_type": "recently_added", "title": def.Name,
-			"featured": false, "item_limit": siloSectionLimit, "total_count": len(items),
+			"featured": false, "item_limit": siloSectionLimit, "total_count": total,
 			"is_custom": false, "customized": false, "items": cards,
 		})
 		if len(rows) >= 14 {
@@ -152,26 +160,35 @@ func siloHomeSectionRows(a *addon, now time.Time) []map[string]any {
 }
 
 // siloSnapshotSection returns one curated snapshot row by its Silo section id.
-func siloSnapshotSection(a *addon, sectionID string) ([]catalogSnapshotItem, string, int) {
+func siloSnapshotSection(a *addon, sectionID string, teenRows, teenOnly map[string]bool) ([]catalogSnapshotItem, string, int) {
 	if a == nil || a.cat() == nil || a.currentSnapshot() == nil {
 		return nil, "", 0
 	}
 	catalogID := strings.TrimPrefix(sectionID, "cat-")
-	if catalogID == sectionID {
+	if catalogID == sectionID || teenRows[catalogID] {
 		return nil, "", 0
 	}
 	def, ok := a.cat().Lookup(catalogID)
 	if !ok {
 		return nil, "", 0
 	}
-	items := a.currentSnapshot().Catalogs[catalogID]
+	raw := a.currentSnapshot().Catalogs[catalogID]
+	if len(teenOnly) == 0 {
+		return raw, def.Name, len(raw)
+	}
+	items := make([]catalogSnapshotItem, 0, len(raw))
+	for _, item := range raw {
+		if !teenOnly[item.ID] {
+			items = append(items, item)
+		}
+	}
 	return items, def.Name, len(items)
 }
 
-// siloSearchCards searches the snapshot titles, then adds TMDB search results
-// for arbitrary titles the snapshot does not have. Kids mode searches only the
-// kids snapshot.
-func (s *siloServer) siloSearchCards(ctx context.Context, a *addon, query, libraryID, mediaType string) []map[string]any {
+// siloSearchCards searches library titles and snapshot titles, then adds TMDB
+// search results for arbitrary titles the snapshot does not have. Kids mode
+// searches only allowed titles (and Børn excludes teen-only titles).
+func (s *siloServer) siloSearchCards(ctx context.Context, a *addon, v Viewer, query, libraryID, mediaType string, libraryItems []mediaItem) []map[string]any {
 	query = strings.TrimSpace(query)
 	if query == "" {
 		return nil
@@ -179,10 +196,28 @@ func (s *siloServer) siloSearchCards(ctx context.Context, a *addon, query, libra
 	if mediaType == "video" || mediaType == "video_with_episodes" {
 		mediaType = ""
 	}
+	if mediaType == "" {
+		if kind, ok := siloLibraryKind(libraryID); ok {
+			mediaType = kind
+		}
+	}
 	needle := strings.ToLower(query)
 	limit := 120
 	cards := []map[string]any{}
 	seen := map[string]bool{}
+	for _, item := range libraryItems {
+		card := siloCardForItem(a, item)
+		key := siloString(card["content_id"])
+		if key == "" || seen[key] {
+			continue
+		}
+		seen[key] = true
+		cards = append(cards, card)
+		if len(cards) >= limit {
+			return cards
+		}
+	}
+	teenRows, teenOnly := s.teenSets(a, v)
 	if snapshot := a.currentSnapshot(); snapshot != nil {
 		ids := make([]string, 0, len(snapshot.Catalogs))
 		for id := range snapshot.Catalogs {
@@ -190,12 +225,18 @@ func (s *siloServer) siloSearchCards(ctx context.Context, a *addon, query, libra
 		}
 		sort.Strings(ids)
 		for _, catalogID := range ids {
+			if teenRows[catalogID] {
+				continue
+			}
 			if libraryID != "" {
 				if def, ok := a.cat().Lookup(catalogID); !ok || libraryID != siloLibraryForDef(a, def) {
 					continue
 				}
 			}
 			for _, item := range snapshot.Catalogs[catalogID] {
+				if teenOnly[item.ID] {
+					continue
+				}
 				if item.Type != "" && mediaType != "" && item.Type != mediaType {
 					continue
 				}
@@ -319,36 +360,22 @@ type siloUsenetVersion struct {
 // siloUsenetVersions lists the addon's Usenet stream cards for one movie or
 // episode as Silo versions. Release choices survive in the addon state, so the
 // numeric file id maps back to the exact release the viewer picked.
-func (s *siloServer) siloUsenetVersions(ctx context.Context, a *addon, ref siloContentRef) []siloUsenetVersion {
+func (s *siloServer) siloUsenetVersions(ctx context.Context, a *addon, v Viewer, ref siloContentRef) []siloUsenetVersion {
 	if a == nil || a.usenet == nil {
+		return nil
+	}
+	imdb, allowed := s.siloTitleAllowed(ctx, a, v, ref.Kind, ref.IMDb)
+	if !allowed || !strings.HasPrefix(imdb, "tt") {
 		return nil
 	}
 	var t target
 	var ok bool
-	imdb := ref.IMDb
-	if strings.HasPrefix(imdb, "tmdb:") {
-		if a.tmdb == nil {
-			return nil
-		}
-		kind := "movie"
-		if ref.Kind == "episode" {
-			kind = "series"
-		}
-		resolved, err := a.tmdb.streamID(ctx, kind, imdb)
-		if err != nil || resolved == "" {
-			return nil
-		}
-		imdb = resolved
-	}
 	if ref.Kind == "movie" {
 		t, ok = parseStreamTarget("movie", imdb)
 	} else if ref.Kind == "episode" {
 		t, ok = parseStreamTarget("series", imdb+":"+strconv.Itoa(ref.Season)+":"+strconv.Itoa(ref.Episode))
 	}
 	if !ok {
-		return nil
-	}
-	if a.cfg.KidsMode && !a.kidsAllowed(t) {
 		return nil
 	}
 	ctx = context.WithValue(ctx, noListPrewarm{}, true)
@@ -406,11 +433,7 @@ func (s *siloServer) siloUsenetVersions(ctx context.Context, a *addon, ref siloC
 		if s.failedRelease(siloContentIDForRef(ref), normalizeReleaseTitle(info.title)) {
 			continue
 		}
-		numeric := s.registerUsenetFile(synthetic, releaseID, ref, map[string]any{
-			"Title": title, "Filename": filename, "CardName": name, "CardTitle": notes,
-			"Resolution": res, "VideoCodec": video, "AudioCodec": audio, "Container": container, "HDR": hdr,
-			"Size": size, "Target": info.target,
-		})
+		numeric := s.registerUsenetFile(synthetic, releaseID, ref, info.target)
 		version := map[string]any{
 			"file_id": numeric, "resolution": res, "codec_video": video, "codec_audio": audio,
 			"hdr": hdr, "container": container, "file_size": size, "bitrate": 0,
@@ -449,27 +472,23 @@ func siloUsenetReleaseID(raw string) (string, bool) {
 // registerUsenetFile stores a stable numeric id for a Usenet release choice.
 // The synthetic managedFile id is "usenet:<release>" so the same number is
 // produced when playback resolves the release to its prepared file.
-func (s *siloServer) registerUsenetFile(file managedFile, releaseID string, ref siloContentRef, extra map[string]any) string {
+func (s *siloServer) registerUsenetFile(file managedFile, releaseID string, ref siloContentRef, t target) string {
 	h := hashFileID(file.ID)
-	s.mu.Lock()
-	s.files[h] = siloFileRef{
+	s.putFileRef(h, siloFileRef{
 		FileID: releaseID, URLKind: "usenet", Kind: ref.Kind, IMDb: ref.IMDb,
-		Season: ref.Season, Episode: ref.Episode, Extra: extra,
-	}
-	s.mu.Unlock()
+		Season: ref.Season, Episode: ref.Episode, Target: t, SeenAt: time.Now(),
+	}, true)
 	return strconv.FormatInt(h, 10)
 }
 
 // siloCuratedSectionCards returns cards and total for one catalog snapshot
 // section, used by the catalog screen when it opens a home row.
-func (s *siloServer) siloCuratedSectionCards(a *addon, sectionID string) ([]map[string]any, int) {
-	items, _, total := siloSnapshotSection(a, sectionID)
+func (s *siloServer) siloCuratedSectionCards(a *addon, v Viewer, sectionID string) ([]map[string]any, int) {
+	teenRows, teenOnly := s.teenSets(a, v)
+	items, _, total := siloSnapshotSection(a, sectionID, teenRows, teenOnly)
 	cards := make([]map[string]any, 0, len(items))
 	for _, item := range items {
 		cards = append(cards, siloSnapshotCard(item))
 	}
 	return cards, total
 }
-
-var _ = json.Marshal
-var _ = http.StatusOK
