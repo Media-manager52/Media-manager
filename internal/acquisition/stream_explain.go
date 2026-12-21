@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/media-manager/media-manager/internal/adapters/altmount"
+	"github.com/media-manager/media-manager/internal/postgres"
 )
 
 // explainNoStreams finds out why a finished import offered no video. AltMount
@@ -18,11 +19,10 @@ import (
 // the same empty list when a pack lacks the episode: the first release is dead,
 // the second is fine for its other episodes. Without a clear look at the
 // import's files the answer stays ErrStreamAmbiguous.
-func (p *StreamPreparer) explainNoStreams(ctx context.Context, none altmount.NoStreamsError, episode bool) error {
+func (p *StreamPreparer) explainNoStreams(ctx context.Context, integration postgres.Integration, config altMountConfig, none altmount.NoStreamsError, episode bool) error {
 	ctx, cancel := context.WithTimeout(ctx, importLookTimeout)
 	defer cancel()
-	integration, config, err := p.altMount(ctx)
-	if err != nil || none.QueueItemID <= 0 {
+	if none.QueueItemID <= 0 {
 		return none
 	}
 	// The queue wants the download client's own login: the streaming API key
@@ -32,7 +32,7 @@ func (p *StreamPreparer) explainNoStreams(ctx context.Context, none altmount.NoS
 		return none
 	}
 	item, err := client.Queue(ctx, altmount.QueueID(none.QueueItemID))
-	if err != nil || item.Status != altmount.StatusCompleted || item.StoragePath == nil {
+	if err != nil || item.Status != altmount.StatusCompleted || item.StoragePath == nil || !altmount.ValidStreamPath(*item.StoragePath) {
 		return none
 	}
 	relative, err := altmount.OutputMapping{ReportedRoot: config.ReportedRoot, LocalReadOnlyRoot: config.LocalReadOnlyRoot}.Relative(*item.StoragePath)
@@ -57,8 +57,8 @@ var streamVideoExtensions = map[string]bool{
 	".m4v": true, ".mpeg": true, ".mpg": true, ".vob": true, ".webm": true, ".ogv": true, ".iso": true,
 }
 
-// importLookTimeout bounds the whole look: an AltMount or a mount that hangs
-// must not hold the viewer's answer.
+// importLookTimeout bounds the requests to AltMount and the look at its mount:
+// one that hangs must not hold the viewer's answer.
 const importLookTimeout = 5 * time.Second
 
 // lookAtImport counts the import's files by name up to its first video; it

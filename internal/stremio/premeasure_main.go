@@ -92,7 +92,7 @@ func (a *addon) premeasureOneMainUntil(ctx context.Context, film premeasureFilm,
 				result.Reason = "Klargøringen af topkandidaterne fejlede"
 			} else {
 				result.Reason = "Ingen egnet Usenet-udgivelse fundet"
-				if skipped := u.skippedListed(t, entries); skipped > 0 {
+				if skipped := len(u.nightSkips(t)); skipped > 0 {
 					// A new upload may work tomorrow: do not rest the title a week.
 					result.Limited, result.Reason = true, nightSkippedReason(skipped)
 				}

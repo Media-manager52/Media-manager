@@ -126,6 +126,7 @@ var outageMarkers = []string{
 	"tls:",
 	"authentication",
 	"socket not connected",
+	"endpoint is not connected",
 	"permission denied",
 	"no space left",
 	"database is locked",

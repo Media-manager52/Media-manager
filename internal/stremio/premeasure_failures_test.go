@@ -96,7 +96,21 @@ func TestNightJobGivesTheSkippedUploadsTurnToTheNext(t *testing.T) {
 	if result.Outcome == premeasureCovered || !strings.Contains(result.Reason, "2 udgaver fejlede de seneste nætter") {
 		t.Fatalf("second night: %+v", result)
 	}
+	// The same while the dead uploads are hidden from everybody, so that the
+	// list is empty.
+	a.usenet.mu.Lock()
+	for _, release := range m.releases {
+		a.usenet.dead[releaseHealthKey(release)] = time.Now()
+	}
+	a.usenet.mu.Unlock()
+	setNight(a, 2)
+	if result = a.premeasureOne(context.Background(), film); !result.Limited || !strings.Contains(result.Reason, "2 udgaver fejlede de seneste nætter") {
+		t.Fatalf("with the dead uploads hidden: %+v", result)
+	}
 	// The owner's own retry tries everything again.
+	a.usenet.mu.Lock()
+	clear(a.usenet.dead)
+	a.usenet.mu.Unlock()
 	if result := a.premeasureOneWith(context.Background(), film, true); len(result.Attempts) != 2 {
 		t.Fatalf("forced retry skipped them: %+v", result)
 	}

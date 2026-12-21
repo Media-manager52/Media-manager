@@ -138,7 +138,8 @@ func (u *usenetService) clearNightFailures(t target) {
 	}
 }
 
-// nightSkips is the release health keys skipped for t tonight.
+// nightSkips is the release health keys skipped for t tonight, also of uploads
+// that are hidden from everybody and so are not in the list.
 func (u *usenetService) nightSkips(t target) map[string]bool {
 	prefix := nightFailureKey(t, "")
 	now := u.a.scheduleNow()
@@ -154,32 +155,6 @@ func (u *usenetService) nightSkips(t target) map[string]bool {
 		}
 	}
 	return skipped
-}
-
-// skippedPromising counts the listed uploads that promise Danish speech but
-// are skipped after failing on earlier nights.
-func (u *usenetService) skippedPromising(t target, entries []streamEntry, danishOriginal bool) int {
-	skipped := u.nightSkips(t)
-	count := 0
-	for _, entry := range entries {
-		if skipped[releaseHealthKey(entry.release)] && (playableDanish(entry.release) || premeasureTier(entry.release, danishOriginal) > 0) {
-			count++
-		}
-	}
-	return count
-}
-
-// skippedListed counts the listed uploads that are skipped after failing on
-// earlier nights.
-func (u *usenetService) skippedListed(t target, entries []streamEntry) int {
-	skipped := u.nightSkips(t)
-	count := 0
-	for _, entry := range entries {
-		if skipped[releaseHealthKey(entry.release)] {
-			count++
-		}
-	}
-	return count
 }
 
 func nightSkippedReason(count int) string {

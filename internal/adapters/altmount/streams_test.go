@@ -95,6 +95,7 @@ func TestStreamClientClassifiesFailures(t *testing.T) {
 		{"news servers down", 500, `{"success":false,"error":{"message":"NZB processing failed","details":"segment check inconclusive: connection pool exhausted"}}`},
 		{"an unknown fault", 500, `{"success":false,"error":{"message":"NZB processing failed","details":"failed to store metadata: read-only file system"}}`},
 		{"dead text over a file fault", 500, `{"success":false,"error":{"message":"compressed media files are not supported: permission denied"}}`},
+		{"a mount that is gone", 500, `{"success":false,"error":{"message":"NZB processing failed","details":"failed to list files in 7zip archive: transport endpoint is not connected"}}`},
 		{"dead text during an outage", 500, `{"success":false,"error":{"message":"NZB processing failed","details":"article not found on any of the configured usenet providers: dial tcp: i/o timeout"}}`},
 	} {
 		t.Run("not about the release: "+test.name, func(t *testing.T) {

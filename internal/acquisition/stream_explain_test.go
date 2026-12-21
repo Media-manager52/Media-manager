@@ -59,6 +59,7 @@ func TestNoStreamsIsExplainedByTheImportsFiles(t *testing.T) {
 		{"a folder that is gone proves nothing", "completed", "/imports/nuvio/Gone", true, ErrStreamAmbiguous},
 		{"a folder outside the mount proves nothing", "completed", "/nuvio/OnlyInfo", false, ErrStreamAmbiguous},
 		{"the mount itself proves nothing", "completed", "/imports", true, ErrStreamAmbiguous},
+		{"a path that is not clean proves nothing", "completed", "/imports/nuvio/Gone/../OnlyInfo", false, ErrStreamAmbiguous},
 		{"no storage path", "completed", "", true, ErrStreamAmbiguous},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -81,7 +82,11 @@ func TestNoStreamsIsExplainedByTheImportsFiles(t *testing.T) {
 				return &http.Response{StatusCode: status, Header: header, Body: io.NopCloser(strings.NewReader(string(body))), Request: r}, nil
 			})
 			p := &StreamPreparer{Transport: transport, Browse: &BrowseService{Search: &SearchService{Store: store, ResolveSecret: secrets}}}
-			got := p.explainNoStreams(ctx, altmount.NoStreamsError{QueueItemID: 7}, test.episode)
+			chosen, chosenConfig, err := p.altMount(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := p.explainNoStreams(ctx, chosen, chosenConfig, altmount.NoStreamsError{QueueItemID: 7}, test.episode)
 			if !errors.Is(got, test.want) {
 				t.Fatalf("got %v, want %v", got, test.want)
 			}

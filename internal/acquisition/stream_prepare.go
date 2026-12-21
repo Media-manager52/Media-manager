@@ -121,7 +121,11 @@ func (p *StreamPreparer) Prepare(ctx context.Context, token string) (PreparedStr
 }
 
 func (p *StreamPreparer) prepare(ctx context.Context, token string) (PreparedStream, error) {
-	client, err := p.client(ctx)
+	integration, config, err := p.altMount(ctx)
+	var client *altmount.StreamClient
+	if err == nil {
+		client, err = p.streamClient(ctx, integration, config)
+	}
 	if err != nil {
 		if errors.Is(err, ErrStreamPreparationUnavailable) {
 			return PreparedStream{}, err
@@ -157,7 +161,7 @@ func (p *StreamPreparer) prepare(ctx context.Context, token string) (PreparedStr
 	}
 	var none altmount.NoStreamsError
 	if errors.As(err, &none) {
-		return PreparedStream{}, p.explainNoStreams(ctx, none, in.Episode > 0)
+		return PreparedStream{}, p.explainNoStreams(ctx, integration, config, none, in.Episode > 0)
 	}
 	return prepared, err
 }
@@ -217,16 +221,21 @@ func (p *StreamPreparer) altMount(ctx context.Context) (postgres.Integration, al
 }
 
 func (p *StreamPreparer) client(ctx context.Context) (*altmount.StreamClient, error) {
-	chosen, config, err := p.altMount(ctx)
+	integration, config, err := p.altMount(ctx)
 	if err != nil {
 		return nil, err
 	}
+	return p.streamClient(ctx, integration, config)
+}
+
+func (p *StreamPreparer) streamClient(ctx context.Context, integration postgres.Integration, config altMountConfig) (*altmount.StreamClient, error) {
 	key := p.APIKey
 	if key == "" {
 		if !p.BundledKey || !config.Bundled {
 			return nil, ErrStreamPreparationUnavailable
 		}
-		if key, err = p.bundledKey(ctx, config, chosen.SecretRef); err != nil {
+		var err error
+		if key, err = p.bundledKey(ctx, config, integration.SecretRef); err != nil {
 			return nil, err
 		}
 	}

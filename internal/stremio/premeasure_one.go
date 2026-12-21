@@ -152,7 +152,7 @@ func (a *addon) premeasureStep(ctx context.Context, film premeasureFilm, force b
 				result.Reason = "Udforskning er sat på pause"
 			} else {
 				result.Reason = premeasureMissingReason(entries, result.Attempts, u.readyUnmeasured(t, entries, danishOriginal))
-				if skipped = u.skippedPromising(t, entries, danishOriginal); skipped > 0 {
+				if skipped = len(u.nightSkips(t)); skipped > 0 {
 					if len(result.Attempts) == 0 {
 						result.Reason = nightSkippedReason(skipped)
 					} else {
