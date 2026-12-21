@@ -269,3 +269,108 @@ func TestTMDBSearchBacksOffOn429AndReturnsClearErrors(t *testing.T) {
 		t.Fatalf("nil error = %v", err)
 	}
 }
+
+func TestTMDBSearchSupportsYearFilterAndBladeRunnerFallback(t *testing.T) {
+	var paths []string
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.Path+"?"+r.URL.RawQuery)
+		q := r.URL.Query()
+		switch r.URL.Path {
+		case "/search/movie":
+			if q.Get("query") == "Chat" && q.Get("year") == "2026" {
+				_, _ = io.WriteString(w, `{"results":[{"id":1863063,"title":"Chat - En film om Rasmus Søndergaard","release_date":"2026-12-18","poster_path":"/chat.jpg"}]}`)
+				return
+			}
+			_, _ = io.WriteString(w, `{"results":[]}`)
+		case "/search/tv":
+			if q.Get("query") == "Ny Serie" && q.Get("first_air_date_year") == "2026" {
+				_, _ = io.WriteString(w, `{"results":[{"id":42,"name":"Ny Serie","first_air_date":"2026-10-01"}]}`)
+				return
+			}
+			_, _ = io.WriteString(w, `{"results":[]}`)
+		case "/search/multi":
+			if q.Get("query") == "Blade Runner 2049" {
+				_, _ = io.WriteString(w, `{"results":[{"id":335984,"media_type":"movie","title":"Blade Runner 2049","release_date":"2017-10-04"}]}`)
+				return
+			}
+			if q.Get("query") == "2001" {
+				_, _ = io.WriteString(w, `{"results":[{"id":62,"media_type":"movie","title":"2001: A Space Odyssey","release_date":"1968-04-02"}]}`)
+				return
+			}
+			_, _ = io.WriteString(w, `{"results":[]}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer fake.Close()
+
+	resolver := newTMDBResolver(fake.URL, "test-token")
+	ctx := context.Background()
+
+	chat, err := resolver.Search(ctx, "movie", "Chat 2026")
+	if err != nil || len(chat) != 1 || chat[0]["id"] != "tmdb:1863063" || chat[0]["releaseInfo"] != "2026" {
+		t.Fatalf("Chat 2026 = %#v, %v", chat, err)
+	}
+	chatParens, err := resolver.Search(ctx, "movie", "Chat (2026)")
+	if err != nil || len(chatParens) != 1 || chatParens[0]["id"] != "tmdb:1863063" {
+		t.Fatalf("Chat (2026) = %#v, %v", chatParens, err)
+	}
+	series, err := resolver.Search(ctx, "series", "Ny Serie 2026")
+	if err != nil || len(series) != 1 || series[0]["id"] != "tmdb:42" {
+		t.Fatalf("Ny Serie 2026 = %#v, %v", series, err)
+	}
+	blade, err := resolver.Search(ctx, "movie", "Blade Runner 2049")
+	if err != nil || len(blade) != 1 || blade[0]["id"] != "tmdb:335984" {
+		t.Fatalf("Blade Runner 2049 = %#v, %v (paths=%v)", blade, err, paths)
+	}
+	bareYear, err := resolver.Search(ctx, "movie", "2001")
+	if err != nil || len(bareYear) != 1 || bareYear[0]["id"] != "tmdb:62" {
+		t.Fatalf("2001 = %#v, %v", bareYear, err)
+	}
+}
+
+func TestTMDBSearchSupportsIMDbIDAndCinemetaFallback(t *testing.T) {
+	mm, root := fixture(t)
+	server, a := newTestAddon(t, mm, root)
+	tmdb := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/find/tt0133093":
+			_, _ = io.WriteString(w, `{"movie_results":[{"id":603,"title":"The Matrix","release_date":"1999-03-30","poster_path":"/m.jpg"}],"tv_results":[]}`)
+		case "/find/tt53055487":
+			// Brand-new IMDb entry not linked on TMDB yet.
+			_, _ = io.WriteString(w, `{"movie_results":[],"tv_results":[]}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(tmdb.Close)
+	cine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/meta/movie/tt53055487.json":
+			_, _ = io.WriteString(w, `{"meta":{"id":"tt53055487","type":"movie","name":"Chat","releaseInfo":"2026","imdbRating":"8.0"}}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(cine.Close)
+	a.tmdb = newTMDBResolver(tmdb.URL, "token")
+	a.cinemeta = cinemeta{base: cine.URL, client: cine.Client()}
+
+	_, body := get(t, server.URL+"/"+testToken+"/catalog/movie/"+tmdbSearchMovieID+"/search=tt0133093.json")
+	if !strings.Contains(body, `"id":"tt0133093"`) || !strings.Contains(body, `"name":"The Matrix"`) {
+		t.Fatalf("linked IMDb search = %s", body)
+	}
+	_, body = get(t, server.URL+"/"+testToken+"/catalog/movie/"+tmdbSearchMovieID+"/search=https%3A%2F%2Fwww.imdb.com%2Ftitle%2Ftt53055487.json")
+	if !strings.Contains(body, `"id":"tt53055487"`) || !strings.Contains(body, `"name":"Chat"`) || !strings.Contains(body, `"releaseInfo":"2026"`) {
+		t.Fatalf("unlinked IMDb URL Cinemeta fallback = %s", body)
+	}
+	if !snapshotMatchesSearch(catalogSnapshotItem{ID: "tt1764651", Name: "Jagten", ReleaseInfo: "2012"}, "jagten 2012") {
+		t.Fatal("snapshot search did not match trailing year")
+	}
+	if !snapshotMatchesSearch(catalogSnapshotItem{ID: "tt1764651", Name: "Jagten", ReleaseInfo: "2012"}, "tt1764651") {
+		t.Fatal("snapshot search did not match IMDb ID")
+	}
+	if snapshotMatchesSearch(catalogSnapshotItem{ID: "tt1764651", Name: "Jagten", ReleaseInfo: "2012"}, "jagten 2026") {
+		t.Fatal("snapshot search matched wrong year")
+	}
+}

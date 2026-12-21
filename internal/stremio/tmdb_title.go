@@ -93,12 +93,15 @@ func (r *tmdbResolver) tmdbTitle(ctx context.Context, kind string, tmdbID int) (
 	}
 	defer response.Body.Close()
 	var payload struct {
-		Title        string `json:"title"`
-		Name         string `json:"name"`
-		ReleaseDate  string `json:"release_date"`
-		FirstAirDate string `json:"first_air_date"`
-		IMDb         string `json:"imdb_id"`
-		External     struct {
+		Title            string `json:"title"`
+		OriginalTitle    string `json:"original_title"`
+		Name             string `json:"name"`
+		OriginalName     string `json:"original_name"`
+		OriginalLanguage string `json:"original_language"`
+		ReleaseDate      string `json:"release_date"`
+		FirstAirDate     string `json:"first_air_date"`
+		IMDb             string `json:"imdb_id"`
+		External         struct {
 			IMDb string `json:"imdb_id"`
 		} `json:"external_ids"`
 		tmdbDateFallbacks
@@ -115,9 +118,11 @@ func (r *tmdbResolver) tmdbTitle(ctx context.Context, kind string, tmdbID int) (
 	}
 	entry := tmdbCacheEntry{}
 	if section == "tv" {
-		entry.meta = cinemetaMeta{Name: payload.Name, Year: yearPrefix(r.titleDate(section, tmdbID, payload.FirstAirDate, payload.tmdbDateFallbacks))}
+		name := searchName(payload.Name, payload.OriginalName, payload.OriginalLanguage)
+		entry.meta = cinemetaMeta{Name: name, Year: yearPrefix(r.titleDate(section, tmdbID, payload.FirstAirDate, payload.tmdbDateFallbacks)), original: name != payload.Name}
 	} else {
-		entry.meta = cinemetaMeta{Name: payload.Title, Year: yearPrefix(r.titleDate(section, tmdbID, payload.ReleaseDate, payload.tmdbDateFallbacks))}
+		name := searchName(payload.Title, payload.OriginalTitle, payload.OriginalLanguage)
+		entry.meta = cinemetaMeta{Name: name, Year: yearPrefix(r.titleDate(section, tmdbID, payload.ReleaseDate, payload.tmdbDateFallbacks)), original: name != payload.Title}
 	}
 	for _, imdb := range []string{payload.External.IMDb, payload.IMDb} {
 		if imdb = strings.TrimSpace(imdb); imdbPattern.MatchString(imdb) {

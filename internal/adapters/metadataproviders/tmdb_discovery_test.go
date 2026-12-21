@@ -161,3 +161,49 @@ func TestTMDBSourceEnvironmentTokenWins(t *testing.T) {
 		t.Fatalf("label = %q", source.MetadataSourceLabel())
 	}
 }
+
+func TestTMDBDiscoverySearchSupportsYearAndIMDbID(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/3/search/movie":
+			if q.Get("query") == "Chat" && q.Get("year") == "2026" {
+				_, _ = w.Write([]byte(`{"page":1,"total_pages":1,"total_results":1,"results":[{"id":1863063,"title":"Chat - A Film About Rasmus Søndergaard","release_date":"2026-12-18"}]}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"page":1,"total_pages":0,"total_results":0,"results":[]}`))
+		case "/3/search/tv":
+			_, _ = w.Write([]byte(`{"page":1,"total_pages":0,"total_results":0,"results":[]}`))
+		case "/3/search/multi":
+			if q.Get("query") == "Blade Runner 2049" {
+				_, _ = w.Write([]byte(`{"page":1,"total_pages":1,"total_results":1,"results":[{"id":335984,"media_type":"movie","title":"Blade Runner 2049","release_date":"2017-10-04"}]}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"page":1,"total_pages":0,"total_results":0,"results":[]}`))
+		case "/3/find/tt0133093":
+			if q.Get("external_source") != "imdb_id" {
+				t.Errorf("external_source = %q", q.Get("external_source"))
+			}
+			_, _ = w.Write([]byte(`{"movie_results":[{"id":603,"title":"The Matrix","release_date":"1999-03-30"}],"tv_results":[]}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+	client := testTMDB(t, server, "read-token")
+	ctx := context.Background()
+
+	chat, err := client.Search(ctx, "Chat 2026", 1)
+	if err != nil || len(chat.Results) != 1 || chat.Results[0].ID != 1863063 || chat.Results[0].MediaType != "movie" {
+		t.Fatalf("Chat 2026 = %+v, %v", chat, err)
+	}
+	blade, err := client.Search(ctx, "Blade Runner 2049", 1)
+	if err != nil || len(blade.Results) != 1 || blade.Results[0].ID != 335984 {
+		t.Fatalf("Blade Runner 2049 = %+v, %v", blade, err)
+	}
+	byID, err := client.Search(ctx, "https://www.imdb.com/title/tt0133093/", 1)
+	if err != nil || len(byID.Results) != 1 || byID.Results[0].ID != 603 || byID.Results[0].MediaType != "movie" {
+		t.Fatalf("IMDb URL search = %+v, %v", byID, err)
+	}
+}

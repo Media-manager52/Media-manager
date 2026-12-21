@@ -1,10 +1,15 @@
 package acquisition
 
 import (
+	"context"
+	"net/http"
+	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/media-manager/media-manager/internal/adapters/newznab"
 	"github.com/media-manager/media-manager/internal/catalog"
+	"github.com/media-manager/media-manager/internal/indexers"
 	"github.com/media-manager/media-manager/internal/postgres"
 	"github.com/media-manager/media-manager/internal/releases"
 )
@@ -87,5 +92,72 @@ func TestRoastAliasDoesNotAcceptAnotherRoast(t *testing.T) {
 		if got.Verdict != tc.want {
 			t.Fatalf("%s verdict=%s want=%s", tc.title, got.Verdict, tc.want)
 		}
+	}
+}
+
+func TestSearchTitlesIncludeFoldedNordicSpelling(t *testing.T) {
+	year := uint16(2026)
+	media := catalog.MediaItem{
+		Kind: catalog.KindMovie, Title: "Chat - A Film About Rasmus Søndergaard", Year: &year,
+		Metadata: &catalog.MediaMetadata{OriginalTitle: "Chat - En film om Rasmus Søndergaard"},
+	}
+	got := searchTitles(postgres.SearchContext{Media: media})
+	want := []string{
+		"Chat En film om Rasmus Soendergaard",
+		"Chat A Film About Rasmus Soendergaard",
+		"Chat En film om Rasmus Sondergaard",
+		"Chat A Film About Rasmus Sondergaard",
+	}
+	if len(got) != len(want) {
+		t.Fatalf("searchTitles = %#v, want %#v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("searchTitles[%d] = %q, want %q", i, got[i], want[i])
+		}
+	}
+}
+
+func TestBrowseNewznabFallsBackToFoldedNordicSpellingForMovies(t *testing.T) {
+	var queries []string
+	indexer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query().Get("q")
+		queries = append(queries, q)
+		w.Header().Set("Content-Type", "application/rss+xml")
+		if q == "Chat En film om Rasmus Sondergaard" {
+			_, _ = w.Write([]byte(`<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/"><channel><item><title>Chat.En.Film.om.Rasmus.Sondergaard.2026.NORDiC.1080p.WEB-DL.H.264.DDP5.1-TWA</title><guid>abc-123</guid><link>https://indexer.example/getnzb/abc-123</link></item></channel></rss>`))
+			return
+		}
+		_, _ = w.Write([]byte(`<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel></channel></rss>`))
+	}))
+	defer indexer.Close()
+
+	sched := indexers.NewScheduler(4, nil)
+	if err := sched.Configure("idx-1", indexers.NewznabBudget(1, 20, 20, 3600)); err != nil {
+		t.Fatal(err)
+	}
+	client, err := newznab.New(newznab.Config{IndexerID: "idx-1", BaseURL: indexer.URL, APIKey: "secret", AllowHTTP: true}, sched, indexer.Client().Transport)
+	if err != nil {
+		t.Fatal(err)
+	}
+	year := uint16(2026)
+	media := catalog.MediaItem{
+		Kind:       catalog.KindMovie,
+		Title:      "Chat - En film om Rasmus Søndergaard",
+		Year:       &year,
+		Identities: []catalog.ExternalIdentity{{Namespace: "tmdb", Value: "1863063", State: catalog.IdentityVerified}},
+	}
+	in := BrowseInput{Kind: catalog.KindMovie, TMDB: 1863063, Title: media.Title, Year: year}
+	cfg := indexerConfig{SearchDialects: newznab.SearchDialects{Movie: newznab.SearchDialect{Mode: "movie", Params: []string{"imdbid", "q"}}}}
+	service := &BrowseService{}
+	observations, err := service.browseNewznab(context.Background(), client, postgres.Integration{Name: "msgnews"}, cfg, postgres.SearchContext{Media: media, Variant: "default"}, media, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(queries) != 2 || queries[0] != "Chat En film om Rasmus Soendergaard" || queries[1] != "Chat En film om Rasmus Sondergaard" {
+		t.Fatalf("queries = %#v, want digraph then single-letter folded", queries)
+	}
+	if len(observations) != 1 || !browseMatches(releases.InferTitleFacts(observations[0], time.Now().UTC()), media, in) {
+		t.Fatalf("observations = %#v, want matching Sondergaard release", observations)
 	}
 }

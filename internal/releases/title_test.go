@@ -223,17 +223,36 @@ func TestTitleMatchesSceneSpellingsOfNordicTitles(t *testing.T) {
 func TestSearchQueryTitleUsesSceneSpelling(t *testing.T) {
 	t.Parallel()
 	for title, want := range map[string]string{
-		"Forræder: Under kutten":           "Forraeder Under kutten",
-		"80 års fødselsdagen":              "80 aars foedselsdagen",
-		"Mikkel Klint Thorius: 100% Måske": "Mikkel Klint Thorius 100 Maaske",
-		"Klar Til Krig?":                   "Klar Til Krig",
-		"\"That's Awesome!\": The Story":   "Thats Awesome The Story",
-		"Amélie":                           "Amelie",
-		"The Office":                       "The Office",
+		"Forræder: Under kutten":               "Forraeder Under kutten",
+		"80 års fødselsdagen":                  "80 aars foedselsdagen",
+		"Mikkel Klint Thorius: 100% Måske":     "Mikkel Klint Thorius 100 Maaske",
+		"Chat - En film om Rasmus Søndergaard": "Chat En film om Rasmus Soendergaard",
+		"Klar Til Krig?":                       "Klar Til Krig",
+		"\"That's Awesome!\": The Story":       "Thats Awesome The Story",
+		"Amélie":                               "Amelie",
+		"The Office":                           "The Office",
 	} {
 		if got := SearchQueryTitle(title); got != want {
 			t.Fatalf("SearchQueryTitle(%q)=%q, want %q", title, got, want)
 		}
+	}
+}
+
+func TestFoldedSearchQueryTitleUsesSingleLetterFolding(t *testing.T) {
+	t.Parallel()
+	for title, want := range map[string]string{
+		"Chat - En film om Rasmus Søndergaard": "Chat En film om Rasmus Sondergaard",
+		"Hjørring Revyen 2024":                 "Hjorring Revyen 2024",
+		"80 års fødselsdagen":                  "80 ars fodselsdagen",
+		"Forræder: Under kutten":               "Forraeder Under kutten",
+		"The Office":                           "The Office",
+	} {
+		if got := FoldedSearchQueryTitle(title); got != want {
+			t.Fatalf("FoldedSearchQueryTitle(%q)=%q, want %q", title, got, want)
+		}
+	}
+	if !TitleMatches("Chat.En.Film.om.Rasmus.Sondergaard.2026.NORDiC.1080p.WEB-DL.H.264.DDP5.1-TWA", "Chat - En film om Rasmus Søndergaard") {
+		t.Fatal("Danish title with ø did not match single-letter folded release")
 	}
 }
 

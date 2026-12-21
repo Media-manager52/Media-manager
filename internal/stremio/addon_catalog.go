@@ -181,7 +181,7 @@ func (a *addon) snapshotRowItemsFor(ctx context.Context, catalogID, kind, search
 		if item.Type != "" && item.Type != kind || seen[item.ID] || local[item.ID] {
 			continue
 		}
-		if search != "" && !strings.Contains(strings.ToLower(item.Name), search) {
+		if search != "" && !snapshotMatchesSearch(item, search) {
 			continue
 		}
 		if genre != "" && !hasGenre(item.Genres, genre) {
@@ -195,4 +195,18 @@ func (a *addon) snapshotRowItemsFor(ctx context.Context, catalogID, kind, search
 	}
 	a.rowHealth.clear(catalogID)
 	return items, false
+}
+
+func snapshotMatchesSearch(item catalogSnapshotItem, search string) bool {
+	name := strings.ToLower(item.Name)
+	if strings.Contains(name, search) {
+		return true
+	}
+	if imdb := extractIMDbQuery(search); imdb != "" {
+		return strings.EqualFold(item.ID, imdb)
+	}
+	if title, year, ok := splitQueryYear(search); ok {
+		return strings.Contains(name, strings.ToLower(title)) && strings.Contains(item.ReleaseInfo, year)
+	}
+	return false
 }

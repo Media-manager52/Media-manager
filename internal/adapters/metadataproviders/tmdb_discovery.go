@@ -3,6 +3,8 @@ package metadataproviders
 import (
 	"context"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -18,20 +20,50 @@ import (
 
 const discoveryLanguage = "en-US"
 
+var (
+	discoveryIMDbQuery    = regexp.MustCompile(`(?i)^(?:https?://)?(?:(?:www|m)\.)?imdb\.com/title/(tt\d{5,10})(?:[/?#].*)?$|^(tt\d{5,10})$`)
+	discoveryTrailingYear = regexp.MustCompile(`^\s*(.+?)\s+\(?((?:18[89]\d|19\d\d|20\d\d))\)?\s*$`)
+)
+
+func extractDiscoveryIMDb(query string) string {
+	match := discoveryIMDbQuery.FindStringSubmatch(strings.TrimSpace(query))
+	if match == nil {
+		return ""
+	}
+	if match[1] != "" {
+		return strings.ToLower(match[1])
+	}
+	return strings.ToLower(match[2])
+}
+
+func splitDiscoveryYear(query string) (title, year string, ok bool) {
+	match := discoveryTrailingYear.FindStringSubmatch(query)
+	if match == nil {
+		return "", "", false
+	}
+	title = strings.TrimSpace(match[1])
+	if title == "" {
+		return "", "", false
+	}
+	return title, match[2], true
+}
+
+type tmdbSearchResultItem struct {
+	ID           int64  `json:"id"`
+	MediaType    string `json:"media_type"`
+	Title        string `json:"title"`
+	Name         string `json:"name"`
+	ReleaseDate  string `json:"release_date"`
+	FirstAirDate string `json:"first_air_date"`
+	Overview     string `json:"overview"`
+	PosterPath   string `json:"poster_path"`
+}
+
 type tmdbSearchPage struct {
-	Page         int `json:"page"`
-	TotalPages   int `json:"total_pages"`
-	TotalResults int `json:"total_results"`
-	Results      []struct {
-		ID           int64  `json:"id"`
-		MediaType    string `json:"media_type"`
-		Title        string `json:"title"`
-		Name         string `json:"name"`
-		ReleaseDate  string `json:"release_date"`
-		FirstAirDate string `json:"first_air_date"`
-		Overview     string `json:"overview"`
-		PosterPath   string `json:"poster_path"`
-	} `json:"results"`
+	Page         int                    `json:"page"`
+	TotalPages   int                    `json:"total_pages"`
+	TotalResults int                    `json:"total_results"`
+	Results      []tmdbSearchResultItem `json:"results"`
 }
 
 type tmdbSeason struct {
@@ -95,20 +127,102 @@ func (client *TMDBClient) Check(ctx context.Context) error {
 }
 
 // Search finds movies and series by title, like Seerr's /api/v1/search.
+// Bare IMDb IDs/URLs use /3/find, and queries with a trailing 4-digit year
+// ("Chat 2026") filter via /3/search/movie and /3/search/tv before falling
+// back to /3/search/multi so titles like "Blade Runner 2049" still match.
 func (client *TMDBClient) Search(ctx context.Context, query string, page int) (seerr.SearchPage, error) {
 	query = strings.TrimSpace(query)
 	if len(query) < 2 || len(query) > 200 || page < 1 || page > 100 {
 		return seerr.SearchPage{}, ErrInvalidConfig
 	}
+	if imdb := extractDiscoveryIMDb(query); imdb != "" {
+		return client.searchByIMDb(ctx, imdb, page)
+	}
+	if title, year, ok := splitDiscoveryYear(query); ok {
+		byYear, err := client.searchByYear(ctx, title, year, page)
+		if err != nil {
+			return seerr.SearchPage{}, err
+		}
+		if len(byYear.Results) > 0 || page > 1 {
+			return byYear, nil
+		}
+	}
+	return client.searchMulti(ctx, query, page)
+}
+
+func (client *TMDBClient) searchMulti(ctx context.Context, query string, page int) (seerr.SearchPage, error) {
 	var payload tmdbSearchPage
 	if err := client.get(ctx, "/3/search/multi", map[string]string{"query": query, "page": strconv.Itoa(page), "language": discoveryLanguage, "include_adult": "false"}, &payload); err != nil {
 		return seerr.SearchPage{}, err
 	}
+	return toSeerrSearchPage(payload), nil
+}
+
+func (client *TMDBClient) searchByIMDb(ctx context.Context, imdb string, page int) (seerr.SearchPage, error) {
+	if page > 1 {
+		return seerr.SearchPage{Page: page, TotalPages: 1, TotalResults: 0, Results: []seerr.SearchResult{}}, nil
+	}
+	var payload struct {
+		Movies []tmdbSearchResultItem `json:"movie_results"`
+		Shows  []tmdbSearchResultItem `json:"tv_results"`
+	}
+	if err := client.get(ctx, "/3/find/"+url.PathEscape(imdb), map[string]string{"external_source": "imdb_id", "language": discoveryLanguage}, &payload); err != nil {
+		return seerr.SearchPage{}, err
+	}
+	results := make([]seerr.SearchResult, 0, len(payload.Movies)+len(payload.Shows))
+	for _, item := range payload.Movies {
+		results = append(results, toSeerrSearchResult(item, "movie"))
+	}
+	for _, item := range payload.Shows {
+		results = append(results, toSeerrSearchResult(item, "tv"))
+	}
+	return seerr.SearchPage{Page: 1, TotalPages: 1, TotalResults: len(results), Results: results}, nil
+}
+
+func (client *TMDBClient) searchByYear(ctx context.Context, title, year string, page int) (seerr.SearchPage, error) {
+	var movies, shows tmdbSearchPage
+	movieErr := client.get(ctx, "/3/search/movie", map[string]string{"query": title, "year": year, "page": strconv.Itoa(page), "language": discoveryLanguage, "include_adult": "false"}, &movies)
+	tvErr := client.get(ctx, "/3/search/tv", map[string]string{"query": title, "first_air_date_year": year, "page": strconv.Itoa(page), "language": discoveryLanguage, "include_adult": "false"}, &shows)
+	if movieErr != nil && tvErr != nil {
+		return seerr.SearchPage{}, movieErr
+	}
+	results := make([]seerr.SearchResult, 0, len(movies.Results)+len(shows.Results))
+	if movieErr == nil {
+		for _, item := range movies.Results {
+			results = append(results, toSeerrSearchResult(item, "movie"))
+		}
+	}
+	if tvErr == nil {
+		for _, item := range shows.Results {
+			results = append(results, toSeerrSearchResult(item, "tv"))
+		}
+	}
+	totalPages := max(movies.TotalPages, shows.TotalPages)
+	if totalPages == 0 && len(results) > 0 {
+		totalPages = 1
+	}
+	return seerr.SearchPage{
+		Page:         page,
+		TotalPages:   totalPages,
+		TotalResults: movies.TotalResults + shows.TotalResults,
+		Results:      results,
+	}, nil
+}
+
+func toSeerrSearchPage(payload tmdbSearchPage) seerr.SearchPage {
 	result := seerr.SearchPage{Page: payload.Page, TotalPages: payload.TotalPages, TotalResults: payload.TotalResults, Results: make([]seerr.SearchResult, 0, len(payload.Results))}
 	for _, item := range payload.Results {
-		result.Results = append(result.Results, seerr.SearchResult{ID: item.ID, MediaType: item.MediaType, Title: item.Title, Name: item.Name, ReleaseDate: item.ReleaseDate, FirstAirDate: item.FirstAirDate, Overview: item.Overview, PosterPath: item.PosterPath})
+		result.Results = append(result.Results, toSeerrSearchResult(item, ""))
 	}
-	return result, nil
+	return result
+}
+
+func toSeerrSearchResult(item tmdbSearchResultItem, forcedType string) seerr.SearchResult {
+	mediaType := item.MediaType
+	if forcedType != "" {
+		mediaType = forcedType
+	}
+	return seerr.SearchResult{ID: item.ID, MediaType: mediaType, Title: item.Title, Name: item.Name, ReleaseDate: item.ReleaseDate, FirstAirDate: item.FirstAirDate, Overview: item.Overview, PosterPath: item.PosterPath}
 }
 
 // Metadata returns one movie or series, like Seerr's /api/v1/movie/{id} and

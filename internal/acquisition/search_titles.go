@@ -52,14 +52,14 @@ func searchTitle(search postgres.SearchContext) string {
 func searchTitles(search postgres.SearchContext) []string {
 	titles := make([]string, 0, maxSearchTitles)
 	seen := map[string]bool{}
-	add := func(title string) {
-		query := releases.SearchQueryTitle(title)
+	addQuery := func(query string) {
 		key := strings.ToLower(query)
 		if key != "" && !seen[key] && len(titles) < maxSearchTitles {
 			seen[key] = true
 			titles = append(titles, query)
 		}
 	}
+	add := func(title string) { addQuery(releases.SearchQueryTitle(title)) }
 	if search.Media.Metadata != nil {
 		add(search.Media.Metadata.OriginalTitle)
 	}
@@ -74,6 +74,24 @@ func searchTitles(search postgres.SearchContext) []string {
 				}
 			}
 		}
+		addQuery(releases.FoldedSearchQueryTitle(search.Media.Metadata.OriginalTitle))
 	}
+	addQuery(releases.FoldedSearchQueryTitle(search.Media.Title))
 	return titles
+}
+
+// foldedSearchTitle returns the single-letter folded query for the primary
+// title when it differs from the scene digraph query (for example
+// "Søndergaard" -> "Sondergaard" vs "Soendergaard").
+func foldedSearchTitle(search postgres.SearchContext) (string, bool) {
+	raw := search.Media.Title
+	if search.Media.Metadata != nil && strings.TrimSpace(search.Media.Metadata.OriginalTitle) != "" {
+		raw = search.Media.Metadata.OriginalTitle
+	}
+	digraph := releases.SearchQueryTitle(raw)
+	folded := releases.FoldedSearchQueryTitle(raw)
+	if folded == "" || strings.EqualFold(folded, digraph) {
+		return "", false
+	}
+	return folded, true
 }

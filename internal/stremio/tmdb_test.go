@@ -285,3 +285,32 @@ func TestTMDBResolverSendsDanishLanguageParameters(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestTMDBTitleUsesNordicOriginalNameWithoutIMDbLink(t *testing.T) {
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/movie/1863063":
+			_, _ = w.Write([]byte(`{"title":"Chat - A Film About Rasmus Søndergaard","original_title":"Chat - En film om Rasmus Søndergaard","original_language":"da","release_date":"2026-12-18","imdb_id":null}`))
+		case "/tv/327000":
+			_, _ = w.Write([]byte(`{"name":"The Secret","original_name":"Hemmeligheden","original_language":"da","first_air_date":"2026-11-01"}`))
+		case "/movie/999":
+			_, _ = w.Write([]byte(`{"title":"Parasite","original_title":"기생충","original_language":"ko","release_date":"2019-05-30"}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer fake.Close()
+	resolver := newTMDBResolver(fake.URL, "test-token")
+	movie, err := resolver.TMDBMeta(context.Background(), "movie", 1863063)
+	if err != nil || movie.Name != "Chat - En film om Rasmus Søndergaard" || movie.FirstYear() != 2026 {
+		t.Fatalf("movie = %#v, %v", movie, err)
+	}
+	series, err := resolver.TMDBMeta(context.Background(), "series", 327000)
+	if err != nil || series.Name != "Hemmeligheden" || series.FirstYear() != 2026 {
+		t.Fatalf("series = %#v, %v", series, err)
+	}
+	korean, err := resolver.TMDBMeta(context.Background(), "movie", 999)
+	if err != nil || korean.Name != "Parasite" {
+		t.Fatalf("korean = %#v, %v (non-Nordic should keep English title)", korean, err)
+	}
+}
