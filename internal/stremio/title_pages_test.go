@@ -352,9 +352,14 @@ func TestTitleUsesOnlyConfirmedCatalogIdentity(t *testing.T) {
 
 func TestTitleNobodyKnowsIsNotLookedUpAgainAtOnce(t *testing.T) {
 	var lookups atomic.Int32
+	var down atomic.Bool
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		lookups.Add(1)
 		if strings.HasPrefix(r.URL.Path, "/meta/") {
+			if down.Load() {
+				w.WriteHeader(http.StatusServiceUnavailable)
+				return
+			}
 			_, _ = io.WriteString(w, `{}`)
 			return
 		}
@@ -371,6 +376,11 @@ func TestTitleNobodyKnowsIsNotLookedUpAgainAtOnce(t *testing.T) {
 		a.meta(response, request)
 		return response.Code
 	}
+	down.Store(true)
+	if code := ask(); code != http.StatusBadGateway {
+		t.Fatalf("while Cinemeta is down: HTTP %d, want 502", code)
+	}
+	down.Store(false)
 	if code := ask(); code != http.StatusNotFound {
 		t.Fatalf("a film asked for as a series: HTTP %d, want 404", code)
 	}

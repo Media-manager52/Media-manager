@@ -59,11 +59,10 @@ func nightsBeforeSkip(err error) int {
 	return 0
 }
 
-// noteNightFailure counts a failed attempt once per night. It reports true
-// the night the upload starts being skipped.
-func (u *usenetService) noteNightFailure(t target, info choiceInfo, reason string, limit int) bool {
+// noteNightFailure counts a failed attempt once per night.
+func (u *usenetService) noteNightFailure(t target, info choiceInfo, reason string, limit int) {
 	if limit < 1 || info.healthKey == "" {
-		return false
+		return
 	}
 	now := u.a.scheduleNow()
 	day := now.In(copenhagen).Format(time.DateOnly)
@@ -74,12 +73,11 @@ func (u *usenetService) noteNightFailure(t target, info choiceInfo, reason strin
 		// Its week is over: it starts again.
 		entry = nightFailure{}
 	}
-	skippedBefore := !entry.Until.IsZero()
 	if entry.Day != day {
 		entry.Nights++
 	}
 	entry.Release, entry.Reason, entry.Day, entry.At = info.title, reason, day, now.UTC()
-	if entry.Nights >= limit && !skippedBefore {
+	if entry.Nights >= limit && entry.Until.IsZero() {
 		entry.Until = now.UTC().Add(nightFailureSkip)
 	}
 	if u.premeasured.failures == nil {
@@ -93,19 +91,11 @@ func (u *usenetService) noteNightFailure(t target, info choiceInfo, reason strin
 	}
 	u.premeasured.mu.Unlock()
 	u.saveNightFailures()
-	return !skippedBefore && !entry.Until.IsZero()
 }
 
-// noteNightError remembers a failed preparation. An upload AltMount could not
-// open on two nights is also taken off this title's list for viewers for a
-// week, like three failures within one day are: at one attempt a night that
-// limit was never reached.
-func (a *addon) noteNightError(t target, info choiceInfo, reason string, err error) {
-	if a.usenet.noteNightFailure(t, info, reason, nightsBeforeSkip(err)) && countablePrepareFailure(err) {
-		if hideFailedRelease(a.failures, t, info.title, "Klargøringen mislykkedes flere nætter", time.Now().UTC()) {
-			a.invalidateRelease(info.title)
-		}
-	}
+// noteNightError remembers a failed preparation.
+func (u *usenetService) noteNightError(t target, info choiceInfo, reason string, err error) {
+	u.noteNightFailure(t, info, reason, nightsBeforeSkip(err))
 }
 
 // noteNightOutcome remembers how a preparation that went well ended.

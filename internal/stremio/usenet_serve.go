@@ -61,7 +61,6 @@ func (a *addon) usenetPlay(w http.ResponseWriter, r *http.Request) {
 			if prepErr == nil && startRange && a.usenet.sourceUnhealthy(r.Context(), raw) {
 				logf("Evicting unhealthy prepared release %s from %s", info.title, info.indexer)
 				a.usenet.markUnhealthyChoice(id, raw, info)
-				a.usenet.hideCorruptedUpload(raw, info)
 				raw, prepErr = "", errDeadRelease
 			}
 		}

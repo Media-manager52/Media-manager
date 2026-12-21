@@ -167,7 +167,6 @@ func (u *usenetService) markUnhealthyChoice(id, raw string, info choiceInfo) {
 	}
 	next := &preparedStream{
 		Error:        errDeadRelease.Error(),
-		Failure:      failureDead,
 		At:           time.Now(),
 		FallbackSafe: true,
 		done:         make(chan struct{}),
@@ -260,7 +259,6 @@ func (u *usenetService) evictPreparedByPathExcept(raw, keepID string) {
 			if stream.FallbackAttempt != "" {
 				next := &preparedStream{
 					Error:            errDeadRelease.Error(),
-					Failure:          failureDead,
 					At:               time.Now(),
 					Target:           stream.Target,
 					Choice:           stream.Choice,
@@ -325,6 +323,7 @@ func (u *usenetService) hideUnhealthyFile(raw string, info choiceInfo) {
 }
 
 func (u *usenetService) hideUnhealthyFileExcept(raw string, info choiceInfo, keepID string) {
+	u.hideCorruptedUpload(keepID, raw, info) // first: evicting forgets whose file it is
 	u.evictPreparedByPathExcept(raw, keepID)
 	if !info.seasonPack {
 		u.evictPrepared(info.title)
@@ -335,21 +334,41 @@ func (u *usenetService) hideUnhealthyFileExcept(raw string, info choiceInfo, kee
 	if info.healthKey == "" && info.title != "" && u.a != nil {
 		u.a.invalidateRelease(info.title)
 	}
-	if info.measured && measuredUpload(info.measuredPath, raw, info.seasonPack) {
-		u.hideCorruptedUpload(raw, info)
-	}
 	u.blockRelease(info.healthKey, info.indexer, info.title)
 }
 
-// hideCorruptedUpload hides a release for a week when AltMount calls its own
-// file corrupted. AltMount never changes that verdict, so after the usual two
-// hours the release would be offered and fail again. raw must be the file of
-// exactly this upload: another indexer's copy of the name may be fine. A
-// season pack is only hidden briefly, for its other episodes may be fine too.
-func (u *usenetService) hideCorruptedUpload(raw string, info choiceInfo) {
+// hideCorruptedUpload hides an upload for a week when AltMount calls its own
+// file corrupted, and reports whether it did. AltMount never changes that
+// verdict, so after the usual two hours the release would be offered and fail
+// again. Another indexer's copy of the name may be fine, so the file must be
+// this upload's own. A season pack is only hidden briefly: its other episodes
+// may be fine too.
+func (u *usenetService) hideCorruptedUpload(id, raw string, info choiceInfo) bool {
 	prepared, ok := preparedPath(raw)
-	if ok && !info.seasonPack && u.recordedHealth(context.Background(), prepared) == "corrupted" {
-		u.markReleaseDead(info.healthKey, info.indexer, info.title)
+	if !ok || info.seasonPack || !u.ownFile(id, prepared, info) || u.recordedHealth(context.Background(), prepared) != "corrupted" {
+		return false
+	}
+	u.markReleaseDead(info.healthKey, info.indexer, info.title)
+	return true
+}
+
+// ownFile reports whether prepared is known to come from exactly this upload:
+// it was measured there, or this choice's own preparation returned it.
+func (u *usenetService) ownFile(id, prepared string, info choiceInfo) bool {
+	if info.measured && measuredUpload(info.measuredPath, prepared, info.seasonPack) {
+		return true
+	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	record := u.streams[id]
+	if record == nil {
+		return false
+	}
+	select {
+	case <-record.done:
+		return record.Own && record.URL == prepared
+	default:
+		return false
 	}
 }
 

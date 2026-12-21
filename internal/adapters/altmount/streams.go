@@ -91,13 +91,14 @@ var deadReleaseMarkers = []string{
 }
 
 // failedReleaseMarkers are AltMount failure texts about the release itself
-// that another attempt has been seen to survive.
+// that another attempt has been seen to survive. AltMount's own "processing
+// failed" is not one of them: it also wraps faults that are not the release's.
 var failedReleaseMarkers = []string{
-	"nzb processing failed",
-	"processing failed",
 	"all files failed validation",
 	"failed to iterate rar archive",
 	"rardecode:",
+	"incomplete nzb data",
+	"failed to parse nzb file",
 }
 
 // outageMarkers are failure texts about AltMount or its news servers. They win
@@ -108,7 +109,14 @@ var outageMarkers = []string{
 	"context deadline exceeded",
 	"context canceled",
 	"connection refused",
+	"connection reset",
+	"too many connections",
+	"broken pipe",
+	"no such host",
+	"dial tcp",
 	"i/o timeout",
+	"tls:",
+	"authentication",
 	"no space left",
 	"database is locked",
 }

@@ -42,8 +42,11 @@ type preparedStream struct {
 	FallbackUnconfirmed bool `json:"-"`
 	SkipBlock           bool `json:"skip_block,omitempty"`
 	// Failure keeps what kind of failure Error was (failureDead and so on).
-	Failure  string `json:"failure,omitempty"`
-	deferred bool   // the API refused a background request before any grab
+	Failure string `json:"failure,omitempty"`
+	// Own means URL came from preparing this very upload. Otherwise it may be
+	// another indexer's copy with the same name that was ready already.
+	Own      bool `json:"own,omitempty"`
+	deferred bool // the API refused a background request before any grab
 	done     chan struct{}
 }
 type choiceInfo struct {

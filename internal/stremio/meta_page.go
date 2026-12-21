@@ -14,6 +14,9 @@ import (
 	"time"
 )
 
+// errCinemetaNoEntry means Cinemeta answered and does not know the title.
+var errCinemetaNoEntry = errors.New("Cinemeta has no entry")
+
 // RawMeta returns Cinemeta's full meta object, untouched, so the addon can
 // pass every field through and only extend the episode list.
 func (c cinemeta) RawMeta(ctx context.Context, kind, imdb string) (map[string]any, error) {
@@ -36,6 +39,9 @@ func (c cinemeta) RawMeta(ctx context.Context, kind, imdb string) (map[string]an
 		return nil, fmt.Errorf("Cinemeta is unreachable: %w", err)
 	}
 	defer response.Body.Close()
+	if response.StatusCode == http.StatusNotFound {
+		return nil, fmt.Errorf("%w: %s", errCinemetaNoEntry, imdb)
+	}
 	if response.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("Cinemeta returned HTTP %d", response.StatusCode)
 	}
@@ -46,7 +52,7 @@ func (c cinemeta) RawMeta(ctx context.Context, kind, imdb string) (map[string]an
 		return nil, fmt.Errorf("Cinemeta returned invalid JSON: %w", err)
 	}
 	if name, _ := envelope.Meta["name"].(string); strings.TrimSpace(name) == "" {
-		return nil, fmt.Errorf("Cinemeta has no entry for %s", imdb)
+		return nil, fmt.Errorf("%w: %s", errCinemetaNoEntry, imdb)
 	}
 	return envelope.Meta, nil
 }
@@ -143,6 +149,7 @@ func (a *addon) fetchTitlePage(ctx context.Context, kind, id string, background 
 		err = errors.New("TMDB metadata requested")
 	}
 	fromCinemeta := err == nil
+	cinemetaErr := err
 	if !fromCinemeta {
 		danishCancel()
 	}
@@ -161,6 +168,10 @@ func (a *addon) fetchTitlePage(ctx context.Context, kind, id string, background 
 				meta = map[string]any{"name": item.Name, "poster": item.Poster, "description": item.Description, "genres": item.Genres, "releaseInfo": item.ReleaseInfo}
 				err = nil
 			}
+		}
+		if errors.Is(err, errNoTitle) && isIMDb && a.cinemeta.base != "" && !errors.Is(cinemetaErr, errCinemetaNoEntry) {
+			// Only TMDB answered: Cinemeta may well know the title.
+			return nil, fmt.Errorf("no metadata: %w", cinemetaErr)
 		}
 		if err != nil {
 			return nil, err

@@ -92,6 +92,7 @@ func TestStreamClientClassifiesFailures(t *testing.T) {
 		{"busy", 503, `{"success":false,"error":{"message":"importer busy"}}`},
 		{"own fault", 500, `{"success":false,"error":{"message":"internal error"}}`},
 		{"news servers down", 500, `{"success":false,"error":{"message":"NZB processing failed","details":"segment check inconclusive: connection pool exhausted"}}`},
+		{"an unknown fault", 500, `{"success":false,"error":{"message":"NZB processing failed","details":"failed to store metadata: read-only file system"}}`},
 		{"dead text during an outage", 500, `{"success":false,"error":{"message":"NZB processing failed","details":"article not found on any of the configured usenet providers: dial tcp: i/o timeout"}}`},
 	} {
 		t.Run("not about the release: "+test.name, func(t *testing.T) {

@@ -147,7 +147,6 @@ func (u *usenetService) prewarm(id, why string) {
 	if err == nil && u.sourceUnhealthy(ctx, raw) {
 		// Find the replacement now, not when the viewer presses play.
 		u.markUnhealthyChoice(id, raw, info)
-		u.hideCorruptedUpload(raw, info)
 		err = errDeadRelease
 	}
 	if err != nil {

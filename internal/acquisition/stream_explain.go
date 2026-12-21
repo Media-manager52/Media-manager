@@ -18,6 +18,8 @@ import (
 // the second is fine for its other episodes. Without a clear look at the
 // import's files the answer stays ErrStreamAmbiguous.
 func (p *StreamPreparer) explainNoStreams(ctx context.Context, client *altmount.StreamClient, none altmount.NoStreamsError, episode bool) error {
+	ctx, cancel := context.WithTimeout(ctx, importLookTimeout)
+	defer cancel()
 	storage, err := client.StoragePath(ctx, none.QueueItemID)
 	if err != nil || storage == "" {
 		return none
@@ -31,11 +33,11 @@ func (p *StreamPreparer) explainNoStreams(ctx context.Context, client *altmount.
 	if clean, err := library.ValidateRelative(relative); root == "" || err != nil || clean != relative {
 		return none
 	}
-	files, videos, err := lookAtImport(ctx, filepath.Join(root, filepath.FromSlash(relative)))
+	files, video, err := lookAtImport(ctx, filepath.Join(root, filepath.FromSlash(relative)))
 	switch {
 	case err != nil || files == 0:
 		return none
-	case videos == 0:
+	case !video:
 		return fmt.Errorf("%w: the import holds no video", ErrStreamReleaseDead)
 	case episode:
 		return ErrStreamEpisodeMissing
@@ -49,47 +51,44 @@ var streamVideoExtensions = map[string]bool{
 	".m4v": true, ".mpeg": true, ".mpg": true, ".vob": true, ".webm": true, ".ogv": true, ".iso": true,
 }
 
-// importLookTimeout bounds the directory listing: a mount that hangs must not
-// hold the viewer's answer.
+// importLookTimeout bounds the whole look: an AltMount or a mount that hangs
+// must not hold the viewer's answer.
 const importLookTimeout = 5 * time.Second
 
-func lookAtImport(ctx context.Context, root string) (files, videos int, err error) {
-	ctx, cancel := context.WithTimeout(ctx, importLookTimeout)
-	defer cancel()
-	type counted struct {
-		files, videos int
-		err           error
+// lookAtImport counts the import's files by name up to its first video; it
+// opens none.
+func lookAtImport(ctx context.Context, root string) (files int, video bool, err error) {
+	type seen struct {
+		files int
+		video bool
+		err   error
 	}
-	done := make(chan counted, 1)
+	done := make(chan seen, 1)
 	go func() {
-		files, videos, err := countImportFiles(ctx, root)
-		done <- counted{files, videos, err}
+		var got seen
+		got.err = filepath.WalkDir(root, func(_ string, entry fs.DirEntry, walkErr error) error {
+			if walkErr != nil {
+				return walkErr
+			}
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if entry.IsDir() {
+				return nil
+			}
+			got.files++
+			if streamVideoExtensions[strings.ToLower(filepath.Ext(entry.Name()))] {
+				got.video = true
+				return fs.SkipAll
+			}
+			return nil
+		})
+		done <- got
 	}()
 	select {
 	case <-ctx.Done():
-		return 0, 0, ctx.Err()
+		return 0, false, ctx.Err()
 	case got := <-done:
-		return got.files, got.videos, got.err
+		return got.files, got.video, got.err
 	}
-}
-
-// countImportFiles counts an import's files and videos by name; it opens none.
-func countImportFiles(ctx context.Context, root string) (files, videos int, err error) {
-	err = filepath.WalkDir(root, func(_ string, entry fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		if entry.IsDir() {
-			return nil
-		}
-		files++
-		if streamVideoExtensions[strings.ToLower(filepath.Ext(entry.Name()))] {
-			videos++
-		}
-		return nil
-	})
-	return files, videos, err
 }

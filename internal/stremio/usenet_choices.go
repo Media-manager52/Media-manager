@@ -233,7 +233,6 @@ func (u *usenetService) dropStalePrepared(ctx context.Context, id string) error 
 			// otherwise a later preparation could walk to another provider.
 			next := &preparedStream{
 				Error:            errDeadRelease.Error(),
-				Failure:          failureDead,
 				At:               time.Now(),
 				Target:           p.Target,
 				Choice:           p.Choice,

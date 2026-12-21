@@ -121,7 +121,7 @@ func (a *addon) premeasureOneMainUntil(ctx context.Context, film premeasureFilm,
 		settleGrab(meter)
 		if prepErr != nil {
 			attempt.Result = attemptFailedPrefix + prepErr.Error()
-			a.noteNightError(t, info, attempt.Result, prepErr)
+			u.noteNightError(t, info, attempt.Result, prepErr)
 			result.Attempts = append(result.Attempts, attempt)
 			continue
 		}

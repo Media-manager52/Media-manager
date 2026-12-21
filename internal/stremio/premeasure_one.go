@@ -217,7 +217,7 @@ func (a *addon) premeasureStep(ctx context.Context, film premeasureFilm, force b
 		if err != nil {
 			attempt.Result = attemptFailedPrefix + err.Error()
 			if !attempt.aborted {
-				a.noteNightError(t, info, attempt.Result, err)
+				u.noteNightError(t, info, attempt.Result, err)
 			}
 			result.Attempts = append(result.Attempts, attempt)
 			continue

@@ -202,7 +202,7 @@ func (u *usenetService) recordPrepareOutcome(id string, err error) {
 		if u.a != nil {
 			backend = u.a.failures
 		}
-		if noteAutomaticReleaseFailure(backend, info.target, info.title, "Klargøringen mislykkedes gentagne gange") {
+		if noteAutomaticReleaseFailure(context.Background(), backend, info.target, info.title, "Klargøringen mislykkedes gentagne gange") {
 			if u.a != nil {
 				u.a.invalidateRelease(info.title)
 			}

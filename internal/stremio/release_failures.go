@@ -102,7 +102,7 @@ var automaticPrepareFailures = struct {
 // like a reported failed release, so the stream list stops offering a release
 // that reliably fails without blocking it for other titles. Success clears
 // the counter.
-func noteAutomaticReleaseFailure(backend ReleaseFailureBackend, t target, release, reason string) bool {
+func noteAutomaticReleaseFailure(ctx context.Context, backend ReleaseFailureBackend, t target, release, reason string) bool {
 	key := normalizeReleaseTitle(release)
 	if key == "" || t.Kind == "" || t.IMDb == "" {
 		return false
@@ -141,13 +141,7 @@ func noteAutomaticReleaseFailure(backend ReleaseFailureBackend, t target, releas
 		delete(automaticPrepareFailures.counts, entryKey)
 	}
 	automaticPrepareFailures.mu.Unlock()
-	return reached && hideFailedRelease(backend, t, release, reason, now)
-}
-
-// hideFailedRelease skips a release for one title for a week, for viewers too.
-func hideFailedRelease(backend ReleaseFailureBackend, t target, release, reason string, now time.Time) bool {
-	scope, key := releaseScopeKey(t.Kind, t.IMDb), normalizeReleaseTitle(release)
-	if key == "" || t.Kind == "" || t.IMDb == "" {
+	if !reached {
 		return false
 	}
 	failure := ReleaseFailure{

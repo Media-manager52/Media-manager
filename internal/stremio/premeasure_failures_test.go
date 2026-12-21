@@ -6,6 +6,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -33,14 +35,12 @@ func TestNightJobStopsRepeatingFailedUploads(t *testing.T) {
 		{"cancelled", context.Canceled, []bool{false, false, false, false}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			setReleaseFailures(nil, time.Now())
-			t.Cleanup(func() { setReleaseFailures(nil, time.Now()) })
 			a := newPremeasureAddon(t, &premeasureMM{}, "en")
 			for night, want := range test.want {
 				setNight(a, night)
 				// Two attempts in one night count once.
-				a.noteNightError(movie, info, "x", test.err)
-				a.noteNightError(movie, info, "x", test.err)
+				a.usenet.noteNightError(movie, info, "x", test.err)
+				a.usenet.noteNightError(movie, info, "x", test.err)
 				if got := a.usenet.nightSkips(movie)[info.healthKey]; got != want {
 					t.Fatalf("night %d: skipped=%v, want %v", night+1, got, want)
 				}
@@ -64,23 +64,6 @@ func TestNightJobStopsRepeatingFailedUploads(t *testing.T) {
 				t.Fatal("still skipped after a week")
 			}
 		})
-	}
-}
-
-func TestUploadFailingTwoNightsLeavesTheViewersList(t *testing.T) {
-	setReleaseFailures(nil, time.Now())
-	t.Cleanup(func() { setReleaseFailures(nil, time.Now()) })
-	movie := target{Kind: "movie", IMDb: "tt0000001"}
-	info := choiceInfo{target: movie, title: "Film.2019.NORDiC.1080p-B", healthKey: "key"}
-	a := newPremeasureAddon(t, &premeasureMM{}, "en")
-	a.noteNightError(movie, info, "x", &prepareFailure{safe: true, countable: true})
-	if releaseFailedFor(movie, info.title) {
-		t.Fatal("hidden after one night")
-	}
-	setNight(a, 1)
-	a.noteNightError(movie, info, "x", &prepareFailure{safe: true, countable: true})
-	if !releaseFailedFor(movie, info.title) {
-		t.Fatal("still offered after failing two nights")
 	}
 }
 
@@ -141,8 +124,21 @@ func TestCorruptedUploadIsHiddenForAWeek(t *testing.T) {
 	const file = "/nuvio/Film/movie.mkv"
 
 	u := newService()
-	u.hideCorruptedUpload(file, single)
-	u.hideCorruptedUpload(file, pack)
+	own := func(u *usenetService, id string, fromThisUpload bool) {
+		done := make(chan struct{})
+		close(done)
+		u.mu.Lock()
+		u.streams[id] = &preparedStream{URL: file, Own: fromThisUpload, done: done}
+		u.mu.Unlock()
+	}
+	own(u, idPlain, false)
+	if u.hideCorruptedUpload(idPlain, file, single) || isDead(u, "single") {
+		t.Fatal("another indexer's copy was hidden for a file that is not its own")
+	}
+	own(u, idPlain, true)
+	own(u, idTag, true)
+	u.markUnhealthyChoice(idPlain, file, single)
+	u.hideCorruptedUpload(idTag, file, pack)
 	if !isDead(u, "single") {
 		t.Fatal("a corrupted upload comes back after two hours")
 	}
@@ -151,7 +147,8 @@ func TestCorruptedUploadIsHiddenForAWeek(t *testing.T) {
 	}
 	status = "degraded"
 	u = newService()
-	u.hideCorruptedUpload(file, single)
+	own(u, idPlain, true)
+	u.markUnhealthyChoice(idPlain, file, single)
 	if isDead(u, "single") {
 		t.Fatal("a degraded file may heal, but was hidden for a week")
 	}
@@ -163,5 +160,44 @@ func TestNightsBeforeSkipIgnoresUnknownErrors(t *testing.T) {
 	}
 	if got := nightsBeforeSkip(errors.New("AltMount kunne ikke vælge én videofil")); got != nightsForFailed {
 		t.Fatalf("ambiguous = %d", got)
+	}
+}
+
+func TestPremeasureRefusesAFileAltMountCallsBroken(t *testing.T) {
+	for _, test := range []struct {
+		status string
+		nights int
+		dead   bool
+	}{{"healthy", 0, false}, {"degraded", nightsForUncertain, false}, {"corrupted", nightsForFinal, true}} {
+		t.Run(test.status, func(t *testing.T) {
+			root := t.TempDir()
+			if err := os.MkdirAll(filepath.Join(root, "nuvio", "Film"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(root, "nuvio", "Film", "movie.mkv"), []byte("0123456789"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/api/v1/streaming/health" {
+					_, _ = io.WriteString(w, `{"data":{"status":"`+test.status+`"}}`)
+					return
+				}
+				_, _ = io.WriteString(w, `{"data":{"path":"/nuvio/Film/movie.mkv"}}`)
+			}))
+			defer server.Close()
+			cfg := config{UsenetEnabled: true, UsenetStateDir: t.TempDir(), AltMountRoot: root, MMBaseURL: server.URL}
+			u := newAddon(cfg, newMediaManager(server.URL, "owner", server.Client()), cinemeta{}).usenet
+			u.choices[idPlain] = choiceInfo{target: target{Kind: "movie", IMDb: "tt0000001"}, title: "Film.2019-A", indexer: "One", healthKey: "own"}
+			_, err := u.premeasurePrepare(t.Context(), idPlain)
+			if got := nightsBeforeSkip(err); got != test.nights || (err == nil) != (test.status == "healthy") {
+				t.Fatalf("err=%v nights=%d, want %d", err, got, test.nights)
+			}
+			u.mu.Lock()
+			_, dead := u.dead["own"]
+			u.mu.Unlock()
+			if dead != test.dead {
+				t.Fatalf("hidden for a week = %v, want %v", dead, test.dead)
+			}
+		})
 	}
 }
