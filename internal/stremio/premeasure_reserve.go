@@ -105,15 +105,18 @@ func (u *usenetService) refreshReserve(ctx context.Context) {
 	err := u.a.mm.do(ctx, "GET", "/api/v1/streaming/budgets", nil, &list)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.at = time.Now()
 	if err != nil {
 		if !r.warned {
-			logf("premeasure: indexer budgets unavailable, no viewer reserve: %v", err)
+			logf("premeasure: indexer budgets unavailable, keeping previous viewer reserve: %v", err)
 			r.warned = true
 		}
-		r.budgets = nil
+		// Retain last known budgets so a transient error never drops viewer
+		// reserve protection; retry sooner than the normal TTL.
+		r.at = time.Now().Add(-premeasureBudgetTTL + 30*time.Second)
 		return
 	}
+	r.at = time.Now()
+	r.warned = false
 	r.budgets = make(map[string]indexerBudget, len(list))
 	for _, budget := range list {
 		r.budgets[budget.Indexer] = budget

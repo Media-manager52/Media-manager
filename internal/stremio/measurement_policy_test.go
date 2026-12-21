@@ -3,6 +3,7 @@ package stremio
 import (
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -207,5 +208,89 @@ func TestDeferredCacheOnlyRequestDoesNotBlockViewer(t *testing.T) {
 	}
 	if raw, err := a.usenet.prepare(t.Context(), idDanish); err != nil || raw != "/nuvio/film/movie.mkv" {
 		t.Fatal(raw, err)
+	}
+}
+
+func TestCorruptNightBudgetQuarantinedAndAbortedExploreRefunded(t *testing.T) {
+	a := newPremeasureAddon(t, &premeasureMM{}, "en")
+	film := a.premeasureFilms()[0].target()
+	a.clock = newFakePremeasureClock(time.Date(2026, 12, 21, 5, 30, 0, 0, copenhagen))
+	u := a.usenet
+	u.exploreLeft.Store(10)
+	path := u.premeasurePath(nightBudgetFile)
+	if err := os.MkdirAll(u.premeasurePath(""), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("{corrupt"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	settle, refused := u.reserveNight(film, false, true)
+	if refused != "" {
+		t.Fatalf("corrupt night budget locked out premeasure: %s", refused)
+	}
+	if _, err := os.Stat(path + ".corrupt"); err != nil {
+		t.Fatalf("expected corrupt file quarantined: %v", err)
+	}
+	if u.exploreLeft.Load() != 9 {
+		t.Fatalf("exploreLeft = %d, want 9", u.exploreLeft.Load())
+	}
+	settle(premeasureAttempt{aborted: true})
+	if u.exploreLeft.Load() != 10 {
+		t.Fatalf("aborted explore leaked quota: exploreLeft=%d", u.exploreLeft.Load())
+	}
+	// Title can still explore on the next try because the aborted one refunded.
+	settle2, refused := u.reserveNight(film, false, true)
+	if refused != "" {
+		t.Fatalf("refunded explore still blocked title: %s", refused)
+	}
+	settle2(premeasureAttempt{Grab: true})
+}
+
+func TestRefreshReserveKeepsPreviousBudgetsOnErrorAndDeadReleaseIsFree(t *testing.T) {
+	a := newPremeasureAddon(t, &premeasureMM{}, "en")
+	u := a.usenet
+	u.reserve.budgets = map[string]indexerBudget{"One": {Enabled: true, Grabs: budgetCount{Limit: 20, Remaining: 4}}}
+	u.reserve.at = time.Now().Add(-premeasureBudgetTTL - time.Minute)
+	failSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	t.Cleanup(failSrv.Close)
+	a.mm = newMediaManager(failSrv.URL, "", failSrv.Client())
+	u.refreshReserve(t.Context())
+	if !u.grabsReserved("One") {
+		t.Fatal("transient budget error dropped viewer reserve")
+	}
+	u.mu.Lock()
+	u.choices["dead-id"] = choiceInfo{healthKey: "dead-key"}
+	u.dead["dead-key"] = time.Now()
+	u.mu.Unlock()
+	work, meter := meteredPreparation(t.Context(), false)
+	meter.state.Store(costUnknown)
+	if _, err := u.prepareUnlessDead(work, "dead-id"); err == nil {
+		t.Fatal("expected dead release error")
+	}
+	if meter.state.Load() != costFree {
+		t.Fatalf("dead release left cost=%d, want costFree", meter.state.Load())
+	}
+}
+
+func TestWaitMeasuredExitsImmediatelyOnUnreadableRelease(t *testing.T) {
+	prevWait := premeasureMeasureWait.Swap(int64(30 * time.Second))
+	prevPoll := premeasurePoll.Swap(int64(10 * time.Millisecond))
+	t.Cleanup(func() {
+		premeasureMeasureWait.Store(prevWait)
+		premeasurePoll.Store(prevPoll)
+	})
+	m := &premeasureMM{releases: []usenetRelease{
+		{ID: idDanish, Title: "Broken.2020.DANiSH.1080p-GRP", Indexer: "One", Unreadable: true},
+	}}
+	a := newPremeasureAddon(t, m, "en")
+	started := time.Now()
+	got, ok := a.usenet.waitMeasured(t.Context(), a.premeasureFilms()[0].target(), idDanish, choiceInfo{}, "/nuvio/broken.mkv")
+	if !ok || !got.Unreadable {
+		t.Fatalf("expected unreadable release returned immediately, got ok=%v unreadable=%v", ok, got.Unreadable)
+	}
+	if elapsed := time.Since(started); elapsed > 5*time.Second {
+		t.Fatalf("waitMeasured spun for %v on unreadable release", elapsed)
 	}
 }

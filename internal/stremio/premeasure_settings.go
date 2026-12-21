@@ -21,6 +21,7 @@ const (
 	attemptDanishDV      = "Dansk tale, men kræver Dolby Vision-tv"
 	attemptUnknownSpeech = "Lydsporenes sprog er uafklaret"
 	attemptNoDanish      = "Ingen dansk tale"
+	attemptUnreadable    = "Udgaven kunne ikke læses"
 	attemptNotMeasured   = "Klargjort, men ikke målt"
 	attemptPreparedAgain = "Målt dansk udgave klargjort igen"
 	attemptNotReady      = "Målt dansk udgave klargjort igen, men den blev ikke klar"

@@ -52,13 +52,18 @@ func (r streamRate) estimate(base, strength int) int {
 func trainStreams(snapshot *catalogSnapshot, rows []StreamSample) *streamModel {
 	m := &streamModel{rates: map[string]streamRate{}, precision: map[string]streamRate{}, samples: len(rows)}
 	for _, row := range rows {
-		item, _ := snapshot.Lookup(row.ID)
+		item, found := snapshot.Lookup(row.ID)
+		// When training with a real profile snapshot (such as kids), a title
+		// outside that snapshot has an unknown original language — an adult
+		// Danish film must not teach the kids model that untagged releases
+		// carry Danish dubs.
+		unknownTitle := snapshot != nil && row.ID != "" && !found
 		f := streamFeatures(row, item)
 		for _, key := range f.keys {
 			m.rates["read/"+key] = m.rates["read/"+key].add(row.Readable)
 			if row.Readable {
 				m.rates["tv/"+key] = m.rates["tv/"+key].add(!row.DVOnly)
-				if row.Known {
+				if row.Known && !(unknownTitle && f.untagged) {
 					m.rates[key] = m.rates[key].add(row.Danish)
 				}
 			}
@@ -66,7 +71,7 @@ func trainStreams(snapshot *catalogSnapshot, rows []StreamSample) *streamModel {
 		if row.Readable && row.Known && hasDanish(row.Claim) {
 			m.precision[row.Indexer] = m.precision[row.Indexer].add(row.Danish)
 		}
-		if f.explorable && (!row.Readable || row.Known) {
+		if f.explorable && !unknownTitle && (!row.Readable || row.Known) {
 			m.explore = m.explore.add(row.Readable && row.Danish && !row.DVOnly)
 		}
 	}

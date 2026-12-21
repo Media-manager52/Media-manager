@@ -89,8 +89,13 @@ func (u *usenetService) waitOnMount(ctx context.Context, raw string) {
 // Danish speech.
 func (u *usenetService) waitReadyDanish(ctx context.Context, t target) bool {
 	deadline := time.Now().Add(premeasureMeasureWaitDuration())
+	key := t.Kind + ":" + t.stremioID()
 	for {
-		if entries, err := u.searchEntries(ctx, t); err == nil {
+		entries, err := runPacedPremeasureSearch(ctx, func() ([]streamEntry, bool, error) {
+			entries, err := u.searchEntries(ctx, t)
+			return entries, err == nil && u.wasIncomplete(key), err
+		})
+		if err == nil {
 			if _, ok := u.readyDanishEntry(t, entries); ok {
 				return true
 			}

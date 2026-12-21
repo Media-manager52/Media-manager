@@ -218,6 +218,10 @@ func (u *usenetService) blockRelease(key, indexer, title string) {
 	}
 	now := time.Now()
 	u.mu.Lock()
+	if at, dead := u.dead[key]; dead && now.Sub(at) < deadReleaseTTL {
+		u.mu.Unlock()
+		return
+	}
 	u.blocked[key] = now
 	delete(u.probed, key)
 	version, snapshot := u.queueHealthLocked()

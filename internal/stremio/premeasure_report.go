@@ -76,6 +76,7 @@ type premeasureAttempt struct {
 	// Explored marks an upload measured although its name gave no hint of
 	// Danish speech (premeasure_explore.go).
 	Explored bool `json:"explored,omitempty"`
+	aborted  bool
 }
 
 func coveredOutcome(outcome string) bool {

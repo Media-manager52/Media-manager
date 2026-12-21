@@ -2,6 +2,9 @@ package stremio
 
 import (
 	"context"
+	"io"
+	"net/http"
+	"strings"
 	"testing"
 	"time"
 )
@@ -30,6 +33,10 @@ func resetAutomaticReleaseFailures() {
 	releaseFailures.mu.Unlock()
 }
 
+func httpPrepareResponse(status int, body string) *http.Response {
+	return &http.Response{StatusCode: status, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body))}
+}
+
 func TestAutomaticReleaseFailureNeedsThreeCountableFailuresForSameTitle(t *testing.T) {
 	resetAutomaticReleaseFailures()
 	t.Cleanup(resetAutomaticReleaseFailures)
@@ -39,13 +46,22 @@ func TestAutomaticReleaseFailureNeedsThreeCountableFailuresForSameTitle(t *testi
 	const release = "The.Matrix.1999.1080p.WEB-DL-GRP"
 
 	if countablePrepareFailure(errDeadRelease) || countablePrepareFailure(context.DeadlineExceeded) ||
-		countablePrepareFailure(&prepareFailure{message: "Media Manager kan ikke klargøre lige nu. Åbn listen igen senere.", skipBlock: true}) ||
-		countablePrepareFailure(&prepareFailure{message: "Indexeren kunne ikke levere udgivelsen. Vælg en anden kilde.", safe: true}) {
-		t.Fatal("transient or release-classified errors must not count toward the automatic failure blacklist")
+		countablePrepareFailure(preparationHTTPError(httpPrepareResponse(http.StatusServiceUnavailable, `{"error":{"code":"streaming_preparation_unavailable"}}`))) ||
+		countablePrepareFailure(preparationHTTPError(httpPrepareResponse(http.StatusServiceUnavailable, `{"error":{"code":"streaming_retrieval_unavailable"}}`))) ||
+		countablePrepareFailure(preparationHTTPError(httpPrepareResponse(http.StatusInternalServerError, `<html>proxy error</html>`))) ||
+		countablePrepareFailure(preparationHTTPError(httpPrepareResponse(http.StatusBadGateway, `<html>bad gateway</html>`))) ||
+		countablePrepareFailure(preparationHTTPError(httpPrepareResponse(http.StatusTooManyRequests, `{}`))) {
+		t.Fatal("transient, proxy or release-classified errors must not count toward the automatic failure blacklist")
 	}
-	generic := &prepareFailure{message: "Klargøringen mislykkedes. Åbn listen igen senere.", skipBlock: true}
+	u := &usenetService{blocked: map[string]time.Time{}, dead: map[string]time.Time{}, probed: map[string]time.Time{}}
+	u.dead["k"] = time.Now()
+	u.blockRelease("k", "One", release)
+	if _, duplicated := u.blocked["k"]; duplicated {
+		t.Fatal("dead release must not also be recorded as blocked")
+	}
+	generic := preparationHTTPError(httpPrepareResponse(http.StatusBadGateway, `{"error":{"code":"streaming_preparation_failed"}}`))
 	if !countablePrepareFailure(generic) {
-		t.Fatal("generic preparation failure should count")
+		t.Fatal("explicit streaming_preparation_failed 502 should count")
 	}
 	for i := 0; i < 2; i++ {
 		if noteAutomaticReleaseFailure(context.Background(), backend, movie, release, "gentagne fejl") {

@@ -19,7 +19,11 @@ func (a *addon) premeasureOneMain(ctx context.Context, film premeasureFilm) prem
 
 // premeasureOneMainWith is premeasureOneMain; force ignores a recent checked
 // outcome for the owner's single-title retry.
-func (a *addon) premeasureOneMainWith(ctx context.Context, film premeasureFilm, force bool) (result premeasureResult) {
+func (a *addon) premeasureOneMainWith(ctx context.Context, film premeasureFilm, force bool) premeasureResult {
+	return a.premeasureOneMainUntil(ctx, film, force, time.Time{})
+}
+
+func (a *addon) premeasureOneMainUntil(ctx context.Context, film premeasureFilm, force bool, until time.Time) (result premeasureResult) {
 	u := a.usenet
 	t := film.target()
 	ctx = context.WithValue(ctx, backgroundSearch{}, true)
@@ -87,6 +91,10 @@ func (a *addon) premeasureOneMainWith(ctx context.Context, film premeasureFilm, 
 			} else {
 				result.Reason = "Ingen egnet Usenet-udgivelse fundet"
 			}
+			return result
+		}
+		if !a.waitForPlaybackShield(ctx, until) {
+			result.Outcome, result.Reason = premeasureMissing, "Natjobbet blev afbrudt"
 			return result
 		}
 		info := u.choice(next.id)

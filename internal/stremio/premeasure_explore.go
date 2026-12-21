@@ -157,7 +157,8 @@ func (u *usenetService) pickExploreCandidate(t target, entries []streamEntry, tr
 		// 2 - reliability puts a preferred group (+1) before neutral (0)
 		// and a demoted group (-1) last, without overriding source/resolution.
 		p := u.selectionForecast(t, r, id, false)
-		key := [7]int{-p.priority(true), cacheOrder(r.Cached || u.listedChoice(id).cached), rank[0], rank[1], rank[2], 2 - reliabilityRankFor(u.exploreReliability, r.Title), position}
+		cached := u.listedChoice(id).cached || (id == r.ID && r.Cached)
+		key := [7]int{-p.priority(true), cacheOrder(cached), rank[0], rank[1], rank[2], 2 - reliabilityRankFor(u.exploreReliability, r.Title), position}
 		if !found || lessKey(key[2:], oldKey[:]) {
 			previous = premeasureCandidate{entry: entry, id: id}
 			copy(oldKey[:], key[2:])

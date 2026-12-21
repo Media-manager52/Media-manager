@@ -48,6 +48,7 @@ func (saved storedChoiceInfo) choice(t target) choiceInfo {
 
 type prepareFailure struct {
 	skipBlock bool
+	countable bool
 	message   string
 	safe      bool
 }

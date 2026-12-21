@@ -119,3 +119,27 @@ func TestUnknownAudioRemainsNeutral(t *testing.T) {
 		t.Fatal(card.name(), card.text())
 	}
 }
+
+func TestKidsTrainingIgnoresUnknownAdultTitlesForExploreAndPlainAudio(t *testing.T) {
+	kidsSnap := &catalogSnapshot{
+		byID: map[string]catalogSnapshotItem{
+			"tt0000001": {ID: "tt0000001", Language: "en"},
+		},
+	}
+	rows := []StreamSample{
+		// Adult originally-Danish title absent from the kids snapshot.
+		{ID: "tt9999999", Indexer: "A", Title: "En.Chance.Til.2014.1080p.BluRay-GRP", Readable: true, Known: true, Danish: true},
+		// Kids English-original title present in the kids snapshot.
+		{ID: "tt0000001", Indexer: "A", Title: "Kids.Movie.2020.1080p.BluRay-GRP", Readable: true, Known: true, Danish: false},
+	}
+	m := trainStreams(kidsSnap, rows)
+	if m.explore.N != 1 || m.explore.Hits != 0 {
+		t.Fatalf("adult title contaminated kids explore model: %+v", m.explore)
+	}
+	if r := m.rates["hint/plain"]; r.N != 1 || r.Hits != 0 {
+		t.Fatalf("adult title contaminated kids plain audio rate: %+v", r)
+	}
+	if r := m.rates["read/hint/plain"]; r.N != 2 {
+		t.Fatalf("readability should still learn across profiles: %+v", r)
+	}
+}

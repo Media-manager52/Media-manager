@@ -34,10 +34,10 @@ func (u *usenetService) writePremeasureFileLocked(name string, body []byte) erro
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	if err := os.WriteFile(path+".tmp", body, 0o600); err != nil {
+	if err := writeFileAtomic(path, body, 0o600); err != nil && !replacementCommitted(err) {
 		return err
 	}
-	return os.Rename(path+".tmp", path)
+	return nil
 }
 
 func (u *usenetService) appendPremeasureLine(name string, value any, maxBytes int64) error {
@@ -58,8 +58,8 @@ func (u *usenetService) appendPremeasureLine(name string, value any, maxBytes in
 			if cut := bytes.IndexByte(keep, '\n'); cut >= 0 {
 				keep = keep[cut+1:]
 			}
-			if err := os.WriteFile(path+".tmp", keep, 0o600); err == nil {
-				_ = os.Rename(path+".tmp", path)
+			if err := writeFileAtomic(path, keep, 0o600); err != nil && !replacementCommitted(err) {
+				logf("premeasure: could not trim %s: %v", name, err)
 			}
 		}
 	}

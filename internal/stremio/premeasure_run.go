@@ -93,9 +93,9 @@ func (a *addon) premeasureRound(ctx context.Context, films []premeasureFilm, ind
 			}()
 			var result premeasureResult
 			if a.cfg.KidsMode {
-				result = a.premeasureStep(ctx, films[i], false, previous[i], len(indexes) > 1)
+				result = a.premeasureStep(ctx, films[i], false, previous[i], len(indexes) > 1, until)
 			} else {
-				result = a.premeasureOneMain(ctx, films[i])
+				result = a.premeasureOneMainUntil(ctx, films[i], false, until)
 			}
 			if ctx.Err() == nil {
 				done(i, result)

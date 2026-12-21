@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -263,5 +264,16 @@ func TestStreamingPrepareSubmitsToAltMountAndReturnsOnlyTheMountPath(t *testing.
 	_ = store.Pool.QueryRow(ctx, "SELECT count(*) FROM altmount_jobs").Scan(&grabs)
 	if grabs != 0 || workflows != 0 {
 		t.Fatal("viewer playback preparation created acquisition work")
+	}
+}
+
+func TestStreamingPrepareErrorMapsServiceUnavailableTo503(t *testing.T) {
+	status, code, _ := streamingPrepareError(acquisition.ErrStreamServiceUnavailable)
+	if status != http.StatusServiceUnavailable || code != "streaming_preparation_unavailable" {
+		t.Fatalf("service unavailable = %d %s", status, code)
+	}
+	status, code, _ = streamingPrepareError(errors.New("release failed"))
+	if status != http.StatusBadGateway || code != "streaming_preparation_failed" {
+		t.Fatalf("release failure = %d %s", status, code)
 	}
 }

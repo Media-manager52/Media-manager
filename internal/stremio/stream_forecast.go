@@ -26,6 +26,7 @@ type speechFeatures struct {
 	prior      int
 	reason     string
 	explorable bool
+	untagged   bool
 }
 
 func knownAudioClaim(values []string) bool {
@@ -66,7 +67,7 @@ func streamFeatures(row StreamSample, item catalogSnapshotItem) speechFeatures {
 	case multiSpeechTag.MatchString(row.Title):
 		hint, f.prior, f.reason = "multi", 29, "Mulighed for flere lydspor"
 	default:
-		hint, f.prior, f.reason = "plain", 24, "Ingen oplysninger om dansk tale"
+		hint, f.prior, f.reason, f.untagged = "plain", 24, "Ingen oplysninger om dansk tale", true
 	}
 	if knownAudioClaim(row.Claim) && !hasDanish(row.Claim) {
 		hint += "-other"
