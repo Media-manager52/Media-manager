@@ -4,6 +4,17 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+## [0.1.0-beta.93] - 2026-12-21
+
+Beta.93 fixes search with release years and IMDb IDs/URLs in Nuvio and Media Manager, uses Nordic original titles on TMDB-only titles without IMDb links, and adds single-letter Nordic folding (`ø -> o`, `å -> a`) fallback for movie searches. See the [release record](docs/releases/v0.1.0-beta.93.md) for verification details and rollback guidance.
+
+**Upgrade:** this release keeps the database schema at 91. Take a verified backup before upgrading.
+
+### Fixed
+
+- **Search with year and IMDb ID:** Nuvio's TMDB search, curated catalog search and Media Manager's *Tilføj* search now filter on trailing 4-digit years (`Chat 2026`, `Chat (2026)`) via TMDB `/search/movie` and `/search/tv` (falling back to `/search/multi` for titles such as *Blade Runner 2049*), and look up bare IMDb IDs or IMDb URLs (`tt53055487`) via TMDB `/find` with a Cinemeta fallback in Nuvio when TMDB has not linked the IMDb ID yet.
+- **Nordic original title on `tmdb:` titles and folded spelling fallback:** TMDB-only titles without an IMDb link now use `searchName` so Danish/Nordic titles search indexers under their original title instead of the English translation; `releases.FoldedSearchQueryTitle` adds single-letter folded spellings (such as `Sondergaard` alongside `Soendergaard`) to scheduled search rotation and as one paced Newznab movie browse fallback when the digraph query returns no matching release.
+
 ## [0.1.0-beta.92] - 2026-12-21
 
 Beta.92 is a hardening release fixing stream-selection, kids pre-measuring and Silo API v2 reliability and boundary bugs with no new features. See the [release record](docs/releases/v0.1.0-beta.92.md) for verification details and rollback guidance.
@@ -1390,6 +1401,7 @@ The first public beta: `main` at `0041902`, database schema 51. Everything Media
 - A subtitle-failed season output remained unpublished, undeleted, and visible for owner review as required.
 - The supported Docker stack, schema 30, production UI build, Go race suite, browser suite, and GitLab pipeline have passing evidence.
 
+[0.1.0-beta.93]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.93
 [0.1.0-beta.92]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.92
 [0.1.0-beta.91]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.91
 [0.1.0-beta.90]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.90
