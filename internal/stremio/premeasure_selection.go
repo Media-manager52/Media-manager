@@ -91,7 +91,8 @@ func (u *usenetService) pickPremeasureCandidateReserve(t target, entries []strea
 			previous, oldKey = premeasureCandidate{entry: entry, id: id}, baseline
 		}
 		p := u.selectionForecast(t, entry.release, id, danishOriginal)
-		key := [6]int{-p.priority(true), cacheOrder(entry.release.Cached || u.listedChoice(id).cached), -tier, packRank, premeasureResolutionRank(entry.release), position}
+		cached := u.listedChoice(id).cached || (id == entry.release.ID && entry.release.Cached)
+		key := [6]int{-p.priority(true), cacheOrder(cached), -tier, packRank, premeasureResolutionRank(entry.release), position}
 		if !found || lessKey(key[:], bestKey[:]) {
 			best, bestKey, found = premeasureCandidate{entry: entry, id: id}, key, true
 		}

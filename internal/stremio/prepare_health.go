@@ -17,6 +17,9 @@ func (u *usenetService) prepareUnlessDead(ctx context.Context, id string) (strin
 	at, dead := u.dead[key]
 	u.mu.Unlock()
 	if key != "" && dead && time.Since(at) < deadReleaseTTL {
+		if meter, _ := ctx.Value(measurementCostKey{}).(*measurementCost); meter != nil {
+			meter.state.Store(costFree)
+		}
 		return "", &prepareFailure{message: "Dele af filen mangler på Usenet. Vælg en anden kilde.", safe: true, skipBlock: true}
 	}
 	return u.prepareUpstream(ctx, id)
@@ -45,8 +48,12 @@ func preparationHTTPError(response *http.Response) error {
 	case http.StatusGatewayTimeout:
 		return &prepareFailure{message: "Klargøringen blev ikke færdig i tide. Vælg en anden kilde.", skipBlock: true}
 	case http.StatusBadGateway:
-		if mmErrorCode(response) == "streaming_release_ambiguous" {
+		code := mmErrorCode(response)
+		if code == "streaming_release_ambiguous" {
 			return errors.New("AltMount kunne ikke vælge én videofil. Vælg en anden kilde.")
+		}
+		if code == "streaming_preparation_failed" {
+			return &prepareFailure{message: "Klargøringen mislykkedes. Åbn listen igen senere.", skipBlock: true, countable: true}
 		}
 	}
 	return &prepareFailure{message: "Klargøringen mislykkedes. Åbn listen igen senere.", skipBlock: true}

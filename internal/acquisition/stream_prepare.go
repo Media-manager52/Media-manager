@@ -5,7 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"sync"
 	"time"
 
@@ -49,6 +52,10 @@ var (
 	// ErrStreamPreparationUnavailable means streaming preparation is not
 	// configured: no AltMount API key or no enabled AltMount download client.
 	ErrStreamPreparationUnavailable = errors.New("stream preparation is not configured")
+	// ErrStreamServiceUnavailable means AltMount or local metadata storage had
+	// a transient outage, transport error or server rejection unrelated to the
+	// chosen release itself.
+	ErrStreamServiceUnavailable = errors.New("stream preparation service is temporarily unavailable")
 	// ErrStreamRetrieval wraps a failure to get the NZB from the indexer.
 	ErrStreamRetrieval = errors.New("the selected release could not be retrieved")
 	// ErrStreamReleaseDead means the release can never play: its articles
@@ -77,32 +84,47 @@ func (p *StreamPreparer) Prepare(ctx context.Context, token string) (PreparedStr
 	if !p.Configured() {
 		return PreparedStream{}, ErrStreamPreparationUnavailable
 	}
-	ch := p.flights.DoChan(token, func() (any, error) {
-		// One viewer closing the request must not abort an upload that
-		// another request for the same choice is waiting on.
-		work, cancel := context.WithTimeout(context.WithoutCancel(ctx), p.timeout()+15*time.Second)
-		defer cancel()
-		return p.prepare(work, token)
-	})
-	select {
-	case <-ctx.Done():
-		return PreparedStream{}, ctx.Err()
-	case res := <-ch:
-		if res.Err != nil {
-			return PreparedStream{}, res.Err
+	meter := backgroundPreparation(ctx)
+	flightKey := token
+	if meter != nil && meter.CacheOnly {
+		flightKey = "cached:" + token
+	}
+	for attempt := 0; ; attempt++ {
+		ch := p.flights.DoChan(flightKey, func() (any, error) {
+			// One viewer closing the request must not abort an upload that
+			// another request for the same choice is waiting on.
+			work, cancel := context.WithTimeout(context.WithoutCancel(ctx), p.timeout()+15*time.Second)
+			defer cancel()
+			return p.prepare(work, token)
+		})
+		select {
+		case <-ctx.Done():
+			return PreparedStream{}, ctx.Err()
+		case res := <-ch:
+			if res.Err != nil {
+				// A live viewer coalesced onto a background flight that
+				// deferred on the viewer reserve retries on its own.
+				if meter == nil && attempt == 0 && errors.Is(res.Err, ErrBackgroundDeferred) {
+					continue
+				}
+				return PreparedStream{}, res.Err
+			}
+			return res.Val.(PreparedStream), nil
 		}
-		return res.Val.(PreparedStream), nil
 	}
 }
 
 func (p *StreamPreparer) prepare(ctx context.Context, token string) (PreparedStream, error) {
 	client, err := p.client(ctx)
 	if err != nil {
-		return PreparedStream{}, err
+		if errors.Is(err, ErrStreamPreparationUnavailable) {
+			return PreparedStream{}, err
+		}
+		return PreparedStream{}, fmt.Errorf("%w: %w", ErrStreamServiceUnavailable, err)
 	}
 	body, filename, in, err := p.Browse.Download(ctx, token)
 	if err != nil {
-		if errors.Is(err, ErrBrowseExpired) {
+		if errors.Is(err, ErrBrowseExpired) || errors.Is(err, ErrBackgroundDeferred) {
 			return PreparedStream{}, err
 		}
 		return PreparedStream{}, fmt.Errorf("%w: %w", ErrStreamRetrieval, err)
@@ -124,7 +146,29 @@ func (p *StreamPreparer) prepare(ctx context.Context, token string) (PreparedStr
 		// was turned off: read both again on the next try.
 		p.forgetBundledKey()
 	}
+	if err != nil && isTransientAltMountPrepareError(err) {
+		return PreparedStream{}, fmt.Errorf("%w: %w", ErrStreamServiceUnavailable, err)
+	}
 	return prepared, err
+}
+
+func isTransientAltMountPrepareError(err error) bool {
+	if errors.Is(err, ErrStreamReleaseDead) || errors.Is(err, ErrStreamAmbiguous) || errors.Is(err, altmount.ErrStreamResponse) || errors.Is(err, context.DeadlineExceeded) {
+		return false
+	}
+	var timeout net.Error
+	if errors.As(err, &timeout) && timeout.Timeout() {
+		return false
+	}
+	var apiErr altmount.APIError
+	if errors.As(err, &apiErr) {
+		return apiErr.StatusCode >= 500 || apiErr.StatusCode == http.StatusUnauthorized || apiErr.StatusCode == http.StatusForbidden || apiErr.StatusCode == http.StatusTooManyRequests
+	}
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) || errors.As(err, &timeout) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return true
+	}
+	return false
 }
 
 // EffectiveTimeout returns the configured preparation timeout or its 100s default.

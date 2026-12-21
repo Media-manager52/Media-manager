@@ -92,6 +92,8 @@ func streamingPrepareError(err error) (int, string, string) {
 		return 410, "streaming_choice_expired", "Refresh the stream list and choose the release again"
 	case errors.Is(err, acquisition.ErrStreamPreparationUnavailable):
 		return 503, "streaming_preparation_unavailable", "Stream preparation is not configured"
+	case errors.Is(err, acquisition.ErrStreamServiceUnavailable):
+		return 503, "streaming_preparation_unavailable", "AltMount is temporarily unavailable; retry later"
 	case errors.Is(err, acquisition.ErrBackgroundDeferred):
 		return 503, "streaming_background_deferred", "The background preparation must wait"
 	case errors.Is(err, acquisition.ErrStreamRetrieval):

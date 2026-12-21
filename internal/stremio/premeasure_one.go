@@ -2,6 +2,7 @@ package stremio
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 )
@@ -15,10 +16,10 @@ func (a *addon) premeasureOne(ctx context.Context, film premeasureFilm) premeasu
 // premeasureOneWith is premeasureOne; force ignores a recent checked outcome so
 // the owner's single-title retry really measures the title again.
 func (a *addon) premeasureOneWith(ctx context.Context, film premeasureFilm, force bool) premeasureResult {
-	return a.premeasureStep(ctx, film, force, nil, false)
+	return a.premeasureStep(ctx, film, force, nil, false, time.Time{})
 }
 
-func (a *addon) premeasureStep(ctx context.Context, film premeasureFilm, force bool, prior []premeasureAttempt, yield bool) (result premeasureResult) {
+func (a *addon) premeasureStep(ctx context.Context, film premeasureFilm, force bool, prior []premeasureAttempt, yield bool, until time.Time) (result premeasureResult) {
 	u := a.usenet
 	t := film.target()
 	ctx = context.WithValue(ctx, backgroundSearch{}, true)
@@ -114,8 +115,14 @@ func (a *addon) premeasureStep(ctx context.Context, film premeasureFilm, force b
 			if a.lanePaused(ctx, LaneExplore) {
 				explorePaused = true
 				logf("premeasure: udforskning er sat på pause; måler ikke %s", film.Name)
+			} else if u.exploreLeft.Load() <= 0 {
+				if _, found := u.pickExploreCandidate(t, entries, tried); found {
+					result.Outcome, result.Limited = premeasureMissing, true
+					result.Reason = premeasureMissingReason(entries, result.Attempts, 0) + ". Udforskningens kvote er brugt. Prøver igen næste nat."
+					return result
+				}
 			} else {
-				if !a.waitForPlaybackShield(ctx, time.Time{}) {
+				if !a.waitForPlaybackShield(ctx, until) {
 					result.Outcome, result.Reason = premeasureMissing, "Natjobbet blev afbrudt"
 					return result
 				}
@@ -145,6 +152,10 @@ func (a *addon) premeasureStep(ctx context.Context, film premeasureFilm, force b
 			if result.Limited && !explorePaused {
 				result.Reason += " (en indexer svarede ikke, var langsom eller havde nået sin grænse, eller en klargøring fejlede; prøves igen i morgen)"
 			}
+			return result
+		}
+		if !explored && !a.waitForPlaybackShield(ctx, until) {
+			result.Outcome, result.Reason = premeasureMissing, "Natjobbet blev afbrudt"
 			return result
 		}
 		info := u.choice(next.id)
@@ -181,12 +192,6 @@ func (a *addon) premeasureStep(ctx context.Context, film premeasureFilm, force b
 			// Ready but never measured (Media Manager's measuring was busy):
 			// asking Media Manager to prepare it again measures it; the
 			// file and the NZB are usually reused.
-			if !a.waitForPlaybackShield(ctx, time.Time{}) {
-				settleGrab(nil)
-				settle(attempt)
-				result.Outcome, result.Reason = premeasureMissing, "Natjobbet blev afbrudt"
-				return result
-			}
 			if raw, err = u.prepareUpstream(work, next.id); err == nil {
 				u.rememberReady(info, raw)
 			}
@@ -194,6 +199,9 @@ func (a *addon) premeasureStep(ctx context.Context, film premeasureFilm, force b
 			raw, err = u.premeasurePrepare(work, next.id)
 		}
 		meter.record(&attempt)
+		if errors.Is(err, errBackgroundDeferred) || errors.Is(err, context.Canceled) {
+			attempt.aborted = true
+		}
 		settleGrab(meter)
 		settle(attempt)
 		if err != nil {
@@ -216,6 +224,8 @@ func (a *addon) premeasureStep(ctx context.Context, film premeasureFilm, force b
 		switch {
 		case !ok:
 			attempt.Result = attemptNotMeasured
+		case measured.Unreadable:
+			attempt.Result = attemptUnreadable
 		case measuredDanishAudio(measured) && needsDolbyVision(measured):
 			attempt.Result = attemptDanishDV
 		case measuredDanishAudio(measured):

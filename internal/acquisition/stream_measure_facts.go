@@ -129,6 +129,7 @@ func (s *BrowseService) withMeasurements(ctx context.Context, result BrowseResul
 		inherited := false
 		if found && measurement.Outcome == "unreadable" && time.Since(measurement.MeasuredAt) < unreadableRetryAfter {
 			out.Releases[index].Unreadable = true
+			continue
 		}
 		if !found || measurement.Outcome != "measured" {
 			// An episode this NZB could not be read from takes its
@@ -148,7 +149,6 @@ func (s *BrowseService) withMeasurements(ctx context.Context, result BrowseResul
 			continue
 		}
 		if inherited {
-			out.Releases[index].Unreadable = false
 			out.Releases[index].Facts = applyPackLanguages(out.Releases[index].Facts, packLanguages(media), measurement.MeasuredAt)
 			continue
 		}

@@ -2,12 +2,17 @@ package acquisition
 
 import (
 	"context"
+	"errors"
+	"io"
+	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/media-manager/media-manager/internal/adapters/altmount"
 	"github.com/media-manager/media-manager/internal/catalog"
 	"github.com/media-manager/media-manager/internal/mediainfo"
 	"github.com/media-manager/media-manager/internal/releases"
@@ -330,5 +335,31 @@ func TestASeasonPackEpisodeTakesOnlyTheLanguagesOfTheMeasuredOne(t *testing.T) {
 	if strings.Join(facts["audio_languages"], ",") != "da" || strings.Join(facts["subtitle_languages"], ",") != "da" ||
 		strings.Join(facts["resolution"], ",") != "720p" || strings.Join(facts["audio_codec"], ",") != "ac3" || len(facts[MeasuredFact]) == 0 {
 		t.Fatalf("facts = %v", facts)
+	}
+}
+
+func TestTransientAltMountPrepareErrorsAreClassifiedUnavailable(t *testing.T) {
+	for _, err := range []error{
+		altmount.APIError{StatusCode: http.StatusInternalServerError, Message: "boom"},
+		altmount.APIError{StatusCode: http.StatusServiceUnavailable, Message: "down"},
+		altmount.APIError{StatusCode: http.StatusUnauthorized, Message: "bad key"},
+		altmount.APIError{StatusCode: http.StatusTooManyRequests, Message: "slow down"},
+		&url.Error{Op: "Post", URL: "http://altmount:8080", Err: errors.New("connection refused")},
+		io.ErrUnexpectedEOF,
+	} {
+		if !isTransientAltMountPrepareError(err) {
+			t.Fatalf("expected transient error for %T (%v)", err, err)
+		}
+	}
+	for _, err := range []error{
+		altmount.APIError{StatusCode: http.StatusBadRequest, Message: "bad nzb"},
+		ErrStreamReleaseDead,
+		ErrStreamAmbiguous,
+		altmount.ErrStreamResponse,
+		context.DeadlineExceeded,
+	} {
+		if isTransientAltMountPrepareError(err) {
+			t.Fatalf("expected non-transient error for %T (%v)", err, err)
+		}
 	}
 }

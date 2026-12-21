@@ -107,7 +107,7 @@ func (s *BrowseService) Download(ctx context.Context, token string) ([]byte, str
 			return nil, "", BrowseInput{}, ErrBackgroundDeferred
 		}
 	} else {
-		nzb, e = s.NZBCache.Get(ctx, source, func(work context.Context) (newznab.NZBPackage, error) {
+		fetch := func(work context.Context) (newznab.NZBPackage, error) {
 			// Not cached: a real grab. An indexer whose grabs are used up is
 			// not asked (a listed cached upload may have left the cache since).
 			if blocked, err := s.grabsUsedUp(work, choice.integration.Name); err != nil || blocked {
@@ -117,7 +117,13 @@ func (s *BrowseService) Download(ctx context.Context, token string) ([]byte, str
 				return newznab.NZBPackage{}, err
 			}
 			return s.downloadChoice(work, choice, cfg, meter.requestGuard(guard))
-		})
+		}
+		nzb, e = s.NZBCache.Get(ctx, source, fetch)
+		// A live viewer coalesced onto an in-flight background grab that hit
+		// the viewer reserve retries on its own so viewers are never blocked.
+		if meter == nil && errors.Is(e, ErrBackgroundDeferred) {
+			nzb, e = s.NZBCache.Get(ctx, source, fetch)
+		}
 	}
 	if e != nil {
 		return nil, "", BrowseInput{}, e

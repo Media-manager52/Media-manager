@@ -72,6 +72,7 @@ func releaseFailedFor(t target, title string) bool {
 const (
 	automaticFailureThreshold = 3
 	automaticFailureWindow    = 24 * time.Hour
+	maxAutomaticFailureCounts = 4096
 )
 
 // countablePrepareFailure reports whether a preparation error is specific
@@ -82,13 +83,7 @@ func countablePrepareFailure(err error) bool {
 		return false
 	}
 	var failure *prepareFailure
-	if errors.As(err, &failure) && failure.skipBlock {
-		message := strings.ToLower(failure.message)
-		if strings.Contains(message, "klargøringen mislykkedes") {
-			return true
-		}
-	}
-	return false
+	return errors.As(err, &failure) && failure.countable
 }
 
 type automaticFailureEntry struct {
@@ -116,6 +111,25 @@ func noteAutomaticReleaseFailure(ctx context.Context, backend ReleaseFailureBack
 	now := time.Now().UTC()
 	entryKey := scope + "|" + key
 	automaticPrepareFailures.mu.Lock()
+	if len(automaticPrepareFailures.counts) >= 256 {
+		for k, v := range automaticPrepareFailures.counts {
+			if now.Sub(v.first) > automaticFailureWindow {
+				delete(automaticPrepareFailures.counts, k)
+			}
+		}
+	}
+	if _, exists := automaticPrepareFailures.counts[entryKey]; !exists && len(automaticPrepareFailures.counts) >= maxAutomaticFailureCounts {
+		var oldestKey string
+		var oldestAt time.Time
+		for k, v := range automaticPrepareFailures.counts {
+			if oldestKey == "" || v.first.Before(oldestAt) {
+				oldestKey, oldestAt = k, v.first
+			}
+		}
+		if oldestKey != "" {
+			delete(automaticPrepareFailures.counts, oldestKey)
+		}
+	}
 	entry := automaticPrepareFailures.counts[entryKey]
 	if entry.first.IsZero() || now.Sub(entry.first) > automaticFailureWindow {
 		entry = automaticFailureEntry{first: now}
@@ -143,6 +157,16 @@ func noteAutomaticReleaseFailure(ctx context.Context, backend ReleaseFailureBack
 		}
 	}
 	releaseFailures.mu.Lock()
+	for s, entries := range releaseFailures.active {
+		for rk, exp := range entries {
+			if !exp.After(now) {
+				delete(entries, rk)
+			}
+		}
+		if len(entries) == 0 {
+			delete(releaseFailures.active, s)
+		}
+	}
 	if releaseFailures.active[scope] == nil {
 		releaseFailures.active[scope] = map[string]time.Time{}
 	}

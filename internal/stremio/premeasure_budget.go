@@ -44,12 +44,15 @@ func (u *usenetService) reserveNight(t target, cached, explore bool) (func(preme
 	const unavailable = "Udsat, fordi nattens forbrug ikke kunne læses eller gemmes"
 	if b.Day == "" {
 		var saved nightBudget
-		raw, err := os.ReadFile(u.premeasurePath(nightBudgetFile))
+		path := u.premeasurePath(nightBudgetFile)
+		raw, err := os.ReadFile(path)
 		if err == nil {
 			if json.Unmarshal(raw, &saved) != nil || saved.Day == "" || saved.Grabs == nil || saved.Explored == nil {
-				return nil, unavailable
+				logf("premeasure: corrupt %s quarantined and reset", nightBudgetFile)
+				_ = os.Rename(path, path+".corrupt")
+			} else {
+				*b = saved
 			}
-			*b = saved
 		} else if !os.IsNotExist(err) {
 			return nil, unavailable
 		}
@@ -82,13 +85,27 @@ func (u *usenetService) reserveNight(t target, cached, explore bool) (func(preme
 		return nil, unavailable
 	}
 	return func(a premeasureAttempt) {
-		if cached || a.Grab || a.UnknownCost {
+		if a.Grab || a.UnknownCost {
+			return
+		}
+		refundGrab := !cached
+		refundExplore := explore && a.aborted
+		if !refundGrab && !refundExplore {
 			return
 		}
 		u.premeasured.writeMu.Lock()
 		defer u.premeasured.writeMu.Unlock()
-		if b.Day == day && b.Grabs[key] > 0 {
+		changed := false
+		if refundGrab && b.Day == day && b.Grabs[key] > 0 {
 			b.Grabs[key]--
+			changed = true
+		}
+		if refundExplore && b.Day == day && b.Explored[key] {
+			delete(b.Explored, key)
+			u.exploreLeft.Add(1)
+			changed = true
+		}
+		if changed {
 			u.saveNightBudget()
 		}
 	}, ""

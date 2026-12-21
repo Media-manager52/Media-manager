@@ -6,14 +6,9 @@ import (
 )
 
 // premeasurePrepare prepares exactly this choice, like measuring a list does
-// (measureOne): never another release instead.
+// (measureOne): never another release instead. Callers wait for the Playback
+// Shield before reserving grabs and calling premeasurePrepare.
 func (u *usenetService) premeasurePrepare(ctx context.Context, id string) (string, error) {
-	if u.a != nil && !u.a.waitForPlaybackShield(ctx, time.Time{}) {
-		if err := ctx.Err(); err != nil {
-			return "", err
-		}
-		return "", context.Canceled
-	}
 	work, cancel := context.WithTimeout(ctx, prewarmTimeout)
 	defer cancel()
 	info := u.choice(id)
@@ -33,6 +28,7 @@ func (u *usenetService) premeasurePrepare(ctx context.Context, id string) (strin
 // upload just prepared and returns it as the list now shows it.
 func (u *usenetService) waitMeasured(ctx context.Context, t target, id string, info choiceInfo, raw string) (usenetRelease, bool) {
 	deadline := time.Now().Add(premeasureMeasureWaitDuration())
+	key := t.Kind + ":" + t.stremioID()
 
 	for time.Now().Before(deadline) {
 		select {
@@ -40,7 +36,10 @@ func (u *usenetService) waitMeasured(ctx context.Context, t target, id string, i
 			return usenetRelease{}, false
 		case <-time.After(premeasurePollDuration()):
 		}
-		entries, err := u.searchEntries(ctx, t)
+		entries, err := runPacedPremeasureSearch(ctx, func() ([]streamEntry, bool, error) {
+			entries, err := u.searchEntries(ctx, t)
+			return entries, err == nil && u.wasIncomplete(key), err
+		})
 		if err != nil {
 			continue
 		}
@@ -49,6 +48,9 @@ func (u *usenetService) waitMeasured(ctx context.Context, t target, id string, i
 			same := r.ID == id
 			if info.uploadKey != "" {
 				same = r.UploadKey == info.uploadKey
+			}
+			if same && r.Unreadable {
+				return entry.release, true
 			}
 			if same && isMeasured(r) && (measuredPath(r) == "" || measuredUpload(measuredPath(r), raw, info.seasonPack)) {
 				return entry.release, true

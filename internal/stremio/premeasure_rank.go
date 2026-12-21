@@ -55,7 +55,7 @@ func premeasureMissingReason(entries []streamEntry, attempts []premeasureAttempt
 	if len(entries) == 0 {
 		return "Ingen udgaver fundet hos indexerne"
 	}
-	noDanish, dolbyVision, failed, notMeasured, other, unknown := 0, 0, 0, 0, 0, 0
+	noDanish, dolbyVision, failed, unreadable, notMeasured, other, unknown := 0, 0, 0, 0, 0, 0, 0
 	for _, attempt := range attempts {
 		switch {
 		case attempt.Result == attemptUnknownSpeech:
@@ -64,6 +64,8 @@ func premeasureMissingReason(entries []streamEntry, attempts []premeasureAttempt
 			noDanish++
 		case attempt.Result == attemptDanishDV:
 			dolbyVision++
+		case attempt.Result == attemptUnreadable:
+			unreadable++
 		case attempt.Result == attemptNotMeasured:
 			notMeasured++
 		case strings.HasPrefix(attempt.Result, attemptFailedPrefix):
@@ -90,6 +92,9 @@ func premeasureMissingReason(entries []streamEntry, attempts []premeasureAttempt
 	}
 	if failed > 0 {
 		parts = append(parts, fmt.Sprintf("%d kunne ikke klargøres", failed))
+	}
+	if unreadable > 0 {
+		parts = append(parts, fmt.Sprintf("%d kunne ikke læses", unreadable))
 	}
 	if notMeasured > 0 {
 		parts = append(parts, fmt.Sprintf("%d kunne ikke måles", notMeasured))

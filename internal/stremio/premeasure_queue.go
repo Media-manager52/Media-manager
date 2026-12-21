@@ -59,6 +59,13 @@ func (a *addon) premeasureRun(ctx context.Context, films []premeasureFilm, index
 				pending[i] = result.Attempts
 			}
 			if !complete {
+				if ctx.Err() == nil && a.playbackShieldActive() {
+					for _, remaining := range indexes {
+						result := premeasureResultFor(films[remaining])
+						result.Outcome, result.Reason, result.Limited = premeasureMissing, premeasureShieldDeferredReason, true
+						done(remaining, result)
+					}
+				}
 				return
 			}
 			window, previous = next, pending
