@@ -90,7 +90,10 @@ func TestNightJobGivesTheSkippedUploadsTurnToTheNext(t *testing.T) {
 	if len(m.prepares) != 2 {
 		t.Fatalf("second night prepared them again: %v", m.prepares)
 	}
-	if result.Outcome == premeasureCovered || !strings.Contains(result.Reason, "2 lovende udgaver fejlede de seneste nætter") {
+	if !result.Limited {
+		t.Fatal("the title rests for a week, so a new upload tomorrow is not seen")
+	}
+	if result.Outcome == premeasureCovered || !strings.Contains(result.Reason, "2 udgaver fejlede de seneste nætter") {
 		t.Fatalf("second night: %+v", result)
 	}
 	// The owner's own retry tries everything again.
@@ -195,6 +198,10 @@ func TestPremeasureRefusesAFileAltMountCallsBroken(t *testing.T) {
 			u.mu.Lock()
 			_, dead := u.dead["own"]
 			u.mu.Unlock()
+			restarted := newAddon(cfg, newMediaManager(server.URL, "owner", server.Client()), cinemeta{}).usenet
+			if test.status == "healthy" && (!restarted.ownFile(idPlain, "/nuvio/Film/movie.mkv", choiceInfo{}) || restarted.ownFile(idTag, "/nuvio/Film/movie.mkv", choiceInfo{})) {
+				t.Fatal("after a restart it is not known whose file this is")
+			}
 			if dead != test.dead {
 				t.Fatalf("hidden for a week = %v, want %v", dead, test.dead)
 			}

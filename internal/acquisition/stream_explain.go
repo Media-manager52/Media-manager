@@ -4,12 +4,13 @@ import (
 	"context"
 	"fmt"
 	"io/fs"
+	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/media-manager/media-manager/internal/adapters/altmount"
-	"github.com/media-manager/media-manager/internal/library"
 )
 
 // explainNoStreams finds out why a finished import offered no video. AltMount
@@ -17,23 +18,28 @@ import (
 // the same empty list when a pack lacks the episode: the first release is dead,
 // the second is fine for its other episodes. Without a clear look at the
 // import's files the answer stays ErrStreamAmbiguous.
-func (p *StreamPreparer) explainNoStreams(ctx context.Context, client *altmount.StreamClient, none altmount.NoStreamsError, episode bool) error {
+func (p *StreamPreparer) explainNoStreams(ctx context.Context, none altmount.NoStreamsError, episode bool) error {
 	ctx, cancel := context.WithTimeout(ctx, importLookTimeout)
 	defer cancel()
-	storage, err := client.StoragePath(ctx, none.QueueItemID)
-	if err != nil || storage == "" {
+	integration, config, err := p.altMount(ctx)
+	if err != nil || none.QueueItemID <= 0 {
 		return none
 	}
-	integrations, err := p.Browse.Search.Store.ListIntegrations(ctx)
+	// The queue wants the download client's own login: the streaming API key
+	// does not open it on an AltMount that requires one.
+	client, err := newAltMountClient(config, integration.SecretRef, p.Browse.Search.ResolveSecret, p.Transport)
 	if err != nil {
 		return none
 	}
-	root := defaultAltMountRoot(integrations)
-	relative := strings.TrimPrefix(storage, "/")
-	if clean, err := library.ValidateRelative(relative); root == "" || err != nil || clean != relative {
+	item, err := client.Queue(ctx, altmount.QueueID(none.QueueItemID))
+	if err != nil || item.Status != altmount.StatusCompleted || item.StoragePath == nil {
 		return none
 	}
-	files, video, err := lookAtImport(ctx, filepath.Join(root, filepath.FromSlash(relative)))
+	relative, err := altmount.OutputMapping{ReportedRoot: config.ReportedRoot, LocalReadOnlyRoot: config.LocalReadOnlyRoot}.Relative(*item.StoragePath)
+	if err != nil || relative == "" {
+		return none
+	}
+	files, video, err := lookAtImport(ctx, config.LocalReadOnlyRoot, relative)
 	switch {
 	case err != nil || files == 0:
 		return none
@@ -57,7 +63,7 @@ const importLookTimeout = 5 * time.Second
 
 // lookAtImport counts the import's files by name up to its first video; it
 // opens none.
-func lookAtImport(ctx context.Context, root string) (files int, video bool, err error) {
+func lookAtImport(ctx context.Context, mount, relative string) (files int, video bool, err error) {
 	type seen struct {
 		files int
 		video bool
@@ -66,7 +72,14 @@ func lookAtImport(ctx context.Context, root string) (files int, video bool, err 
 	done := make(chan seen, 1)
 	go func() {
 		var got seen
-		got.err = filepath.WalkDir(root, func(_ string, entry fs.DirEntry, walkErr error) error {
+		defer func() { done <- got }()
+		root, err := os.OpenRoot(mount)
+		if err != nil {
+			got.err = err
+			return
+		}
+		defer root.Close()
+		got.err = fs.WalkDir(root.FS(), filepath.ToSlash(relative), func(_ string, entry fs.DirEntry, walkErr error) error {
 			if walkErr != nil {
 				return walkErr
 			}
@@ -77,13 +90,12 @@ func lookAtImport(ctx context.Context, root string) (files int, video bool, err 
 				return nil
 			}
 			got.files++
-			if streamVideoExtensions[strings.ToLower(filepath.Ext(entry.Name()))] {
+			if streamVideoExtensions[strings.ToLower(path.Ext(entry.Name()))] {
 				got.video = true
 				return fs.SkipAll
 			}
 			return nil
 		})
-		done <- got
 	}()
 	select {
 	case <-ctx.Done():

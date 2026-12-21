@@ -62,6 +62,7 @@ func TestStreamClientClassifiesFailures(t *testing.T) {
 		{"dead release", 500, `{"success":false,"error":{"message":"Processing failed","details":"fast-fail segment check failed: no such article"}}`, ErrStreamArticlesMissing},
 		{"articles gone everywhere", 500, `{"success":false,"error":{"message":"NZB processing failed","details":"article not found on any of the configured Usenet providers"}}`, ErrStreamArticlesMissing},
 		{"broken archive", 500, `{"success":false,"error":{"message":"NZB processing failed","details":"failed to iterate RAR archive: rardecode: invalid volume number"}}`, ErrStreamReleaseFailed},
+		{"first volume gone", 500, `{"success":false,"error":{"message":"no valid first RAR part found in archive"}}`, ErrStreamReleaseFailed},
 		{"several videos", 200, `{"streams":[{"url":"http://a/api/files/stream?path=/a.mkv&download_key=k"},{"url":"http://a/api/files/stream?path=/b.mkv&download_key=k"}]}`, ErrStreamAmbiguous},
 		{"no video", 200, `{"streams":[]}`, ErrStreamAmbiguous},
 		{"path escapes the mount", 200, `{"streams":[{"url":"http://a/api/files/stream?path=/nuvio/../../etc/passwd&download_key=k"}]}`, ErrStreamResponse},
@@ -93,6 +94,7 @@ func TestStreamClientClassifiesFailures(t *testing.T) {
 		{"own fault", 500, `{"success":false,"error":{"message":"internal error"}}`},
 		{"news servers down", 500, `{"success":false,"error":{"message":"NZB processing failed","details":"segment check inconclusive: connection pool exhausted"}}`},
 		{"an unknown fault", 500, `{"success":false,"error":{"message":"NZB processing failed","details":"failed to store metadata: read-only file system"}}`},
+		{"dead text over a file fault", 500, `{"success":false,"error":{"message":"compressed media files are not supported: permission denied"}}`},
 		{"dead text during an outage", 500, `{"success":false,"error":{"message":"NZB processing failed","details":"article not found on any of the configured usenet providers: dial tcp: i/o timeout"}}`},
 	} {
 		t.Run("not about the release: "+test.name, func(t *testing.T) {
@@ -108,30 +110,6 @@ func TestStreamClientClassifiesFailures(t *testing.T) {
 				t.Fatalf("err=%v", err)
 			}
 		})
-	}
-}
-
-func TestStoragePathOnlyOfAFinishedImport(t *testing.T) {
-	for body, want := range map[string]string{
-		`{"success":true,"data":{"id":7,"status":"completed","storage_path":"/nuvio/Release"}}`:  "/nuvio/Release",
-		`{"success":true,"data":{"id":7,"status":"processing","storage_path":"/nuvio/Release"}}`: "",
-		`{"success":true,"data":{"id":7,"status":"completed","storage_path":"/nuvio/../etc"}}`:   "",
-	} {
-		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.Method != http.MethodGet || r.URL.Path != "/api/queue/7" || r.Header.Get("X-Api-Key") != "key" {
-				t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
-			}
-			_, _ = io.WriteString(w, body)
-		}))
-		client, err := NewStreamClient(server.URL, "key", true, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		got, err := client.StoragePath(context.Background(), 7)
-		server.Close()
-		if err != nil || got != want {
-			t.Errorf("%s: got %q (%v), want %q", body, got, err, want)
-		}
 	}
 }
 

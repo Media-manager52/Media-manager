@@ -359,10 +359,16 @@ func (u *usenetService) ownFile(id, prepared string, info choiceInfo) bool {
 		return true
 	}
 	u.mu.Lock()
-	defer u.mu.Unlock()
 	record := u.streams[id]
+	u.mu.Unlock()
 	if record == nil {
-		return false
+		// Finished records leave memory; a restart empties it.
+		var saved preparedStream
+		if !releaseIDPattern.MatchString(id) {
+			return false
+		}
+		data, err := os.ReadFile(u.recordPath(id))
+		return err == nil && json.Unmarshal(data, &saved) == nil && saved.Own && saved.URL == prepared
 	}
 	select {
 	case <-record.done:

@@ -146,12 +146,13 @@ func (a *addon) premeasureStep(ctx context.Context, film premeasureFilm, force b
 		}
 		if !ok {
 			result.Outcome = premeasureMissing
+			skipped := 0
 			if explorePaused {
 				result.Limited = true
 				result.Reason = "Udforskning er sat på pause"
 			} else {
 				result.Reason = premeasureMissingReason(entries, result.Attempts, u.readyUnmeasured(t, entries, danishOriginal))
-				if skipped := u.skippedPromising(t, entries, danishOriginal); skipped > 0 {
+				if skipped = u.skippedPromising(t, entries, danishOriginal); skipped > 0 {
 					if len(result.Attempts) == 0 {
 						result.Reason = nightSkippedReason(skipped)
 					} else {
@@ -161,6 +162,10 @@ func (a *addon) premeasureStep(ctx context.Context, film premeasureFilm, force b
 			}
 			if result.Limited && !explorePaused {
 				result.Reason += " (en indexer svarede ikke, var langsom eller havde nået sin grænse, eller en klargøring fejlede; prøves igen i morgen)"
+			}
+			if skipped > 0 {
+				// A new upload may work tomorrow: do not rest the title a week.
+				result.Limited = true
 			}
 			return result
 		}

@@ -65,7 +65,7 @@ var (
 
 // NoStreamsError is ErrStreamAmbiguous for a finished import that offered no
 // video at all for the request: it holds no video, or not the asked episode.
-// QueueItemID finds the import (StoragePath).
+// QueueItemID finds the import in AltMount's queue.
 type NoStreamsError struct{ QueueItemID int64 }
 
 func (NoStreamsError) Error() string { return ErrStreamAmbiguous.Error() }
@@ -84,6 +84,7 @@ var deadReleaseMarkers = []string{
 	"segments cover only",
 	"is truncated: followed",
 	"compressed media files are not supported",
+	"compressed files are not supported",
 	"archive encrypted",
 	"bad header crc",
 	"no files with allowed extensions found",
@@ -99,6 +100,13 @@ var failedReleaseMarkers = []string{
 	"rardecode:",
 	"incomplete nzb data",
 	"failed to parse nzb file",
+	"no valid first rar part found",
+	"no valid first 7zip part found",
+	"no valid files found in rar archive",
+	"no valid files found in 7zip archive",
+	"failed to list files in 7zip archive",
+	"password protected",
+	"password-protected",
 }
 
 // outageMarkers are failure texts about AltMount or its news servers. They win
@@ -117,6 +125,8 @@ var outageMarkers = []string{
 	"i/o timeout",
 	"tls:",
 	"authentication",
+	"socket not connected",
+	"permission denied",
 	"no space left",
 	"database is locked",
 }
@@ -211,45 +221,6 @@ func (client *StreamClient) Prepare(ctx context.Context, request StreamRequest) 
 		return PreparedStream{}, err
 	}
 	return PreparedStream{Path: selected.path, Name: selected.name, QueueItemID: result.QueueItemID, Cached: result.Cached}, nil
-}
-
-// StoragePath returns where AltMount put a finished import, as an absolute
-// path from its mount root, or "" when the import is unknown or unfinished.
-func (client *StreamClient) StoragePath(ctx context.Context, queueItemID int64) (string, error) {
-	if queueItemID <= 0 {
-		return "", nil
-	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, client.base.JoinPath("/api/queue", strconv.FormatInt(queueItemID, 10)).String(), nil)
-	if err != nil {
-		return "", ErrStreamResponse
-	}
-	request.Header.Set("X-Api-Key", client.apiKey)
-	request.Header.Set("Accept", "application/json")
-	response, err := client.http.Do(request)
-	if err != nil {
-		return "", err
-	}
-	defer response.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(response.Body, 1<<20))
-	if err != nil {
-		return "", err
-	}
-	if response.StatusCode != http.StatusOK {
-		return "", APIError{StatusCode: response.StatusCode}
-	}
-	var envelope struct {
-		Data struct {
-			Status      string `json:"status"`
-			StoragePath string `json:"storage_path"`
-		} `json:"data"`
-	}
-	if json.Unmarshal(body, &envelope) != nil {
-		return "", ErrStreamResponse
-	}
-	if envelope.Data.Status != "completed" || !ValidStreamPath(envelope.Data.StoragePath) {
-		return "", nil
-	}
-	return envelope.Data.StoragePath, nil
 }
 
 type altmountStream struct {

@@ -32,22 +32,31 @@ type Inventory struct {
 var ErrOutputMapping = errors.New("AltMount output path is outside the configured read-only mapping")
 var ErrOutputEncoding = errors.New("AltMount output contains a path that is not valid UTF-8")
 
-func Enumerate(mapping OutputMapping, reportedPath string) (Inventory, error) {
+// Relative returns a path AltMount reported as one below LocalReadOnlyRoot, ""
+// being that root itself.
+func (mapping OutputMapping) Relative(reportedPath string) (string, error) {
 	if !utf8.ValidString(reportedPath) || !utf8.ValidString(mapping.ReportedRoot) || !utf8.ValidString(mapping.LocalReadOnlyRoot) {
-		return Inventory{}, ErrOutputEncoding
+		return "", ErrOutputEncoding
 	}
 	if !filepath.IsAbs(mapping.ReportedRoot) || !filepath.IsAbs(mapping.LocalReadOnlyRoot) || !filepath.IsAbs(reportedPath) || strings.ContainsRune(reportedPath, '\x00') {
-		return Inventory{}, ErrOutputMapping
+		return "", ErrOutputMapping
 	}
-	reportedRoot := filepath.Clean(mapping.ReportedRoot)
-	reported := filepath.Clean(reportedPath)
-	relative, err := filepath.Rel(reportedRoot, reported)
+	relative, err := filepath.Rel(filepath.Clean(mapping.ReportedRoot), filepath.Clean(reportedPath))
 	if err != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
-		return Inventory{}, ErrOutputMapping
+		return "", ErrOutputMapping
 	}
 	if relative == "." {
 		relative = ""
 	}
+	return relative, nil
+}
+
+func Enumerate(mapping OutputMapping, reportedPath string) (Inventory, error) {
+	relative, err := mapping.Relative(reportedPath)
+	if err != nil {
+		return Inventory{}, err
+	}
+	reported := filepath.Clean(reportedPath)
 	root, err := os.OpenRoot(filepath.Clean(mapping.LocalReadOnlyRoot))
 	if err != nil {
 		return Inventory{}, err

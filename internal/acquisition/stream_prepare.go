@@ -157,7 +157,7 @@ func (p *StreamPreparer) prepare(ctx context.Context, token string) (PreparedStr
 	}
 	var none altmount.NoStreamsError
 	if errors.As(err, &none) {
-		return PreparedStream{}, p.explainNoStreams(ctx, client, none, in.Episode > 0)
+		return PreparedStream{}, p.explainNoStreams(ctx, none, in.Episode > 0)
 	}
 	return prepared, err
 }
@@ -193,12 +193,13 @@ func (p *StreamPreparer) timeout() time.Duration {
 	return 100 * time.Second
 }
 
-// client reads the enabled (preferably default) AltMount download client on
+// altMount reads the enabled (preferably default) AltMount download client on
 // every call, so a settings change applies without a restart.
-func (p *StreamPreparer) client(ctx context.Context) (*altmount.StreamClient, error) {
+func (p *StreamPreparer) altMount(ctx context.Context) (postgres.Integration, altMountConfig, error) {
+	var config altMountConfig
 	integrations, err := p.Browse.Search.Store.ListIntegrations(ctx)
 	if err != nil {
-		return nil, err
+		return postgres.Integration{}, config, err
 	}
 	var chosen *postgres.Integration
 	for index, integration := range integrations {
@@ -210,10 +211,14 @@ func (p *StreamPreparer) client(ctx context.Context) (*altmount.StreamClient, er
 		}
 	}
 	if chosen == nil {
-		return nil, ErrStreamPreparationUnavailable
+		return postgres.Integration{}, config, ErrStreamPreparationUnavailable
 	}
-	var config altMountConfig
-	if err := json.Unmarshal(chosen.Config, &config); err != nil {
+	return *chosen, config, json.Unmarshal(chosen.Config, &config)
+}
+
+func (p *StreamPreparer) client(ctx context.Context) (*altmount.StreamClient, error) {
+	chosen, config, err := p.altMount(ctx)
+	if err != nil {
 		return nil, err
 	}
 	key := p.APIKey

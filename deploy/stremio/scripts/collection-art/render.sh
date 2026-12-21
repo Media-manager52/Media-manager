@@ -9,16 +9,17 @@ data="${STREMIO_DATA_HOST_PATH:-$repo/data/stremio}"
 # PROFILE=kids renders the kids profile's "Børn" tiles into state-kids/art.
 var=STREMIO_ADDON_TOKEN; state=state
 if [ "${PROFILE:-main}" = kids ]; then var=STREMIO_KIDS_ADDON_TOKEN; state="state-kids"; fi
-token="$(grep -E "^$var=" "$repo/.env.stremio" | cut -d= -f2)"
+# Empty when Media Manager made the shared address itself.
+token="$(grep -sE "^$var=" "$repo/.env.stremio" | cut -d= -f2 || true)"
 base="${ADDON_URL:-http://127.0.0.1:${STREMIO_ADDON_PORT:-28095}}"
 # With the shared links turned off (Settings, Stremio) only personal viewer
 # addresses answer. Then use the profile's viewer ART_VIEWER (default: the
 # first viewer of the profile); catalog reads are not recorded as playback.
 # Media Manager keeps the viewers in its database, so ask its API; the owner
 # token goes through the environment, never the command line.
-if ! curl -fsS -o /dev/null --max-time 20 "$base/$token/manifest.json" 2>/dev/null; then
-  env_value() { grep -E "^$1=" "$repo/.env" | tail -n 1 | cut -d= -f2-; }
-  api_port="$(env_value MEDIA_MANAGER_API_PORT || true)"
+if [ -z "$token" ] || ! curl -fsS -o /dev/null --max-time 20 "$base/$token/manifest.json" 2>/dev/null; then
+  env_value() { grep -sE "^$1=" "$repo/.env" | tail -n 1 | cut -d= -f2- || true; }
+  api_port="$(env_value MEDIA_MANAGER_API_PORT)"
   token="$(OWNER_TOKEN="${OWNER_TOKEN:-$(env_value OWNER_TOKEN)}" python3 -I - "http://127.0.0.1:${api_port:-28081}" "${PROFILE:-main}" "${ART_VIEWER:-}" <<'PY'
 import json, os, sys, urllib.request
 api, profile, wanted = sys.argv[1:4]

@@ -169,11 +169,24 @@ func (u *usenetService) skippedPromising(t target, entries []streamEntry, danish
 	return count
 }
 
+// skippedListed counts the listed uploads that are skipped after failing on
+// earlier nights.
+func (u *usenetService) skippedListed(t target, entries []streamEntry) int {
+	skipped := u.nightSkips(t)
+	count := 0
+	for _, entry := range entries {
+		if skipped[releaseHealthKey(entry.release)] {
+			count++
+		}
+	}
+	return count
+}
+
 func nightSkippedReason(count int) string {
 	if count == 1 {
-		return "1 lovende udgave fejlede de seneste nætter og springes over i op til en uge"
+		return "1 udgave fejlede de seneste nætter og springes over i op til en uge"
 	}
-	return fmt.Sprintf("%d lovende udgaver fejlede de seneste nætter og springes over i op til en uge", count)
+	return fmt.Sprintf("%d udgaver fejlede de seneste nætter og springes over i op til en uge", count)
 }
 
 func (u *usenetService) saveNightFailures() {
