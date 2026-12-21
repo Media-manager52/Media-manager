@@ -51,15 +51,17 @@ type siloProbeCache struct {
 	at    time.Time
 }
 
+const siloMaxFileRefs = 8192
+
 type siloFileRef struct {
 	FileID  string
 	URLKind string // "play" (library file) or "usenet" (release choice)
-	Kind    string // movie or series
+	Kind    string // movie, episode or series
 	IMDb    string
 	Season  int
 	Episode int
 	Target  target
-	Extra   map[string]any
+	SeenAt  time.Time
 }
 
 type siloFileView struct {
@@ -112,7 +114,9 @@ func (s *siloServer) probeFile(ctx context.Context, a *addon, file managedFile) 
 		err = errors.New("ffprobe timed out")
 	}
 	if err != nil {
-		probe = siloMediaProbe{}
+		// Never cache client-canceled or failed ffprobe calls globally; a
+		// canceled navigation or brief FUSE delay must not poison other viewers.
+		return siloMediaProbe{}, err
 	}
 	s.mu.Lock()
 	if len(s.probes) > 2048 {
@@ -120,9 +124,9 @@ func (s *siloServer) probeFile(ctx context.Context, a *addon, file managedFile) 
 			delete(s.probes, k)
 		}
 	}
-	s.probes[key] = siloProbeCache{probe: probe, err: err, at: time.Now()}
+	s.probes[key] = siloProbeCache{probe: probe, at: time.Now()}
 	s.mu.Unlock()
-	return probe, err
+	return probe, nil
 }
 
 func parseSiloProbe(raw []byte) (siloMediaProbe, error) {
@@ -237,19 +241,45 @@ func cmpOrString(a, b string) string {
 	return b
 }
 
+func (s *siloServer) putFileRef(n int64, ref siloFileRef, overwriteUsenet bool) {
+	if ref.SeenAt.IsZero() {
+		ref.SeenAt = time.Now()
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !overwriteUsenet {
+		if existing, ok := s.files[n]; ok && existing.URLKind == "usenet" {
+			return
+		}
+	}
+	if _, exists := s.files[n]; !exists && len(s.files) >= siloMaxFileRefs {
+		var oldestKey int64
+		var oldestAt time.Time
+		oldestUsenet := false
+		for k, existing := range s.files {
+			isUsenet := existing.URLKind == "usenet"
+			if oldestKey == 0 || (isUsenet && !oldestUsenet) || (isUsenet == oldestUsenet && existing.SeenAt.Before(oldestAt)) {
+				oldestKey, oldestAt, oldestUsenet = k, existing.SeenAt, isUsenet
+			}
+		}
+		if oldestKey != 0 {
+			delete(s.files, oldestKey)
+		}
+	}
+	s.files[n] = ref
+}
+
 // registerFile gives a managed file a stable positive integer ID, as Silo's
 // playback plan and file versions require, and remembers the reverse mapping
 // for playback/start.
 func (s *siloServer) registerFile(file managedFile, kind string, season, episode int, imdb string) string {
 	n := hashFileID(file.ID)
-	ref := siloFileRef{FileID: file.ID, URLKind: "play", Kind: kind, IMDb: imdb, Season: season, Episode: episode}
-	s.mu.Lock()
-	if existing, ok := s.files[n]; ok && existing.URLKind == "usenet" {
-		s.mu.Unlock()
-		return strconv.FormatInt(n, 10)
+	refKind := kind
+	if refKind == "series" && (season > 0 || episode > 0) {
+		refKind = "episode"
 	}
-	s.files[n] = ref
-	s.mu.Unlock()
+	ref := siloFileRef{FileID: file.ID, URLKind: "play", Kind: refKind, IMDb: imdb, Season: season, Episode: episode, SeenAt: time.Now()}
+	s.putFileRef(n, ref, false)
 	return strconv.FormatInt(n, 10)
 }
 
@@ -276,8 +306,12 @@ func (s *siloServer) lookupFile(id string) (siloFileRef, bool) {
 
 // fileViews turns the files Media Manager reports for a movie or episode into
 // Silo versions with probed container, codec, duration, size and tracks.
-func (s *siloServer) fileViews(ctx context.Context, a *addon, kind, imdb string, season, episode int) ([]siloFileView, error) {
-	t := target{Kind: kind, IMDb: imdb}
+func (s *siloServer) fileViews(ctx context.Context, a *addon, v Viewer, kind, imdb string, season, episode int) ([]siloFileView, error) {
+	resolved, allowed := s.siloTitleAllowed(ctx, a, v, kind, imdb)
+	if !allowed {
+		return nil, nil
+	}
+	t := target{Kind: kind, IMDb: resolved}
 	if kind == "series" {
 		t.Season, t.Episode = season, episode
 	}
@@ -287,7 +321,7 @@ func (s *siloServer) fileViews(ctx context.Context, a *addon, kind, imdb string,
 	}
 	views := make([]siloFileView, 0, len(status.Files))
 	for _, file := range status.Files {
-		view := s.fileView(ctx, a, file, kind, imdb, season, episode)
+		view := s.fileView(ctx, a, file, kind, resolved, season, episode)
 		views = append(views, view)
 	}
 	return views, nil

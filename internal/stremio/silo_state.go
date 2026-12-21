@@ -18,12 +18,18 @@ type siloState struct {
 	Data siloStateData
 }
 
+const (
+	siloMaxViewerListItems = 2000
+	siloMaxFailedItems     = 500
+)
+
 type siloStateData struct {
-	Progress  map[string]map[string]*siloProgressEntry `json:"progress"`
-	Favorites map[string]map[string]string             `json:"favorites"`
-	Watchlist map[string]map[string]string             `json:"watchlist"`
-	Cards     map[string]map[string]any                `json:"cards"`
-	Failed    map[string]map[string]string             `json:"failed"`
+	Progress      map[string]map[string]*siloProgressEntry `json:"progress"`
+	Favorites     map[string]map[string]string             `json:"favorites"`
+	Watchlist     map[string]map[string]string             `json:"watchlist"`
+	Cards         map[string]map[string]any                `json:"cards"`
+	Failed        map[string]map[string]string             `json:"failed"`
+	RevokedBefore map[string]int64                         `json:"revoked_before,omitempty"`
 }
 
 type siloProgressEntry struct {
@@ -36,11 +42,12 @@ type siloProgressEntry struct {
 func newSiloState(path string) *siloState {
 	state := &siloState{path: path}
 	state.Data = siloStateData{
-		Progress:  map[string]map[string]*siloProgressEntry{},
-		Favorites: map[string]map[string]string{},
-		Watchlist: map[string]map[string]string{},
-		Cards:     map[string]map[string]any{},
-		Failed:    map[string]map[string]string{},
+		Progress:      map[string]map[string]*siloProgressEntry{},
+		Favorites:     map[string]map[string]string{},
+		Watchlist:     map[string]map[string]string{},
+		Cards:         map[string]map[string]any{},
+		Failed:        map[string]map[string]string{},
+		RevokedBefore: map[string]int64{},
 	}
 	if path == "" {
 		return state
@@ -64,6 +71,9 @@ func newSiloState(path string) *siloState {
 			if loaded.Failed != nil {
 				state.Data.Failed = loaded.Failed
 			}
+			if loaded.RevokedBefore != nil {
+				state.Data.RevokedBefore = loaded.RevokedBefore
+			}
 		}
 	}
 	return state
@@ -80,10 +90,29 @@ func (s *siloState) saveLocked() {
 	if err := os.MkdirAll(filepath.Dir(s.path), 0o755); err != nil {
 		return
 	}
-	tmp := s.path + ".tmp"
-	if err := os.WriteFile(tmp, raw, 0o600); err == nil {
-		_ = os.Rename(tmp, s.path)
+	_ = writeFileAtomic(s.path, raw, 0o600)
+}
+
+func (s *siloServer) revokedBefore(viewerKey string) int64 {
+	if s.state == nil || viewerKey == "" {
+		return 0
 	}
+	s.state.mu.Lock()
+	defer s.state.mu.Unlock()
+	return s.state.Data.RevokedBefore[viewerKey]
+}
+
+func (s *siloServer) revokeViewerTokens(viewerKey string) {
+	if s.state == nil || viewerKey == "" {
+		return
+	}
+	s.state.mu.Lock()
+	defer s.state.mu.Unlock()
+	if s.state.Data.RevokedBefore == nil {
+		s.state.Data.RevokedBefore = map[string]int64{}
+	}
+	s.state.Data.RevokedBefore[viewerKey] = time.Now().UnixNano()
+	s.state.saveLocked()
 }
 
 func (s *siloServer) progressEntry(viewerKey, itemID string) (siloProgressEntry, bool) {
@@ -137,6 +166,24 @@ func (s *siloServer) setProgress(viewerKey, itemID string, position, duration fl
 		entry.Played = false
 	}
 	entry.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
+	if len(byViewer) > siloMaxViewerListItems {
+		var oldestID, oldestAt string
+		for k, e := range byViewer {
+			if k == itemID {
+				continue
+			}
+			if e == nil {
+				delete(byViewer, k)
+				continue
+			}
+			if oldestID == "" || e.UpdatedAt < oldestAt {
+				oldestID, oldestAt = k, e.UpdatedAt
+			}
+		}
+		if len(byViewer) > siloMaxViewerListItems && oldestID != "" {
+			delete(byViewer, oldestID)
+		}
+	}
 	s.state.saveLocked()
 }
 
@@ -157,6 +204,9 @@ func (s *siloServer) failedRelease(itemID, fileID string) bool {
 	when, err := time.Parse(time.RFC3339, at)
 	if err != nil || time.Since(when) > 6*time.Hour {
 		delete(byItem, fileID)
+		if len(byItem) == 0 {
+			delete(s.state.Data.Failed, itemID)
+		}
 		s.state.saveLocked()
 		return false
 	}
@@ -169,12 +219,31 @@ func (s *siloServer) markFailedRelease(itemID, fileID string) {
 	}
 	s.state.mu.Lock()
 	defer s.state.mu.Unlock()
+	now := time.Now().UTC()
+	for id, entries := range s.state.Data.Failed {
+		for fk, ts := range entries {
+			if when, err := time.Parse(time.RFC3339, ts); err != nil || now.Sub(when) > 6*time.Hour {
+				delete(entries, fk)
+			}
+		}
+		if len(entries) == 0 {
+			delete(s.state.Data.Failed, id)
+		}
+	}
+	if len(s.state.Data.Failed) >= siloMaxFailedItems && s.state.Data.Failed[itemID] == nil {
+		for id := range s.state.Data.Failed {
+			delete(s.state.Data.Failed, id)
+			if len(s.state.Data.Failed) < siloMaxFailedItems {
+				break
+			}
+		}
+	}
 	byItem := s.state.Data.Failed[itemID]
 	if byItem == nil {
 		byItem = map[string]string{}
 		s.state.Data.Failed[itemID] = byItem
 	}
-	byItem[fileID] = time.Now().UTC().Format(time.RFC3339)
+	byItem[fileID] = now.Format(time.RFC3339)
 	if len(byItem) > 50 {
 		for key := range byItem {
 			delete(byItem, key)
@@ -195,6 +264,9 @@ func (s *siloServer) clearFailedRelease(itemID, fileID string) {
 	if byItem := s.state.Data.Failed[itemID]; byItem != nil {
 		if _, ok := byItem[fileID]; ok {
 			delete(byItem, fileID)
+			if len(byItem) == 0 {
+				delete(s.state.Data.Failed, itemID)
+			}
 			s.state.saveLocked()
 		}
 	}
@@ -276,6 +348,20 @@ func (s *siloServer) setMember(list, viewerKey, itemID string, add bool) {
 	}
 	if add {
 		byViewer[itemID] = time.Now().UTC().Format(time.RFC3339)
+		if len(byViewer) > siloMaxViewerListItems {
+			var oldestID, oldestAt string
+			for k, ts := range byViewer {
+				if k == itemID {
+					continue
+				}
+				if oldestID == "" || ts < oldestAt {
+					oldestID, oldestAt = k, ts
+				}
+			}
+			if oldestID != "" {
+				delete(byViewer, oldestID)
+			}
+		}
 	} else {
 		delete(byViewer, itemID)
 	}
@@ -366,6 +452,9 @@ func siloContentIDForRef(ref siloContentRef) string {
 	case "episode":
 		return "episode:" + ref.IMDb + ":" + strconv.Itoa(ref.Season) + ":" + strconv.Itoa(ref.Episode)
 	case "series":
+		if ref.Season > 0 || ref.Episode > 0 {
+			return "episode:" + ref.IMDb + ":" + strconv.Itoa(ref.Season) + ":" + strconv.Itoa(ref.Episode)
+		}
 		return "series:" + ref.IMDb
 	case "season":
 		return "season:" + ref.IMDb + ":" + strconv.Itoa(ref.Season) + ":0"

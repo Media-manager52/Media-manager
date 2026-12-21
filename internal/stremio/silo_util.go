@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -43,18 +44,86 @@ func (s *siloServer) installationID(v Viewer) string {
 }
 
 // addonFor picks the profile addon (main or kids/teen) that already enforces
-// the viewer's catalog and kids restrictions.
+// the viewer's catalog and kids restrictions. Fails closed when the required
+// profile is not configured so a kids/teen viewer never lands on the adult addon.
 func (s *siloServer) addonFor(v Viewer) *addon {
-	if len(s.profiles) == 0 {
-		return nil
-	}
 	wantKids := addonProfile(v.Profile) == "kids"
 	for _, a := range s.profiles {
 		if a != nil && a.cfg.KidsMode == wantKids {
 			return a
 		}
 	}
-	return s.profiles[0]
+	return nil
+}
+
+func (s *siloServer) teenSets(a *addon, v Viewer) (rows, only map[string]bool) {
+	if a == nil || !a.cfg.KidsMode || !v.noTeen() {
+		return nil, nil
+	}
+	tf := s.teens[a]
+	if tf == nil {
+		return nil, nil
+	}
+	rows, _, only = tf.sets()
+	return rows, only
+}
+
+func (s *siloServer) resolveSiloIMDb(ctx context.Context, a *addon, kind, rawID string) string {
+	rawID = strings.TrimSpace(rawID)
+	if !strings.HasPrefix(rawID, "tmdb:") || a == nil || a.tmdb == nil {
+		return rawID
+	}
+	mediaKind := "movie"
+	if kind == "series" || kind == "episode" || kind == "season" {
+		mediaKind = "series"
+	}
+	resolved, err := a.tmdb.streamID(ctx, mediaKind, rawID)
+	if err != nil || resolved == "" {
+		return rawID
+	}
+	return resolved
+}
+
+// siloTitleAllowed enforces both kidsAllowed and the Børn (noTeen) boundary
+// before any metadata, file version, state write or playback lookup.
+func (s *siloServer) siloTitleAllowed(ctx context.Context, a *addon, v Viewer, kind, rawID string) (string, bool) {
+	if a == nil || strings.TrimSpace(rawID) == "" {
+		return "", false
+	}
+	mediaKind := "movie"
+	if kind == "series" || kind == "episode" || kind == "season" {
+		mediaKind = "series"
+	}
+	resolved := s.resolveSiloIMDb(ctx, a, mediaKind, rawID)
+	if !a.cfg.KidsMode {
+		return resolved, true
+	}
+	if !strings.HasPrefix(resolved, "tt") {
+		return "", false
+	}
+	if !a.kidsAllowed(target{Kind: mediaKind, IMDb: resolved}) {
+		return "", false
+	}
+	if _, only := s.teenSets(a, v); only[resolved] {
+		return "", false
+	}
+	return resolved, true
+}
+
+func (s *siloServer) siloContentAllowed(ctx context.Context, a *addon, v Viewer, itemID string) bool {
+	ref, ok := parseSiloContentID(itemID)
+	if !ok {
+		return false
+	}
+	_, allowed := s.siloTitleAllowed(ctx, a, v, ref.Kind, ref.IMDb)
+	return allowed
+}
+
+func siloVideoEpisode(video map[string]any) int {
+	if ep := siloInt(video["episode"]); ep > 0 {
+		return ep
+	}
+	return siloInt(video["number"])
 }
 
 func siloViewerContext(r *http.Request, v Viewer) context.Context {
@@ -121,6 +190,22 @@ func decodeJSONBody(w http.ResponseWriter, r *http.Request, out any) bool {
 	defer r.Body.Close()
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<20))
 	if err := decoder.Decode(out); err != nil {
+		if errors.Is(err, context.Canceled) {
+			return false
+		}
+		siloProblem(w, http.StatusBadRequest, "invalid_request", "The request body is not valid JSON.")
+		return false
+	}
+	return true
+}
+
+func decodeOptionalJSONBody(w http.ResponseWriter, r *http.Request, out any) bool {
+	defer r.Body.Close()
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<20))
+	if err := decoder.Decode(out); err != nil {
+		if errors.Is(err, io.EOF) {
+			return true
+		}
 		if errors.Is(err, context.Canceled) {
 			return false
 		}

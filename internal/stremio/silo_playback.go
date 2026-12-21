@@ -38,10 +38,12 @@ type siloSession struct {
 	HasSubtitle    bool
 	LastSequence   int
 	PreparedRaw    string
+	UsenetInfo     choiceInfo
 	ContentID      string
 	RequestedID    string
 	Duration       int
 	CreatedAt      time.Time
+	LastActive     time.Time
 }
 
 func (s *siloServer) siloPlaybackRoutes() {
@@ -89,17 +91,17 @@ func siloTrackPlace(id string, index *int, kind string) (int, bool) {
 
 func (s *siloServer) handlePlaybackStart(w http.ResponseWriter, r *http.Request, v Viewer) {
 	var body struct {
-		ProtocolVersion    int     `json:"protocol_version"`
-		FileID             string  `json:"file_id"`
-		ProfileID          string  `json:"profile_id"`
-		InstallationID     string  `json:"installation_id"`
-		PlaybackAttemptID  string  `json:"playback_attempt_id"`
-		QualityPreference  string  `json:"quality_preference"`
-		StartPosition      float64 `json:"start_position"`
-		AudioTrackID       string  `json:"audio_track_id"`
-		AudioTrackIndex    *int    `json:"audio_track_index"`
-		SubtitleTrackID    string  `json:"subtitle_track_id"`
-		SubtitleTrackIndex *int    `json:"subtitle_track_index"`
+		ProtocolVersion    int      `json:"protocol_version"`
+		FileID             string   `json:"file_id"`
+		ProfileID          string   `json:"profile_id"`
+		InstallationID     string   `json:"installation_id"`
+		PlaybackAttemptID  string   `json:"playback_attempt_id"`
+		QualityPreference  string   `json:"quality_preference"`
+		StartPosition      *float64 `json:"start_position"`
+		AudioTrackID       string   `json:"audio_track_id"`
+		AudioTrackIndex    *int     `json:"audio_track_index"`
+		SubtitleTrackID    string   `json:"subtitle_track_id"`
+		SubtitleTrackIndex *int     `json:"subtitle_track_index"`
 	}
 	if !decodeJSONBody(w, r, &body) {
 		return
@@ -125,12 +127,20 @@ func (s *siloServer) handlePlaybackStart(w http.ResponseWriter, r *http.Request,
 		siloProblem(w, http.StatusNotFound, "not_found", "File not found. Open the title again.")
 		return
 	}
-	// A repeated start with the same attempt id replays the stored decision.
+	a := s.addonFor(v)
+	if a == nil {
+		siloProblem(w, http.StatusNotFound, "not_found", "Playback is not available.")
+		return
+	}
+	ctx := siloViewerContext(r, v)
+	// A repeated start with the same attempt id replays the stored decision
+	// only if the title is still permitted for this viewer.
 	if body.PlaybackAttemptID != "" {
 		var replay *siloSession
 		s.mu.Lock()
 		for _, existing := range s.sessions {
 			if existing.ViewerKey == siloViewerKey(v) && existing.AttemptID == body.PlaybackAttemptID {
+				existing.LastActive = time.Now()
 				clone := *existing
 				replay = &clone
 				break
@@ -138,19 +148,23 @@ func (s *siloServer) handlePlaybackStart(w http.ResponseWriter, r *http.Request,
 		}
 		s.mu.Unlock()
 		if replay != nil {
+			if _, allowed := s.siloTitleAllowed(ctx, a, v, replay.FileRef.Kind, replay.FileRef.IMDb); !allowed {
+				siloProblem(w, http.StatusNotFound, "not_found", "This title is not available.")
+				return
+			}
 			writeSiloJSON(w, http.StatusCreated, s.buildDecision(replay))
 			return
 		}
 	}
-	a := s.addonFor(v)
-	if a == nil {
-		siloProblem(w, http.StatusNotFound, "not_found", "Playback is not available.")
+	resolved, allowed := s.siloTitleAllowed(ctx, a, v, ref.Kind, ref.IMDb)
+	if !allowed {
+		siloProblem(w, http.StatusNotFound, "not_found", "This title is not available.")
 		return
 	}
-	ctx := siloViewerContext(r, v)
 	var file managedFile
 	var view siloFileView
 	var preparedRaw string
+	var usenetInfo choiceInfo
 	if ref.URLKind == "usenet" {
 		if a.usenet == nil {
 			siloProblem(w, http.StatusNotFound, "not_found", "Usenet streaming is not enabled on this server.")
@@ -161,12 +175,11 @@ func (s *siloServer) handlePlaybackStart(w http.ResponseWriter, r *http.Request,
 			siloProblem(w, http.StatusNotFound, "not_found", "The chosen release has expired. Refresh the title and pick again.")
 			return
 		}
-		if a.cfg.KidsMode && !a.kidsAllowed(info.target) {
+		if _, ok := s.siloTitleAllowed(ctx, a, v, info.target.Kind, info.target.IMDb); !ok {
 			siloProblem(w, http.StatusNotFound, "not_found", "This title is not available.")
 			return
 		}
 		raw, preparedInfo, prepErr := s.prepareSiloUsenet(ctx, a, ref.FileID)
-		_ = preparedInfo
 		itemID := siloContentIDForRef(siloContentRef{Kind: ref.Kind, IMDb: ref.IMDb, Season: ref.Season, Episode: ref.Episode})
 		releaseKey := normalizeReleaseTitle(info.title)
 		if prepErr != nil {
@@ -179,10 +192,14 @@ func (s *siloServer) handlePlaybackStart(w http.ResponseWriter, r *http.Request,
 			// with the same title and episode, as the app accepts a server
 			// chosen effective file.
 			mediaKind := "movie"
-			if ref.Kind == "episode" {
+			if ref.Kind == "episode" || ref.Kind == "series" {
 				mediaKind = "series"
 			}
-			fallbackViews, _ := s.fileViews(ctx, a, mediaKind, ref.IMDb, ref.Season, ref.Episode)
+			fallbackIMDb := resolved
+			if strings.HasPrefix(info.target.IMDb, "tt") {
+				fallbackIMDb = info.target.IMDb
+			}
+			fallbackViews, _ := s.fileViews(ctx, a, v, mediaKind, fallbackIMDb, ref.Season, ref.Episode)
 			if len(fallbackViews) == 0 {
 				siloProblem(w, http.StatusServiceUnavailable, "unavailable", prepErr.Error()+" Vælg en anden version.")
 				return
@@ -192,7 +209,13 @@ func (s *siloServer) handlePlaybackStart(w http.ResponseWriter, r *http.Request,
 			preparedRaw = ""
 			logf("silo usenet fallback to library file for %s", itemID)
 		} else {
-			s.clearFailedRelease(itemID, releaseKey)
+			actualKey := normalizeReleaseTitle(preparedInfo.title)
+			if actualKey != "" && actualKey != releaseKey {
+				s.markFailedRelease(itemID, releaseKey)
+				s.clearFailedRelease(itemID, actualKey)
+			} else {
+				s.clearFailedRelease(itemID, releaseKey)
+			}
 			prepared, ok := preparedPath(raw)
 			if !ok || !a.usenet.validPreparedSyntax(raw) {
 				siloProblem(w, http.StatusBadGateway, "unavailable", "The release could not be prepared.")
@@ -200,10 +223,11 @@ func (s *siloServer) handlePlaybackStart(w http.ResponseWriter, r *http.Request,
 			}
 			relative := strings.TrimPrefix(prepared, "/")
 			filename := path.Base(prepared)
-			size := siloPreparedFileSize(a, relative)
+			size := siloWaitPreparedSize(ctx, a, relative)
 			file = managedFile{ID: "usenet:" + ref.FileID, SourceRelative: relative, DestinationRelative: filename, SourceSizeBytes: size}
-			view = s.fileView(ctx, a, file, ref.Kind, ref.IMDb, ref.Season, ref.Episode)
+			view = s.fileView(ctx, a, file, ref.Kind, resolved, ref.Season, ref.Episode)
 			preparedRaw = raw
+			usenetInfo = preparedInfo
 		}
 	} else {
 		var err error
@@ -216,7 +240,7 @@ func (s *siloServer) handlePlaybackStart(w http.ResponseWriter, r *http.Request,
 			siloProblem(w, http.StatusNotFound, "not_found", "This title is not available.")
 			return
 		}
-		view = s.fileView(ctx, a, file, ref.Kind, ref.IMDb, ref.Season, ref.Episode)
+		view = s.fileView(ctx, a, file, ref.Kind, resolved, ref.Season, ref.Episode)
 	}
 	audioPlace := 0
 	if place, ok := siloTrackPlace(body.AudioTrackID, body.AudioTrackIndex, "audio"); ok && place >= 0 {
@@ -231,15 +255,22 @@ func (s *siloServer) handlePlaybackStart(w http.ResponseWriter, r *http.Request,
 		subtitlePlace = place
 		hasSubtitle = true
 	}
+	startPos := 0.0
+	if body.StartPosition != nil {
+		startPos = *body.StartPosition
+	}
+	now := time.Now()
 	session := &siloSession{
 		ID: siloUUID(), ViewerKey: siloViewerKey(v), ProfileID: siloProfileID(v),
 		InstallationID: s.installationID(v), AttemptID: body.PlaybackAttemptID,
-		File: file, FileRef: ref, View: view, Addon: a, Position: body.StartPosition,
+		File: file, FileRef: ref, View: view, Addon: a, Position: startPos,
 		AudioPlace: audioPlace, SubtitlePlace: subtitlePlace, HasSubtitle: hasSubtitle,
-		PreparedRaw: preparedRaw, ContentID: siloContentIDForRef(siloContentRef{Kind: ref.Kind, IMDb: ref.IMDb, Season: ref.Season, Episode: ref.Episode}), RequestedID: body.FileID, Duration: view.Duration,
-		CreatedAt: time.Now(),
+		PreparedRaw: preparedRaw, UsenetInfo: usenetInfo,
+		ContentID:   siloContentIDForRef(siloContentRef{Kind: ref.Kind, IMDb: ref.IMDb, Season: ref.Season, Episode: ref.Episode}),
+		RequestedID: body.FileID, Duration: view.Duration,
+		CreatedAt: now, LastActive: now,
 	}
-	if session.Position <= 0 && body.StartPosition <= 0 {
+	if body.StartPosition == nil {
 		if progress, ok := s.progressEntry(siloViewerKey(v), session.ContentID); ok && !progress.Played && progress.Position > 0 {
 			session.Position = progress.Position
 		}
@@ -249,11 +280,23 @@ func (s *siloServer) handlePlaybackStart(w http.ResponseWriter, r *http.Request,
 	}
 	decision := s.buildDecision(session)
 	s.mu.Lock()
-	if len(s.sessions) > 256 {
+	if len(s.sessions) >= 256 {
 		for id, old := range s.sessions {
-			if time.Since(old.CreatedAt) > time.Hour {
+			if time.Since(old.LastActive) > 2*time.Hour {
 				delete(s.sessions, id)
 			}
+		}
+	}
+	if len(s.sessions) >= 512 {
+		var oldestID string
+		var oldestAt time.Time
+		for id, old := range s.sessions {
+			if oldestID == "" || old.LastActive.Before(oldestAt) {
+				oldestID, oldestAt = id, old.LastActive
+			}
+		}
+		if oldestID != "" {
+			delete(s.sessions, oldestID)
 		}
 	}
 	s.sessions[session.ID] = session
@@ -316,9 +359,14 @@ func (s *siloServer) prepareSiloUsenet(ctx context.Context, a *addon, id string)
 	if !a.usenet.validPreparedSyntax(raw) {
 		return "", info, errors.New("The source cannot be played right now. Choose another source.")
 	}
-	if prepared && !info.seasonPack {
-		a.usenet.rememberPrepared(raw, info.title)
+	if prepared {
+		if info.seasonPack {
+			a.usenet.rememberPack(info, raw)
+		} else {
+			a.usenet.rememberPrepared(raw, info.title)
+		}
 	}
+	a.usenet.recordPlayback(info)
 	return raw, info, nil
 }
 
@@ -327,14 +375,26 @@ func (s *siloServer) handleStream(w http.ResponseWriter, r *http.Request, v View
 	if !ok {
 		return
 	}
+	if _, allowed := s.siloTitleAllowed(r.Context(), session.Addon, v, session.FileRef.Kind, session.FileRef.IMDb); !allowed {
+		siloProblem(w, http.StatusNotFound, "not_found", "This title is not available.")
+		return
+	}
+	s.mu.Lock()
+	session.LastActive = time.Now()
+	s.mu.Unlock()
+	streamW, streamR, cleanup, admitted := s.admitSiloStream(w, r, v, session)
+	if !admitted {
+		return
+	}
+	defer cleanup()
 	if session.PreparedRaw != "" {
-		if !session.Addon.servePreparedFromMount(w, r, session.PreparedRaw) {
-			siloProblem(w, http.StatusBadGateway, "unavailable", "The prepared file is not readable yet.")
+		if !session.Addon.servePreparedFromMount(streamW, streamR, session.PreparedRaw) {
+			siloProblem(streamW, http.StatusBadGateway, "unavailable", "The prepared file is not readable yet.")
 		}
 		return
 	}
-	if !s.serveSiloFile(w, r, session.Addon, session.File.SourceRelative) {
-		siloProblem(w, http.StatusNotFound, "not_found", "The media file is not readable.")
+	if !s.serveSiloFile(streamW, streamR, session.Addon, session.File.SourceRelative) {
+		siloProblem(streamW, http.StatusNotFound, "not_found", "The media file is not readable.")
 	}
 }
 

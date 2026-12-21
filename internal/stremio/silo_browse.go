@@ -66,12 +66,13 @@ func siloLibraryInfo(kind string) (id, name, kindType string) {
 }
 
 // mediaItems lists the viewer's playable library titles of one kind. The kids
-// addon filters by its snapshot so children only see allowed titles.
-func (s *siloServer) mediaItems(ctx context.Context, a *addon, kind string) []mediaItem {
+// addon filters by its snapshot (and Børn excludes teen-only titles).
+func (s *siloServer) mediaItems(ctx context.Context, a *addon, v Viewer, kind string) []mediaItem {
 	library, err := a.mm.Library(ctx)
 	if err != nil || library == nil {
 		return nil
 	}
+	_, teenOnly := s.teenSets(a, v)
 	items := make([]mediaItem, 0)
 	for _, item := range library.items {
 		if item.Kind != kind {
@@ -81,7 +82,7 @@ func (s *siloServer) mediaItems(ctx context.Context, a *addon, kind string) []me
 		if imdb == "" || item.PlayableFiles <= 0 {
 			continue
 		}
-		if a.cfg.KidsMode && !a.kidsAllowed(target{Kind: kind, IMDb: imdb}) {
+		if a.cfg.KidsMode && (!a.kidsAllowed(target{Kind: kind, IMDb: imdb}) || teenOnly[imdb]) {
 			continue
 		}
 		items = append(items, item)
@@ -90,7 +91,7 @@ func (s *siloServer) mediaItems(ctx context.Context, a *addon, kind string) []me
 	return items
 }
 
-func (s *siloServer) allLibraryItems(ctx context.Context, a *addon, libraryID, mediaType, query string) []mediaItem {
+func (s *siloServer) allLibraryItems(ctx context.Context, a *addon, v Viewer, libraryID, mediaType, query string) []mediaItem {
 	kinds := []string{"movie", "series"}
 	if kind, ok := siloLibraryKind(libraryID); ok {
 		kinds = []string{kind}
@@ -102,7 +103,7 @@ func (s *siloServer) allLibraryItems(ctx context.Context, a *addon, libraryID, m
 	out := []mediaItem{}
 	seen := map[string]bool{}
 	for _, kind := range kinds {
-		for _, item := range s.mediaItems(ctx, a, kind) {
+		for _, item := range s.mediaItems(ctx, a, v, kind) {
 			imdb := item.identity("imdb")
 			if seen[kind+":"+imdb] {
 				continue
@@ -166,7 +167,7 @@ func (s *siloServer) homeSections(ctx context.Context, v Viewer, withItems bool)
 	sections := []any{}
 	for _, kind := range []string{"movie", "series"} {
 		id, name, _ := siloLibraryInfo(kind)
-		items := s.mediaItems(ctx, a, kind)
+		items := s.mediaItems(ctx, a, v, kind)
 		cards := make([]any, 0, len(items))
 		for i, item := range items {
 			if i >= siloSectionLimit {
@@ -187,7 +188,8 @@ func (s *siloServer) homeSections(ctx context.Context, v Viewer, withItems bool)
 			sections = append(sections, sec)
 		}
 	}
-	curated := siloHomeSectionRows(a, time.Now())
+	teenRows, teenOnly := s.teenSets(a, v)
+	curated := siloHomeSectionRows(a, time.Now(), teenRows, teenOnly)
 	if len(curated) > 10 {
 		curated = curated[:10]
 	}
@@ -262,7 +264,7 @@ func (s *siloServer) librarySections(ctx context.Context, v Viewer, kind string,
 		return []any{}
 	}
 	id, name, _ := siloLibraryInfo(kind)
-	items := s.mediaItems(ctx, a, kind)
+	items := s.mediaItems(ctx, a, v, kind)
 	cards := make([]any, 0, len(items))
 	for i, item := range items {
 		if i >= siloSectionLimit {
@@ -332,7 +334,7 @@ func (s *siloServer) siloCatalog(w http.ResponseWriter, r *http.Request, v Viewe
 	if req.Source == "section" && strings.HasPrefix(req.SectionID, "latest-") {
 		libraryID = strings.TrimPrefix(req.SectionID, "latest-")
 	}
-	items := s.allLibraryItems(r.Context(), a, libraryID, req.MediaType, req.Query)
+	items := s.allLibraryItems(r.Context(), a, v, libraryID, req.MediaType, req.Query)
 	if req.Genre != "" {
 		filtered := items[:0]
 		for _, item := range items {
@@ -351,9 +353,9 @@ func (s *siloServer) siloCatalog(w http.ResponseWriter, r *http.Request, v Viewe
 	var all []map[string]any
 	switch {
 	case req.Source == "section" && strings.HasPrefix(req.SectionID, "cat-"):
-		all, _ = s.siloCuratedSectionCards(a, req.SectionID)
+		all, _ = s.siloCuratedSectionCards(a, v, req.SectionID)
 	case req.Query != "":
-		all = s.siloSearchCards(r.Context(), a, req.Query, libraryID, req.MediaType)
+		all = s.siloSearchCards(r.Context(), a, v, req.Query, libraryID, req.MediaType, items)
 	default:
 		switch {
 		case strings.HasPrefix(req.Sort, "-title"):
@@ -387,8 +389,10 @@ func (s *siloServer) siloCatalog(w http.ResponseWriter, r *http.Request, v Viewe
 	}
 	total := len(all)
 	offset := siloIntParam(req.Cursor)
-	if offset < 0 || offset > total {
+	if offset < 0 {
 		offset = 0
+	} else if offset > total {
+		offset = total
 	}
 	end := offset + limit
 	hasMore := end < total
