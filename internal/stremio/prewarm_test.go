@@ -176,6 +176,29 @@ func checkNextEpisodeProgress(t *testing.T, readyFirst bool) {
 	}
 }
 
+func TestSeasonPackFinalePreparesTheNextSeason(t *testing.T) {
+	resetPrewarm(t)
+	const next = "22222222-2222-4222-8222-222222222222"
+	m := &premeasureMM{releases: []usenetRelease{{ID: next, Title: "Show.S02E01.1080p.WEB-DL", Indexer: "A"}}}
+	a := newPremeasureAddonKind(t, m, "en", "series")
+	a.cfg.KidsMode = false
+	a.metaCache.put("series:tt0000001", []byte(`{"meta":{"videos":[
+		{"season":1,"episode":1,"released":"2020-01-01T00:00:00Z"},
+		{"season":1,"episode":2,"released":"2020-01-08T00:00:00Z"},
+		{"season":2,"episode":1,"released":"2021-01-01T00:00:00Z"}]}}`), time.Hour)
+	finale := target{Kind: "series", IMDb: "tt0000001", Season: 1, Episode: 2}
+	a.usenet.choices[choiceID] = choiceInfo{target: finale, year: 2020, indexer: "A", title: "Show.S01.1080p.WEB-DL", seasonPack: true}
+	tracker := newPlaybackTracker("")
+	key := "main||usenet/" + choiceID
+	tracker.sessions[key] = &liveSession{PlaybackSession: PlaybackSession{Kind: "series", SizeBytes: 1000, PositionBytes: 800, BytesSent: 800, StartedAt: time.Now().Add(-time.Hour)}}
+	a.usenet.noteProgress(choiceID, tracker, key, requestViewer{})
+	waitFor(t, func() bool {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		return len(m.prepares) == 1 && m.prepares[0] == next
+	})
+}
+
 func TestNothingToPrepareWhenSomethingStartsAtOnce(t *testing.T) {
 	u := newAddon(config{UsenetEnabled: true, UsenetStateDir: t.TempDir()}, nil, cinemeta{}).usenet
 	one := "11111111-1111-4111-8111-111111111111"

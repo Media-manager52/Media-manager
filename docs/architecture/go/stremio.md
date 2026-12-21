@@ -134,6 +134,7 @@ Relevante områdetest omfatter `scripts/dev/check-area.sh stremio`.
 | [premeasure_coverage.go](../../../internal/stremio/premeasure_coverage.go) | Opgør hvilke titler der er målt | `coveredPack` |
 | [premeasure_demand.go](../../../internal/stremio/premeasure_demand.go) | Prioriterer nyligt efterspurgte titler og samordner samtidige målinger | `prioritizeDemand` |
 | [premeasure_explore.go](../../../internal/stremio/premeasure_explore.go) | Vælger én udgave uden danske spor i metadata ud fra tidligere målinger | `exploreRank` |
+| [premeasure_failures.go](../../../internal/stremio/premeasure_failures.go) | Husker udgaver, der fejlede tidligere nætter | `noteNightError` |
 | [premeasure_files.go](../../../internal/stremio/premeasure_files.go) | Håndterer filer til forhåndsmåling | `saveCovered` |
 | [premeasure_first_seen.go](../../../internal/stremio/premeasure_first_seen.go) | Registrerer første visning af lister og dansk tilgængelighed | `noteList` |
 | [premeasure_library.go](../../../internal/stremio/premeasure_library.go) | Udvælger bibliotekstitler til måling | `libraryHasDanishSpeech` |
@@ -332,6 +333,7 @@ Relevante områdetest omfatter `scripts/dev/check-area.sh stremio`.
 | [portal_test.go](../../../internal/stremio/portal_test.go) | Test · Håndterer seerens portal | `TestPortalShowsOnlyThePersonsOwnPage` |
 | [premeasure_explore_choices_test.go](../../../internal/stremio/premeasure_explore_choices_test.go) | Test af valg af nye målekandidater | `TestPremeasureSearchSpacingPreventsConcurrentCollisions` |
 | [premeasure_explore_test.go](../../../internal/stremio/premeasure_explore_test.go) | Test · Finder nye mål for måling | `TestExploreRankEqualRanksWithAndWithoutPreferredGroup` |
+| [premeasure_failures_test.go](../../../internal/stremio/premeasure_failures_test.go) | Test · Husker udgaver, der fejlede tidligere nætter | `TestNightJobStopsRepeatingFailedUploads` |
 | [premeasure_main_test.go](../../../internal/stremio/premeasure_main_test.go) | Test · Måler den primære kandidat | `TestPlaybackKnownExpiresAndBeginRecoversMetadata` |
 | [premeasure_overflow_test.go](../../../internal/stremio/premeasure_overflow_test.go) | Test af overløb ved forhåndsmåling | `TestPremeasurePackBeyondHistory` |
 | [premeasure_personal_test.go](../../../internal/stremio/premeasure_personal_test.go) | Test · Finder næste episode ud fra igangværende afspilninger | `TestPremeasurePersonalTitlesComeBeforeGenericRows` |

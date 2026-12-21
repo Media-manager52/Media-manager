@@ -3,6 +3,9 @@ package stremio
 import (
 	"context"
 	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -179,5 +182,24 @@ func TestPremeasureContinueWatchingUsesCachedEpisodesAcrossSeasons(t *testing.T)
 	}
 	if got := byID["tt0000403"]; got.Season != 1 || got.Episode != 4 {
 		t.Fatalf("uncached next episode = %+v, want S1E4", got)
+	}
+}
+
+func TestPremeasureLoadsTheEpisodeListAfterASeasonFinale(t *testing.T) {
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"meta":{"name":"Show","videos":[{"season":1,"episode":8,"released":"2020-01-01T00:00:00Z"},{"season":2,"episode":1,"released":"2020-02-01T00:00:00Z"}]}}`)
+	}))
+	defer provider.Close()
+	a := newAddon(config{PremeasureRows: []string{"home"}, PremeasureDepth: 10}, nil, cinemeta{base: provider.URL, client: provider.Client()})
+	item := catalogSnapshotItem{ID: "tt0000401", Type: "series", Name: "Show"}
+	snapshot := &catalogSnapshot{Catalogs: map[string][]catalogSnapshotItem{"home": {item}}, byID: map[string]catalogSnapshotItem{item.ID: item}}
+	a.snapshot.Store(snapshot)
+	now := time.Now()
+	a.playback = newPlaybackTracker("")
+	a.playback.history = []PlaybackSession{{Kind: "series", Title: "Show", IMDb: item.ID, Profile: "main", Season: 1, Episode: 8, StartedAt: now.Add(-2 * time.Hour), LastActivity: now.Add(-time.Hour)}}
+	a.loadContinuePages(t.Context())
+	next := a.premeasureContinueWatching(a.currentSnapshot())
+	if len(next) != 1 || next[0].Season != 2 || next[0].Episode != 1 {
+		t.Fatalf("next = %+v, want S2E1", next)
 	}
 }

@@ -100,6 +100,10 @@ func streamingPrepareError(err error) (int, string, string) {
 		return 503, "streaming_retrieval_unavailable", "The selected release could not be retrieved; retry later"
 	case errors.Is(err, acquisition.ErrStreamReleaseDead):
 		return 422, "streaming_release_dead", "The release's articles are missing from Usenet; choose another release"
+	case errors.Is(err, acquisition.ErrStreamReleaseFailed):
+		return 502, "streaming_release_failed", "AltMount could not open the selected release; choose another release"
+	case errors.Is(err, acquisition.ErrStreamEpisodeMissing):
+		return 502, "streaming_episode_missing", "The release does not hold the requested episode; choose another release"
 	case errors.Is(err, acquisition.ErrStreamAmbiguous):
 		return 502, "streaming_release_ambiguous", "AltMount did not identify exactly one playable video"
 	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &timeout) && timeout.Timeout():

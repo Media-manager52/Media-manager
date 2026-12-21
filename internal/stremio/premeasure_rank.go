@@ -52,7 +52,7 @@ func lessKey(a, b []int) bool {
 // premeasureMissingReason says, in Danish for the owner, why a film still has
 // no ready upload with Danish speech.
 func premeasureMissingReason(entries []streamEntry, attempts []premeasureAttempt, readyUnmeasured int) string {
-	if len(entries) == 0 {
+	if len(entries) == 0 && len(attempts) == 0 {
 		return "Ingen udgaver fundet hos indexerne"
 	}
 	noDanish, dolbyVision, failed, unreadable, notMeasured, other, unknown := 0, 0, 0, 0, 0, 0, 0

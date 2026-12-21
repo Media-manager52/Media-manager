@@ -98,8 +98,15 @@ func (u *usenetService) sourceUnhealthy(ctx context.Context, raw string) bool {
 	if u.isBlocked(fileHealthKey(prepared)) {
 		return true
 	}
-	if u.a.mm == nil {
-		return false
+	status := u.recordedHealth(ctx, prepared)
+	return status == "degraded" || status == "corrupted"
+}
+
+// recordedHealth is AltMount's own verdict on a prepared file, or "" when it
+// has none or cannot be asked.
+func (u *usenetService) recordedHealth(ctx context.Context, prepared string) string {
+	if u.a == nil || u.a.mm == nil {
+		return ""
 	}
 	work, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
@@ -108,10 +115,9 @@ func (u *usenetService) sourceUnhealthy(ctx context.Context, raw string) bool {
 	}
 	endpoint := "/api/v1/streaming/health?path=" + url.QueryEscape(prepared)
 	if err := u.a.mm.do(work, http.MethodGet, endpoint, nil, &result); err != nil {
-		return false
+		return ""
 	}
-	status := strings.ToLower(strings.TrimSpace(result.Status))
-	return status == "degraded" || status == "corrupted"
+	return strings.ToLower(strings.TrimSpace(result.Status))
 }
 
 // isStartRange reports whether an HTTP Range header starts at byte 0 (or is
@@ -161,6 +167,7 @@ func (u *usenetService) markUnhealthyChoice(id, raw string, info choiceInfo) {
 	}
 	next := &preparedStream{
 		Error:        errDeadRelease.Error(),
+		Failure:      failureDead,
 		At:           time.Now(),
 		FallbackSafe: true,
 		done:         make(chan struct{}),
@@ -253,6 +260,7 @@ func (u *usenetService) evictPreparedByPathExcept(raw, keepID string) {
 			if stream.FallbackAttempt != "" {
 				next := &preparedStream{
 					Error:            errDeadRelease.Error(),
+					Failure:          failureDead,
 					At:               time.Now(),
 					Target:           stream.Target,
 					Choice:           stream.Choice,
@@ -327,7 +335,22 @@ func (u *usenetService) hideUnhealthyFileExcept(raw string, info choiceInfo, kee
 	if info.healthKey == "" && info.title != "" && u.a != nil {
 		u.a.invalidateRelease(info.title)
 	}
+	if info.measured && measuredUpload(info.measuredPath, raw, info.seasonPack) {
+		u.hideCorruptedUpload(raw, info)
+	}
 	u.blockRelease(info.healthKey, info.indexer, info.title)
+}
+
+// hideCorruptedUpload hides a release for a week when AltMount calls its own
+// file corrupted. AltMount never changes that verdict, so after the usual two
+// hours the release would be offered and fail again. raw must be the file of
+// exactly this upload: another indexer's copy of the name may be fine. A
+// season pack is only hidden briefly, for its other episodes may be fine too.
+func (u *usenetService) hideCorruptedUpload(raw string, info choiceInfo) {
+	prepared, ok := preparedPath(raw)
+	if ok && !info.seasonPack && u.recordedHealth(context.Background(), prepared) == "corrupted" {
+		u.markReleaseDead(info.healthKey, info.indexer, info.title)
+	}
 }
 
 // checkPreparedHealthy verifies that a prepared file about to be reused in a

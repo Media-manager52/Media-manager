@@ -51,9 +51,39 @@ type prepareFailure struct {
 	countable bool
 	message   string
 	safe      bool
+	// dead is errDeadRelease read back from a finished preparation's record.
+	dead bool
+	// episodeMissing means the release works but lacks the asked episode.
+	episodeMissing bool
 }
 
 func (e *prepareFailure) Error() string { return e.message }
+
+// Is lets a dead release still be recognised after its record was saved.
+func (e *prepareFailure) Is(target error) bool { return e.dead && target == errDeadRelease }
+
+// The kinds of failure a preparation record keeps (preparedStream.Failure).
+const (
+	failureDead    = "dead"
+	failureFailed  = "failed"
+	failureEpisode = "episode_missing"
+)
+
+func failureKind(err error) string {
+	var failure *prepareFailure
+	switch {
+	case errors.Is(err, errDeadRelease):
+		return failureDead
+	case !errors.As(err, &failure):
+		return ""
+	case failure.episodeMissing:
+		return failureEpisode
+	case failure.countable:
+		return failureFailed
+	}
+	return ""
+}
+
 func safePreparationFailure(err error) bool {
 	var failure *prepareFailure
 	return errors.Is(err, errDeadRelease) || errors.As(err, &failure) && failure.safe

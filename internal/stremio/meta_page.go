@@ -84,6 +84,11 @@ func (a *addon) meta(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body, err := a.contentMeta(r.Context(), kind, id)
+	if errors.Is(err, errNoTitle) {
+		// Asking again does not help, so do not invite a retry with a 5xx.
+		http.NotFound(w, r)
+		return
+	}
 	if err != nil {
 		logf("meta %s: %v", id, err)
 		// Not 404: the app treats any failure as "try the next meta addon".

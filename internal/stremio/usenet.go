@@ -41,8 +41,10 @@ type preparedStream struct {
 	// before the reserved provider may be used for retrieval.
 	FallbackUnconfirmed bool `json:"-"`
 	SkipBlock           bool `json:"skip_block,omitempty"`
-	deferred            bool // the API refused a background request before any grab
-	done                chan struct{}
+	// Failure keeps what kind of failure Error was (failureDead and so on).
+	Failure  string `json:"failure,omitempty"`
+	deferred bool   // the API refused a background request before any grab
+	done     chan struct{}
 }
 type choiceInfo struct {
 	uploadKey          string

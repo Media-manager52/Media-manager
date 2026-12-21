@@ -334,6 +334,7 @@ func (s *siloServer) prepareSiloUsenet(ctx context.Context, a *addon, id string)
 		raw, prepErr = a.usenet.prepare(ctx, id)
 		if prepErr == nil && a.usenet.sourceUnhealthy(ctx, raw) {
 			a.usenet.markUnhealthyChoice(id, raw, info)
+			a.usenet.hideCorruptedUpload(raw, info)
 			raw, prepErr = "", errDeadRelease
 		}
 		if prepErr == nil {

@@ -63,6 +63,12 @@ var (
 	ErrStreamReleaseDead = altmount.ErrStreamArticlesMissing
 	// ErrStreamAmbiguous means AltMount found zero or several videos.
 	ErrStreamAmbiguous = altmount.ErrStreamAmbiguous
+	// ErrStreamReleaseFailed means AltMount tried this release and failed. It
+	// is about the release, not an outage.
+	ErrStreamReleaseFailed = altmount.ErrStreamReleaseFailed
+	// ErrStreamEpisodeMissing means the release plays but does not hold the
+	// requested episode, so nothing is wrong with its other episodes.
+	ErrStreamEpisodeMissing = errors.New("the release does not hold the requested episode")
 )
 
 // PreparedStream is the prepared file: its path on the read-only AltMount
@@ -149,11 +155,15 @@ func (p *StreamPreparer) prepare(ctx context.Context, token string) (PreparedStr
 	if err != nil && isTransientAltMountPrepareError(err) {
 		return PreparedStream{}, fmt.Errorf("%w: %w", ErrStreamServiceUnavailable, err)
 	}
+	var none altmount.NoStreamsError
+	if errors.As(err, &none) {
+		return PreparedStream{}, p.explainNoStreams(ctx, client, none, in.Episode > 0)
+	}
 	return prepared, err
 }
 
 func isTransientAltMountPrepareError(err error) bool {
-	if errors.Is(err, ErrStreamReleaseDead) || errors.Is(err, ErrStreamAmbiguous) || errors.Is(err, altmount.ErrStreamResponse) || errors.Is(err, context.DeadlineExceeded) {
+	if errors.Is(err, ErrStreamReleaseDead) || errors.Is(err, ErrStreamReleaseFailed) || errors.Is(err, ErrStreamAmbiguous) || errors.Is(err, altmount.ErrStreamResponse) || errors.Is(err, context.DeadlineExceeded) {
 		return false
 	}
 	var timeout net.Error

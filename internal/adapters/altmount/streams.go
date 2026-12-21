@@ -56,8 +56,20 @@ var (
 	// ErrStreamAmbiguous means AltMount found zero or several videos; one is
 	// never picked arbitrarily.
 	ErrStreamAmbiguous = errors.New("AltMount did not identify exactly one playable video")
-	ErrStreamResponse  = errors.New("AltMount returned an invalid stream response")
+	// ErrStreamReleaseFailed means AltMount processed this release and said it
+	// failed, without proof that every later attempt must fail too. It is about
+	// the release, never about AltMount being unavailable.
+	ErrStreamReleaseFailed = errors.New("AltMount could not open the release")
+	ErrStreamResponse      = errors.New("AltMount returned an invalid stream response")
 )
+
+// NoStreamsError is ErrStreamAmbiguous for a finished import that offered no
+// video at all for the request: it holds no video, or not the asked episode.
+// QueueItemID finds the import (StoragePath).
+type NoStreamsError struct{ QueueItemID int64 }
+
+func (NoStreamsError) Error() string { return ErrStreamAmbiguous.Error() }
+func (NoStreamsError) Unwrap() error { return ErrStreamAmbiguous }
 
 // deadReleaseMarkers are AltMount failure texts that mean the release itself is
 // unusable, so retrying the same NZB can never succeed.
@@ -68,6 +80,37 @@ var deadReleaseMarkers = []string{
 	"missing segments",
 	"contains only par2",
 	"contains no valid files",
+	"on any of the configured usenet providers",
+	"segments cover only",
+	"is truncated: followed",
+	"compressed media files are not supported",
+	"archive encrypted",
+	"bad header crc",
+	"no files with allowed extensions found",
+	"does not match allowed extensions",
+}
+
+// failedReleaseMarkers are AltMount failure texts about the release itself
+// that another attempt has been seen to survive.
+var failedReleaseMarkers = []string{
+	"nzb processing failed",
+	"processing failed",
+	"all files failed validation",
+	"failed to iterate rar archive",
+	"rardecode:",
+}
+
+// outageMarkers are failure texts about AltMount or its news servers. They win
+// over both lists above: an outage says nothing about the release.
+var outageMarkers = []string{
+	"inconclusive",
+	"connection pool",
+	"context deadline exceeded",
+	"context canceled",
+	"connection refused",
+	"i/o timeout",
+	"no space left",
+	"database is locked",
 }
 
 // NewStreamClient validates the AltMount origin and API key.
@@ -137,6 +180,11 @@ func (client *StreamClient) Prepare(ctx context.Context, request StreamRequest) 
 		if deadRelease(string(payload)) {
 			return PreparedStream{}, fmt.Errorf("%w (HTTP %d)", ErrStreamArticlesMissing, response.StatusCode)
 		}
+		if response.StatusCode == http.StatusInternalServerError && containsAny(string(payload), failedReleaseMarkers) && !containsAny(string(payload), outageMarkers) {
+			// AltMount answers 500 for a release it could not process, the
+			// same status as its own faults: only the text tells them apart.
+			return PreparedStream{}, fmt.Errorf("%w: %s", ErrStreamReleaseFailed, streamErrorMessage(payload))
+		}
 		return PreparedStream{}, APIError{StatusCode: response.StatusCode, Message: streamErrorMessage(payload)}
 	}
 	var result struct {
@@ -147,11 +195,53 @@ func (client *StreamClient) Prepare(ctx context.Context, request StreamRequest) 
 	if err := json.Unmarshal(payload, &result); err != nil {
 		return PreparedStream{}, ErrStreamResponse
 	}
+	if len(result.Streams) == 0 {
+		return PreparedStream{}, NoStreamsError{QueueItemID: result.QueueItemID}
+	}
 	selected, err := selectMainStream(result.Streams)
 	if err != nil {
 		return PreparedStream{}, err
 	}
 	return PreparedStream{Path: selected.path, Name: selected.name, QueueItemID: result.QueueItemID, Cached: result.Cached}, nil
+}
+
+// StoragePath returns where AltMount put a finished import, as an absolute
+// path from its mount root, or "" when the import is unknown or unfinished.
+func (client *StreamClient) StoragePath(ctx context.Context, queueItemID int64) (string, error) {
+	if queueItemID <= 0 {
+		return "", nil
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, client.base.JoinPath("/api/queue", strconv.FormatInt(queueItemID, 10)).String(), nil)
+	if err != nil {
+		return "", ErrStreamResponse
+	}
+	request.Header.Set("X-Api-Key", client.apiKey)
+	request.Header.Set("Accept", "application/json")
+	response, err := client.http.Do(request)
+	if err != nil {
+		return "", err
+	}
+	defer response.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(response.Body, 1<<20))
+	if err != nil {
+		return "", err
+	}
+	if response.StatusCode != http.StatusOK {
+		return "", APIError{StatusCode: response.StatusCode}
+	}
+	var envelope struct {
+		Data struct {
+			Status      string `json:"status"`
+			StoragePath string `json:"storage_path"`
+		} `json:"data"`
+	}
+	if json.Unmarshal(body, &envelope) != nil {
+		return "", ErrStreamResponse
+	}
+	if envelope.Data.Status != "completed" || !ValidStreamPath(envelope.Data.StoragePath) {
+		return "", nil
+	}
+	return envelope.Data.StoragePath, nil
 }
 
 type altmountStream struct {
@@ -294,8 +384,12 @@ func streamPath(raw string) (string, bool) {
 }
 
 func deadRelease(detail string) bool {
+	return containsAny(detail, deadReleaseMarkers) && !containsAny(detail, outageMarkers)
+}
+
+func containsAny(detail string, markers []string) bool {
 	detail = strings.ToLower(detail)
-	for _, marker := range deadReleaseMarkers {
+	for _, marker := range markers {
 		if strings.Contains(detail, marker) {
 			return true
 		}

@@ -349,3 +349,41 @@ func TestTitleUsesOnlyConfirmedCatalogIdentity(t *testing.T) {
 		})
 	}
 }
+
+func TestTitleNobodyKnowsIsNotLookedUpAgainAtOnce(t *testing.T) {
+	var lookups atomic.Int32
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		lookups.Add(1)
+		if strings.HasPrefix(r.URL.Path, "/meta/") {
+			_, _ = io.WriteString(w, `{}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"movie_results":[{"id":5}],"tv_results":[]}`)
+	}))
+	defer provider.Close()
+	a := newAddon(config{}, nil, cinemeta{base: provider.URL, client: provider.Client()})
+	a.tmdb = newTMDBResolver(provider.URL, "token")
+	ask := func() int {
+		request := httptest.NewRequest(http.MethodGet, "/meta/series/tt1234567.json", nil)
+		request.SetPathValue("type", "series")
+		request.SetPathValue("id", "tt1234567.json")
+		response := httptest.NewRecorder()
+		a.meta(response, request)
+		return response.Code
+	}
+	if code := ask(); code != http.StatusNotFound {
+		t.Fatalf("a film asked for as a series: HTTP %d, want 404", code)
+	}
+	first := lookups.Load()
+	for range 5 {
+		ask()
+	}
+	if lookups.Load() != first {
+		t.Fatalf("looked up %d more times", lookups.Load()-first)
+	}
+	a.metaCache.noteMissing("series:tt1234567", time.Now().Add(-2*titleMissTTL))
+	ask()
+	if lookups.Load() == first {
+		t.Fatal("never looked up again")
+	}
+}

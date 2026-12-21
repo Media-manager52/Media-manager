@@ -60,6 +60,8 @@ func TestStreamClientClassifiesFailures(t *testing.T) {
 		want   error
 	}{
 		{"dead release", 500, `{"success":false,"error":{"message":"Processing failed","details":"fast-fail segment check failed: no such article"}}`, ErrStreamArticlesMissing},
+		{"articles gone everywhere", 500, `{"success":false,"error":{"message":"NZB processing failed","details":"article not found on any of the configured Usenet providers"}}`, ErrStreamArticlesMissing},
+		{"broken archive", 500, `{"success":false,"error":{"message":"NZB processing failed","details":"failed to iterate RAR archive: rardecode: invalid volume number"}}`, ErrStreamReleaseFailed},
 		{"several videos", 200, `{"streams":[{"url":"http://a/api/files/stream?path=/a.mkv&download_key=k"},{"url":"http://a/api/files/stream?path=/b.mkv&download_key=k"}]}`, ErrStreamAmbiguous},
 		{"no video", 200, `{"streams":[]}`, ErrStreamAmbiguous},
 		{"path escapes the mount", 200, `{"streams":[{"url":"http://a/api/files/stream?path=/nuvio/../../etc/passwd&download_key=k"}]}`, ErrStreamResponse},
@@ -82,19 +84,54 @@ func TestStreamClientClassifiesFailures(t *testing.T) {
 			}
 		})
 	}
-	t.Run("other AltMount error", func(t *testing.T) {
-		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			w.WriteHeader(503)
-			_, _ = io.WriteString(w, `{"success":false,"error":{"message":"importer busy"}}`)
+	for _, test := range []struct {
+		name   string
+		status int
+		body   string
+	}{
+		{"busy", 503, `{"success":false,"error":{"message":"importer busy"}}`},
+		{"own fault", 500, `{"success":false,"error":{"message":"internal error"}}`},
+		{"news servers down", 500, `{"success":false,"error":{"message":"NZB processing failed","details":"segment check inconclusive: connection pool exhausted"}}`},
+		{"dead text during an outage", 500, `{"success":false,"error":{"message":"NZB processing failed","details":"article not found on any of the configured usenet providers: dial tcp: i/o timeout"}}`},
+	} {
+		t.Run("not about the release: "+test.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(test.status)
+				_, _ = io.WriteString(w, test.body)
+			}))
+			defer server.Close()
+			client, _ := NewStreamClient(server.URL, "key", true, nil)
+			_, err := client.Prepare(context.Background(), StreamRequest{Filename: "a.nzb", NZB: []byte("x")})
+			var apiErr APIError
+			if !errors.As(err, &apiErr) || apiErr.StatusCode != test.status || errors.Is(err, ErrStreamArticlesMissing) || errors.Is(err, ErrStreamReleaseFailed) {
+				t.Fatalf("err=%v", err)
+			}
+		})
+	}
+}
+
+func TestStoragePathOnlyOfAFinishedImport(t *testing.T) {
+	for body, want := range map[string]string{
+		`{"success":true,"data":{"id":7,"status":"completed","storage_path":"/nuvio/Release"}}`:  "/nuvio/Release",
+		`{"success":true,"data":{"id":7,"status":"processing","storage_path":"/nuvio/Release"}}`: "",
+		`{"success":true,"data":{"id":7,"status":"completed","storage_path":"/nuvio/../etc"}}`:   "",
+	} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != http.MethodGet || r.URL.Path != "/api/queue/7" || r.Header.Get("X-Api-Key") != "key" {
+				t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+			}
+			_, _ = io.WriteString(w, body)
 		}))
-		defer server.Close()
-		client, _ := NewStreamClient(server.URL, "key", true, nil)
-		_, err := client.Prepare(context.Background(), StreamRequest{Filename: "a.nzb", NZB: []byte("x")})
-		var apiErr APIError
-		if !errors.As(err, &apiErr) || apiErr.StatusCode != 503 || errors.Is(err, ErrStreamArticlesMissing) {
-			t.Fatalf("err=%v", err)
+		client, err := NewStreamClient(server.URL, "key", true, nil)
+		if err != nil {
+			t.Fatal(err)
 		}
-	})
+		got, err := client.StoragePath(context.Background(), 7)
+		server.Close()
+		if err != nil || got != want {
+			t.Errorf("%s: got %q (%v), want %q", body, got, err, want)
+		}
+	}
 }
 
 func TestStreamClientRefusesBadConfigurationAndUploads(t *testing.T) {

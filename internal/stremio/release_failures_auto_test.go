@@ -64,14 +64,14 @@ func TestAutomaticReleaseFailureNeedsThreeCountableFailuresForSameTitle(t *testi
 		t.Fatal("explicit streaming_preparation_failed 502 should count")
 	}
 	for i := 0; i < 2; i++ {
-		if noteAutomaticReleaseFailure(context.Background(), backend, movie, release, "gentagne fejl") {
+		if noteAutomaticReleaseFailure(backend, movie, release, "gentagne fejl") {
 			t.Fatalf("failure %d hid the release too early", i+1)
 		}
 	}
 	if len(backend.added) != 0 || releaseFailedFor(movie, release) {
 		t.Fatal("release hidden before the third failure")
 	}
-	if !noteAutomaticReleaseFailure(context.Background(), backend, movie, release, "gentagne fejl") {
+	if !noteAutomaticReleaseFailure(backend, movie, release, "gentagne fejl") {
 		t.Fatal("third failure did not record the automatic release failure")
 	}
 	if len(backend.added) != 1 || backend.added[0].ScopeKey != releaseScopeKey(movie.Kind, movie.IMDb) || backend.added[0].ReleaseKey != normalizeReleaseTitle(release) {
@@ -81,7 +81,7 @@ func TestAutomaticReleaseFailureNeedsThreeCountableFailuresForSameTitle(t *testi
 		t.Fatal("automatic failure must be scoped to the title")
 	}
 	clearAutomaticReleaseFailure(movie, release)
-	if noteAutomaticReleaseFailure(context.Background(), backend, movie, release, "gentagne fejl") {
+	if noteAutomaticReleaseFailure(backend, movie, release, "gentagne fejl") {
 		t.Fatal("success must clear the failure counter")
 	}
 }

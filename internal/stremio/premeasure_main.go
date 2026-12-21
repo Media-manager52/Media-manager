@@ -35,7 +35,9 @@ func (a *addon) premeasureOneMainUntil(ctx context.Context, film premeasureFilm,
 	}
 	defer u.measures.finish(t)
 
-	if !force {
+	if force {
+		u.clearNightFailures(t)
+	} else {
 		if earlier, ok := u.premeasureShortcut(film, time.Now()); ok {
 			return earlier
 		}
@@ -119,15 +121,20 @@ func (a *addon) premeasureOneMainUntil(ctx context.Context, film premeasureFilm,
 		settleGrab(meter)
 		if prepErr != nil {
 			attempt.Result = attemptFailedPrefix + prepErr.Error()
+			a.noteNightError(t, info, attempt.Result, prepErr)
 			result.Attempts = append(result.Attempts, attempt)
 			continue
 		}
 		u.waitOnMount(ctx, raw)
 		if !u.validPrepared(raw) {
 			attempt.Result = attemptNotReady
+			if ctx.Err() == nil {
+				u.noteNightOutcome(t, info, attempt.Result)
+			}
 			result.Attempts = append(result.Attempts, attempt)
 			continue
 		}
+		u.clearNightFailure(t, info.healthKey)
 		attempt.Result = "Klargjort"
 		result.Attempts = append(result.Attempts, attempt)
 		result.Outcome = premeasureCovered

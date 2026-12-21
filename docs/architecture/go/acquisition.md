@@ -78,6 +78,7 @@ Relevante områdetest omfatter `scripts/dev/check-area.sh search`, `scripts/dev/
 | [stream_measure.go](../../../internal/acquisition/stream_measure.go) | Måler en streams egenskaber og gemmer grundlaget for valget | `measureAfterPrepare` |
 | [stream_measure_facts.go](../../../internal/acquisition/stream_measure_facts.go) | Omsætter måleresultater til fakta | `choiceIdentity` |
 | [stream_pack_languages.go](../../../internal/acquisition/stream_pack_languages.go) | Vurderer sprog for episoder i en pakke | `packLanguages` |
+| [stream_explain.go](../../../internal/acquisition/stream_explain.go) | Finder ud af, hvorfor en færdig import ikke gav en video | `explainNoStreams` |
 | [stream_prepare.go](../../../internal/acquisition/stream_prepare.go) | Klargør det valgte streamindhold | `Configured` |
 | [stream_probe.go](../../../internal/acquisition/stream_probe.go) | Afprøver streamkilden | `ValidSourceProbePath` |
 | [stream_selection.go](../../../internal/acquisition/stream_selection.go) | Holder oplysninger fra før valget adskilt fra målte lydspor | `TrackVerdict` |
@@ -148,4 +149,5 @@ Relevante områdetest omfatter `scripts/dev/check-area.sh search`, `scripts/dev/
 | [semantic_reuse_integration_test.go](../../../internal/acquisition/semantic_reuse_integration_test.go) | Integrationstest af genbrug på tværs af tilsvarende søgninger | `TestFreshObservationTimestampOnlyReusesStoredEvidence` |
 | [shared_library_test.go](../../../internal/acquisition/shared_library_test.go) | Test af delt bibliotek | `TestSharedPlexLibraryKeepsEachRootsFiles` |
 | [stream_measure_test.go](../../../internal/acquisition/stream_measure_test.go) | Test · Måler en streams egenskaber | `TestMeasuredFactsReadSpokenAndSubtitleLanguages` |
+| [stream_explain_test.go](../../../internal/acquisition/stream_explain_test.go) | Integrationstest · Skelner tomme importer fra manglende afsnit | `TestNoStreamsIsExplainedByTheImportsFiles` |
 | [stream_probe_integration_test.go](../../../internal/acquisition/stream_probe_integration_test.go) | Integrationstest · Afprøver streamkilden | `TestSourceProbeIsBoundedCachedAndNeverAcquires` |

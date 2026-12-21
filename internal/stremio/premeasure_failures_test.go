@@ -1,0 +1,167 @@
+package stremio
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+)
+
+func setNight(a *addon, days int) {
+	a.clock = newFakePremeasureClock(time.Now().In(copenhagen).AddDate(0, 0, days))
+}
+
+func TestNightJobStopsRepeatingFailedUploads(t *testing.T) {
+	const film = "tt0000001"
+	movie := target{Kind: "movie", IMDb: film}
+	info := choiceInfo{target: movie, title: "Film.2019.NORDiC.1080p-B", indexer: "One", healthKey: healthKey("One", "Film.2019.NORDiC.1080p-B", "", "")}
+	for _, test := range []struct {
+		name string
+		err  error
+		// skipped after each night
+		want []bool
+	}{
+		{"dead", errDeadRelease, []bool{true}},
+		{"the pack lacks the episode", &prepareFailure{safe: true, skipBlock: true, episodeMissing: true}, []bool{true}},
+		{"could not be opened", &prepareFailure{safe: true, countable: true}, []bool{false, true}},
+		{"not delivered by the indexer", &prepareFailure{safe: true}, []bool{false, false, true}},
+		{"AltMount is down", &prepareFailure{skipBlock: true}, []bool{false, false, false, false}},
+		{"cancelled", context.Canceled, []bool{false, false, false, false}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			setReleaseFailures(nil, time.Now())
+			t.Cleanup(func() { setReleaseFailures(nil, time.Now()) })
+			a := newPremeasureAddon(t, &premeasureMM{}, "en")
+			for night, want := range test.want {
+				setNight(a, night)
+				// Two attempts in one night count once.
+				a.noteNightError(movie, info, "x", test.err)
+				a.noteNightError(movie, info, "x", test.err)
+				if got := a.usenet.nightSkips(movie)[info.healthKey]; got != want {
+					t.Fatalf("night %d: skipped=%v, want %v", night+1, got, want)
+				}
+			}
+			if last := test.want[len(test.want)-1]; !last {
+				return
+			}
+			// It survives a restart, and only counts for this title.
+			restarted := newAddon(a.cfg, a.mm, cinemeta{})
+			restarted.usenet.loadPremeasured()
+			setNight(restarted, len(test.want))
+			if !restarted.usenet.nightSkips(movie)[info.healthKey] {
+				t.Fatal("forgotten after a restart")
+			}
+			if len(restarted.usenet.nightSkips(target{Kind: "movie", IMDb: "tt0000002"})) != 0 {
+				t.Fatal("skipped for another title")
+			}
+			// After its week it is tried again, from the start.
+			setNight(restarted, len(test.want)+8)
+			if restarted.usenet.nightSkips(movie)[info.healthKey] {
+				t.Fatal("still skipped after a week")
+			}
+		})
+	}
+}
+
+func TestUploadFailingTwoNightsLeavesTheViewersList(t *testing.T) {
+	setReleaseFailures(nil, time.Now())
+	t.Cleanup(func() { setReleaseFailures(nil, time.Now()) })
+	movie := target{Kind: "movie", IMDb: "tt0000001"}
+	info := choiceInfo{target: movie, title: "Film.2019.NORDiC.1080p-B", healthKey: "key"}
+	a := newPremeasureAddon(t, &premeasureMM{}, "en")
+	a.noteNightError(movie, info, "x", &prepareFailure{safe: true, countable: true})
+	if releaseFailedFor(movie, info.title) {
+		t.Fatal("hidden after one night")
+	}
+	setNight(a, 1)
+	a.noteNightError(movie, info, "x", &prepareFailure{safe: true, countable: true})
+	if !releaseFailedFor(movie, info.title) {
+		t.Fatal("still offered after failing two nights")
+	}
+}
+
+func TestNightJobGivesTheSkippedUploadsTurnToTheNext(t *testing.T) {
+	m := &premeasureMM{
+		releases: []usenetRelease{
+			{ID: idEnglish, Title: "Film.2019.NORDiC.ENG.1080p.WEB-DL-B", Indexer: "One"},
+			{ID: idDanish, Title: "Film.2019.NORDiC.ENG.2160p.WEB-DL-A", Indexer: "One"},
+		},
+		audio:   map[string][]string{idDanish: {"en", "da"}},
+		failing: map[string]bool{idEnglish: true, idDanish: true}, // 422: the articles are gone
+	}
+	a := newPremeasureAddon(t, m, "en")
+	film := a.premeasureFilms()[0]
+	if result := a.premeasureOne(context.Background(), film); result.Outcome == premeasureCovered || len(m.prepares) != 2 || !strings.Contains(result.Reason, "2 kunne ikke klargøres") {
+		t.Fatalf("first night: %+v after %v", result, m.prepares)
+	}
+	// Next night the viewers' hiding is over (simulated), the memory is not.
+	a.usenet.mu.Lock()
+	a.usenet.dead, a.usenet.blocked = map[string]time.Time{}, map[string]time.Time{}
+	a.usenet.mu.Unlock()
+	setNight(a, 1)
+	result := a.premeasureOne(context.Background(), film)
+	if len(m.prepares) != 2 {
+		t.Fatalf("second night prepared them again: %v", m.prepares)
+	}
+	if result.Outcome == premeasureCovered || !strings.Contains(result.Reason, "2 lovende udgaver fejlede de seneste nætter") {
+		t.Fatalf("second night: %+v", result)
+	}
+	// The owner's own retry tries everything again.
+	if result := a.premeasureOneWith(context.Background(), film, true); len(result.Attempts) != 2 {
+		t.Fatalf("forced retry skipped them: %+v", result)
+	}
+}
+
+func TestCorruptedUploadIsHiddenForAWeek(t *testing.T) {
+	status := "corrupted"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/streaming/health" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = io.WriteString(w, `{"data":{"status":"`+status+`"}}`)
+	}))
+	defer server.Close()
+	newService := func() *usenetService {
+		cfg := config{UsenetEnabled: true, UsenetStateDir: t.TempDir(), AltMountRoot: t.TempDir(), MMBaseURL: server.URL}
+		return newAddon(cfg, newMediaManager(server.URL, "owner", server.Client()), cinemeta{}).usenet
+	}
+	isDead := func(u *usenetService, key string) bool {
+		u.mu.Lock()
+		defer u.mu.Unlock()
+		_, dead := u.dead[key]
+		return dead
+	}
+	single := choiceInfo{target: target{Kind: "movie", IMDb: "tt1"}, title: "Film.2019-A", indexer: "One", healthKey: "single"}
+	pack := choiceInfo{target: target{Kind: "series", IMDb: "tt2", Season: 1, Episode: 1}, title: "Show.S01-A", indexer: "One", healthKey: "pack", seasonPack: true}
+	const file = "/nuvio/Film/movie.mkv"
+
+	u := newService()
+	u.hideCorruptedUpload(file, single)
+	u.hideCorruptedUpload(file, pack)
+	if !isDead(u, "single") {
+		t.Fatal("a corrupted upload comes back after two hours")
+	}
+	if isDead(u, "pack") {
+		t.Fatal("one bad episode hid the whole season pack for a week")
+	}
+	status = "degraded"
+	u = newService()
+	u.hideCorruptedUpload(file, single)
+	if isDead(u, "single") {
+		t.Fatal("a degraded file may heal, but was hidden for a week")
+	}
+}
+
+func TestNightsBeforeSkipIgnoresUnknownErrors(t *testing.T) {
+	if got := nightsBeforeSkip(nil); got != 0 {
+		t.Fatalf("nil = %d", got)
+	}
+	if got := nightsBeforeSkip(errors.New("AltMount kunne ikke vælge én videofil")); got != nightsForFailed {
+		t.Fatalf("ambiguous = %d", got)
+	}
+}

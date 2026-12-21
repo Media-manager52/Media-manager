@@ -19,6 +19,13 @@ func (u *usenetService) premeasurePrepare(ctx context.Context, id string) (strin
 		}
 		return "", err
 	}
+	if u.sourceUnhealthy(ctx, raw) {
+		// AltMount reuses a finished import, also one it has since found
+		// broken. It would leave the list again at once.
+		u.hideUnhealthyFile(raw, info)
+		u.hideCorruptedUpload(raw, info)
+		return "", errDeadRelease
+	}
 	u.rememberReady(info, raw)
 	u.markReleaseHealthy(info.healthKey)
 	return raw, nil

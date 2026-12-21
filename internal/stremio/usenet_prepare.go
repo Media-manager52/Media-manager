@@ -38,7 +38,10 @@ func (u *usenetService) waitForPreparation(ctx context.Context, id string, retry
 		return "", &prepareFailure{message: errBackgroundDeferred.Error(), skipBlock: true}
 	}
 	if p.Error != "" {
-		return "", &prepareFailure{message: preparedErrorMessage(p.Error), safe: p.FallbackSafe, skipBlock: p.SkipBlock}
+		return "", &prepareFailure{
+			message: preparedErrorMessage(p.Error), safe: p.FallbackSafe, skipBlock: p.SkipBlock,
+			dead: p.Failure == failureDead, countable: p.Failure == failureFailed, episodeMissing: p.Failure == failureEpisode,
+		}
 	}
 	if time.Since(p.At) > 24*time.Hour {
 		return "", errors.New("Kilden er udløbet. Åbn listen med kilder igen.")

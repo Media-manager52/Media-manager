@@ -72,6 +72,7 @@ func (u *usenetService) tryFallback(ctx context.Context, id string, primaryErr e
 	if u.sourceUnhealthy(ctx, raw) {
 		logf("Fallback release %s from %s is unhealthy; not serving it", info.title, info.indexer)
 		u.markUnhealthyChoice(other, raw, info)
+		u.hideCorruptedUpload(raw, info)
 		u.consumeFallback(id, other)
 		return "", choiceInfo{}, false
 	}
