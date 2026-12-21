@@ -1,6 +1,7 @@
 package stremio
 
 import (
+	"context"
 	"encoding/json"
 	"sort"
 	"time"
@@ -92,6 +93,31 @@ func (a *addon) premeasureContinueWatching(snapshot *catalogSnapshot) []premeasu
 		return out[i].Item.ID < out[j].Item.ID
 	})
 	return out
+}
+
+// continuePagesBudget bounds how long a run waits for series pages.
+const continuePagesBudget = 2 * time.Minute
+
+// loadContinuePages fetches the title page of each series being watched, so
+// premeasureContinueWatching knows its next episode. Pages are cached for
+// hours, not days: at night the cache is usually cold, and counting one up from
+// the last episode asked for an episode that does not exist after every season
+// finale.
+func (a *addon) loadContinuePages(ctx context.Context) {
+	snapshot := a.currentSnapshot()
+	if snapshot == nil || a.cinemeta.client == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, continuePagesBudget)
+	defer cancel()
+	for _, next := range a.premeasureContinueWatching(snapshot) {
+		if ctx.Err() != nil {
+			return
+		}
+		if _, err := a.contentMeta(ctx, "series", next.Item.ID); err != nil {
+			logf("premeasure: no episode list for %s: %v", next.Item.ID, err)
+		}
+	}
 }
 
 // nextEpisodeInCachedPage reads only the title cache, never the network: a

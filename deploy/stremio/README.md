@@ -149,8 +149,9 @@ website), with install help and a QR code, their TV settings (device and Dolby V
 watched in the last 30 days; send that link to the person. On Min side a person can also save films and series to **Min liste**, a personal row at the top of their own address, and report a problem with something they watched; reports and replies are under **Fejlrapporter** on the website. A person can also get a **guest pass**: an address that stops working by itself after 48 hours,
 7 days or 30 days (`expires_in_hours`), extendable or made permanent later without a new address.
 Renaming a person keeps their address; removing a person stops it at once. Playback through a profile's shared address is shown as "Voksen (fælles link)" or
-"Børn (fælles link)". The people are kept in `viewers.json` and the history in
-`playback-history.json` (90 days, at most 2000 sessions) in the data folder. A stream counts after
+"Børn (fælles link)". The people and the history (90 days, at most 2000 sessions) are kept
+in Media Manager's database; without a secret encryption key the people stay in `viewers.json` in the
+data folder. A stream counts after
 1 MB, so a player's quick look at a file is not a session; a stream nobody reads for ten minutes
 ends. If one personal address streams at the same time from two different public IP addresses,
 Afspilning records a gentle owner-only hint and offers **Lav ny adresse**; it never stops playback.

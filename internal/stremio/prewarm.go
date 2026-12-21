@@ -144,6 +144,11 @@ func (u *usenetService) prewarm(id, why string) {
 		return
 	}
 	raw, err := u.prepare(ctx, id)
+	if err == nil && u.sourceUnhealthy(ctx, raw) {
+		// Find the replacement now, not when the viewer presses play.
+		u.markUnhealthyChoice(id, raw, info)
+		err = errDeadRelease
+	}
 	if err != nil {
 		if _, actual, ok := u.tryFallback(ctx, id, err); ok {
 			u.refreshAfterMeasuring(actual.target)
@@ -196,10 +201,12 @@ func (u *usenetService) noteProgress(id string, tracker *playbackTracker, key st
 		return
 	}
 	info := u.choice(id)
-	if info.target.Kind != "series" || info.seasonPack {
-		// A season pack's next episode is already on the mount.
+	if info.target.Kind != "series" {
 		return
 	}
+	// A saved season pack holds the next episode already, and
+	// prewarmNextEpisode stops there. After the pack's last episode the next
+	// season still has to be prepared.
 	u.pre.mu.Lock()
 	u.pre.nextFired[id] = true
 	u.pre.mu.Unlock()

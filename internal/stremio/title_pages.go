@@ -2,6 +2,7 @@ package stremio
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"time"
 )
@@ -22,9 +23,17 @@ func (e titleEntry) needsRefresh(now time.Time) bool {
 	return !now.Before(e.until) || (e.complete && now.Add(titleRefreshAhead).After(e.until))
 }
 
+// errNoTitle means the metadata services answered, and know no such title of
+// this type. An app may ask for a film as a series, again and again.
+var errNoTitle = errors.New("TMDB has no unambiguous metadata match")
+
+// A title nobody knows is not looked up again for this long.
+const titleMissTTL = 2 * time.Minute
+
 type titleCache struct {
 	mu      sync.Mutex
 	entries map[string]titleEntry
+	missing map[string]time.Time
 	loading map[string]chan struct{}
 	bytes   int
 	dirty   bool
@@ -42,6 +51,20 @@ func (c *titleCache) get(key string) ([]byte, bool) {
 		return nil, false
 	}
 	return e.body, true
+}
+
+func (c *titleCache) noteMissing(key string, now time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for old, until := range c.missing {
+		if !now.Before(until) {
+			delete(c.missing, old)
+		}
+	}
+	if c.missing == nil || len(c.missing) >= maxTitlePages {
+		c.missing = make(map[string]time.Time)
+	}
+	c.missing[key] = now.Add(titleMissTTL)
 }
 
 func (c *titleCache) put(key string, body []byte, ttl time.Duration) {
@@ -93,6 +116,10 @@ func (a *addon) loadTitlePage(ctx context.Context, kind, id string, background b
 			}
 			return e.body, nil
 		}
+		if now.Before(c.missing[key]) {
+			c.mu.Unlock()
+			return nil, errNoTitle
+		}
 		if done := c.loading[key]; done != nil {
 			c.mu.Unlock()
 			if background {
@@ -117,7 +144,12 @@ func (a *addon) loadTitlePage(ctx context.Context, kind, id string, background b
 			close(done)
 			c.mu.Unlock()
 		}()
-		return a.fetchTitlePage(ctx, kind, id, background)
+		body, err := a.fetchTitlePage(ctx, kind, id, background)
+		if errors.Is(err, errNoTitle) {
+			logf("meta %s: no such %s", id, kind)
+			c.noteMissing(key, time.Now())
+		}
+		return body, err
 	}
 }
 

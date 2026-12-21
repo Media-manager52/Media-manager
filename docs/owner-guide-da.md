@@ -117,6 +117,10 @@ højst to grabs på samme film eller afsnit pr. dansk kalenderdag. Et manuelt
 genforsøg deler dette budget. En afspilning valgt af seeren har sin egen
 reserve.
 
+En udgave, der ikke kan bruges, bliver ikke forsøgt igen nat efter nat: Media
+Manager springer den over i op til en uge og giver pladsen til den næste
+udgave. Klikker du selv på **Prøv igen** ved en titel, bliver alt forsøgt.
+
 **Hvor finder du det:** Menuen **Klargøring**.
 
 **Tip:** Brug Indexer-regnskabet til at se, om en indexer reelt giver dig

@@ -43,7 +43,7 @@ func (r *tmdbResolver) FullMeta(ctx context.Context, kind, id string) (map[strin
 		}
 	}
 	if tmdbID <= 0 {
-		return nil, errors.New("TMDB has no unambiguous metadata match")
+		return nil, errNoTitle
 	}
 	var detail struct {
 		Title      string `json:"title"`

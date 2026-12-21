@@ -191,9 +191,13 @@ func (u *usenetService) recordPrepareOutcome(id string, err error) {
 		clearAutomaticReleaseFailure(info.target, info.title)
 	case errors.Is(err, errDeadRelease):
 		u.markReleaseDead(info.healthKey, info.indexer, info.title)
-	case blockablePrepareError(err):
-		u.blockRelease(info.healthKey, info.indexer, info.title)
-	case countablePrepareFailure(err):
+	default:
+		if blockablePrepareError(err) {
+			u.blockRelease(info.healthKey, info.indexer, info.title)
+		}
+		if !countablePrepareFailure(err) {
+			return
+		}
 		var backend ReleaseFailureBackend
 		if u.a != nil {
 			backend = u.a.failures

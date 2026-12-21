@@ -60,6 +60,9 @@ func TestStreamClientClassifiesFailures(t *testing.T) {
 		want   error
 	}{
 		{"dead release", 500, `{"success":false,"error":{"message":"Processing failed","details":"fast-fail segment check failed: no such article"}}`, ErrStreamArticlesMissing},
+		{"articles gone everywhere", 500, `{"success":false,"error":{"message":"NZB processing failed","details":"article not found on any of the configured Usenet providers"}}`, ErrStreamArticlesMissing},
+		{"broken archive", 500, `{"success":false,"error":{"message":"NZB processing failed","details":"failed to iterate RAR archive: rardecode: invalid volume number"}}`, ErrStreamReleaseFailed},
+		{"first volume gone", 500, `{"success":false,"error":{"message":"no valid first RAR part found in archive"}}`, ErrStreamReleaseFailed},
 		{"several videos", 200, `{"streams":[{"url":"http://a/api/files/stream?path=/a.mkv&download_key=k"},{"url":"http://a/api/files/stream?path=/b.mkv&download_key=k"}]}`, ErrStreamAmbiguous},
 		{"no video", 200, `{"streams":[]}`, ErrStreamAmbiguous},
 		{"path escapes the mount", 200, `{"streams":[{"url":"http://a/api/files/stream?path=/nuvio/../../etc/passwd&download_key=k"}]}`, ErrStreamResponse},
@@ -82,19 +85,33 @@ func TestStreamClientClassifiesFailures(t *testing.T) {
 			}
 		})
 	}
-	t.Run("other AltMount error", func(t *testing.T) {
-		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			w.WriteHeader(503)
-			_, _ = io.WriteString(w, `{"success":false,"error":{"message":"importer busy"}}`)
-		}))
-		defer server.Close()
-		client, _ := NewStreamClient(server.URL, "key", true, nil)
-		_, err := client.Prepare(context.Background(), StreamRequest{Filename: "a.nzb", NZB: []byte("x")})
-		var apiErr APIError
-		if !errors.As(err, &apiErr) || apiErr.StatusCode != 503 || errors.Is(err, ErrStreamArticlesMissing) {
-			t.Fatalf("err=%v", err)
-		}
-	})
+	for _, test := range []struct {
+		name   string
+		status int
+		body   string
+	}{
+		{"busy", 503, `{"success":false,"error":{"message":"importer busy"}}`},
+		{"own fault", 500, `{"success":false,"error":{"message":"internal error"}}`},
+		{"news servers down", 500, `{"success":false,"error":{"message":"NZB processing failed","details":"segment check inconclusive: connection pool exhausted"}}`},
+		{"an unknown fault", 500, `{"success":false,"error":{"message":"NZB processing failed","details":"failed to store metadata: read-only file system"}}`},
+		{"dead text over a file fault", 500, `{"success":false,"error":{"message":"compressed media files are not supported: permission denied"}}`},
+		{"a mount that is gone", 500, `{"success":false,"error":{"message":"NZB processing failed","details":"failed to list files in 7zip archive: transport endpoint is not connected"}}`},
+		{"dead text during an outage", 500, `{"success":false,"error":{"message":"NZB processing failed","details":"article not found on any of the configured usenet providers: dial tcp: i/o timeout"}}`},
+	} {
+		t.Run("not about the release: "+test.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(test.status)
+				_, _ = io.WriteString(w, test.body)
+			}))
+			defer server.Close()
+			client, _ := NewStreamClient(server.URL, "key", true, nil)
+			_, err := client.Prepare(context.Background(), StreamRequest{Filename: "a.nzb", NZB: []byte("x")})
+			var apiErr APIError
+			if !errors.As(err, &apiErr) || apiErr.StatusCode != test.status || errors.Is(err, ErrStreamArticlesMissing) || errors.Is(err, ErrStreamReleaseFailed) {
+				t.Fatalf("err=%v", err)
+			}
+		})
+	}
 }
 
 func TestStreamClientRefusesBadConfigurationAndUploads(t *testing.T) {

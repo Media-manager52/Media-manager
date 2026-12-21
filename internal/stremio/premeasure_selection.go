@@ -45,6 +45,7 @@ func (u *usenetService) pickCandidate(t target, entries []streamEntry, tried map
 }
 
 func (u *usenetService) pickPremeasureCandidateReserve(t target, entries []streamEntry, tried map[string]bool, danishOriginal, reserve bool) (premeasureCandidate, bool) {
+	skipped := u.nightSkips(t)
 	usable := func(entry streamEntry) (string, bool) {
 		r := entry.release
 		if releaseBannedFor(t, r.Title) || releaseFailedFor(t, r.Title) || tried[normalizeReleaseTitle(r.Title)] || isPackEntry(entry) || fightPart(r.Title) > 1 {
@@ -55,7 +56,7 @@ func (u *usenetService) pickPremeasureCandidateReserve(t target, entries []strea
 	// own is the card's own copy when it may be prepared.
 	own := func(entry streamEntry) bool {
 		r := entry.release
-		return !releaseBannedFor(t, r.Title) && !releaseFailedFor(t, r.Title) && !tried[normalizeReleaseTitle(r.Title)] && !isPackEntry(entry) && fightPart(r.Title) <= 1 && u.ownCopyUsable(r, reserve)
+		return !releaseBannedFor(t, r.Title) && !releaseFailedFor(t, r.Title) && !tried[normalizeReleaseTitle(r.Title)] && !isPackEntry(entry) && fightPart(r.Title) <= 1 && !skipped[releaseHealthKey(r)] && u.ownCopyUsable(r, reserve)
 	}
 	for _, entry := range entries {
 		// Only the measured copy itself: another indexer's copy of the
@@ -118,7 +119,8 @@ func (u *usenetService) pickPremeasureCandidateReserve(t target, entries []strea
 // own copy. Another copy counts only when it was listed by the same search
 // as the card (an older one may have expired) and its indexer is not
 // switched off. Treasure-maps copies and (with reserve) copies of an indexer
-// down to the viewers' reserve are never chosen. Without budgets it is the
+// down to the viewers' reserve are never chosen, nor is a copy skipped after
+// failing on earlier nights. Without budgets it is the
 // card's own copy, else the newest copy from tonight's search.
 func (u *usenetService) measurableCopy(t target, r usenetRelease, reserve bool) (string, bool) {
 	type copyOf struct {
@@ -127,6 +129,7 @@ func (u *usenetService) measurableCopy(t target, r usenetRelease, reserve bool) 
 		seen        time.Time
 	}
 	name := normalizeReleaseTitle(r.Title)
+	skipped := u.nightSkips(t)
 	var copies []copyOf
 	u.mu.Lock()
 	since := time.Now().Add(-choiceFreshFor)
@@ -135,7 +138,7 @@ func (u *usenetService) measurableCopy(t target, r usenetRelease, reserve bool) 
 	}
 	for id, info := range u.choices {
 		if id != r.ID && !info.unreadable && !info.measured && info.target == t && normalizeReleaseTitle(info.title) == name && !skipMeasuring(info.indexer) &&
-			!multiSeasonTag.MatchString(info.title) && releaseIDPattern.MatchString(id) && !u.blockedLocked(info.healthKey) &&
+			!multiSeasonTag.MatchString(info.title) && releaseIDPattern.MatchString(id) && !u.blockedLocked(info.healthKey) && !skipped[info.healthKey] &&
 			info.seenAt.After(since) {
 			copies = append(copies, copyOf{id: id, cached: info.cached, indexer: info.indexer, seen: info.seenAt})
 		}
@@ -143,7 +146,7 @@ func (u *usenetService) measurableCopy(t target, r usenetRelease, reserve bool) 
 	u.mu.Unlock()
 	bestCached := false
 	best, bestSpare, bestSeen, bestOwn := "", 0, time.Time{}, false
-	if u.ownCopyUsable(r, reserve) {
+	if !skipped[releaseHealthKey(r)] && u.ownCopyUsable(r, reserve) {
 		bestCached = r.Cached
 		best, bestSpare, bestOwn = r.ID, u.grabsSpare(r.Indexer), true
 	}

@@ -49,6 +49,14 @@ func preparationHTTPError(response *http.Response) error {
 		return &prepareFailure{message: "Klargøringen blev ikke færdig i tide. Vælg en anden kilde.", skipBlock: true}
 	case http.StatusBadGateway:
 		code := mmErrorCode(response)
+		if code == "streaming_release_failed" {
+			// AltMount answered about this very release, so trying one
+			// alternative cannot submit the same NZB twice.
+			return &prepareFailure{message: "AltMount kunne ikke åbne udgivelsen. Vælg en anden kilde.", safe: true, countable: true}
+		}
+		if code == "streaming_episode_missing" {
+			return &prepareFailure{message: "Udgivelsen indeholder ikke afsnittet. Vælg en anden kilde.", safe: true, skipBlock: true, episodeMissing: true}
+		}
 		if code == "streaming_release_ambiguous" {
 			return errors.New("AltMount kunne ikke vælge én videofil. Vælg en anden kilde.")
 		}

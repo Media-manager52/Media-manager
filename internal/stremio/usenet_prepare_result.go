@@ -47,11 +47,12 @@ func (u *usenetService) finishPreparation(ctx context.Context, id string, p *pre
 	}
 	u.recordPrepareOutcome(id, e)
 	u.lockRecordIdle(id)
-	p.URL = play
+	p.URL, p.Own = play, e == nil
 	if e != nil {
 		p.Error = e.Error()
 		p.FallbackSafe = safePreparationFailure(e)
 		p.SkipBlock = !blockablePrepareError(e)
+		p.Failure = failureKind(e)
 	}
 	outcome := u.queueRecordLocked(id, p)
 	u.mu.Unlock()

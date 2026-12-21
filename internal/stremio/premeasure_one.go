@@ -37,6 +37,9 @@ func (a *addon) premeasureStep(ctx context.Context, film premeasureFilm, force b
 		return result
 	}
 	defer u.measures.finish(t)
+	if force && len(prior) == 0 {
+		u.clearNightFailures(t)
+	}
 	if !force && len(prior) == 0 {
 		if earlier, ok := u.premeasureShortcut(film, time.Now()); ok {
 			return earlier
@@ -143,14 +146,26 @@ func (a *addon) premeasureStep(ctx context.Context, film premeasureFilm, force b
 		}
 		if !ok {
 			result.Outcome = premeasureMissing
+			skipped := 0
 			if explorePaused {
 				result.Limited = true
 				result.Reason = "Udforskning er sat på pause"
 			} else {
 				result.Reason = premeasureMissingReason(entries, result.Attempts, u.readyUnmeasured(t, entries, danishOriginal))
+				if skipped = len(u.nightSkips(t)); skipped > 0 {
+					if len(result.Attempts) == 0 {
+						result.Reason = nightSkippedReason(skipped)
+					} else {
+						result.Reason += ". " + nightSkippedReason(skipped)
+					}
+				}
 			}
 			if result.Limited && !explorePaused {
 				result.Reason += " (en indexer svarede ikke, var langsom eller havde nået sin grænse, eller en klargøring fejlede; prøves igen i morgen)"
+			}
+			if skipped > 0 {
+				// A new upload may work tomorrow: do not rest the title a week.
+				result.Limited = true
 			}
 			return result
 		}
@@ -206,6 +221,9 @@ func (a *addon) premeasureStep(ctx context.Context, film premeasureFilm, force b
 		settle(attempt)
 		if err != nil {
 			attempt.Result = attemptFailedPrefix + err.Error()
+			if !attempt.aborted {
+				u.noteNightError(t, info, attempt.Result, err)
+			}
 			result.Attempts = append(result.Attempts, attempt)
 			continue
 		}
@@ -216,6 +234,9 @@ func (a *addon) premeasureStep(ctx context.Context, film premeasureFilm, force b
 			attempt.Result = attemptPreparedAgain
 			if !u.waitReadyDanish(ctx, t) {
 				attempt.Result = attemptNotReady
+			}
+			if ctx.Err() == nil {
+				u.noteNightOutcome(t, info, attempt.Result)
 			}
 			result.Attempts = append(result.Attempts, attempt)
 			continue
@@ -237,6 +258,9 @@ func (a *addon) premeasureStep(ctx context.Context, film premeasureFilm, force b
 		}
 		if ok {
 			attempt.Audio = measured.values("audio_languages")
+		}
+		if ctx.Err() == nil {
+			u.noteNightOutcome(t, info, attempt.Result)
 		}
 		result.Attempts = append(result.Attempts, attempt)
 	}

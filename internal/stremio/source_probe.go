@@ -98,8 +98,15 @@ func (u *usenetService) sourceUnhealthy(ctx context.Context, raw string) bool {
 	if u.isBlocked(fileHealthKey(prepared)) {
 		return true
 	}
-	if u.a.mm == nil {
-		return false
+	status := u.recordedHealth(ctx, prepared)
+	return status == "degraded" || status == "corrupted"
+}
+
+// recordedHealth is AltMount's own verdict on a prepared file, or "" when it
+// has none or cannot be asked.
+func (u *usenetService) recordedHealth(ctx context.Context, prepared string) string {
+	if u.a == nil || u.a.mm == nil {
+		return ""
 	}
 	work, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
@@ -108,10 +115,9 @@ func (u *usenetService) sourceUnhealthy(ctx context.Context, raw string) bool {
 	}
 	endpoint := "/api/v1/streaming/health?path=" + url.QueryEscape(prepared)
 	if err := u.a.mm.do(work, http.MethodGet, endpoint, nil, &result); err != nil {
-		return false
+		return ""
 	}
-	status := strings.ToLower(strings.TrimSpace(result.Status))
-	return status == "degraded" || status == "corrupted"
+	return strings.ToLower(strings.TrimSpace(result.Status))
 }
 
 // isStartRange reports whether an HTTP Range header starts at byte 0 (or is
@@ -317,6 +323,7 @@ func (u *usenetService) hideUnhealthyFile(raw string, info choiceInfo) {
 }
 
 func (u *usenetService) hideUnhealthyFileExcept(raw string, info choiceInfo, keepID string) {
+	u.hideCorruptedUpload(keepID, raw, info) // first: evicting forgets whose file it is
 	u.evictPreparedByPathExcept(raw, keepID)
 	if !info.seasonPack {
 		u.evictPrepared(info.title)
@@ -328,6 +335,47 @@ func (u *usenetService) hideUnhealthyFileExcept(raw string, info choiceInfo, kee
 		u.a.invalidateRelease(info.title)
 	}
 	u.blockRelease(info.healthKey, info.indexer, info.title)
+}
+
+// hideCorruptedUpload hides an upload for a week when AltMount calls its own
+// file corrupted, and reports whether it did. AltMount never changes that
+// verdict, so after the usual two hours the release would be offered and fail
+// again. Another indexer's copy of the name may be fine, so the file must be
+// this upload's own. A season pack is only hidden briefly: its other episodes
+// may be fine too.
+func (u *usenetService) hideCorruptedUpload(id, raw string, info choiceInfo) bool {
+	prepared, ok := preparedPath(raw)
+	if !ok || info.seasonPack || !u.ownFile(id, prepared, info) || u.recordedHealth(context.Background(), prepared) != "corrupted" {
+		return false
+	}
+	u.markReleaseDead(info.healthKey, info.indexer, info.title)
+	return true
+}
+
+// ownFile reports whether prepared is known to come from exactly this upload:
+// it was measured there, or this choice's own preparation returned it.
+func (u *usenetService) ownFile(id, prepared string, info choiceInfo) bool {
+	if info.measured && measuredUpload(info.measuredPath, prepared, info.seasonPack) {
+		return true
+	}
+	u.mu.Lock()
+	record := u.streams[id]
+	u.mu.Unlock()
+	if record == nil {
+		// Finished records leave memory; a restart empties it.
+		var saved preparedStream
+		if !releaseIDPattern.MatchString(id) {
+			return false
+		}
+		data, err := os.ReadFile(u.recordPath(id))
+		return err == nil && json.Unmarshal(data, &saved) == nil && saved.Own && saved.URL == prepared
+	}
+	select {
+	case <-record.done:
+		return record.Own && record.URL == prepared
+	default:
+		return false
+	}
 }
 
 // checkPreparedHealthy verifies that a prepared file about to be reused in a

@@ -56,8 +56,20 @@ var (
 	// ErrStreamAmbiguous means AltMount found zero or several videos; one is
 	// never picked arbitrarily.
 	ErrStreamAmbiguous = errors.New("AltMount did not identify exactly one playable video")
-	ErrStreamResponse  = errors.New("AltMount returned an invalid stream response")
+	// ErrStreamReleaseFailed means AltMount processed this release and said it
+	// failed, without proof that every later attempt must fail too. It is about
+	// the release, never about AltMount being unavailable.
+	ErrStreamReleaseFailed = errors.New("AltMount could not open the release")
+	ErrStreamResponse      = errors.New("AltMount returned an invalid stream response")
 )
+
+// NoStreamsError is ErrStreamAmbiguous for a finished import that offered no
+// video at all for the request: it holds no video, or not the asked episode.
+// QueueItemID finds the import in AltMount's queue.
+type NoStreamsError struct{ QueueItemID int64 }
+
+func (NoStreamsError) Error() string { return ErrStreamAmbiguous.Error() }
+func (NoStreamsError) Unwrap() error { return ErrStreamAmbiguous }
 
 // deadReleaseMarkers are AltMount failure texts that mean the release itself is
 // unusable, so retrying the same NZB can never succeed.
@@ -68,6 +80,56 @@ var deadReleaseMarkers = []string{
 	"missing segments",
 	"contains only par2",
 	"contains no valid files",
+	"on any of the configured usenet providers",
+	"segments cover only",
+	"is truncated: followed",
+	"compressed media files are not supported",
+	"compressed files are not supported",
+	"archive encrypted",
+	"bad header crc",
+	"no files with allowed extensions found",
+	"does not match allowed extensions",
+}
+
+// failedReleaseMarkers are AltMount failure texts about the release itself
+// that another attempt has been seen to survive. AltMount's own "processing
+// failed" is not one of them: it also wraps faults that are not the release's.
+var failedReleaseMarkers = []string{
+	"all files failed validation",
+	"failed to iterate rar archive",
+	"rardecode:",
+	"incomplete nzb data",
+	"failed to parse nzb file",
+	"no valid first rar part found",
+	"no valid first 7zip part found",
+	"no valid files found in rar archive",
+	"no valid files found in 7zip archive",
+	"failed to list files in 7zip archive",
+	"password protected",
+	"password-protected",
+}
+
+// outageMarkers are failure texts about AltMount or its news servers. They win
+// over both lists above: an outage says nothing about the release.
+var outageMarkers = []string{
+	"inconclusive",
+	"connection pool",
+	"context deadline exceeded",
+	"context canceled",
+	"connection refused",
+	"connection reset",
+	"too many connections",
+	"broken pipe",
+	"no such host",
+	"dial tcp",
+	"i/o timeout",
+	"tls:",
+	"authentication",
+	"socket not connected",
+	"endpoint is not connected",
+	"permission denied",
+	"no space left",
+	"database is locked",
 }
 
 // NewStreamClient validates the AltMount origin and API key.
@@ -137,6 +199,11 @@ func (client *StreamClient) Prepare(ctx context.Context, request StreamRequest) 
 		if deadRelease(string(payload)) {
 			return PreparedStream{}, fmt.Errorf("%w (HTTP %d)", ErrStreamArticlesMissing, response.StatusCode)
 		}
+		if response.StatusCode == http.StatusInternalServerError && containsAny(string(payload), failedReleaseMarkers) && !containsAny(string(payload), outageMarkers) {
+			// AltMount answers 500 for a release it could not process, the
+			// same status as its own faults: only the text tells them apart.
+			return PreparedStream{}, fmt.Errorf("%w: %s", ErrStreamReleaseFailed, streamErrorMessage(payload))
+		}
 		return PreparedStream{}, APIError{StatusCode: response.StatusCode, Message: streamErrorMessage(payload)}
 	}
 	var result struct {
@@ -146,6 +213,9 @@ func (client *StreamClient) Prepare(ctx context.Context, request StreamRequest) 
 	}
 	if err := json.Unmarshal(payload, &result); err != nil {
 		return PreparedStream{}, ErrStreamResponse
+	}
+	if len(result.Streams) == 0 {
+		return PreparedStream{}, NoStreamsError{QueueItemID: result.QueueItemID}
 	}
 	selected, err := selectMainStream(result.Streams)
 	if err != nil {
@@ -294,8 +364,12 @@ func streamPath(raw string) (string, bool) {
 }
 
 func deadRelease(detail string) bool {
+	return containsAny(detail, deadReleaseMarkers) && !containsAny(detail, outageMarkers)
+}
+
+func containsAny(detail string, markers []string) bool {
 	detail = strings.ToLower(detail)
-	for _, marker := range deadReleaseMarkers {
+	for _, marker := range markers {
 		if strings.Contains(detail, marker) {
 			return true
 		}

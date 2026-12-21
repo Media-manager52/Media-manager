@@ -35,7 +35,9 @@ func (a *addon) premeasureOneMainUntil(ctx context.Context, film premeasureFilm,
 	}
 	defer u.measures.finish(t)
 
-	if !force {
+	if force {
+		u.clearNightFailures(t)
+	} else {
 		if earlier, ok := u.premeasureShortcut(film, time.Now()); ok {
 			return earlier
 		}
@@ -90,6 +92,10 @@ func (a *addon) premeasureOneMainUntil(ctx context.Context, film premeasureFilm,
 				result.Reason = "Klargøringen af topkandidaterne fejlede"
 			} else {
 				result.Reason = "Ingen egnet Usenet-udgivelse fundet"
+				if skipped := len(u.nightSkips(t)); skipped > 0 {
+					// A new upload may work tomorrow: do not rest the title a week.
+					result.Limited, result.Reason = true, nightSkippedReason(skipped)
+				}
 			}
 			return result
 		}
@@ -119,15 +125,20 @@ func (a *addon) premeasureOneMainUntil(ctx context.Context, film premeasureFilm,
 		settleGrab(meter)
 		if prepErr != nil {
 			attempt.Result = attemptFailedPrefix + prepErr.Error()
+			u.noteNightError(t, info, attempt.Result, prepErr)
 			result.Attempts = append(result.Attempts, attempt)
 			continue
 		}
 		u.waitOnMount(ctx, raw)
 		if !u.validPrepared(raw) {
 			attempt.Result = attemptNotReady
+			if ctx.Err() == nil {
+				u.noteNightOutcome(t, info, attempt.Result)
+			}
 			result.Attempts = append(result.Attempts, attempt)
 			continue
 		}
+		u.clearNightFailure(t, info.healthKey)
 		attempt.Result = "Klargjort"
 		result.Attempts = append(result.Attempts, attempt)
 		result.Outcome = premeasureCovered

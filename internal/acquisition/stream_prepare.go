@@ -63,6 +63,12 @@ var (
 	ErrStreamReleaseDead = altmount.ErrStreamArticlesMissing
 	// ErrStreamAmbiguous means AltMount found zero or several videos.
 	ErrStreamAmbiguous = altmount.ErrStreamAmbiguous
+	// ErrStreamReleaseFailed means AltMount tried this release and failed. It
+	// is about the release, not an outage.
+	ErrStreamReleaseFailed = altmount.ErrStreamReleaseFailed
+	// ErrStreamEpisodeMissing means the release plays but does not hold the
+	// requested episode, so nothing is wrong with its other episodes.
+	ErrStreamEpisodeMissing = errors.New("the release does not hold the requested episode")
 )
 
 // PreparedStream is the prepared file: its path on the read-only AltMount
@@ -115,7 +121,11 @@ func (p *StreamPreparer) Prepare(ctx context.Context, token string) (PreparedStr
 }
 
 func (p *StreamPreparer) prepare(ctx context.Context, token string) (PreparedStream, error) {
-	client, err := p.client(ctx)
+	integration, config, err := p.altMount(ctx)
+	var client *altmount.StreamClient
+	if err == nil {
+		client, err = p.streamClient(ctx, integration, config)
+	}
 	if err != nil {
 		if errors.Is(err, ErrStreamPreparationUnavailable) {
 			return PreparedStream{}, err
@@ -149,11 +159,15 @@ func (p *StreamPreparer) prepare(ctx context.Context, token string) (PreparedStr
 	if err != nil && isTransientAltMountPrepareError(err) {
 		return PreparedStream{}, fmt.Errorf("%w: %w", ErrStreamServiceUnavailable, err)
 	}
+	var none altmount.NoStreamsError
+	if errors.As(err, &none) {
+		return PreparedStream{}, p.explainNoStreams(ctx, integration, config, none, in.Episode > 0)
+	}
 	return prepared, err
 }
 
 func isTransientAltMountPrepareError(err error) bool {
-	if errors.Is(err, ErrStreamReleaseDead) || errors.Is(err, ErrStreamAmbiguous) || errors.Is(err, altmount.ErrStreamResponse) || errors.Is(err, context.DeadlineExceeded) {
+	if errors.Is(err, ErrStreamReleaseDead) || errors.Is(err, ErrStreamReleaseFailed) || errors.Is(err, ErrStreamAmbiguous) || errors.Is(err, altmount.ErrStreamResponse) || errors.Is(err, context.DeadlineExceeded) {
 		return false
 	}
 	var timeout net.Error
@@ -183,12 +197,13 @@ func (p *StreamPreparer) timeout() time.Duration {
 	return 100 * time.Second
 }
 
-// client reads the enabled (preferably default) AltMount download client on
+// altMount reads the enabled (preferably default) AltMount download client on
 // every call, so a settings change applies without a restart.
-func (p *StreamPreparer) client(ctx context.Context) (*altmount.StreamClient, error) {
+func (p *StreamPreparer) altMount(ctx context.Context) (postgres.Integration, altMountConfig, error) {
+	var config altMountConfig
 	integrations, err := p.Browse.Search.Store.ListIntegrations(ctx)
 	if err != nil {
-		return nil, err
+		return postgres.Integration{}, config, err
 	}
 	var chosen *postgres.Integration
 	for index, integration := range integrations {
@@ -200,18 +215,27 @@ func (p *StreamPreparer) client(ctx context.Context) (*altmount.StreamClient, er
 		}
 	}
 	if chosen == nil {
-		return nil, ErrStreamPreparationUnavailable
+		return postgres.Integration{}, config, ErrStreamPreparationUnavailable
 	}
-	var config altMountConfig
-	if err := json.Unmarshal(chosen.Config, &config); err != nil {
+	return *chosen, config, json.Unmarshal(chosen.Config, &config)
+}
+
+func (p *StreamPreparer) client(ctx context.Context) (*altmount.StreamClient, error) {
+	integration, config, err := p.altMount(ctx)
+	if err != nil {
 		return nil, err
 	}
+	return p.streamClient(ctx, integration, config)
+}
+
+func (p *StreamPreparer) streamClient(ctx context.Context, integration postgres.Integration, config altMountConfig) (*altmount.StreamClient, error) {
 	key := p.APIKey
 	if key == "" {
 		if !p.BundledKey || !config.Bundled {
 			return nil, ErrStreamPreparationUnavailable
 		}
-		if key, err = p.bundledKey(ctx, config, chosen.SecretRef); err != nil {
+		var err error
+		if key, err = p.bundledKey(ctx, config, integration.SecretRef); err != nil {
 			return nil, err
 		}
 	}

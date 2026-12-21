@@ -103,6 +103,7 @@ func (u *usenetService) persistReadyChoiceWithFallback(id, raw string, t target,
 		if old != nil {
 			// Keep the one-shot fallback reservation when a prepared/ready record
 			// replaces the failed primary record.
+			p.Own = old.Own && old.URL == prepared
 			p.FallbackAttempt = old.FallbackAttempt
 			p.FallbackConsumed = old.FallbackConsumed
 			p.FallbackUnconfirmed = old.FallbackUnconfirmed

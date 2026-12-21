@@ -81,6 +81,7 @@ type premeasureStore struct {
 	version   uint64
 	films     map[string]premeasuredFilm
 	checked   map[string]premeasureCheck
+	failures  map[string]nightFailure
 	measure   *premeasureMeasureSet
 	firstSeen map[string]bool
 	writeMu   sync.Mutex
@@ -129,7 +130,12 @@ func (u *usenetService) loadPremeasured() {
 			measure = nil
 		}
 	}
+	failures := u.loadNightFailures()
 	u.premeasured.mu.Lock()
+	for key, failure := range u.premeasured.failures {
+		failures[key] = failure
+	}
+	u.premeasured.failures = failures
 	for imdb, film := range u.premeasured.films {
 		films[imdb] = film
 	}

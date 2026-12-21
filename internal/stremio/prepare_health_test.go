@@ -17,16 +17,19 @@ func TestPrepareHealthAcrossRestart(t *testing.T) {
 		status            int
 		code              string
 		blocked, fallback bool
+		nights            int // before the night job skips it
 	}{
-		{422, "streaming_release_dead", true, true},
-		{502, "streaming_release_ambiguous", true, false},
-		{502, "streaming_preparation_failed", false, false},
-		{503, "streaming_preparation_unavailable", false, false},
-		{503, "streaming_retrieval_unavailable", true, true},
-		{504, "streaming_preparation_timeout", false, false},
-		{429, "rate_limited", false, false},
-		{500, "internal_error", false, false},
-		{410, "streaming_choice_expired", false, false},
+		{422, "streaming_release_dead", true, true, nightsForFinal},
+		{502, "streaming_release_ambiguous", true, false, nightsForFailed},
+		{502, "streaming_preparation_failed", false, false, nightsForFailed},
+		{502, "streaming_release_failed", true, true, nightsForFailed},
+		{502, "streaming_episode_missing", false, true, nightsForFinal},
+		{503, "streaming_preparation_unavailable", false, false, 0},
+		{503, "streaming_retrieval_unavailable", true, true, nightsForUncertain},
+		{504, "streaming_preparation_timeout", false, false, 0},
+		{429, "rate_limited", false, false, 0},
+		{500, "internal_error", false, false, 0},
+		{410, "streaming_choice_expired", false, false, 0},
 	} {
 		t.Run(tc.code, func(t *testing.T) {
 			var calls atomic.Int32
@@ -44,6 +47,9 @@ func TestPrepareHealthAcrossRestart(t *testing.T) {
 				_, err := u.prepare(t.Context(), choiceID)
 				if err == nil || safePreparationFailure(err) != tc.fallback || u.isBlocked(info.healthKey) != tc.blocked || blockablePrepareError(err) != tc.blocked {
 					t.Fatalf("pass %d: error=%v fallback=%v blocked=%v blockable=%v", pass, err, safePreparationFailure(err), u.isBlocked(info.healthKey), blockablePrepareError(err))
+				}
+				if got := nightsBeforeSkip(err); got != tc.nights {
+					t.Fatalf("pass %d: %d nights, want %d", pass, got, tc.nights)
 				}
 			}
 			if calls.Load() != 1 {
