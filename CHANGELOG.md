@@ -4,6 +4,17 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+## [0.1.0-beta.92] - 2026-12-21
+
+Beta.92 is a hardening release fixing stream-selection, kids pre-measuring and Silo API v2 reliability and boundary bugs with no new features. See the [release record](docs/releases/v0.1.0-beta.92.md) for verification details and rollback guidance.
+
+**Upgrade:** this release keeps the database schema at 91. Take a verified backup before upgrading.
+
+### Fixed
+
+- **Stream selection, failure hiding and kids pre-measuring:** Transient AltMount 5xx, auth, rate-limit and transport failures as well as unexpected HTTP/proxy responses now return `503 streaming_preparation_unavailable` and no longer count toward the 7-day automatic release blacklist; dead releases (422) are no longer double-recorded as blocked; in-memory failure counters prune expired entries with a hard cap; live viewers coalesced onto a background reserve deferral (`ErrBackgroundDeferred`) retry on their own instead of receiving 503; kids pre-measuring stops immediately on unreadable releases instead of waiting 100 seconds, paces measurement polling through `runPacedPremeasureSearch`, short-circuits exhausted explore budgets before Playback Shield, propagates the run deadline `until` into Playback Shield waits, retains known budgets across transient budget errors, refunds explore quota on aborted attempts and writes `night-budget.json` atomically with `fsync` and corrupt-file quarantine; kids learning ignores unknown adult titles for explore and untagged plain-audio rates, and inherited season-pack languages never clear `Unreadable`.
+- **Silo API v2:** Fails closed (`nil`) when a kids/teen viewer has no kids profile configured; enforces `noTeen` (`Børn`) and adult-title boundaries across home sections, catalog browsing, search, item details, versions, seasons, episodes, watch screens, favorites/watchlist/progress and playback; routes `GET /api/v2/stream/{id}` through `playbackTracker` (concurrent stream limits, guest passes, owner termination, Playback Shield and live playback); revokes tokens and clears sessions on `POST /api/v2/auth/logout`; sends CORS and `Referrer-Policy` headers on regular responses; prevents `s.state.mu` deadlock on null progress entries and stops caching failed/canceled `ffprobe` runs; bounds `s.files`, `s.sessions` (evicting by `LastActive`) and `silo-state.json` maps with atomic `fsync` writes; fixes per-episode library progress keys (`episode:<imdb>:<S>:<E>`), AltMount mount visibility waits before probing and streaming, TMDB library lookup and fallback, season-pack `rememberPack`/`recordPlayback`, explicit `start_position: 0`, empty-body `DELETE /api/v2/playback/{id}`, omitted `season_number`, and past-end catalog cursors.
+
 ## [0.1.0-beta.91] - 2026-12-21
 
 Beta.91 removes Media Manager's own Continue Watching row from the Stremio/Nuvio addon manifest and Silo home screen so players do not show duplicate rows. See the [release record](docs/releases/v0.1.0-beta.91.md) for verification details and rollback guidance.
@@ -1379,6 +1390,7 @@ The first public beta: `main` at `0041902`, database schema 51. Everything Media
 - A subtitle-failed season output remained unpublished, undeleted, and visible for owner review as required.
 - The supported Docker stack, schema 30, production UI build, Go race suite, browser suite, and GitLab pipeline have passing evidence.
 
+[0.1.0-beta.92]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.92
 [0.1.0-beta.91]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.91
 [0.1.0-beta.90]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.90
 [0.1.0-beta.89]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.89
