@@ -244,6 +244,15 @@ func SearchQueryTitle(title string) string {
 	return strings.Join(strings.Fields(titleSeparator.ReplaceAllString(folded, " ")), " ")
 }
 
+// FoldedSearchQueryTitle renders a title as indexer query text with single-
+// letter folding (ø -> o, å -> a, ä -> a, ö -> o, ü -> u) instead of digraphs,
+// matching uploads such as "Sondergaard" or "Hjorring" that fold letters to
+// one ASCII character.
+func FoldedSearchQueryTitle(title string) string {
+	folded := titleFolds.Replace(titleApostrophes.Replace(title))
+	return strings.Join(strings.Fields(titleSeparator.ReplaceAllString(folded, " ")), " ")
+}
+
 func TitleContainsYear(releaseTitle string, year uint16) bool {
 	if year == 0 {
 		return false

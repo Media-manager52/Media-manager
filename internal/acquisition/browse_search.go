@@ -2,6 +2,7 @@ package acquisition
 
 import (
 	"context"
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -29,7 +30,16 @@ func (s *BrowseService) browseNewznab(ctx context.Context, client *newznab.Clien
 		return s.searchSportsEpisode(ctx, client, sportsTitle(media, in), dates[0])
 	}
 	if in.Kind != catalog.KindSeries || in.Season < 1 {
-		return s.searchNewznab(ctx, client, i, c, search)
+		observations, err := s.searchNewznab(ctx, client, i, c, search)
+		if err != nil || in.Kind != catalog.KindMovie || hasMatchingMovieBrowse(observations, media, in) {
+			return observations, err
+		}
+		if folded, ok := foldedMovieSearchRequest(search, c); ok {
+			if extra, extraErr := client.BrowseSearch(ctx, folded); extraErr == nil {
+				observations = append(observations, extra...)
+			}
+		}
+		return observations, nil
 	}
 	key := i.ID.String() + "|" + in.identityKey() + "|" + strconv.Itoa(int(in.Season))
 	now := time.Now()
@@ -81,6 +91,51 @@ func (s *BrowseService) searchNewznab(ctx context.Context, client *newznab.Clien
 		request.Limit = defaultSearchPageLimit
 	}
 	return client.BrowseSearch(ctx, request)
+}
+
+func hasMatchingMovieBrowse(observations []releases.Observation, media catalog.MediaItem, in BrowseInput) bool {
+	now := time.Now().UTC()
+	for _, o := range observations {
+		if releases.FullDiscRelease(o.Title) {
+			continue
+		}
+		if browseMatches(releases.InferTitleFacts(o, now), media, in) {
+			return true
+		}
+	}
+	return false
+}
+
+// foldedMovieSearchRequest returns a second movie browse request using
+// single-letter Nordic/diacritic folding ("Sondergaard" vs "Soendergaard")
+// when the query differs and the indexer dialect actually sends a q param.
+func foldedMovieSearchRequest(search postgres.SearchContext, c indexerConfig) (newznab.SearchRequest, bool) {
+	folded, ok := foldedSearchTitle(search)
+	if !ok {
+		return newznab.SearchRequest{}, false
+	}
+	request := buildRequest(search, c)
+	request.Extended = true
+	if request.Limit > defaultSearchPageLimit {
+		request.Limit = defaultSearchPageLimit
+	}
+	query := folded
+	if request.Mode == "search" && search.Media.Year != nil {
+		query = fmt.Sprintf("%s %d", folded, *search.Media.Year)
+	}
+	params := append([]newznab.Param(nil), request.Params...)
+	replaced := false
+	for idx := range params {
+		if params[idx].Name == "q" && params[idx].Value != query {
+			params[idx].Value = query
+			replaced = true
+		}
+	}
+	if !replaced {
+		return newznab.SearchRequest{}, false
+	}
+	request.Params = params
+	return request, true
 }
 
 func (s *BrowseService) client(i postgres.Integration, c indexerConfig) (*newznab.Client, error) {

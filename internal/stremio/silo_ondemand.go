@@ -240,7 +240,7 @@ func (s *siloServer) siloSearchCards(ctx context.Context, a *addon, v Viewer, qu
 				if item.Type != "" && mediaType != "" && item.Type != mediaType {
 					continue
 				}
-				if !strings.Contains(strings.ToLower(item.Name), needle) {
+				if !snapshotMatchesSearch(item, needle) {
 					continue
 				}
 				key := item.Type + ":" + item.ID
