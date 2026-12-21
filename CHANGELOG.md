@@ -4,6 +4,12 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+## [0.1.0-beta.94] - 2026-12-21
+
+Beta.94 fixes how releases AltMount cannot open are handled, stops the night job from repeating the same failing uploads, prepares the right episode after a season finale and lets collection tiles be redrawn again. See the [release record](docs/releases/v0.1.0-beta.94.md) for verification details and rollback guidance.
+
+**Upgrade:** this release keeps the database schema at 91. Take a verified backup before upgrading.
+
 ### Fixed
 
 - **Releases AltMount cannot open are treated as such again.** AltMount answers HTTP 500 both for its own faults and for a release it could not process. Since beta.92 every such answer counted as "temporarily unavailable", so a broken release stayed in the list and the viewer got no automatic replacement. Media Manager now reads AltMount's reason: proven dead releases are hidden for a week, other release failures (`streaming_release_failed`) are hidden for two hours, counted, and replaced once automatically, and outages still blame no release.
@@ -1412,6 +1418,7 @@ The first public beta: `main` at `0041902`, database schema 51. Everything Media
 - A subtitle-failed season output remained unpublished, undeleted, and visible for owner review as required.
 - The supported Docker stack, schema 30, production UI build, Go race suite, browser suite, and GitLab pipeline have passing evidence.
 
+[0.1.0-beta.94]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.94
 [0.1.0-beta.93]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.93
 [0.1.0-beta.92]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.92
 [0.1.0-beta.91]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.91
