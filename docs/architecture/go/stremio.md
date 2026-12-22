@@ -275,6 +275,7 @@ Relevante områdetest omfatter `scripts/dev/check-area.sh stremio`.
 | [art_test.go](../../../internal/stremio/art_test.go) | Test · Indlæser og anvender billedmanifest | `TestCollectionArtReplacesTileAndAddsLogo` |
 | [assets_test.go](../../../internal/stremio/assets_test.go) | Test · Serverer logoer og mærker | `TestAssetsArePublicAndBadgeImagesExist` |
 | [benchmarks_test.go](../../../internal/stremio/benchmarks_test.go) | Test af ydelse ved typiske kald | `BenchmarkSnapshotCatalogPage` |
+| [born_after_unge_test.go](../../../internal/stremio/born_after_unge_test.go) | Test · Intet for unge er tilbage efter et skift til Børn | `TestMovedFromUngeToBornNothingOfUngeIsLeft` |
 | [boxing_test.go](../../../internal/stremio/boxing_test.go) | Test · Beskriver boksekampe og kampdage | `TestBoxingRowMetaAndStreamSearch` |
 | [cards_test.go](../../../internal/stremio/cards_test.go) | Test · Sammensætter titelkort til visning | `TestRecommendedPrefersDanishOverHigherResolution` |
 | [catalog_deadline_test.go](../../../internal/stremio/catalog_deadline_test.go) | Test af svartidsfrist for katalog | `TestCatalogRowTimesOutWithoutBlocking` |
@@ -318,6 +319,7 @@ Relevante områdetest omfatter `scripts/dev/check-area.sh stremio`.
 | [pack_preview_test.go](../../../internal/stremio/pack_preview_test.go) | Test af forhåndsvisning af pakker | `TestPackPreviewDuringSearch` |
 | [pack_tracks_test.go](../../../internal/stremio/pack_tracks_test.go) | Test · Håndterer spor i udgivelsespakker | `TestPackLanguagesStayWithMeasuredEpisode` |
 | [persist_queue_test.go](../../../internal/stremio/persist_queue_test.go) | Test · Sætter skrivninger i kø til varig lagring | `TestPersistenceRetriesInMutationOrder` |
+| [personal_address_test.go](../../../internal/stremio/personal_address_test.go) | Test · En personlig adresse giver aldrig den fælles | `TestPersonalAddressNeverTurnsIntoTheSharedOne` |
 | [playback_admission_test.go](../../../internal/stremio/playback_admission_test.go) | Test af adgang til afspilning | `TestConcurrentPlaybackAdmission` |
 | [playback_backend_test.go](../../../internal/stremio/playback_backend_test.go) | Test · Definerer lagring af afspilningsdata | `TestPlaybackTrackerBackendImportsLegacyAndPersistsAsync` |
 | [playback_disconnect_test.go](../../../internal/stremio/playback_disconnect_test.go) | Test · Fjerner en stoppet afspiller fra livevisningen | `TestStoppedPlayerLeavesTheLiveView` |
