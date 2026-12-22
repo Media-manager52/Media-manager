@@ -106,6 +106,20 @@ func mergeSameFiles(entries []streamEntry) []streamEntry {
 // range (Show.Complete.Series).
 var wholeSeriesTag = regexp.MustCompile(`(?i)(?:^|[.\s_-])complete[.\s_-]+series(?:[.\s_-]|$)`)
 
+// seasonListTag is several seasons in other words than S01-S05: Season.1-5,
+// Seasons.1.to.5, S01.to.S05 or S01.S02.S03.
+var seasonListTag = regexp.MustCompile(`(?i)(?:^|[.\s_-])(?:` +
+	`seasons?[.\s_-]*[0-9]{1,2}(?:-|[.\s_]*(?:&|\+|,|to[.\s_]|and[.\s_]|-[.\s_]*season)[.\s_-]*(?:season[.\s_-]*)?)[0-9]{1,2}|` +
+	`seasons[.\s_-]*[0-9]{1,2}[.\s_]*-[.\s_]*[0-9]{1,2}|` +
+	`S[0-9]{1,2}(?:[.\s_&+,-]+(?:(?:to|and)[.\s_]+)?S[0-9]{1,2})+)(?:[.\s_-]|$)`)
+
+// coversSeveralSeasons recognises a whole-series pack: one with a season range
+// or list, or "Complete Series" without a single season in the name.
+func coversSeveralSeasons(title string) bool {
+	return multiSeasonTag.MatchString(title) || seasonListTag.MatchString(title) ||
+		wholeSeriesTag.MatchString(title) && !seasonPackTag.MatchString(title) && !namedSeasonTag.MatchString(title)
+}
+
 // preferredPack is a season pack of at least 720p that every TV shows right.
 // One grab covers the whole season and every next episode is then already
 // prepared, so it comes before single episodes of the same Danish evidence.
@@ -114,7 +128,7 @@ var wholeSeriesTag = regexp.MustCompile(`(?i)(?:^|[.\s_-])complete[.\s_-]+series
 func preferredPack(e streamEntry) bool {
 	r := e.release
 	scoped := r.value("release_scope") == "season_pack"
-	if e.completeSeries || multiSeasonTag.MatchString(r.Title) || wholeSeriesTag.MatchString(r.Title) ||
+	if e.completeSeries || coversSeveralSeasons(r.Title) ||
 		episodeRangeTag.MatchString(r.Title) || needsDolbyVision(r) {
 		return false
 	}

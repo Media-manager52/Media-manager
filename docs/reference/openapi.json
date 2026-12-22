@@ -4327,6 +4327,9 @@
           "mdblist": {
             "type": "boolean"
           },
+          "missing_tmdb": {
+            "type": "boolean"
+          },
           "next_night": {
             "format": "date-time",
             "type": "string"
@@ -14112,6 +14115,65 @@
         "x-mm-auth": "owner",
         "x-mm-effect": "write"
       },
+      "get": {
+        "description": "404 not_found when the tile has no own picture of that kind.\n\nNo state change and no provider contact. Always safe.",
+        "operationId": "getTileArt",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "profile",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tile",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "2XX": {
+            "content": {
+              "image/*": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Success. 202 means the work was queued; 204 means an idempotent no-op."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Error with a stable code."
+          }
+        },
+        "summary": "The owner's own picture for a Nuvio tile: kind cover (JPEG) or logo (PNG)",
+        "tags": [
+          "system"
+        ],
+        "x-mm-auth": "owner",
+        "x-mm-effect": "read"
+      },
       "put": {
         "description": "400 invalid_picture when the file is not that kind of image or too small or large. Nuvio fetches the new picture within a day.\n\nChanges Media Manager state or queues local work. Audited.",
         "operationId": "putTileArt",
@@ -14832,7 +14894,7 @@
     },
     "/api/v1/system/streaming/premeasure/tonight": {
       "post": {
-        "description": "Queues only the episodes airing today in Europe/Copenhagen for series on the family's watchlist profiles, reusing the nightly premeasure path with its search pacing, indexer reserve and remaining explore budget. Returns queued with the title count, already_ready when nothing needs work, or waiting_for_shield without starting work while the Playback Shield is active. A second trigger within a minute returns rate_limited without queuing duplicate work. 409 premeasure_busy while a nightly run or another premeasure holds the gate.\n\nSends or queues requests to indexers, Seerr, Plex or metadata services; can spend provider budget.",
+        "description": "Queues only the episodes airing today in Europe/Copenhagen for series on the family's watchlist profiles, reusing the nightly premeasure path with its search pacing, indexer reserve and remaining explore budget. Returns queued with the title count, already_ready when nothing needs work, nothing_tonight when none of those series airs today, or waiting_for_shield without starting work while the Playback Shield is active. A second trigger within a minute returns rate_limited without queuing duplicate work. 409 premeasure_busy while a nightly run or another premeasure holds the gate.\n\nSends or queues requests to indexers, Seerr, Plex or metadata services; can spend provider budget.",
         "operationId": "premeasureTonight",
         "responses": {
           "2XX": {

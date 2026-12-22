@@ -76,7 +76,7 @@ func (store *Store) PlanMediaRecycle(ctx context.Context, mediaID uuid.UUID, now
 		return nil, err
 	}
 	if adoptedProtected {
-		return nil, errors.New("adopted real files and their recycle retention must be resolved before deleting the media item")
+		return nil, refuse("media_has_own_files", "adopted real files and their recycle retention must be resolved before deleting the media item", "Files a better release has replaced can be purged in the recycle bin 30 days later; a current adopted file is never deleted.")
 	}
 	// A verified version is a link already in the library whose Plex
 	// confirmation never finished (for example a timed-out confirmation the

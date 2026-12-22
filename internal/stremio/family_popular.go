@@ -85,6 +85,10 @@ func (a *addon) playbackFamilyRanked() []familyPopularTitle {
 		if !imdbIDPattern.MatchString(session.IMDb) {
 			continue
 		}
+		// Watched before the title left the children's catalogs.
+		if !a.kidsAllowed(target{Kind: session.Kind, IMDb: session.IMDb}) {
+			continue
+		}
 		at := playbackSessionTime(session)
 		if at.IsZero() || at.Before(cutoff) {
 			continue

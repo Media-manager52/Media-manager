@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"time"
 )
 
 // Collection art: designed tile images and title logos for the Nuvio
@@ -62,9 +63,15 @@ func (a *addon) applyArtWithManifest(collections []nuvioCollection, manifest map
 	}
 }
 
-func (a *addon) artExists(name string) bool {
+func (a *addon) artExists(name string) bool { return !a.artTime(name).IsZero() }
+
+// artTime is when the picture was saved; zero when there is none.
+func (a *addon) artTime(name string) time.Time {
 	info, err := os.Stat(filepath.Join(a.artDir(), name))
-	return err == nil && info.Mode().IsRegular()
+	if err != nil || !info.Mode().IsRegular() {
+		return time.Time{}
+	}
+	return info.ModTime()
 }
 
 func (a *addon) artFile(w http.ResponseWriter, r *http.Request) {

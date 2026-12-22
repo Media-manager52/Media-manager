@@ -73,6 +73,9 @@ func (store *Store) CreateIntegration(ctx context.Context, integration Integrati
 	if ServerOnlySecretReference(integration.SecretRef) {
 		return Integration{}, errors.New(serverOnlySecretMessage)
 	}
+	if err := checkServiceURL(integration.Kind, configObject); err != nil {
+		return Integration{}, err
+	}
 	var newznabURL string
 	if integration.Kind == "newznab" {
 		canonical, endpoint, err := canonicalNewznabConfig(integration.Config, false)

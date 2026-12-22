@@ -69,8 +69,8 @@ func (u *usenetService) noteNightFailure(t target, info choiceInfo, reason strin
 	key := nightFailureKey(t, info.healthKey)
 	u.premeasured.mu.Lock()
 	entry := u.premeasured.failures[key]
-	if !entry.Until.IsZero() && !now.Before(entry.Until) {
-		// Its week is over: it starts again.
+	if !entry.Until.IsZero() && !now.Before(entry.Until) || now.Sub(entry.At) > nightFailureForget {
+		// Its week is over, or it is long forgotten: it starts again.
 		entry = nightFailure{}
 	}
 	if entry.Day != day {

@@ -16,7 +16,9 @@ export function SetupPage() {
   const required = steps.filter((step) => !step.optional)
   const done = required.filter((step) => step.done).length
   const stepDone = (id: string) => query.data?.steps.some((step) => step.id === id && step.done) ?? false
-  const librariesMissing = query.data ? ["movie_root", "series_root", "movie_profile", "series_profile"].some((id) => !stepDone(id)) : false
+  const librariesMissing = steps.some((step) => step.id === "libraries" && !step.done)
+  // Without the Plex library module the guide has no Plex steps.
+  const plex = !query.data || steps.some((step) => step.id === "plex")
   // Once shown, the card stays until the page is left, so its result is
   // still visible after it has made the steps green.
   const [showRecommended, setShowRecommended] = useState(false)
@@ -49,7 +51,7 @@ export function SetupPage() {
   }, [untested, checks])
   return (
     <>
-      <PageHeader title="Kom i gang" description="Grønt viser gemt opsætning. Tryk Test forbindelser for at se, om de svarer lige nu, og kontrollér en første titel i Plex for at afprøve hele forløbet." />
+      <PageHeader title="Kom i gang" description={`Grønt viser gemt opsætning. Tryk Test forbindelser for at se, om de svarer lige nu, og ${plex ? "kontrollér en første titel i Plex" : "afspil en film i Nuvio eller Stremio"} for at afprøve hele forløbet.`} />
       {query.error ? <ErrorBox error={query.error} retry={() => query.refetch()} /> : null}
       {query.isPending ? <Card><ListSkeleton rows={7} /></Card> : null}
       {query.data && showRecommended ? <RecommendedSetupCard ready={stepDone("plex") && stepDone("altmount")} /> : null}
@@ -60,7 +62,7 @@ export function SetupPage() {
             description={query.data.complete ? "Gemte forbindelser er ikke en bekræftelse af, at de virker. Test dem her. Valgfrie trin kan sættes op, når du vil." : "Tag trinnene i rækkefølge; hvert trin linker til siden, hvor det sættes op."}
             action={checkTargets.length > 0 ? <Button busy={checks.isPending} onClick={() => checks.mutate()}>Test forbindelser</Button> : undefined}
           />
-          <div className="px-5 pb-2"><Progress value={done} max={Math.max(required.length, 1)} tone={query.data.complete ? "good" : "info"} label="Trin sat op" /></div>
+          <div className="px-5 pb-2 pt-3"><Progress value={done} max={Math.max(required.length, 1)} tone={query.data.complete ? "good" : "info"} label="Trin sat op" /></div>
           <ol className="divide-y divide-line">
             {steps.map((step) => {
               const text = setupStepText[step.id]

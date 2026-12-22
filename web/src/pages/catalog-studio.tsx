@@ -9,9 +9,10 @@ import {
 } from "@/api/client"
 import { useToast } from "@/components/toast"
 import { Badge, Button, Card, CardHeader, cx, Dialog, ErrorBox, ListSkeleton, PageHeader, Segmented } from "@/components/ui"
-import { formatDateTime, formatRelative } from "@/format"
+import { formatDateTime, formatRelative, pluralize } from "@/format"
 import { catalogLintRowLabel, catalogLintSummary, catalogLintWarningText, catalogMoveLabel, catalogMoveStatus, errorMessage } from "@/i18n"
 import { initialReorderState, moveRow, reorderReducer } from "@/lib/catalog-reorder"
+import { useKidsProfile } from "@/lib/kids-profile"
 
 function LintBox({ lint }: { lint: CatalogLintReport }) {
   if (lint.errors.length === 0 && lint.warnings.length === 0) {
@@ -39,7 +40,7 @@ function LintBox({ lint }: { lint: CatalogLintReport }) {
               )
             })}
           </ul>
-          <p className="text-xs text-text-3">Advarsler stopper ikke, når du gemmer. Tjekket ud fra katalogen fra seneste bygning.</p>
+          <p className="text-xs text-text-3">Advarsler forhindrer dig ikke i at gemme. Tjekket bruger kataloget fra den seneste bygning.</p>
         </div>
       ) : null}
     </div>
@@ -186,7 +187,7 @@ function Editor({ profile, initial, followsBuiltin, running, versions, lint, set
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4 sm:px-6">
                 <div className="min-w-0">
                   <h2 className="text-base font-semibold tracking-tight">{library.name}</h2>
-                  <p className="mt-0.5 text-xs text-text-3">{library.type === "movie" ? "Film" : "Serier"}{library.teen ? " · Unge-sektion" : ""} · {library.rows.length} rækker</p>
+                  <p className="mt-0.5 text-xs text-text-3">{library.type === "movie" ? "Film" : "Serier"}{library.teen ? " · Unge-sektion" : ""} · {pluralize(library.rows.length, "række", "rækker")}</p>
                 </div>
                 <div className="flex gap-1">
                   <button type="button" className={iconButton} aria-label={`Flyt ${library.name} op`} disabled={locked || libraryIndex === 0} onClick={() => moveLibrary(libraryIndex, libraryIndex - 1)}><ArrowUp className="size-4" /></button>
@@ -296,18 +297,26 @@ function Editor({ profile, initial, followsBuiltin, running, versions, lint, set
 }
 
 export function CatalogStudioPage() {
-  const [profile, setProfile] = useState("main")
+  const [choice, setChoice] = useState("main")
+  const kids = useKidsProfile()
+  const profile = kids ? choice : "main"
   // Keep the lint result on the page, not inside Editor: a successful save
   // refreshes the settings query and remounts Editor, and the owner must
   // still see the warnings from the automatic check before the save.
   const [lint, setLint] = useState<CatalogLintReport | null>(null)
-  const studio = useQuery({ queryKey: ["catalog-studio", profile], queryFn: ({ signal }) => loadCatalogStudio(profile, signal) })
+  // A new answer starts the editor over and throws away unsaved changes. So only
+  // a save or a restore may fetch again: not coming back to the tab, and not
+  // showing an old answer while a new one is on its way (gcTime).
+  const studio = useQuery({ queryKey: ["catalog-studio", profile], queryFn: ({ signal }) => loadCatalogStudio(profile, signal), refetchOnWindowFocus: false, refetchOnReconnect: false, gcTime: 0 })
   const catalogs = useQuery({
     queryKey: ["catalogs"],
     queryFn: ({ signal }) => loadCatalogs(signal),
     refetchInterval: (query) => (query.state.data?.some((item) => item.running) ? 5000 : 30000),
   })
-  const running = studio.data?.running === true || catalogs.data?.some((item) => item.profile === profile && item.running) === true
+  // The settings are only read again after a save, so the list, which is, says
+  // when the build is done.
+  const listed = catalogs.dataUpdatedAt > studio.dataUpdatedAt ? catalogs.data?.find((item) => item.profile === profile) : undefined
+  const running = (listed ?? studio.data)?.running === true
   return (
     <div className="space-y-6">
       <PageHeader
@@ -315,7 +324,7 @@ export function CatalogStudioPage() {
         description="Ret rækkerne i Nuvio og Stremio: rækkefølge, navne, hvad der vises, og hvad der er på forsiden."
         actions={<Link to="/kataloger" className="inline-flex min-h-10 items-center text-sm font-medium text-accent-strong hover:underline">Tilbage til Kataloger</Link>}
       />
-      <Segmented label="Profil" value={profile} onChange={(value) => { setProfile(value); setLint(null) }} options={[{ value: "main", label: "Voksen" }, { value: "kids", label: "Børn og Unge" }]} />
+      {kids ? <Segmented label="Profil" value={profile} onChange={(value) => { setChoice(value); setLint(null) }} options={[{ value: "main", label: "Voksen" }, { value: "kids", label: "Børn og Unge" }]} /> : null}
       {studio.error ? <ErrorBox error={studio.error} retry={() => studio.refetch()} /> : null}
       {studio.isPending ? <Card><ListSkeleton rows={6} /></Card> : null}
       {studio.data ? <Editor key={`${profile}-${studio.dataUpdatedAt}`} profile={profile} initial={studio.data.config} followsBuiltin={studio.data.follows_builtin} running={running} versions={studio.data.versions} lint={lint} setLint={setLint} /> : null}

@@ -3,7 +3,7 @@ import { CalendarDays } from "lucide-react"
 import { useState } from "react"
 import { Link } from "react-router"
 
-import { loadCalendar, premeasureTonight, type APICalendarEntry } from "@/api/client"
+import { loadCalendar, loadStremioAddon, premeasureTonight, type APICalendarEntry } from "@/api/client"
 import { CardGridSkeleton } from "@/components/media-card"
 import { sizedArtwork } from "@/components/poster"
 import { Badge, Button, Card, Dot, Empty, ErrorBox, PageHeader, SearchField, Segmented } from "@/components/ui"
@@ -31,7 +31,10 @@ export function CalendarPage() {
   const query = useQuery({ queryKey: ["calendar"], queryFn: ({ signal }) => loadCalendar(signal) })
   const [view, setView] = useState<CalendarView>("alle")
   const [search, setSearch] = useState("")
+  // Prepares what the family follows in Nuvio and Stremio; the calendar below
+  // only knows the series in Plex, so it cannot say whether anything is on.
   const tonight = useMutation({ mutationFn: () => premeasureTonight() })
+  const addon = useQuery({ queryKey: ["stremio-addon"], queryFn: ({ signal }) => loadStremioAddon(signal) })
   const todayKey = copenhagenDay()
   const yesterdayKey = shiftDay(todayKey, -1)
   const tomorrowKey = shiftDay(todayKey, 1)
@@ -51,8 +54,6 @@ export function CalendarPage() {
     groups.set(key, [...(groups.get(key) ?? []), entry])
   }
   const hasFilters = view !== "alle" || needle.length > 0
-  const hasTonight = (query.data ?? []).some((entry) => localDay(entry.air_date) === todayKey)
-  const noTonight = !query.isPending && !query.error && !hasTonight
   return (
     <>
       <PageHeader
@@ -61,15 +62,14 @@ export function CalendarPage() {
         actions={
           <>
             {inWindow.length > 0 ? <SearchField value={search} onChange={setSearch} placeholder="Søg i serier" label="Søg i kalenderen" /> : null}
-            <div className="flex flex-wrap items-center gap-2">
-              <Button variant="primary" busy={tonight.isPending} disabled={!hasTonight || query.isPending} aria-describedby={noTonight ? "tonight-empty" : undefined} onClick={() => tonight.mutate()}>
+            {addon.data?.enabled ? <div className="flex flex-wrap items-center gap-2">
+              <Button variant="primary" busy={tonight.isPending} title="Aftenens afsnit af serierne på jeres Min liste i Nuvio og Stremio" onClick={() => tonight.mutate()}>
                 Klargør til i aften
               </Button>
-              {noTonight ? <span id="tonight-empty" className="text-sm text-text-3">Der er ingen afsnit i aften.</span> : null}
               {tonight.isPending ? <span role="status" className="text-sm text-text-2">Klargør til i aften …</span> : null}
               {tonight.data ? <span role="status" className="text-sm text-text-2">{premeasureTonightResultText(tonight.data)}</span> : null}
               {tonight.error ? <span role="alert" className="text-sm text-bad">{errorMessage(tonight.error)}</span> : null}
-            </div>
+            </div> : null}
           </>
         }
       />

@@ -43,6 +43,7 @@ func TestStreamingViewersStoreCRUDAndIdempotentLegacyImport(t *testing.T) {
 		return buf
 	}
 
+	guestUntil := now.Add(-time.Hour)
 	legacy := []StreamingViewerRecord{
 		{
 			ID:              uuid.NewV7(),
@@ -63,6 +64,7 @@ func TestStreamingViewersStoreCRUDAndIdempotentLegacyImport(t *testing.T) {
 			TokenCiphertext: makeCipher(2),
 			DolbyVision:     "no",
 			Device:          "hd",
+			ExpiresAt:       &guestUntil,
 			CreatedAt:       now.Add(-24 * time.Hour),
 		},
 	}
@@ -92,6 +94,11 @@ func TestStreamingViewersStoreCRUDAndIdempotentLegacyImport(t *testing.T) {
 	byHash, err := store.StreamingViewerByTokenHash(ctx, legacy[0].TokenHash)
 	if err != nil || byHash.Name != "Mor" || byHash.DolbyVision != "yes" || byHash.Device != "4k" || byHash.Language != "danish_audio" || !bytes.Equal(byHash.TokenCiphertext, legacy[0].TokenCiphertext) {
 		t.Fatalf("StreamingViewerByTokenHash = %+v, %v", byHash, err)
+	}
+
+	// A guest pass keeps its end, and the profile is taken as given.
+	if guest, err := store.StreamingViewerByTokenHash(ctx, legacy[1].TokenHash); err != nil || guest.Profile != "kids" || guest.ExpiresAt == nil || !guest.ExpiresAt.Equal(guestUntil) {
+		t.Fatalf("imported guest = %+v, %v", guest, err)
 	}
 
 	// Case-insensitive duplicate name is rejected.

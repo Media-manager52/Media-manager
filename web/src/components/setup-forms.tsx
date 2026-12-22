@@ -51,7 +51,7 @@ type ConnectionKind = "plex" | "altmount" | "tmdb" | "mdblist" | "seerr"
 const connectionKinds: Array<{ kind: ConnectionKind; title: string; description: string; placeholder: string }> = [
   { kind: "plex", title: "Plex", description: "Plex viser dine film og serier. Media Manager beder Plex om at opdatere, når en fil er klar.", placeholder: "http://plex:32400" },
   { kind: "altmount", title: "AltMount", description: "AltMount henter udgivelserne fra Usenet og gør filerne synlige for Plex.", placeholder: "http://altmount:8080" },
-  { kind: "tmdb", title: "TMDB", description: "Valgfri. Søgning efter film og serier, plakater og beskrivelser. Uden TMDB og Seerr søger Media Manager via Plex; TMDB giver flere detaljer og er gratis at oprette.", placeholder: "" },
+  { kind: "tmdb", title: "TMDB", description: "Nødvendig til Nuvio og Stremio: alle rækkerne bygges med TMDB og er tomme uden. Giver også søgning, plakater og beskrivelser her på siden. Gratis at oprette. Bruger du kun Plex, kan du undvære den.", placeholder: "" },
   { kind: "mdblist", title: "MDBList", description: "Valgfri, men vigtig for børneprofilen. Offentlige MDBList-lister kommer med i Stremio- og Nuvio-katalogerne uden nøgle. Nøglen giver IMDb-vurderinger og Common Sense-aldersmærker, som børnekatalogerne bruger til at vælge titler, der passer til alderen.", placeholder: "" },
   { kind: "seerr", title: "Seerr", description: "Valgfrit. Media Manager tager imod anmodninger fra Seerr.", placeholder: "http://seerr:5055" },
 ]
@@ -97,6 +97,7 @@ function useRefreshSetup() {
       queryClient.invalidateQueries({ queryKey: ["settings"] }),
       queryClient.invalidateQueries({ queryKey: ["setup"] }),
       queryClient.invalidateQueries({ queryKey: ["indexers"] }),
+      queryClient.invalidateQueries({ queryKey: ["catalogs"] }),
     ])
   }
 }
@@ -190,7 +191,7 @@ function ConnectionRow({ integration, secretStorage, seerrRunning }: { integrati
           {wantsSecret ? <Button variant="ghost" className="h-8 text-xs" disabled={!secretStorage} onClick={() => setKeying(true)}>{integration.secret_ref ? "Udskift nøgle" : "Gem nøgle"}</Button> : null}
           {integration.kind === "seerr" ? <Button variant="ghost" className="h-8 text-xs" onClick={() => setWebhook(true)}>Webhook</Button> : null}
           <Button variant="ghost" className="h-8 text-xs" onClick={() => setEditing(true)}>Rediger</Button>
-          {!integration.enabled ? <Button variant="ghost" className="h-8 text-xs" aria-label={`Slet ${integration.name}`} onClick={() => setDeleting(true)}>Slet</Button> : null}
+          {!integration.enabled ? <Button variant="ghost-danger" className="h-8 text-xs" aria-label={`Slet ${integration.name}`} onClick={() => setDeleting(true)}>Slet</Button> : null}
         </div>
       </div>
       {deleting ? (

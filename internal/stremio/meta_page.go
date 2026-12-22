@@ -85,7 +85,7 @@ func (a *addon) meta(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if !a.kidsAllowed(target{Kind: kind, IMDb: allowedID}) {
+	if !a.kidsAllowedIn(r.Context(), target{Kind: kind, IMDb: allowedID}) {
 		http.NotFound(w, r)
 		return
 	}

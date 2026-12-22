@@ -208,10 +208,10 @@ func (a *addon) teenOnlyTitles(viewer Viewer) map[string]bool {
 }
 
 func (a *addon) teenOnlyForProfile(profile string) map[string]bool {
-	if profile != "kids" || !a.hasTeen() {
+	if profile != "kids" {
 		return nil
 	}
-	_, _, only := newTeenFilter(a, nil).sets()
+	_, _, only := a.teenSets()
 	return only
 }
 

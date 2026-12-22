@@ -220,12 +220,15 @@ func (service *Service) createAndVerify(ctx context.Context, id uuid.UUID) (stri
 	if err != nil {
 		return "", 0, "", 0, phaseError{phase: "checksum", err: err}
 	}
-	if err := os.Rename(encryptedPath, finalPath); err != nil {
-		return "", 0, "", 0, phaseError{phase: "storage finalization", err: err}
-	}
-	schemaVersion, err := service.verifyRestore(ctx, runner, finalPath, key, directory, id)
+	// The file gets its lasting name only after the test restore. A copy that
+	// fails it is removed with the temporary files, so attempts that keep
+	// failing do not fill the disk with copies nothing can use or clean up.
+	schemaVersion, err := service.verifyRestore(ctx, runner, encryptedPath, key, directory, id)
 	if err != nil {
 		return "", 0, "", 0, err
+	}
+	if err := os.Rename(encryptedPath, finalPath); err != nil {
+		return "", 0, "", 0, phaseError{phase: "storage finalization", err: err}
 	}
 	return filename, size, checksum, schemaVersion, nil
 }

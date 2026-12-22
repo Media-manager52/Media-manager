@@ -117,7 +117,35 @@ export const setupStepText: Record<SetupDisplayStep["id"], { title: string; todo
   movie_profile: { title: "Standardprofil til film", todo: "Vælg, hvilken kvalitet og hvilke sprog film skal have.", to: "/indstillinger/profiler" },
   series_profile: { title: "Standardprofil til serier", todo: "Vælg, hvilken kvalitet og hvilke sprog serier skal have.", to: "/indstillinger/profiler" },
   metadata: { title: "Søgning, plakater og beskrivelser", todo: "Klares af Plex, når du har logget ind med Plex. Ellers tilføj TMDB under Forbindelser.", to: "/indstillinger/forbindelser" },
+  player: { title: "Installér i Nuvio eller Stremio", todo: "Lav en adresse til hver person under Stremio og Nuvio, og sæt den ind i appen.", to: "/indstillinger/stremio" },
   seerr: { title: "Anmodninger fra Seerr", todo: "Forbind Seerr, hvis du vil tage imod anmodninger derfra.", to: "/indstillinger/forbindelser" },
+}
+
+/** AltMount not answering is not a missing step: the Usenet server may well be there. */
+export function altMountSilent(step: SetupDisplayStep): boolean {
+  return step.id === "usenet" && !step.done && step.detail.startsWith("AltMount did not answer")
+}
+
+/** The TMDB key is missing, and the rows in Nuvio and Stremio are built with it. */
+function rowsMissTMDB(step: SetupDisplayStep): boolean {
+  return step.id === "metadata" && !step.done && step.detail.includes("catalogs in Nuvio and Stremio stay empty")
+}
+
+/** The steps that must be done and are not. */
+export function openSetupSteps(steps: APISetupStep[]): SetupDisplayStep[] {
+  return displaySetupSteps(steps).filter((step) => !step.optional && !step.done)
+}
+
+/** What is wrong with the setup, as short sentences for Status. */
+export function setupIssues(steps: APISetupStep[]): string[] {
+  const open = openSetupSteps(steps)
+  const missing = open.filter((step) => !altMountSilent(step)).map((step) => rowsMissTMDB(step)
+    ? "Tilføj en TMDB-nøgle (uden den er rækkerne i Nuvio og Stremio tomme)"
+    : setupStepText[step.id]?.title ?? step.id)
+  return [
+    ...(open.some(altMountSilent) ? ["AltMount svarer ikke (se Indstillinger → Usenet-servere)"] : []),
+    ...(missing.length > 0 ? [`Opsætningen mangler: ${missing.join(", ")}`] : []),
+  ]
 }
 
 /** Setup steps backed by a connection that "Test forbindelser" can reach. */
@@ -126,9 +154,17 @@ export const connectionStepKinds: Record<string, string> = { plex: "plex", altmo
 /** What a step shows under its title: the server's name for a done step, a Danish hint otherwise. */
 export function setupStepDetail(step: SetupDisplayStep): string {
   if (step.id === "plex" && !step.done && step.detail === "Save the Plex token") return "Plex er tilføjet. Gem dens token."
-  if (step.id === "seerr" && !step.done && step.detail.includes(" is saved; ")) return `${step.detail.split(" is saved; ")[0]} er gemt. Media Manager tager imod anmodninger, når API'en er genstartet.`
-  if (step.id === "usenet" && !step.done && step.detail.startsWith("AltMount did not answer")) return "AltMount svarede ikke. Åbn Usenet-servere for at se hvorfor."
+  if (step.id === "seerr" && !step.done && step.detail.includes(" is saved; ")) return `${step.detail.split(" is saved; ")[0]} er gemt. Media Manager tager imod anmodninger, når Media Manager er genstartet.`
+  if (step.id === "seerr" && !step.done && step.detail.includes(" is saved with an address ")) return `Adressen på ${step.detail.split(" is saved with an address ")[0]} skal begynde med http:// eller https://. Ret den under Forbindelser, og genstart Media Manager.`
+  if (altMountSilent(step)) return "AltMount svarede ikke. Åbn Usenet-servere for at se hvorfor."
+  if (rowsMissTMDB(step)) return "Tilføj en gratis TMDB-nøgle under Forbindelser. Uden den er alle rækker i Nuvio og Stremio tomme."
+  if (step.id === "player" && !step.done && step.detail.startsWith("Turn on")) return "Tilføjelsen til Stremio og Nuvio er slået fra. Siden viser, hvordan du slår den til."
   if (!step.done) return setupStepText[step.id]?.todo ?? step.detail
+  if (step.id === "player") {
+    const people = step.detail.match(/^(\d+) people$/)
+    if (!people) return "Den fælles adresse er i brug."
+    return people[1] === "1" ? "1 person har sin egen adresse." : `${people[1]} personer har deres egen adresse.`
+  }
   if (step.id === "metadata" && step.detail === "Plex") return "Søgning sker via Plex. Tilføj TMDB, hvis du vil have flere detaljer."
   const newsServers = step.detail.match(/^(\d+) news servers$/)
   if (newsServers) return newsServers[1] === "1" ? "1 server klar" : `${newsServers[1]} servere klar`

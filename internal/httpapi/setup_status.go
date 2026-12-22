@@ -31,6 +31,11 @@ func (server *Server) setupStatus(writer http.ResponseWriter, request *http.Requ
 		writeError(writer, http.StatusInternalServerError, "database_error", "could not load quality profiles")
 		return
 	}
+	modules, err := server.loadModules(request)
+	if err != nil {
+		writeError(writer, http.StatusInternalServerError, "settings_unavailable", "the settings could not be read")
+		return
+	}
 	status := setupStatus{
 		SecretStorageEnabled: server.config.IntegrationSecrets != nil,
 		ServarrEnabled:       strings.TrimSpace(server.config.ServarrAPIKey) != "",
@@ -106,18 +111,39 @@ func (server *Server) setupStatus(writer http.ResponseWriter, request *http.Requ
 	if !metadataStep.Done && server.config.PlexDiscovery != nil && server.config.PlexDiscovery.Configured(ctx) {
 		metadataStep.Done, metadataStep.Optional, metadataStep.Detail = true, true, "Plex"
 	}
+	player := server.playerSetupStep(!modules.PlexLibrary)
+	// Every row in Nuvio and Stremio is built from TMDB, and neither Seerr nor
+	// Plex can stand in for its key. Somebody who only uses Plex can do without.
+	if server.stremio != nil && server.stremio.CatalogsMissTMDB(ctx) {
+		metadataStep.Done, metadataStep.Detail = false, "Add TMDB under Connections; the catalogs in Nuvio and Stremio stay empty without it"
+		metadataStep.Optional = metadataStep.Optional && modules.PlexLibrary && !player.Done
+	}
 	seerrStep := SetupStep{ID: "seerr", Optional: true, Detail: "Connect Seerr to take requests from it"}
 	if integration, ok := defaultConnection("seerr"); ok {
 		seerrStep.Detail = integration.Name
 		seerrStep.Done = server.config.SeerrEnabled
 		if !seerrStep.Done {
 			seerrStep.Detail = integration.Name + " is saved; Seerr intake starts after the API restarts with it configured"
+			var config struct {
+				BaseURL   string `json:"base_url"`
+				AllowHTTP bool   `json:"allow_http"`
+			}
+			// Saved before addresses were checked: no restart helps.
+			if json.Unmarshal(integration.Config, &config) == nil && !postgres.ValidServiceURL(config.BaseURL, config.AllowHTTP) {
+				seerrStep.Detail = integration.Name + " is saved with an address that does not start with http:// or https://"
+			}
 		}
 	}
-	status.Steps = []SetupStep{plexStep, altMountStep, usenetStep, indexerStep,
-		rootStep(catalog.KindMovie, "movie_root"), rootStep(catalog.KindSeries, "series_root"),
-		profileStep(catalog.KindMovie, "movie_profile"), profileStep(catalog.KindSeries, "series_profile"),
-		metadataStep, seerrStep}
+	// Without the Plex library module nothing is put in Plex, so its steps
+	// would only stand in the way of somebody who uses Nuvio or Stremio.
+	if modules.PlexLibrary {
+		status.Steps = []SetupStep{plexStep, altMountStep, usenetStep, indexerStep,
+			rootStep(catalog.KindMovie, "movie_root"), rootStep(catalog.KindSeries, "series_root"),
+			profileStep(catalog.KindMovie, "movie_profile"), profileStep(catalog.KindSeries, "series_profile"),
+			metadataStep, player, seerrStep}
+	} else {
+		status.Steps = []SetupStep{altMountStep, usenetStep, indexerStep, metadataStep, player}
+	}
 	status.Complete = true
 	for _, step := range status.Steps {
 		if !step.Optional && !step.Done {
@@ -125,6 +151,23 @@ func (server *Server) setupStatus(writer http.ResponseWriter, request *http.Requ
 		}
 	}
 	writeJSON(writer, http.StatusOK, dataEnvelope{Data: status})
+}
+
+// playerSetupStep is the step where Media Manager is installed in Nuvio or
+// Stremio. It is done when a person has an own address or something was played
+// with the shared one.
+func (server *Server) playerSetupStep(required bool) SetupStep {
+	step := SetupStep{ID: "player", Optional: !required, Detail: "Install Media Manager in Nuvio or Stremio"}
+	if server.stremio == nil {
+		step.Detail = "Turn on the Stremio and Nuvio addon"
+		return step
+	}
+	if people := len(server.stremio.Viewers()); people > 0 {
+		step.Done, step.Detail = true, strconv.Itoa(people)+" people"
+	} else if server.stremio.Played() {
+		step.Done, step.Detail = true, "Shared address"
+	}
+	return step
 }
 
 // usenetSetupStep asks the default AltMount whether it has an enabled news

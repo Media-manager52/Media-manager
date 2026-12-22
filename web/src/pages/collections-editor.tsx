@@ -7,7 +7,9 @@ import { loadNuvioCollections, removeTileArt, setTileHero, uploadTileArt, type N
 import { NuvioProfilesCard } from "@/components/nuvio-profiles"
 import { useToast } from "@/components/toast"
 import { Button, Card, CardHeader, ErrorBox, ListSkeleton, PageHeader, Segmented } from "@/components/ui"
+import { pluralize } from "@/format"
 import { errorMessage } from "@/i18n"
+import { useKidsProfile } from "@/lib/kids-profile"
 
 function TileEditor({ profile, tile }: { profile: string; tile: NuvioTile }) {
   const toast = useToast()
@@ -52,12 +54,12 @@ function TileEditor({ profile, tile }: { profile: string; tile: NuvioTile }) {
         {!tile.own_cover ? <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-3 pb-2 pt-6 text-sm font-semibold text-white">{tile.title}</span> : null}
         {tile.logo ? <img src={tile.logo} alt="" className="absolute right-2 top-2 h-8 max-w-[40%] object-contain drop-shadow" /> : null}
       </div>
-      <div className="text-sm font-medium">{tile.title} <span className="font-normal text-text-3">· {tile.rows} rækker{tile.own_cover ? " · eget billede" : ""}</span></div>
+      <div className="text-sm font-medium">{tile.title} <span className="font-normal text-text-3">· {pluralize(tile.rows, "række", "rækker")}{tile.own_cover ? " · eget billede" : ""}</span></div>
       <div className="flex flex-wrap gap-1.5">
         {picker("cover")}
-        {tile.own_cover ? <Button variant="ghost" className="h-10 px-2.5 text-xs" onClick={() => remove.mutate("cover")} aria-label={`Fjern eget billede fra ${tile.title}`}><Trash2 aria-hidden className="size-3.5" />Billede</Button> : null}
+        {tile.own_cover ? <Button variant="ghost-danger" className="h-10 px-2.5 text-xs" onClick={() => remove.mutate("cover")} aria-label={`Fjern eget billede fra ${tile.title}`}><Trash2 aria-hidden className="size-3.5" />Billede</Button> : null}
         {picker("logo")}
-        {tile.own_logo ? <Button variant="ghost" className="h-10 px-2.5 text-xs" onClick={() => remove.mutate("logo")} aria-label={`Fjern logo fra ${tile.title}`}><Trash2 aria-hidden className="size-3.5" />Logo</Button> : null}
+        {tile.own_logo ? <Button variant="ghost-danger" className="h-10 px-2.5 text-xs" onClick={() => remove.mutate("logo")} aria-label={`Fjern logo fra ${tile.title}`}><Trash2 aria-hidden className="size-3.5" />Logo</Button> : null}
       </div>
       <div className="flex gap-1.5">
         <input value={hero} onChange={(event) => setHero(event.target.value)} placeholder="Baggrund: https://…" aria-label={`Baggrund bag ${tile.title}`} className="h-10 min-w-0 flex-1 rounded-lg border border-line bg-surface px-2.5 text-xs" />
@@ -68,7 +70,9 @@ function TileEditor({ profile, tile }: { profile: string; tile: NuvioTile }) {
 }
 
 export function CollectionsEditorPage() {
-  const [profile, setProfile] = useState("main")
+  const [choice, setChoice] = useState("main")
+  const kids = useKidsProfile()
+  const profile = kids ? choice : "main"
   const collections = useQuery({ queryKey: ["nuvio-collections", profile], queryFn: ({ signal }) => loadNuvioCollections(profile, signal) })
   return (
     <div className="space-y-6">
@@ -78,13 +82,13 @@ export function CollectionsEditorPage() {
         actions={<Link to="/kataloger" className="inline-flex min-h-10 items-center text-sm font-medium text-accent-strong hover:underline">Tilbage til Kataloger</Link>}
       />
       <NuvioProfilesCard />
-      <Segmented label="Profil" value={profile} onChange={setProfile} options={[{ value: "main", label: "Voksen" }, { value: "kids", label: "Børn og Unge" }]} />
+      {kids ? <Segmented label="Profil" value={profile} onChange={setChoice} options={[{ value: "main", label: "Voksen" }, { value: "kids", label: "Børn og Unge" }]} /> : null}
       {collections.error ? <ErrorBox error={collections.error} retry={() => collections.refetch()} /> : null}
       {collections.isPending ? <Card><ListSkeleton rows={4} /></Card> : null}
       <div className="space-y-5">
         {(collections.data ?? []).map((collection) => (
           <Card key={collection.id}>
-            <CardHeader title={collection.title} description={`${collection.folders.length} fliser`} />
+            <CardHeader title={collection.title} description={pluralize(collection.folders.length, "flise", "fliser")} />
             <ul className="grid gap-4 px-5 pb-5 sm:grid-cols-2 xl:grid-cols-3">
               {collection.folders.map((tile) => <TileEditor key={tile.id} profile={profile} tile={tile} />)}
             </ul>

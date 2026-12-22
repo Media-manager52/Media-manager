@@ -16,7 +16,7 @@ func (a *addon) usenetPlay(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("release")
 	info := a.usenet.choice(id)
 	selectedInfo := info
-	if !a.kidsAllowed(info.target) {
+	if !a.kidsAllowedIn(r.Context(), info.target) {
 		http.NotFound(w, r)
 		return
 	}
@@ -52,6 +52,14 @@ func (a *addon) usenetPlay(w http.ResponseWriter, r *http.Request) {
 		logf("Evicting unhealthy prepared release %s from %s", info.title, info.indexer)
 		a.usenet.markUnhealthyChoice(id, raw, info)
 		raw, reused, degradedReused = "", false, true
+	}
+	if reused && startRange {
+		// The copy may have become ready after the list was shown, and then
+		// nothing on disk ties this choice to its file yet. Without that, a
+		// restart in the middle of the film ends it.
+		if err := a.usenet.persistReadyChoice(id, raw, info.target, info); err != nil {
+			logf("Could not persist reused stream selection")
+		}
 	}
 	if !reused {
 		if degradedReused {

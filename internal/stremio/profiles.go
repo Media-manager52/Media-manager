@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"path"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -99,7 +100,9 @@ func newProfileHandler(viewers *viewerStore, tracker *playbackTracker, profiles 
 			return nil, errors.New("kids catalog configuration or snapshot did not load")
 		}
 		handlers[i] = a.routeMux()
-		if a.cfg.KidsMode && a.hasTeen() {
+		if a.cfg.KidsMode {
+			// Also without a teen section: the owner can add one while the
+			// addon runs, and the filter then takes effect at once.
 			noTeen[i] = newTeenFilter(a, handlers[i])
 		}
 	}
@@ -130,6 +133,12 @@ func newProfileHandler(viewers *viewerStore, tracker *playbackTracker, profiles 
 			// Public images, the same for every profile (assets.go).
 			handlers[0].ServeHTTP(w, r)
 			return
+		}
+		if clean := cleanURLPath(r.URL.Path); clean != r.URL.Path {
+			// Here and not in the router: its redirect to the clean path would
+			// name the profile's shared address and leave out noTeenSegment.
+			r = r.Clone(r.Context())
+			r.URL.Path, r.URL.RawPath = clean, ""
 		}
 		token, _, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
 		selected := -1
@@ -185,7 +194,7 @@ func newProfileHandler(viewers *viewerStore, tracker *playbackTracker, profiles 
 			r = r.Clone(withViewer(r.Context(), requestViewer{Profile: profile}))
 		}
 		// Video answers feed the playback dashboard.
-		if rest := strings.TrimPrefix(strings.TrimPrefix(r.URL.Path, "/"+token+"/"), noTeenSegment+"/"); tracker != nil && isMediaPath(rest) && r.Method == http.MethodGet && r.Header.Get(prepareOnlyHeader) != "1" {
+		if rest := strings.TrimPrefix(strings.TrimPrefix(r.URL.Path, "/"+token+"/"), noTeenSegment+"/"); tracker != nil && isMediaPath(rest) && r.Method == http.MethodGet && !(strings.HasPrefix(rest, "usenet/") && r.Header.Get(prepareOnlyHeader) == "1") {
 			viewer := viewerFrom(r.Context())
 			key := playbackRequestKey(viewer, rest, r)
 			info := playbackInfo{}
@@ -240,7 +249,7 @@ func newProfileHandler(viewers *viewerStore, tracker *playbackTracker, profiles 
 				report:      report,
 			}
 			defer func() {
-				transferOutcome.completed = counter.completed()
+				*transferOutcome = counter.outcome()
 				report(counter.sent, true)
 			}()
 			w = counter
@@ -258,6 +267,16 @@ func newProfileHandler(viewers *viewerStore, tracker *playbackTracker, profiles 
 		}
 		handlers[selected].ServeHTTP(w, r)
 	})), nil
+}
+
+// cleanURLPath is a request path without double slashes and dots, the way
+// http.ServeMux wants it.
+func cleanURLPath(raw string) string {
+	clean := path.Clean("/" + raw)
+	if strings.HasSuffix(raw, "/") && clean != "/" {
+		clean += "/"
+	}
+	return clean
 }
 
 // playbackRequestKey keeps two public addresses on one personal link as

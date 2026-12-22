@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -100,8 +101,26 @@ type viewerStore struct {
 }
 
 type viewerFile struct {
+	Version             int      `json:"version,omitempty"`
 	Viewers             []Viewer `json:"viewers"`
 	SharedLinksDisabled bool     `json:"shared_links_disabled,omitempty"`
+}
+
+// viewerFileVersion 2 tells Børn ("kids") and Unge ("teen") apart.
+const viewerFileVersion = 2
+
+// state is the file's content for PostgreSQL. A kids address from before the
+// two were told apart always included the teen section, so it becomes Unge; a
+// newer file's Børn stay Børn.
+func (file viewerFile) state() ViewerState {
+	viewers := append([]Viewer(nil), file.Viewers...)
+	older := file.Version < viewerFileVersion && !slices.ContainsFunc(viewers, func(v Viewer) bool { return v.Profile == "teen" })
+	for i := range viewers {
+		if older && viewers[i].Profile == "kids" {
+			viewers[i].Profile = "teen"
+		}
+	}
+	return ViewerState{Viewers: viewers, SharedLinksDisabled: file.SharedLinksDisabled}
 }
 
 func newViewerStore(path string) *viewerStore {
@@ -114,6 +133,7 @@ func newViewerStore(path string) *viewerStore {
 func newViewerStoreWithBackend(ctx context.Context, legacyPath string, backend ViewerBackend) (*viewerStore, error) {
 	store := newViewerStore(legacyPath)
 	if backend == nil {
+		store.markFileInUse()
 		return store, nil
 	}
 	store.backend = backend
@@ -145,7 +165,7 @@ func (store *viewerStore) importLegacyFile(ctx context.Context) error {
 	if err := json.Unmarshal(raw, &file); err != nil {
 		return fmt.Errorf("parse %s: %w", store.path, err)
 	}
-	imported, ran, err := store.backend.ImportLegacy(ctx, ViewerState(file))
+	imported, ran, err := store.backend.ImportLegacy(ctx, file.state())
 	if err != nil {
 		return err
 	}

@@ -83,12 +83,13 @@ func loadCatalogSet(path string) (*catalogSet, error) {
 		if hasSnapshotRows {
 			searchID := info.ID + searchCatalogSuffix
 			if _, exists := set.byID[searchID]; exists {
-				logf("catalog config: duplicate catalog id %q", searchID)
-				continue
+				// The library itself must stay: it says whether the row is for teenagers.
+				logf("catalog config: no search in %q: a row already has the id %q", info.ID, searchID)
+			} else {
+				search := catalogDefinition{ID: searchID, Type: library.Type, Name: info.Name, ShortName: info.Name, Filter: library.Match, Limit: catalogPageSize, Library: info.ID, Search: true}
+				set.defs = append(set.defs, search)
+				set.byID[searchID] = search
 			}
-			search := catalogDefinition{ID: searchID, Type: library.Type, Name: info.Name, ShortName: info.Name, Filter: library.Match, Limit: catalogPageSize, Library: info.ID, Search: true}
-			set.defs = append(set.defs, search)
-			set.byID[searchID] = search
 		}
 		set.libraries = append(set.libraries, info)
 	}

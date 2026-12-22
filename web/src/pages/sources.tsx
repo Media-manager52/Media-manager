@@ -100,7 +100,7 @@ function IndexerCard({ indexer }: { indexer: APIIndexerUsage }) {
             <Badge tone={status.tone}><Dot tone={status.tone} />{status.text}</Badge>
             <IndexerSetupActions integration={indexer} commissioned={indexer.commissioned} />
             <Button variant="ghost" className="h-10 text-xs sm:h-8" onClick={() => setEditing(true)}>Rediger</Button>
-            {!indexer.enabled ? <Button variant="ghost" className="h-10 text-xs sm:h-8" aria-label={`Slet ${shownName}`} onClick={() => setDeleting(true)}>Slet</Button> : null}
+            {!indexer.enabled ? <Button variant="ghost-danger" className="h-10 text-xs sm:h-8" aria-label={`Slet ${shownName}`} onClick={() => setDeleting(true)}>Slet</Button> : null}
           </div>
           {deleting ? (
             <DeleteSettingDialog title={`Slet indexeren ${shownName}?`} confirm="Slet indexer" done={`${shownName} er slettet.`} action={() => deleteIntegration(indexer.id)} onClose={() => setDeleting(false)}>

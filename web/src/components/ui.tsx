@@ -2,6 +2,7 @@ import { AlertTriangle, Loader2, Search, X } from "lucide-react"
 import { useEffect, useId, useRef, type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode } from "react"
 import { Link, NavLink } from "react-router"
 
+import { useChosenTab } from "@/lib/chosen-tab"
 import type { Tone } from "@/lib/tone"
 import { errorMessage } from "@/i18n"
 
@@ -30,11 +31,13 @@ export function Dot({ tone }: { tone: Tone }) {
   return <span aria-hidden className={cx("inline-block size-[7px] shrink-0 rounded-full", color)} />
 }
 
-type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "inverse"
+type ButtonVariant = "primary" | "secondary" | "secondary-danger" | "ghost" | "ghost-danger" | "danger" | "inverse"
 const buttonClasses: Record<ButtonVariant, string> = {
   primary: "bg-text text-surface hover:opacity-90",
   secondary: "border border-line bg-surface text-text hover:bg-surface-2",
+  "secondary-danger": "border border-line bg-surface text-bad hover:bg-bad-soft",
   ghost: "bg-transparent text-text-2 hover:bg-surface-2 hover:text-text",
+  "ghost-danger": "bg-transparent text-bad hover:bg-bad-soft",
   danger: "bg-bad-soft text-bad hover:brightness-95",
   inverse: "bg-text text-bg hover:opacity-90",
 }
@@ -64,7 +67,7 @@ export function Card({ children, className, as: Tag = "section" }: { children: R
 
 export function CardHeader({ title, description, action }: { title: ReactNode; description?: ReactNode; action?: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-start justify-between gap-4 px-[22px] pt-[18px]">
+    <div className="flex flex-wrap items-start justify-between gap-4 px-[22px] pt-[18px] last:pb-[18px]">
       <div className="min-w-0 flex-1 basis-[220px]">
         <h2 className="mm-card-title text-[15px] font-semibold tracking-[-0.01em]">{title}</h2>
         {description ? <p className="mt-[3px] text-[12.5px] text-text-2">{description}</p> : null}
@@ -136,7 +139,7 @@ export function ErrorBox({ error, retry }: { error: unknown; retry?: () => void 
         <div className="font-semibold">{unauthorized ? "Du er ikke logget ind" : "Kunne ikke hente data"}</div>
         <div className="mt-0.5 break-words">{unauthorized ? "Log ind igen via Cosmos, og genindlæs siden." : message}</div>
       </div>
-      {retry ? <Button variant="ghost" onClick={retry} className="text-bad">Prøv igen</Button> : null}
+      {retry ? <Button variant="ghost-danger" className="hover:bg-surface!" onClick={retry}>Prøv igen</Button> : null}
     </div>
   )
 }
@@ -329,8 +332,9 @@ export function Progress({ value, max, tone = "info", label }: { value: number; 
 
 /** Section links shown as underline tabs; the current page is highlighted. */
 export function PillNav({ label, items }: { label: string; items: Array<{ to: string; label: string; end?: boolean }> }) {
+  const row = useChosenTab(items.length)
   return (
-    <nav aria-label={label} className="mb-6 flex max-w-full gap-[22px] self-start overflow-x-auto border-b border-line">
+    <nav ref={row} aria-label={label} className="mb-6 flex max-w-full gap-[22px] self-start overflow-x-auto border-b border-line">
       {items.map((entry) => (
         <NavLink
           key={entry.to}

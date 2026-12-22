@@ -6,7 +6,7 @@ import { Link } from "react-router"
 import { createCollection, deleteCollection, loadCollections, searchCatalogMedia, type APIMedia } from "@/api/client"
 import { useToast } from "@/components/toast"
 import { Button, Card, CardHeader, Dialog, Empty, ErrorBox, ListSkeleton, PageHeader, SearchField } from "@/components/ui"
-import { formatRelative } from "@/format"
+import { formatRelative, pluralize } from "@/format"
 import { errorMessage } from "@/i18n"
 import { titleHref } from "@/lib/links"
 
@@ -90,8 +90,8 @@ export function PlexCollectionsPage() {
           <Card key={collection.id}>
             <CardHeader
               title={collection.name}
-              description={`${collection.description ? `${collection.description} · ` : ""}${collection.members.length} titler · ændret ${formatRelative(collection.updated_at)}`}
-              action={<Button variant="ghost" className="h-10 px-2.5 text-xs text-bad" onClick={() => setRemoving({ id: collection.id, name: collection.name })} aria-label={`Slet samlingen ${collection.name}`}><Trash2 aria-hidden className="size-3.5" />Slet</Button>}
+              description={`${collection.description ? `${collection.description} · ` : ""}${pluralize(collection.members.length, "titel", "titler")} · ændret ${formatRelative(collection.updated_at)}`}
+              action={<Button variant="ghost-danger" className="h-10 px-2.5 text-xs" onClick={() => setRemoving({ id: collection.id, name: collection.name })} aria-label={`Slet samlingen ${collection.name}`}><Trash2 aria-hidden className="size-3.5" />Slet</Button>}
             />
             <ul className="flex flex-wrap gap-2 px-5 pb-5 sm:px-6">
               {collection.members.map((media) => <li key={media.id}><Link to={titleHref(media.id)} className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-full border border-line bg-surface-2 px-3 text-xs hover:underline">{media.title}{media.year ? ` (${media.year})` : ""}</Link></li>)}

@@ -545,6 +545,13 @@ func TestManualMovieAndSeasonPackPersistence(t *testing.T) {
 	if _, err := store.CreateManualWorkflowForExisting(ctx, movie, movieRoot, movieProfile, movieClient, nil, false, AdoptedReplacementConfirmation, "test", displacementAt.Add(time.Minute)); err == nil || !strings.Contains(err.Error(), "lifecycle") {
 		t.Fatalf("overlapping adopted lifecycle workflow error=%v", err)
 	}
+	var ownFiles ActionRefusal
+	if _, err := store.CancelOpenWorkOfMedia(ctx, movie.ID, displacementAt.Add(time.Minute)); !errors.As(err, &ownFiles) || ownFiles.Code != "media_has_own_files" {
+		t.Fatalf("deleting a title with a retained own file error=%v", err)
+	}
+	if _, err := store.PlanMediaRecycle(ctx, movie.ID, displacementAt.Add(time.Minute)); !errors.As(err, &ownFiles) || ownFiles.Code != "media_has_own_files" {
+		t.Fatalf("recycling a title with a retained own file error=%v", err)
+	}
 	if err := store.RequestRealFilePurge(ctx, recycleEntry.ID, RealFilePurgeConfirmation, displacementAt.Add(29*24*time.Hour)); err == nil || !strings.Contains(err.Error(), "30-day") {
 		t.Fatalf("early retained-file purge error=%v", err)
 	}

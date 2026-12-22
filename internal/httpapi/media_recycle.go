@@ -10,7 +10,7 @@ import (
 )
 
 func (server *Server) listRecycle(writer http.ResponseWriter, request *http.Request) {
-	items, err := server.store.ListRecycleEntries(request.Context(), 200)
+	items, err := server.store.ListRecycleEntries(request.Context(), 1000)
 	if err != nil {
 		writeError(writer, http.StatusInternalServerError, "database_error", "could not load recycle entries")
 		return

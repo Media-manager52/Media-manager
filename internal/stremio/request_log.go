@@ -42,6 +42,7 @@ type statusRecorder struct {
 	firstWriteMS int64
 	wroteBody    bool
 	writeFailed  bool
+	disconnected bool // playerClosed
 	contentRange string
 }
 
@@ -73,17 +74,22 @@ func (recorder *statusRecorder) Write(body []byte) (int, error) {
 	}
 	n, err := recorder.ResponseWriter.Write(body)
 	recorder.bytes += int64(n)
-	if err != nil {
-		recorder.writeFailed = true
-	}
+	recorder.noteWriteError(err)
 	return n, err
+}
+
+func (recorder *statusRecorder) noteWriteError(err error) {
+	if err != nil && err != io.EOF {
+		recorder.writeFailed = true
+		recorder.disconnected = recorder.disconnected || playerClosed(err)
+	}
 }
 
 func (recorder *statusRecorder) transferResult(r *http.Request) string {
 	switch {
 	case r.Method == http.MethodHead || recorder.status == http.StatusNotModified || recorder.status == http.StatusNoContent:
 		return "no_body"
-	case r.Context().Err() != nil:
+	case r.Context().Err() != nil || recorder.disconnected:
 		return "client_closed"
 	case recorder.writeFailed:
 		return "write_failed"
@@ -116,8 +122,6 @@ func (recorder *statusRecorder) ReadFrom(src io.Reader) (int64, error) {
 		recorder.wroteBody = true
 	}
 	recorder.bytes += n
-	if err != nil && err != io.EOF {
-		recorder.writeFailed = true
-	}
+	recorder.noteWriteError(err)
 	return n, err
 }

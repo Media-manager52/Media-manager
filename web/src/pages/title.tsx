@@ -22,14 +22,17 @@ import type { Tone } from "@/lib/tone"
 
 export function TitlePage() {
   const { id = "" } = useParams()
-  const detail = useQuery({ queryKey: ["media", id, "detail"], queryFn: ({ signal }) => loadMediaDetail(id, signal), refetchInterval: 60_000 })
+  // The server no longer has a title that was archived here. Asking again would
+  // replace this page, and take the offer to undo it away.
+  const [archived, setArchived] = useState("")
+  const detail = useQuery({ queryKey: ["media", id, "detail"], queryFn: ({ signal }) => loadMediaDetail(id, signal), refetchInterval: 60_000, enabled: archived !== id })
   if (isNotFound(detail.error)) return <Card><Empty title="Titlen findes ikke længere">Den kan være slettet, eller linket kan være gammelt. <Link to="/bibliotek" className="font-medium text-accent-strong hover:underline">Gå til Bibliotek</Link></Empty></Card>
   if (detail.error) return <ErrorBox error={detail.error} retry={() => detail.refetch()} />
   if (!detail.data) return <TitleSkeleton />
-  return <TitleView detail={detail.data} />
+  return <TitleView detail={detail.data} onArchived={(done) => setArchived(done ? id : "")} />
 }
 
-function TitleView({ detail }: { detail: APIMediaDetail }) {
+function TitleView({ detail, onArchived }: { detail: APIMediaDetail; onArchived: (archived: boolean) => void }) {
   const { media, workflows, seasons, files } = detail
   const meta = media.metadata
   useEffect(() => {
@@ -40,7 +43,7 @@ function TitleView({ detail }: { detail: APIMediaDetail }) {
     <>
       <TitleHero media={media} />
       <div className="mt-4 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
-        <TitleActions detail={detail} extra={<RefreshMetadata mediaId={media.id} />} />
+        <TitleActions detail={detail} onArchived={onArchived} extra={<RefreshMetadata mediaId={media.id} />} />
       </div>
       <TitleAbout media={media} overview={meta?.overview ? <Overview text={meta.overview} /> : undefined} />
       <CastRow credits={meta?.credits} />

@@ -55,6 +55,9 @@ func seerrFromWebsite(ctx context.Context, store integrationLister, resolveSecre
 		if json.Unmarshal(integration.Config, &config) != nil || strings.TrimSpace(config.BaseURL) == "" {
 			return websiteSeerr{}, "the Seerr connection has no address"
 		}
+		if !postgres.ValidServiceURL(config.BaseURL, config.AllowHTTP) {
+			return websiteSeerr{}, "the address of the Seerr connection must start with https:// or http://; correct it under Forbindelser"
+		}
 		if strings.TrimSpace(integration.SecretRef) == "" {
 			return websiteSeerr{}, "the Seerr connection has no API key"
 		}
@@ -117,8 +120,13 @@ func loadSeerr(store *postgres.Store, resolveSecret func(string) (string, error)
 		return seerrSettings{}, errors.New("SEERR_INSTANCE_ID must be a valid UUID")
 	}
 	integration, err := store.Integration(context.Background(), instanceID)
-	if err != nil || integration.Kind != "seerr" || !integration.Enabled {
-		return seerrSettings{}, errors.New("SEERR_INSTANCE_ID must reference an enabled Seerr integration")
+	if err != nil || integration.Kind != "seerr" {
+		return seerrSettings{}, errors.New("SEERR_INSTANCE_ID must reference a Seerr integration")
+	}
+	if !integration.Enabled {
+		// Switched off on the website, which must not keep everything from starting.
+		slog.Warn("Seerr intake is off", "reason", "the Seerr connection in SEERR_INSTANCE_ID is switched off")
+		return seerrSettings{}, nil
 	}
 	client, err := seerradapter.New(seerradapter.Config{BaseURL: baseURL, APIKey: apiKey, AllowHTTP: allowHTTP}, nil)
 	if err != nil {

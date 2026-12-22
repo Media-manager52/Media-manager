@@ -61,7 +61,7 @@ func (u *usenetService) rememberPack(info choiceInfo, raw string) {
 	if !ok {
 		return
 	}
-	completeSeries := multiSeasonTag.MatchString(info.title)
+	completeSeries := coversSeveralSeasons(info.title)
 	season := info.target.Season
 	pack := savedPack{
 		Kind:           info.target.Kind,

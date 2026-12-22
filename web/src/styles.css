@@ -560,6 +560,11 @@ html[data-design="biograf"] [class~="rounded-2xl"],
 html[data-design="biograf"] [class~="rounded-[16px]"] { border-radius: 22px; }
 html[data-design="biograf"] .mm-button { border-radius: 30px; }
 html[data-design="biograf"] .mm-card-title { font-size: 17px; }
+@media (min-width: 1024px) and (max-width: 1279px) {
+  /* The menu leaves the search field so little room that its clear button would cover the text. */
+  html[data-design="biograf"] .mm-search input { padding-right: 12px; }
+  html[data-design="biograf"] .mm-search form button { display: none; }
+}
 @media (max-width: 680px) {
   html[data-design="biograf"] .mm-overview-header {
     min-height: 300px;

@@ -5,10 +5,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -306,5 +308,35 @@ func TestShareBackoffSkipsRepeatedUnreachableLookups(t *testing.T) {
 	}
 	if streams := a.shareStreamsFor(context.Background(), target{Kind: "movie", IMDb: "tt0133093"}); len(streams) != 0 {
 		t.Fatalf("cooling share returned streams: %v", streams)
+	}
+}
+
+// brokenBody is another server's connection that breaks in the middle.
+type brokenBody struct{ sent bool }
+
+func (body *brokenBody) Read(data []byte) (int, error) {
+	if body.sent {
+		return 0, fmt.Errorf("read tcp: %w", syscall.ECONNRESET)
+	}
+	body.sent = true
+	return copy(data, "0123"), nil
+}
+
+func TestBrokenSourceIsNotAPlayerThatLeft(t *testing.T) {
+	if !playerClosed(fmt.Errorf("write tcp: %w", syscall.ECONNRESET)) {
+		t.Fatal("a closed player is no longer recognised")
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		recorder := &statusRecorder{ResponseWriter: w, started: time.Now(), expected: -1}
+		recorder.Header().Set("Content-Length", "20")
+		_, _ = io.Copy(recorder, sourceBody{&brokenBody{}})
+		if got := recorder.transferResult(r); got != "write_failed" {
+			t.Errorf("result = %q, want write_failed", got)
+		}
+	}))
+	defer server.Close()
+	if response, err := http.Get(server.URL); err == nil {
+		_, _ = io.Copy(io.Discard, response.Body)
+		_ = response.Body.Close()
 	}
 }

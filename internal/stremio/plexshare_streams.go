@@ -126,6 +126,18 @@ func (a *addon) sharePlay(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-transform")
 	w.WriteHeader(response.StatusCode)
 	if r.Method != http.MethodHead {
-		_, _ = io.Copy(w, response.Body)
+		_, _ = io.Copy(w, sourceBody{response.Body})
 	}
+}
+
+// sourceBody keeps a connection the other server broke apart from a player
+// that left (playerClosed): its errors no longer say which connection it was.
+type sourceBody struct{ io.Reader }
+
+func (body sourceBody) Read(data []byte) (int, error) {
+	n, err := body.Reader.Read(data)
+	if err != nil && err != io.EOF {
+		err = fmt.Errorf("read from the source: %v", err)
+	}
+	return n, err
 }

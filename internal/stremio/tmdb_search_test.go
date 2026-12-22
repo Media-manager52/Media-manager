@@ -364,6 +364,11 @@ func TestTMDBSearchSupportsIMDbIDAndCinemetaFallback(t *testing.T) {
 	if !strings.Contains(body, `"id":"tt53055487"`) || !strings.Contains(body, `"name":"Chat"`) || !strings.Contains(body, `"releaseInfo":"2026"`) {
 		t.Fatalf("unlinked IMDb URL Cinemeta fallback = %s", body)
 	}
+	// The profile router has made "//" one slash before the search sees it.
+	_, body = get(t, server.URL+"/"+testToken+"/catalog/movie/"+tmdbSearchMovieID+"/search=https%3A%2Fwww.imdb.com%2Ftitle%2Ftt53055487%2F.json")
+	if !strings.Contains(body, `"id":"tt53055487"`) {
+		t.Fatalf("IMDb URL with one slash = %s", body)
+	}
 	if !snapshotMatchesSearch(catalogSnapshotItem{ID: "tt1764651", Name: "Jagten", ReleaseInfo: "2012"}, "jagten 2012") {
 		t.Fatal("snapshot search did not match trailing year")
 	}

@@ -131,8 +131,7 @@ function TicketCard({ ticket }: { ticket: APISupportTicket }) {
           </Button>
           {release ? (
             <Button
-              variant="secondary"
-              className="border-bad/30 text-bad hover:bg-bad-soft"
+              variant="secondary-danger"
               onClick={() => setBanOpen(true)}
               title="Udgivelsen vises ikke mere i Nuvio for nogen, heller ikke fra andre indexere. Kan fjernes igen nederst på siden."
             >

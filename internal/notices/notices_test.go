@@ -62,6 +62,21 @@ func TestCatalogOutcomeUsesLatestAttempt(t *testing.T) {
 	if got := CatalogOutcome([]string{"== 2026-12-14 refresh main", "catalog build failed: boom", "== 2026-12-15 refresh main", "unchanged"}); got != "unchanged" {
 		t.Fatalf("outcome=%q", got)
 	}
+	// The lines the catalog job writes today, in Danish.
+	for line, want := range map[string]string{
+		"installerede den første udgave": "installed",
+		"uændret":                        "unchanged",
+		"den nye udgave mistede for meget; beholder den nuværende":        "held",
+		"katalogbyggeriet fejlede: boom":                                  "failed",
+		"kataloggeneratoren fejlede: boom; beholder den nuværende udgave": "failed",
+		"den nye udgave kan ikke bruges (boom); beholder den nuværende":   "failed",
+		"der er endnu ingen TMDB-adgangsnøgle (sæt TMDB_ACCESS_TOKEN)":    "unknown", // set-up is not done
+		"no TMDB access token": "unknown",
+	} {
+		if got := CatalogOutcome([]string{"== 2026-12-15 refresh main", line}); got != want {
+			t.Errorf("%q: outcome=%q, want %q", line, got, want)
+		}
+	}
 	if got := CatalogOutcome(nil); got != "unknown" {
 		t.Fatalf("outcome=%q", got)
 	}
@@ -140,6 +155,17 @@ func TestServiceCurrentSkipsUnreadableAndBuildsDanishNotices(t *testing.T) {
 			// Every notice detail should still contain Danish action words.
 			if !strings.Contains(notice.Detail, "Gå til") && !strings.Contains(notice.Detail, "Slet") && !strings.Contains(notice.Detail, "Åbn") && !strings.Contains(notice.Detail, "Forny") {
 				t.Fatalf("notice lacks plain action text: %+v", notice)
+			}
+		}
+	}
+	// The log of a profile that was switched off long ago says nothing about today.
+	files["/logs/main/refresh.log"] = []byte("== 2026-12-01T03:45:00+01:00 refresh main\nkatalogbyggeriet fejlede: timeout\n")
+	if feed, err := service.Current(context.Background()); err != nil {
+		t.Fatal(err)
+	} else {
+		for _, notice := range feed.Notices {
+			if notice.Code == "catalog_refresh_failed" {
+				t.Fatalf("an old log still warns: %+v", notice)
 			}
 		}
 	}

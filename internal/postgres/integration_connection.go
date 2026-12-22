@@ -37,6 +37,20 @@ func ValidServiceURL(raw string, allowHTTP bool) bool {
 	return parsed.Scheme == "https" || (allowHTTP && parsed.Scheme == "http")
 }
 
+// checkServiceURL refuses a Plex, AltMount or Seerr connection whose address
+// no client could use ("seerr:5055" without http://), before it is saved.
+func checkServiceURL(kind string, config map[string]any) error {
+	if kind != "plex" && kind != "altmount" && kind != "seerr" {
+		return nil
+	}
+	base, _ := config["base_url"].(string)
+	allow, _ := config["allow_http"].(bool)
+	if !ValidServiceURL(base, allow) {
+		return refuse("invalid_base_url", "base_url must be an https URL, or http with allow_http, without user, query or fragment", "")
+	}
+	return nil
+}
+
 func (store *Store) UpdateIntegrationConnection(ctx context.Context, id uuid.UUID, patch IntegrationConnectionPatch, now time.Time) (Integration, error) {
 	transaction, err := store.Pool.Begin(ctx)
 	if err != nil {
@@ -78,10 +92,8 @@ func (store *Store) UpdateIntegrationConnection(ctx context.Context, id uuid.UUI
 		config["base_url"], changed = strings.TrimRight(strings.TrimSpace(*patch.BaseURL), "/"), true
 	}
 	if patch.BaseURL != nil || patch.AllowHTTP != nil {
-		base, _ := config["base_url"].(string)
-		allow, _ := config["allow_http"].(bool)
-		if !ValidServiceURL(base, allow) {
-			return Integration{}, refuse("invalid_base_url", "base_url must be an https URL, or http with allow_http, without user, query or fragment", "")
+		if err := checkServiceURL(kind, config); err != nil {
+			return Integration{}, err
 		}
 	}
 	for key, value := range map[string]*string{"category": patch.Category, "local_read_only_root": patch.LocalReadOnlyRoot, "authentication": patch.Authentication} {

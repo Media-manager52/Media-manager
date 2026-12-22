@@ -12,7 +12,7 @@ import (
 )
 
 var (
-	imdbQueryPattern    = regexp.MustCompile(`(?i)^(?:https?://)?(?:(?:www|m)\.)?imdb\.com/title/(tt\d{5,10})(?:[/?#].*)?$|^(tt\d{5,10})$`)
+	imdbQueryPattern    = regexp.MustCompile(`(?i)^(?:https?:/{1,2})?(?:(?:www|m)\.)?imdb\.com/title/(tt\d{5,10})(?:[/?#].*)?$|^(tt\d{5,10})$`)
 	trailingYearPattern = regexp.MustCompile(`^\s*(.+?)\s+\(?((?:18[89]\d|19\d\d|20\d\d))\)?\s*$`)
 )
 

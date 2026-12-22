@@ -237,7 +237,7 @@ func (store *Store) CancelOpenWorkOfMedia(ctx context.Context, mediaID uuid.UUID
 		return 0, err
 	}
 	if adoptedProtected {
-		return 0, errors.New("adopted real files and their recycle retention must be resolved before deleting the media item")
+		return 0, refuse("media_has_own_files", "adopted real files and their recycle retention must be resolved before deleting the media item", "Files a better release has replaced can be purged in the recycle bin 30 days later; a current adopted file is never deleted.")
 	}
 	if err := store.settleParkedAltMountJobs(ctx, `workflow.media_id=$1 AND workflow.terminal_at IS NULL`, mediaID.String(), now); err != nil {
 		return 0, err

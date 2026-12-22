@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"time"
 )
 
@@ -77,26 +76,16 @@ func (a *addon) buildCatalog(ctx context.Context, script string, secrets Secrets
 		fmt.Fprintf(logFile, format+"\n", args...)
 		logf("catalog refresh %s: "+format, append([]any{profile}, args...)...)
 	}
-	// The addon's own STREMIO_TMDB_ACCESS_TOKEN wins, as everywhere in the
-	// addon; then Media Manager's current token (environment or website).
-	tmdb := strings.TrimSpace(getenv("TMDB_ACCESS_TOKEN"))
-	if path := strings.TrimSpace(getenv("TMDB_ACCESS_TOKEN_FILE")); tmdb == "" && path != "" {
-		if raw, err := os.ReadFile(path); err == nil {
-			tmdb = strings.TrimSpace(string(raw))
-		}
-	}
-	if tmdb == "" && secrets.TMDBToken != nil {
-		if value, err := secrets.TMDBToken(ctx); err == nil {
-			tmdb = strings.TrimSpace(value)
-		}
-	}
+	tmdb := a.catalogTMDBToken(ctx, secrets)
 	if tmdb == "" {
-		tmdb = a.cfg.TMDBToken
-	}
-	if tmdb == "" {
-		note("der er endnu ingen TMDB-adgangsnøgle (sæt TMDB_ACCESS_TOKEN, eller forbind TMDB på hjemmesiden); prøver igen om en time")
+		note("der er endnu ingen TMDB-adgangsnøgle (sæt TMDB_ACCESS_TOKEN, eller forbind TMDB på hjemmesiden); bygger, så snart den er der")
 		return
 	}
+	// The settings are read from here on. The snapshot this build confirms or
+	// installs carries this time, so settings saved while it ran count as
+	// newer and are built next.
+	started := time.Now()
+	a.catalogTried.Store(started.UnixNano())
 	tmp, err := os.CreateTemp(dir, ".snapshot.*")
 	if err != nil {
 		note("katalogbyggeriet fejlede: %v", err)
@@ -135,19 +124,44 @@ func (a *addon) buildCatalog(ctx context.Context, script string, secrets Secrets
 		output.Flush()
 		return err
 	}
+	stopped := func() bool {
+		if ctx.Err() == nil {
+			return false
+		}
+		note("bygningen blev afbrudt, fordi Media Manager stoppede") // not a failed build
+		return true
+	}
 	if err := generate(true); err != nil {
-		if mdblistKey == "" || ctx.Err() != nil {
+		if stopped() {
+			return
+		}
+		if mdblistKey == "" {
 			note("kataloggeneratoren fejlede: %v; beholder den nuværende udgave", err)
 			return
 		}
 		// A refused or unreachable MDBList must not cost the TMDB rows.
 		note("kataloggeneratoren fejlede med MDBList (%v); bygger uden den", err)
 		if err := generate(false); err != nil {
+			if stopped() {
+				return
+			}
 			note("kataloggeneratoren fejlede: %v; beholder den nuværende udgave", err)
 			return
 		}
 	}
 
+	install := func() error {
+		if err := installSnapshot(tmp.Name(), live); err != nil {
+			return err
+		}
+		stampSnapshot(live, started)
+		// In use at once: a wake waiting for this build to end looks right
+		// after it, and would build again without a catalog in use.
+		if err := a.reloadSnapshot(); err != nil {
+			logf("catalog refresh %s: %v", profile, err)
+		}
+		return nil
+	}
 	installState := func() {
 		// Empty when the run did not update it (a watch-provider outage).
 		if info, err := os.Stat(stateTmp.Name()); err == nil && info.Size() > 0 {
@@ -175,7 +189,7 @@ func (a *addon) buildCatalog(ctx context.Context, script string, secrets Secrets
 		}
 	}
 	if errors.Is(err, fs.ErrNotExist) {
-		if err := installSnapshot(tmp.Name(), live); err != nil {
+		if err := install(); err != nil {
 			note("katalogbyggeriet fejlede: %v", err)
 			return
 		}
@@ -194,6 +208,7 @@ func (a *addon) buildCatalog(ctx context.Context, script string, secrets Secrets
 	}
 	switch verdict {
 	case snapshotUnchanged:
+		stampSnapshot(live, started)
 		installState()
 		note("uændret")
 	case snapshotSuspicious:
@@ -204,23 +219,34 @@ func (a *addon) buildCatalog(ctx context.Context, script string, secrets Secrets
 		// The catalog settings changed since the live snapshot was built
 		// (for example rows a new version removed): the smaller result is
 		// what they ask for.
-		if err := installSnapshot(tmp.Name(), live); err != nil {
+		if err := install(); err != nil {
 			note("katalogbyggeriet fejlede: %v", err)
 			return
 		}
 		installState()
 		note("installerede udgaven for de ændrede katalogindstillinger")
 	default:
-		if err := installSnapshot(tmp.Name(), live); err != nil {
+		if err := install(); err != nil {
 			note("katalogbyggeriet fejlede: %v", err)
 			return
 		}
 		installState()
-		note("installerede en ny udgave; tilføjelsen indlæser den inden for 30 sekunder")
+		note("installerede en ny udgave")
 	}
 }
 
-// settingsNewerThan reports catalog settings changed after path was written.
+// stampSnapshot dates the live snapshot to when its build read the settings,
+// also when the build changed nothing. Otherwise an edit that led to the same
+// titles would count as unanswered for ever, and excuse a later snapshot that
+// lost most of its titles to a TMDB outage.
+func stampSnapshot(live string, started time.Time) {
+	if err := os.Chtimes(live, started, started); err != nil {
+		logf("catalog refresh: %v", err)
+	}
+}
+
+// settingsNewerThan reports catalog settings changed after the build of the
+// snapshot at path read them.
 func (a *addon) settingsNewerThan(path string) bool {
 	settings, err := os.Stat(a.cfg.CatalogConfig)
 	if err != nil {

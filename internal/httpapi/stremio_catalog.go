@@ -8,7 +8,8 @@ import (
 )
 
 func (s *Server) catalogProfiles(w http.ResponseWriter, r *http.Request) {
-	if !s.requireStremio(w) {
+	if s.stremio == nil {
+		writeJSON(w, http.StatusOK, dataEnvelope{Data: []stremio.CatalogProfile{}})
 		return
 	}
 	profiles, err := s.stremio.CatalogProfiles(r.Context(), r.URL.Query().Get("summary") == "true")

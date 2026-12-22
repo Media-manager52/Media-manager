@@ -15,6 +15,7 @@ export function ModulesSection() {
     mutationFn: saveModules,
     onSuccess: (saved) => {
       client.setQueryData(["modules"], saved)
+      void client.invalidateQueries({ queryKey: ["setup"] })
       toast("good", saved.plex_library ? "Plex og bibliotek vises igen i menuen." : "Plex og bibliotek er skjult fra menuen.")
     },
     onError: (error) => toast("bad", errorMessage(error)),

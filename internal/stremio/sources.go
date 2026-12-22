@@ -83,7 +83,7 @@ func (a *addon) sources(w http.ResponseWriter, r *http.Request) {
 	}
 	allowed := reports[:0]
 	for _, report := range reports {
-		if a.kidsAllowed(report.Target) {
+		if a.kidsAllowedIn(r.Context(), report.Target) {
 			allowed = append(allowed, report)
 		}
 	}

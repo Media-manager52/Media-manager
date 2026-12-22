@@ -221,10 +221,13 @@ func (s *Server) UnbanRelease(ctx context.Context, key string) error {
 	return nil
 }
 
-// forgetStreams drops the cached source lists so the next request builds
-// them again (a running search is left to finish).
+// forgetStreams drops the cached source lists and ready titles so the next
+// request builds them again (a running search is left to finish).
 func (a *addon) forgetStreams() {
 	a.streamsMu.Lock()
 	clear(a.streamsCache)
 	a.streamsMu.Unlock()
+	a.readyMu.Lock()
+	clear(a.readyCache)
+	a.readyMu.Unlock()
 }

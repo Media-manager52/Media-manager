@@ -117,7 +117,7 @@ func TestRenamingViewerKeepsHistoryAndMinListe(t *testing.T) {
 	tracker := newPlaybackTracker("")
 	tracker.history = []PlaybackSession{{
 		ID: "watch-1", ViewerID: liv.ID, Viewer: "Liv", Profile: "kids",
-		Kind: "movie", Title: "Frost", IMDb: "tt2294629",
+		Kind: "series", Title: "Extreme Makeover", IMDb: "tt0388595",
 		SizeBytes: 100, PositionBytes: 95, StartedAt: now.Add(-2 * time.Hour), LastActivity: now.Add(-time.Hour),
 	}}
 	list := &memoryWatchlist{items: map[string][]WatchItem{
@@ -140,7 +140,7 @@ func TestRenamingViewerKeepsHistoryAndMinListe(t *testing.T) {
 	}
 
 	response, body := get(t, server.URL+"/"+liv.Token+"/"+portalSegment)
-	if response.StatusCode != http.StatusOK || !strings.Contains(body, "Hej Mor") || !strings.Contains(body, "Frost") || !strings.Contains(body, "Rasmus Klump") {
+	if response.StatusCode != http.StatusOK || !strings.Contains(body, "Hej Mor") || !strings.Contains(body, "Extreme Makeover") || !strings.Contains(body, "Rasmus Klump") {
 		t.Fatalf("renamed Min side: %d %s", response.StatusCode, body)
 	}
 	_, history := tracker.snapshot()

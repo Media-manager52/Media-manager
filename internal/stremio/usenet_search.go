@@ -27,8 +27,10 @@ func newUsenet(a *addon) *usenetService {
 	if u.healthBackend != nil {
 		u.healthWriter = newHealthPersistQueue(u.healthBackend, u.healthProfile())
 	}
-	u.loadPreparedTitles()
+	// Health first: a file AltMount reported broken must not come back as a
+	// ready title after a restart.
 	u.loadHealth()
+	u.loadPreparedTitles()
 	u.loadWatchHistory()
 	return u
 }
@@ -202,7 +204,7 @@ func (u *usenetService) fetchRawSearchEntries(ctx context.Context, t target) ([]
 		}
 		best := u.pickGroupCopy(t, group, groupReady, groupVerified)
 		best.ready, best.verified = groupReady, groupVerified
-		best.completeSeries = multiSeasonTag.MatchString(best.release.Title)
+		best.completeSeries = coversSeveralSeasons(best.release.Title)
 		best.release.Sources = len(group)
 		entries = append(entries, best)
 	}

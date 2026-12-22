@@ -12,10 +12,6 @@ func (a *addon) catalogDispatch(w http.ResponseWriter, r *http.Request) {
 	kind := r.PathValue("type")
 	rest := strings.TrimSuffix(r.PathValue("rest"), ".json")
 	catalogID, extraRaw, _ := strings.Cut(rest, "/")
-	if a.usenet != nil && ((kind == "movie" && catalogID == "history-movies") || (kind == "series" && catalogID == "history-series")) {
-		a.historyCatalog(w, r, kind, extraRaw)
-		return
-	}
 	if a.watchlistCatalog(w, r, kind, catalogID) {
 		return
 	}

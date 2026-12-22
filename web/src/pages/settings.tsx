@@ -16,6 +16,7 @@ import { StremioAddonSection } from "@/components/stremio-addon"
 import { UsenetServersSection } from "@/components/usenet-servers"
 import { Badge, Button, Card, CardHeader, cx, Dialog, Empty, ErrorBox, PageHeader, Segmented, ShowMore, ListSkeleton } from "@/components/ui"
 import { designOptions, radioNavigationIndex, useAppearance } from "@/lib/appearance"
+import { useChosenTab } from "@/lib/chosen-tab"
 import { ModulesSection } from "@/components/modules-section"
 import { formatDateTime, formatNumber, formatRelative, pluralize } from "@/format"
 import { activityLabel, errorMessage, kindLabel, languageName, notificationDeliveryLabel, notificationDeliveryTone } from "@/i18n"
@@ -41,10 +42,11 @@ export function SettingsPage() {
   const { section = "profiler" } = useParams()
   const plex = usePlexModule()
   const visibleSections = sections.filter((entry) => plex || !entry.plex)
+  const tabs = useChosenTab(visibleSections.length)
   return (
     <>
       <PageHeader eyebrow="Indstillinger" title="Indstillinger" description="Hvordan Media Manager vælger udgivelser, og hvor filerne havner." />
-      <nav aria-label="Indstillinger" className="mb-6 flex gap-5 overflow-x-auto border-b border-line sm:gap-7">
+      <nav ref={tabs} aria-label="Indstillinger" className="mb-6 flex gap-5 overflow-x-auto border-b border-line sm:gap-7">
         {visibleSections.map((entry) => (
           <NavLink
             key={entry.id}
@@ -168,6 +170,7 @@ function languages(values: unknown): string {
 
 function Profiles() {
   const query = useQuery({ queryKey: ["settings", "profiles"], queryFn: ({ signal }) => loadQualityProfiles(signal) })
+  const plex = usePlexModule()
   const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState<APIQualityProfile>()
   const [copying, setCopying] = useState<APIQualityProfile>()
@@ -234,9 +237,18 @@ function Profiles() {
           </Dialog>
         )
       })() : null}
-      {groups.map(([title, profiles]) => (
+      {query.data.length === 0 ? (
+        <Card>
+          <Empty title="Ingen kvalitetsprofiler endnu">
+            {plex
+              ? <>Lav en profil til film og en til serier, eller tryk &quot;Brug anbefalet opsætning&quot; under <Link className="underline" to="/kom-i-gang">Kom i gang</Link>.</>
+              : <>Profiler bruges kun til filer, Media Manager henter til Plex. Til Nuvio og Stremio vælger hver person selv skærm, sprog og Dolby Vision på sin egen Min side, som du finder under <Link className="underline" to="/indstillinger/stremio">Stremio og Nuvio</Link>.</>}
+          </Empty>
+        </Card>
+      ) : groups.map(([title, profiles]) => (
         <section key={title} className="flex flex-col gap-3">
           <h2 className="text-base font-semibold tracking-tight">{title}</h2>
+          {profiles.length === 0 ? <p className="text-sm text-text-2">Ingen profil til {title.toLocaleLowerCase("da")} endnu.</p> : null}
           <div className="grid gap-4 md:grid-cols-2">
             {profiles.sort((a, b) => a.name.localeCompare(b.name, "da")).map((profile) => {
               const policy = profile.policy as { rules?: RuleRecord[]; required_subtitle_languages?: string[]; required_audio_languages?: string[]; preferred_subtitle_languages?: string[] }
@@ -273,7 +285,7 @@ function Profiles() {
                     <Button aria-label={`Rediger ${profile.name}`} className="h-8 text-xs" onClick={() => setEditing(profile)}>Rediger</Button>
                     <Button aria-label={`Kopier ${profile.name}`} variant="ghost" className="h-8 text-xs" onClick={() => setCopying(profile)}>Kopier</Button>
                     <Button aria-label={`Brug ${profile.name} på ventende opgaver`} variant="ghost" className="h-8 text-xs" onClick={() => setApplying(profile)}>Brug på ventende</Button>
-                    {!profile.is_default ? <Button aria-label={`Slet ${profile.name}`} variant="ghost" className="h-8 text-xs hover:bg-bad-soft hover:text-bad" onClick={() => { remove.reset(); setReplacement(""); setDeleting(profile) }}>Slet</Button> : <span aria-hidden className="invisible inline-flex h-8 items-center px-3.5 text-xs font-medium">Slet</span>}
+                    {!profile.is_default ? <Button aria-label={`Slet ${profile.name}`} variant="ghost-danger" className="h-8 text-xs" onClick={() => { remove.reset(); setReplacement(""); setDeleting(profile) }}>Slet</Button> : <span aria-hidden className="invisible inline-flex h-8 items-center px-3.5 text-xs font-medium">Slet</span>}
                   </div>
                 </Card>
               )
@@ -380,7 +392,7 @@ function Roots() {
               {!root.is_default && root.enabled && root.edition !== "4k" ? <Button className="h-8 text-xs" busy={mutation.isPending} onClick={() => mutation.mutate({ root, patch: { is_default: true } })}>Gør til standard</Button> : null}
               {!root.is_default ? <Button variant="ghost" className="h-8 text-xs" busy={mutation.isPending} onClick={() => mutation.mutate({ root, patch: { enabled: !root.enabled } })}>{root.enabled ? "Slå fra" : "Slå til"}</Button> :<span aria-hidden className="invisible inline-flex h-8 items-center px-3.5 text-xs font-medium">Slå fra</span>}
               <Button variant="ghost" className="h-8 text-xs" aria-label={`Omdøb ${root.name}`} onClick={() => { rename.reset(); setNewName(root.name); setRenaming(root) }}>Omdøb</Button>
-              {!root.is_default ? <Button variant="ghost" className="h-8 text-xs" aria-label={`Slet ${root.name}`} onClick={() => setDeleting(root)}>Slet</Button> :<span aria-hidden className="invisible inline-flex h-8 items-center px-3.5 text-xs font-medium">Slet</span>}
+              {!root.is_default ? <Button variant="ghost-danger" className="h-8 text-xs" aria-label={`Slet ${root.name}`} onClick={() => setDeleting(root)}>Slet</Button> :<span aria-hidden className="invisible inline-flex h-8 items-center px-3.5 text-xs font-medium">Slet</span>}
             </div>
           </li>
         ))}
@@ -434,7 +446,7 @@ function SeerrInstance({ instance }: { instance: APIIntegration }) {
               <div className="break-all font-medium">{route.root_folder}</div>
               <div className="text-text-2">{kindLabel(route.media_kind)} → {rootName(route.library_root_id)} · {profileName(route.quality_profile_id)}</div>
             </div>
-            <Button variant="ghost" className="h-8" aria-label={`Slet reglen for ${route.root_folder}`} onClick={() => setRemoving({ id: route.id, folder: route.root_folder })}><Trash2 aria-hidden className="size-4" /></Button>
+            <Button variant="ghost-danger" className="h-8" aria-label={`Slet reglen for ${route.root_folder}`} onClick={() => setRemoving({ id: route.id, folder: route.root_folder })}><Trash2 aria-hidden className="size-4" /></Button>
           </li>
         ))}
       </ul>

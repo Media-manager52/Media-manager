@@ -99,10 +99,6 @@ func (tracker *playbackTracker) snapshot() (live []PlaybackSession, history []Pl
 	return tracker.snapshotMode(false, false)
 }
 
-func (tracker *playbackTracker) snapshotFor(liveOnly bool) (live, history []PlaybackSession) {
-	return tracker.snapshotMode(liveOnly, false)
-}
-
 // liveView is the owner-facing live list. Unlike the internal snapshot used by
 // history and reporting, a canceled HTTP transfer leaves this view quickly
 // instead of lingering as a paused card for minutes.

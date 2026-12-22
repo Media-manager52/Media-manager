@@ -24,3 +24,19 @@ test("Samlinger uploads a tile picture, sets a backdrop and removes own art", as
   await page.getByRole("button", { name: "Fjern eget billede fra Film" }).click()
   await expect.poll(() => writes.at(-1)?.method).toBe("DELETE")
 })
+
+test("Samlinger shows the owner's own picture, and no children's tab without a children's profile", async ({ page }) => {
+  await mockApi(page)
+  const picture = "/api/v1/system/nuvio-collections/main/tiles/mm-film/cover?v=1766400000000"
+  await page.route("**/api/v1/settings/stremio", (route) => route.fulfill({ json: { data: { enabled: true, shared_links_enabled: true, manifest_url: "https://stremio.example.test/t/manifest.json" } } }))
+  await page.route("**/api/v1/system/nuvio-collections/main", (route) => route.fulfill({ json: { data: [{ id: "c", title: "Biblioteker", folders: [{ id: "mm-film", title: "Film", emoji: "🎬", cover: picture, own_cover: true, own_logo: false, rows: 4 }] }] } }))
+  await page.route("**/api/v1/system/nuvio-collections/main/tiles/mm-film/cover?*", (route) => route.fulfill({
+    contentType: "image/png",
+    body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64"),
+  }))
+  await page.goto("/kataloger/samlinger")
+  await expect(page.getByText("Film · 4 rækker · eget billede")).toBeVisible()
+  // The page's security policy only lets pictures through from known places.
+  await expect.poll(() => page.locator(`img[src="${picture}"]`).evaluate((image) => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+  await expect(page.getByRole("radio", { name: "Børn og Unge" })).toHaveCount(0)
+})

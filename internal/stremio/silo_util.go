@@ -60,11 +60,7 @@ func (s *siloServer) teenSets(a *addon, v Viewer) (rows, only map[string]bool) {
 	if a == nil || !a.cfg.KidsMode || !v.noTeen() {
 		return nil, nil
 	}
-	tf := s.teens[a]
-	if tf == nil {
-		return nil, nil
-	}
-	rows, _, only = tf.sets()
+	rows, _, only = a.teenSets()
 	return rows, only
 }
 

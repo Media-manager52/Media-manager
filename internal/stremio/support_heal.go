@@ -125,7 +125,7 @@ func (s *Server) checkReportLanguage(ctx context.Context, report SupportReport, 
 		}
 	}
 	if !isMeasured(release) {
-		if skipMeasuring(release.Indexer) || multiSeasonTag.MatchString(release.Title) || fightPart(release.Title) > 1 {
+		if skipMeasuring(release.Indexer) || coversSeveralSeasons(release.Title) || fightPart(release.Title) > 1 {
 			action.Status = supportActionSkip
 			action.Detail = "Udgaven kan ikke måles automatisk, så den er ikke skjult."
 			return action, ""

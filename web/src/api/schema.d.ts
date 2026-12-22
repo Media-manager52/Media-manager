@@ -2929,7 +2929,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * The owner's own picture for a Nuvio tile: kind cover (JPEG) or logo (PNG)
+         * @description 404 not_found when the tile has no own picture of that kind.
+         *
+         *     No state change and no provider contact. Always safe.
+         */
+        get: operations["getTileArt"];
         /**
          * Use an own picture for a Nuvio tile: kind cover (JPEG) or logo (PNG)
          * @description 400 invalid_picture when the file is not that kind of image or too small or large. Nuvio fetches the new picture within a day.
@@ -3205,7 +3211,7 @@ export interface paths {
         put?: never;
         /**
          * Queue tonight's airing watchlist episodes for premeasure now
-         * @description Queues only the episodes airing today in Europe/Copenhagen for series on the family's watchlist profiles, reusing the nightly premeasure path with its search pacing, indexer reserve and remaining explore budget. Returns queued with the title count, already_ready when nothing needs work, or waiting_for_shield without starting work while the Playback Shield is active. A second trigger within a minute returns rate_limited without queuing duplicate work. 409 premeasure_busy while a nightly run or another premeasure holds the gate.
+         * @description Queues only the episodes airing today in Europe/Copenhagen for series on the family's watchlist profiles, reusing the nightly premeasure path with its search pacing, indexer reserve and remaining explore budget. Returns queued with the title count, already_ready when nothing needs work, nothing_tonight when none of those series airs today, or waiting_for_shield without starting work while the Playback Shield is active. A second trigger within a minute returns rate_limited without queuing duplicate work. 409 premeasure_busy while a nightly run or another premeasure holds the gate.
          *
          *     Sends or queues requests to indexers, Seerr, Plex or metadata services; can spend provider budget.
          */
@@ -5190,6 +5196,7 @@ export interface components {
             last_attempt?: string;
             log?: string[];
             mdblist?: boolean;
+            missing_tmdb?: boolean;
             /** Format: date-time */
             next_night?: string;
             outcome?: string;
@@ -10903,6 +10910,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope"];
+                };
+            };
+            /** @description Error with a stable code. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getTileArt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile: string;
+                tile: string;
+                kind: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success. 202 means the work was queued; 204 means an idempotent no-op. */
+            "2XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": string;
                 };
             };
             /** @description Error with a stable code. */

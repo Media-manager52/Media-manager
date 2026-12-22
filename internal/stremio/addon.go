@@ -49,6 +49,11 @@ type addon struct {
 	snapshot         atomic.Pointer[catalogSnapshot]
 	snapshotReloadMu sync.Mutex
 	snapshotStamp    string
+	teen             teenSection
+	// catalogWake makes runCatalogRefresh check at once; catalogTried is when
+	// the last catalog build read the settings (Unix nanoseconds).
+	catalogWake  chan struct{}
+	catalogTried atomic.Int64
 
 	// rowHealth records rows whose last build failed; rowHook lets a test
 	// make a named manifest row builder fail.
@@ -69,7 +74,7 @@ type addon struct {
 
 	metaCache  titleCache
 	titleQueue *titleQueue
-	episodes   *episodeSchedule // nil without episode rows
+	episodes   *episodeSchedule // empty without episode rows
 
 	collectionsMu    sync.Mutex
 	wrestling        wrestlingCache

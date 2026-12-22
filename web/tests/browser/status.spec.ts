@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test"
+import { expect, test, type Route } from "@playwright/test"
 
 import { mockApi } from "./mock-api"
 
@@ -36,9 +36,26 @@ test("Status gives one plain-Danish overview and retires old Plex events only af
 
 test("Status never claims everything is fine when a read fails", async ({ page }) => {
   await mockApi(page)
-  await page.route("**/api/v1/system/health", (route) => route.fulfill({ status: 500, json: { error: { code: "internal_error", message: "Health failed" } } }))
+  const failed = (route: Route) => route.fulfill({ status: 500, json: { error: { code: "internal_error", message: "Failed" } } })
+  await page.route("**/api/v1/system/health", failed)
+  await page.route("**/api/v1/system/catalogs?*", failed)
   await page.goto("/status")
   await expect(page.getByRole("heading", { level: 1, name: "Status" })).toBeVisible()
   await expect(page.getByText("Kan ikke vurdere alt lige nu")).toBeVisible()
   await expect(page.getByText("Alt kører")).toHaveCount(0)
+  // What could not be read, what else is known, and a way to try again.
+  await expect(page.getByText("Kunne ikke læse databasen og katalogerne · Opsætningen mangler: Forbind AltMount, Biblioteker og kvalitet")).toBeVisible()
+  await page.unroute("**/api/v1/system/health", failed)
+  await page.unroute("**/api/v1/system/catalogs?*", failed)
+  await page.getByRole("button", { name: "Prøv igen" }).click()
+  await expect(page.getByText("Der er noget, du skal se på")).toBeVisible()
+  await expect(page.getByRole("button", { name: "Prøv igen" })).toHaveCount(0)
+})
+
+test("Status names what the set-up is missing and links to the guide", async ({ page }) => {
+  await mockApi(page)
+  await page.goto("/status")
+  await expect(page.getByText("Opsætningen mangler: Forbind AltMount, Biblioteker og kvalitet")).toBeVisible()
+  await page.getByRole("link", { name: "Åbn Kom i gang" }).click()
+  await expect(page).toHaveURL(/\/kom-i-gang$/)
 })

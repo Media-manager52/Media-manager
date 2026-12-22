@@ -99,6 +99,9 @@ func (owner terminatedOwner) matches(viewer Viewer) bool {
 // connection immediately afterwards.
 type playbackTransferOutcome struct {
 	completed bool
+	// disconnected: a write failed because the player had closed the
+	// connection (playerClosed).
+	disconnected bool
 }
 
 type playbackTransferOutcomeKey struct{}

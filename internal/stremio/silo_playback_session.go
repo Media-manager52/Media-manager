@@ -218,7 +218,7 @@ func (s *siloServer) admitSiloStream(w http.ResponseWriter, r *http.Request, v V
 		report:      report,
 	}
 	cleanup := func() {
-		transferOutcome.completed = counter.completed()
+		*transferOutcome = counter.outcome()
 		report(counter.sent, true)
 		finish.Do(cancelStream)
 	}

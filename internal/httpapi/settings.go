@@ -33,6 +33,11 @@ func (server *Server) createIntegration(writer http.ResponseWriter, request *htt
 			writeError(writer, http.StatusConflict, "duplicate_indexer_url", err.Error())
 			return
 		}
+		var refusal postgres.ActionRefusal
+		if errors.As(err, &refusal) {
+			writeErrorHint(writer, http.StatusUnprocessableEntity, refusal.Code, refusal.Message, refusal.Hint)
+			return
+		}
 		writeError(writer, 422, "invalid_integration", err.Error())
 		return
 	}

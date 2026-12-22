@@ -23,7 +23,6 @@ type siloServer struct {
 	viewers  *viewerStore
 	tracker  *playbackTracker
 	profiles []*addon
-	teens    map[*addon]*teenFilter
 	key      []byte
 	serverID string
 	mux      *http.ServeMux
@@ -51,16 +50,10 @@ func newSiloServer(viewers *viewerStore, tracker *playbackTracker, profiles []*a
 		viewers:  viewers,
 		tracker:  tracker,
 		profiles: profiles,
-		teens:    map[*addon]*teenFilter{},
 		mux:      http.NewServeMux(),
 		sessions: map[string]*siloSession{},
 		files:    map[int64]siloFileRef{},
 		probes:   map[string]siloProbeCache{},
-	}
-	for _, a := range profiles {
-		if a != nil && a.cfg.KidsMode && a.cat() != nil && a.hasTeen() {
-			s.teens[a] = newTeenFilter(a, nil)
-		}
 	}
 	if len(profiles) > 0 {
 		a := profiles[0]

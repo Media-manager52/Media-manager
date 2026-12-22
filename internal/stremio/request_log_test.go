@@ -5,23 +5,28 @@ import (
 	"context"
 	"errors"
 	"log"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 )
 
 func TestPlaybackLogsDescribeCompletedAndInterruptedTransfers(t *testing.T) {
 	for _, tc := range []struct {
 		name, method, body, result string
-		cancel, writeError         bool
+		cancel                     bool
+		writeError                 error
 	}{
 		{name: "complete range", method: "GET", body: "234", result: "complete"},
 		{name: "short source", method: "GET", body: "2", result: "short"},
 		{name: "client cancellation", method: "GET", body: "2", cancel: true, result: "client_closed"},
-		{name: "write error", method: "GET", body: "234", writeError: true, result: "write_failed"},
+		{name: "write error", method: "GET", body: "234", writeError: errors.New("test write failure"), result: "write_failed"},
+		{name: "player closed first", method: "GET", body: "234", writeError: &net.OpError{Op: "write", Err: os.NewSyscallError("write", syscall.ECONNRESET)}, result: "client_closed"},
 		{name: "head", method: "HEAD", result: "no_body"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -41,8 +46,8 @@ func TestPlaybackLogsDescribeCompletedAndInterruptedTransfers(t *testing.T) {
 				}
 			}))
 			var writer http.ResponseWriter = httptest.NewRecorder()
-			if tc.writeError {
-				writer = failingResponseWriter{writer}
+			if tc.writeError != nil {
+				writer = failingResponseWriter{writer, tc.writeError}
 			}
 			r := httptest.NewRequest(tc.method, "/"+testToken+"/usenet/"+choiceID+"?secret=do-not-log", nil).WithContext(ctx)
 			handler.ServeHTTP(writer, r)
@@ -57,9 +62,12 @@ func TestPlaybackLogsDescribeCompletedAndInterruptedTransfers(t *testing.T) {
 	}
 }
 
-type failingResponseWriter struct{ http.ResponseWriter }
+type failingResponseWriter struct {
+	http.ResponseWriter
+	err error
+}
 
-func (failingResponseWriter) Write([]byte) (int, error) { return 0, errors.New("test write failure") }
+func (writer failingResponseWriter) Write([]byte) (int, error) { return 0, writer.err }
 
 func TestRequestLogsHideTokensAndAPIKeys(t *testing.T) {
 	output := captureLogs(t)

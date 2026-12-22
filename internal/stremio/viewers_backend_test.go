@@ -184,8 +184,9 @@ func TestViewerBackendImportsLegacyJSONAndPreservesExactTokens(t *testing.T) {
 	if !ok || mor.Name != "Mor" || mor.Profile != "main" || mor.DolbyVision != "yes" || mor.Device != "4k" {
 		t.Fatalf("lookup(Mor) = %+v, %v", mor, ok)
 	}
+	// A kids address from before Børn and Unge were told apart included Unge.
 	liv, ok := store.lookup(strings.Repeat("b2", 24))
-	if !ok || liv.Name != "Liv" || liv.Profile != "kids" || liv.DolbyVision != "no" || liv.Device != "hd" {
+	if !ok || liv.Name != "Liv" || liv.Profile != "teen" || liv.DolbyVision != "no" || liv.Device != "hd" {
 		t.Fatalf("lookup(Liv) = %+v, %v", liv, ok)
 	}
 	if _, ok := store.lookup(strings.Repeat("c3", 24)); ok {
@@ -254,5 +255,82 @@ func TestViewerBackendImportsLegacyJSONAndPreservesExactTokens(t *testing.T) {
 	}
 	if len(restarted.list()) != 2 {
 		t.Fatalf("restarted viewers = %d, want 2", len(restarted.list()))
+	}
+}
+
+func TestNewerViewerFileKeepsBoernAndEndedGuestPasses(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "viewers.json")
+	files := newViewerStore(path)
+	child, err := files.add("Barn", "kids", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ended := time.Now().Add(-time.Hour)
+	guest, err := files.add("Gæst", "main", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := files.update("Gæst", nil, nil, nil, nil, nil, &ended); err != nil {
+		t.Fatal(err)
+	}
+	store, err := newViewerStoreWithBackend(context.Background(), path, &memoryViewerBackend{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if viewer, ok := store.lookup(child.Token); !ok || viewer.Profile != "kids" {
+		t.Fatalf("a child without Unge got it when the viewers moved to the database: %+v %v", viewer, ok)
+	}
+	if viewer, ok := store.lookup(guest.Token); ok {
+		t.Fatalf("an ended guest pass works again: %+v", viewer)
+	}
+	// Written before the version was: a teen in the file tells them apart too.
+	older := viewerFile{Viewers: []Viewer{{Name: "A", Profile: "kids"}, {Name: "B", Profile: "teen"}}}
+	if got := older.state().Viewers; got[0].Profile != "kids" || got[1].Profile != "teen" {
+		t.Fatalf("%+v", got)
+	}
+}
+
+// Without an encryption key the viewers stay in viewers.json, where Børn is
+// without the teen section. An older file in use must keep it so when a key is
+// added later and the viewers move to the database.
+func TestOlderViewerFileInUseKeepsBoern(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "viewers.json")
+	const file = `{"viewers":[{"name":"Barn","profile":"kids","token":"0123456789abcdef0123456789abcdef"}],"shared_links_disabled":true}`
+	if err := os.WriteFile(path, []byte(file), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	const token = "0123456789abcdef0123456789abcdef"
+	files, err := newViewerStoreWithBackend(t.Context(), path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if viewer, ok := files.lookup(token); !ok || !viewer.noTeen() || files.sharedLinksEnabled() {
+		t.Fatalf("the file in use: %+v %v shared=%v", viewer, ok, files.sharedLinksEnabled())
+	}
+	database, err := newViewerStoreWithBackend(t.Context(), path, &memoryViewerBackend{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if viewer, ok := database.lookup(token); !ok || viewer.Profile != "kids" {
+		t.Fatalf("Børn became %q when the viewers moved to the database (%v)", viewer.Profile, ok)
+	}
+	// Straight from a version without Unge, where every child had the section.
+	if err := os.WriteFile(path, []byte(file), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	upgraded, err := newViewerStoreWithBackend(t.Context(), path, &memoryViewerBackend{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if viewer, ok := upgraded.lookup(token); !ok || viewer.Profile != "teen" {
+		t.Fatalf("an older child became %q on upgrade (%v)", viewer.Profile, ok)
+	}
+	// Nothing to mark, and nothing made up.
+	empty := filepath.Join(t.TempDir(), "viewers.json")
+	if _, err := newViewerStoreWithBackend(t.Context(), empty, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(empty); !os.IsNotExist(err) {
+		t.Fatalf("a viewer file appeared: %v", err)
 	}
 }

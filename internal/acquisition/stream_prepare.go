@@ -28,11 +28,11 @@ type StreamPreparer struct {
 	// APIKey is AltMount's API key; its streaming endpoint accepts nothing
 	// else.
 	APIKey string
-	// BundledKey lets preparation work without APIKey when the AltMount
-	// connection in use is the one installed together with Media Manager:
-	// its key is then read from that AltMount (which also gets its stream
-	// endpoint turned on) and kept in memory only.
-	BundledKey bool
+	// KeyFromConnection lets preparation work without APIKey: the key is then
+	// read from the AltMount connection in use, with the login saved for it.
+	// That AltMount also gets its stream endpoint turned on. The key is kept
+	// in memory only.
+	KeyFromConnection bool
 	// Category is the AltMount queue category for viewer playback.
 	Category  string
 	Timeout   time.Duration
@@ -45,12 +45,19 @@ type StreamPreparer struct {
 	probes     streamProbeCache
 	health     streamHealthCache
 	keyMu      sync.Mutex
-	bundled    string
+	readKey    readAltMountKey
+}
+
+// readAltMountKey is an API key read from one AltMount connection. It belongs
+// to that connection at that address and is never sent to another AltMount.
+type readAltMountKey struct {
+	connection string
+	value      string
 }
 
 var (
 	// ErrStreamPreparationUnavailable means streaming preparation is not
-	// configured: no AltMount API key or no enabled AltMount download client.
+	// configured: no enabled AltMount connection, or one that gives no API key.
 	ErrStreamPreparationUnavailable = errors.New("stream preparation is not configured")
 	// ErrStreamServiceUnavailable means AltMount or local metadata storage had
 	// a transient outage, transport error or server rejection unrelated to the
@@ -81,7 +88,7 @@ const DefaultStreamCategory = "nuvio"
 
 // Configured reports whether Prepare can work at all.
 func (p *StreamPreparer) Configured() bool {
-	return p != nil && p.Browse != nil && (p.APIKey != "" || p.BundledKey)
+	return p != nil && p.Browse != nil && (p.APIKey != "" || p.KeyFromConnection)
 }
 
 // Prepare retrieves the chosen NZB and has AltMount prepare its one video.
@@ -152,9 +159,9 @@ func (p *StreamPreparer) prepare(ctx context.Context, token string) (PreparedStr
 	}
 	var apiErr altmount.APIError
 	if errors.As(err, &apiErr) && (apiErr.StatusCode == http.StatusUnauthorized || apiErr.StatusCode == http.StatusNotFound) {
-		// The bundled AltMount's key was changed, or its stream endpoint
-		// was turned off: read both again on the next try.
-		p.forgetBundledKey()
+		// AltMount's key was changed, or its stream endpoint was turned off:
+		// read both again on the next try.
+		p.forgetReadKey()
 	}
 	if err != nil && isTransientAltMountPrepareError(err) {
 		return PreparedStream{}, fmt.Errorf("%w: %w", ErrStreamServiceUnavailable, err)
@@ -231,29 +238,31 @@ func (p *StreamPreparer) client(ctx context.Context) (*altmount.StreamClient, er
 func (p *StreamPreparer) streamClient(ctx context.Context, integration postgres.Integration, config altMountConfig) (*altmount.StreamClient, error) {
 	key := p.APIKey
 	if key == "" {
-		if !p.BundledKey || !config.Bundled {
+		if !p.KeyFromConnection {
 			return nil, ErrStreamPreparationUnavailable
 		}
 		var err error
-		if key, err = p.bundledKey(ctx, config, integration.SecretRef); err != nil {
+		if key, err = p.connectionKey(ctx, integration, config); err != nil {
 			return nil, err
 		}
 	}
 	return altmount.NewStreamClient(config.BaseURL, key, config.AllowHTTP, p.Transport)
 }
 
-// bundledKey returns the bundled AltMount's API key, read once and then kept.
-func (p *StreamPreparer) bundledKey(ctx context.Context, config altMountConfig, secretRef string) (string, error) {
+// connectionKey returns the API key of the AltMount connection in use, read
+// once per connection and address and then kept.
+func (p *StreamPreparer) connectionKey(ctx context.Context, integration postgres.Integration, config altMountConfig) (string, error) {
 	p.keyMu.Lock()
 	defer p.keyMu.Unlock()
-	if p.bundled != "" {
-		return p.bundled, nil
+	connection := integration.ID.String() + " " + config.BaseURL
+	if p.readKey.connection == connection && p.readKey.value != "" {
+		return p.readKey.value, nil
 	}
 	var resolve SecretResolver
 	if p.Browse != nil && p.Browse.Search != nil {
 		resolve = p.Browse.Search.ResolveSecret
 	}
-	client, err := newAltMountClient(config, secretRef, resolve, p.Transport)
+	client, err := newAltMountClient(config, integration.SecretRef, resolve, p.Transport)
 	if err != nil {
 		return "", err
 	}
@@ -261,12 +270,12 @@ func (p *StreamPreparer) bundledKey(ctx context.Context, config altMountConfig, 
 	if err != nil {
 		return "", fmt.Errorf("%w: %w", ErrStreamPreparationUnavailable, err)
 	}
-	p.bundled = key
+	p.readKey = readAltMountKey{connection: connection, value: key}
 	return key, nil
 }
 
-func (p *StreamPreparer) forgetBundledKey() {
+func (p *StreamPreparer) forgetReadKey() {
 	p.keyMu.Lock()
-	p.bundled = ""
+	p.readKey = readAltMountKey{}
 	p.keyMu.Unlock()
 }

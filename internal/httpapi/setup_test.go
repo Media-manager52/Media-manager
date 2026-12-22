@@ -9,9 +9,12 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/media-manager/media-manager/internal/integrationsecrets"
+	metadataservice "github.com/media-manager/media-manager/internal/metadata"
 	"github.com/media-manager/media-manager/internal/postgres"
+	"github.com/media-manager/media-manager/internal/stremio"
 )
 
 // TestOwnerConnectsPlexFromTheWebsite walks the website's setup path: create a
@@ -119,6 +122,16 @@ func TestOwnerConnectsPlexFromTheWebsite(t *testing.T) {
 	if status, body := call("POST", "/api/v1/settings/integrations", map[string]any{"kind": "seerr", "name": "Borrower", "secret_ref": integrationsecrets.Reference(created.ID), "config": map[string]any{"base_url": "http://seerr:5055", "allow_http": true}}, nil); status != 422 {
 		t.Fatalf("borrowing a sealed secret: status=%d body=%s", status, body)
 	}
+	// An address no client can use is refused before it is saved.
+	for kind, config := range map[string]map[string]any{
+		"seerr":    {"base_url": "seerr:5055", "allow_http": true},
+		"altmount": {"base_url": "http://altmount:8080"},
+		"plex":     {},
+	} {
+		if status, body := call("POST", "/api/v1/settings/integrations", map[string]any{"kind": kind, "name": "Typo", "enabled": true, "config": config}, nil); status != 422 || !strings.Contains(body, "invalid_base_url") {
+			t.Fatalf("%s with address %v: status=%d body=%s", kind, config["base_url"], status, body)
+		}
+	}
 	var edited postgres.Integration
 	if status, body := call("PATCH", "/api/v1/settings/integrations/"+created.ID.String()+"/connection", map[string]any{"name": "Plex hjemme"}, &edited); status != 200 || edited.Name != "Plex hjemme" {
 		t.Fatalf("edit connection status=%d body=%s", status, body)
@@ -139,6 +152,33 @@ func TestOwnerConnectsPlexFromTheWebsite(t *testing.T) {
 	}
 	if !steps["plex"].Done || steps["plex"].Detail != "Plex hjemme" || steps["indexer"].Done || !steps["seerr"].Optional || steps["seerr"].Done {
 		t.Fatalf("setup steps=%+v", setup.Steps)
+	}
+	// An address saved before addresses were checked: a restart does not help.
+	var seerr postgres.Integration
+	if status, body := call("POST", "/api/v1/settings/integrations", map[string]any{"kind": "seerr", "name": "Seerr hjemme", "enabled": true, "is_default": true, "config": map[string]any{"base_url": "http://seerr:5055", "allow_http": true}}, &seerr); status != 201 {
+		t.Fatalf("create Seerr status=%d body=%s", status, body)
+	}
+	seerrDetail := func() string {
+		t.Helper()
+		var guide setupStatus
+		if status, body := call("GET", "/api/v1/setup/status", nil, &guide); status != 200 {
+			t.Fatalf("setup status=%d body=%s", status, body)
+		}
+		for _, step := range guide.Steps {
+			if step.ID == "seerr" {
+				return step.Detail
+			}
+		}
+		return ""
+	}
+	if detail := seerrDetail(); !strings.Contains(detail, "after the API restarts") {
+		t.Fatalf("Seerr waiting for a restart: %q", detail)
+	}
+	if _, err := store.Pool.Exec(ctx, `UPDATE integration_instances SET config=jsonb_set(config,'{base_url}','"seerr:5055"') WHERE id=$1`, seerr.ID.String()); err != nil {
+		t.Fatal(err)
+	}
+	if detail := seerrDetail(); !strings.Contains(detail, "address that does not start with http") {
+		t.Fatalf("Seerr with an unusable address: %q", detail)
 	}
 }
 
@@ -161,5 +201,141 @@ func TestSecretRouteNeedsAnEncryptionKey(t *testing.T) {
 	server.Handler().ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusServiceUnavailable || !strings.Contains(recorder.Body.String(), "secret_storage_unavailable") {
 		t.Fatalf("status=%d body=%s", recorder.Code, recorder.Body.String())
+	}
+}
+
+// TestSetupGuideAsksForWhatTheChosenPartsNeed: the rows in Nuvio and Stremio
+// are empty without a TMDB key, and a setup without the Plex library must not
+// wait for Plex.
+func TestSetupGuideAsksForWhatTheChosenPartsNeed(t *testing.T) {
+	store := openHTTPTestStore(t)
+	server, err := New(Config{OwnerToken: testOwnerToken, Version: "test"}, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	addon := &fakeStremioControl{catalogsMissTMDB: true, nothingPlayed: true}
+	server.SetStremio(addon)
+	guide := func() (order string, steps map[string]SetupStep) {
+		t.Helper()
+		request := httptest.NewRequest("GET", "/api/v1/setup/status", nil)
+		request.Header.Set("Authorization", "Bearer "+testOwnerToken)
+		recorder := httptest.NewRecorder()
+		server.Handler().ServeHTTP(recorder, request)
+		var answer struct{ Data setupStatus }
+		if err := json.Unmarshal(recorder.Body.Bytes(), &answer); recorder.Code != 200 || err != nil {
+			t.Fatalf("setup status %d %s: %v", recorder.Code, recorder.Body, err)
+		}
+		var ids []string
+		steps = map[string]SetupStep{}
+		for _, step := range answer.Data.Steps {
+			ids = append(ids, step.ID)
+			steps[step.ID] = step
+		}
+		return strings.Join(ids, " "), steps
+	}
+	order, steps := guide()
+	if order != "plex altmount usenet indexer movie_root series_root movie_profile series_profile metadata player seerr" {
+		t.Fatalf("with the Plex library: %s", order)
+	}
+	if steps["metadata"].Done || steps["metadata"].Optional || steps["player"].Done || !steps["player"].Optional {
+		t.Fatalf("metadata=%+v player=%+v", steps["metadata"], steps["player"])
+	}
+	if err := store.SetRuntimeSetting(t.Context(), modulesKey, modulesSetting{PlexLibrary: false}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	order, steps = guide()
+	if order != "altmount usenet indexer metadata player" {
+		t.Fatalf("without the Plex library: %s", order)
+	}
+	if steps["metadata"].Done || steps["metadata"].Optional || steps["player"].Done || steps["player"].Optional {
+		t.Fatalf("metadata=%+v player=%+v", steps["metadata"], steps["player"])
+	}
+	// A person with an own address, or something played with the shared one.
+	addon.viewers = []stremio.ViewerLink{{Name: "Anna"}}
+	if _, steps = guide(); !steps["player"].Done || steps["player"].Detail != "1 people" {
+		t.Fatalf("player=%+v", steps["player"])
+	}
+	addon.viewers, addon.nothingPlayed = nil, false
+	if _, steps = guide(); !steps["player"].Done {
+		t.Fatalf("player=%+v", steps["player"])
+	}
+}
+
+// TestPlexAloneAnswersTitleSearch: somebody who only uses Plex is not told to
+// get a TMDB key, until a person starts using Nuvio or Stremio.
+func TestPlexAloneAnswersTitleSearch(t *testing.T) {
+	store := openHTTPTestStore(t)
+	server, err := New(Config{OwnerToken: testOwnerToken, Version: "test", PlexDiscovery: configuredDiscovery{}}, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	addon := &fakeStremioControl{catalogsMissTMDB: true, nothingPlayed: true}
+	server.SetStremio(addon)
+	metadata := func() SetupStep {
+		t.Helper()
+		request := httptest.NewRequest("GET", "/api/v1/setup/status", nil)
+		request.Header.Set("Authorization", "Bearer "+testOwnerToken)
+		recorder := httptest.NewRecorder()
+		server.Handler().ServeHTTP(recorder, request)
+		var answer struct{ Data setupStatus }
+		if err := json.Unmarshal(recorder.Body.Bytes(), &answer); err != nil {
+			t.Fatal(err)
+		}
+		for _, step := range answer.Data.Steps {
+			if step.ID == "metadata" {
+				return step
+			}
+		}
+		t.Fatalf("no metadata step: %s", recorder.Body)
+		return SetupStep{}
+	}
+	if step := metadata(); step.Done || !step.Optional {
+		t.Fatalf("nobody uses Nuvio: %+v", step)
+	}
+	addon.viewers = []stremio.ViewerLink{{Name: "Anna"}}
+	if step := metadata(); step.Done || step.Optional {
+		t.Fatalf("Anna's rows are empty: %+v", step)
+	}
+	addon.catalogsMissTMDB = false
+	if step := metadata(); !step.Done || step.Detail != "Plex" {
+		t.Fatalf("with a key: %+v", step)
+	}
+}
+
+type configuredDiscovery struct {
+	metadataservice.OptionalDiscovery
+}
+
+func (configuredDiscovery) Configured(context.Context) bool { return true }
+
+// TestSavingTheTMDBKeyBuildsTheCatalogs: they stay empty until then, and the
+// next planned try can be an hour away.
+func TestSavingTheTMDBKeyBuildsTheCatalogs(t *testing.T) {
+	store := openHTTPTestStore(t)
+	secrets, err := integrationsecrets.New(store, "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")
+	if err != nil {
+		t.Fatal(err)
+	}
+	forgotten := 0
+	server, err := New(Config{OwnerToken: testOwnerToken, Version: "test", IntegrationSecrets: secrets, TMDBChanged: func() { forgotten++ }}, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	addon := &fakeStremioControl{}
+	server.SetStremio(addon)
+	for kind, want := range map[string]int{"mdblist": 0, "tmdb": 1} {
+		created, err := store.CreateIntegration(t.Context(), postgres.Integration{Kind: kind, Name: kind, Enabled: true, Default: true, Config: []byte(`{}`)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		addon.tmdbChanges, forgotten = 0, 0
+		request := httptest.NewRequest("PUT", "/api/v1/settings/integrations/"+created.ID.String()+"/secret", strings.NewReader(`{"value":"a-key-of-some-length-0123456789"}`))
+		request.Header.Set("Authorization", "Bearer "+testOwnerToken)
+		request.Header.Set("Content-Type", "application/json")
+		recorder := httptest.NewRecorder()
+		server.Handler().ServeHTTP(recorder, request)
+		if recorder.Code != 200 || addon.tmdbChanges != want || forgotten != want {
+			t.Fatalf("%s: status=%d catalogs woken %d times, old key forgotten %d times: %s", kind, recorder.Code, addon.tmdbChanges, forgotten, recorder.Body)
+		}
 	}
 }

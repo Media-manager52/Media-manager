@@ -33,6 +33,19 @@ func (u *usenetService) saveNightBudget() bool {
 	return err == nil
 }
 
+// restoreExploreBudget gives a restarted server what is left of today's
+// exploring. Without it a title the owner tries again by hand waits for the
+// next night although the day's quota is not used.
+func (u *usenetService) restoreExploreBudget() {
+	left := u.exploreAllowance()
+	var saved nightBudget
+	raw, err := os.ReadFile(u.premeasurePath(nightBudgetFile))
+	if err == nil && json.Unmarshal(raw, &saved) == nil && saved.Day == u.a.scheduleNow().In(copenhagen).Format(time.DateOnly) {
+		left -= len(saved.Explored)
+	}
+	u.exploreLeft.Store(int32(max(0, left)))
+}
+
 func (u *usenetService) reserveNight(t target, cached, explore bool) (func(premeasureAttempt), string) {
 	done := func(premeasureAttempt) {}
 	if cached && !explore {

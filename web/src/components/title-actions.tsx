@@ -7,7 +7,7 @@ import { ApiError, archiveMedia, createMediaWorkflow, loadDiscoveryMetadata, loa
 import { useToast } from "@/components/toast"
 import { Badge, Button, cx, Dialog } from "@/components/ui"
 import { errorMessage } from "@/i18n"
-import { invalidateMediaMutation } from "@/lib/cache"
+import { invalidateMediaMutation, outdateMedia } from "@/lib/cache"
 import { managedFileEdition, seasonInPlex } from "@/lib/season-coverage"
 
 /** Danish text for the refusals a move or a delete can meet. */
@@ -36,7 +36,7 @@ function currentRoots(detail: APIMediaDetail): { ids: Set<string>; editions: Set
   return { ids, editions }
 }
 
-export function TitleActions({ detail, extra }: { detail: APIMediaDetail; extra?: ReactNode }) {
+export function TitleActions({ detail, onArchived, extra }: { detail: APIMediaDetail; onArchived: (archived: boolean) => void; extra?: ReactNode }) {
   const [dialog, setDialog] = useState<"get" | "move" | "delete" | "archive" | null>(null)
   const series = detail.media.kind === "series"
   const inPlex = detail.files.some((file) => file.state === "current")
@@ -54,11 +54,11 @@ export function TitleActions({ detail, extra }: { detail: APIMediaDetail; extra?
       {!inPlex && !detail.workflows.some((workflow) => !workflow.terminal_at) ? (
         <Button variant="ghost" className="h-10 text-xs sm:ml-auto sm:h-8" onClick={() => setDialog("archive")}><Archive aria-hidden className="size-3.5" />Arkivér</Button>
       ) : null}
-      <Button variant="ghost" className={`h-10 text-xs text-bad sm:h-8 ${!inPlex && !detail.workflows.some((workflow) => !workflow.terminal_at) ? "" : "sm:ml-auto"}`} onClick={() => setDialog("delete")}><Trash2 aria-hidden className="size-3.5" />Slet</Button>
+      <Button variant="ghost-danger" className={`h-10 text-xs sm:h-8 ${!inPlex && !detail.workflows.some((workflow) => !workflow.terminal_at) ? "" : "sm:ml-auto"}`} onClick={() => setDialog("delete")}><Trash2 aria-hidden className="size-3.5" />Slet</Button>
       {dialog === "get" ? <GetDialog detail={detail} onClose={() => setDialog(null)} /> : null}
       {dialog === "move" ? <MoveDialog detail={detail} onClose={() => setDialog(null)} /> : null}
       {dialog === "delete" ? <DeleteDialog detail={detail} onClose={() => setDialog(null)} /> : null}
-      {dialog === "archive" ? <ArchiveDialog detail={detail} onClose={() => setDialog(null)} /> : null}
+      {dialog === "archive" ? <ArchiveDialog detail={detail} onArchived={onArchived} onClose={() => setDialog(null)} /> : null}
     </>
   )
 }
@@ -289,7 +289,7 @@ function GetDialog({ detail, onClose }: { detail: APIMediaDetail; onClose: () =>
 }
 
 /** Arkivér: take a title without files out of the catalogue; nothing is deleted. */
-function ArchiveDialog({ detail, onClose }: { detail: APIMediaDetail; onClose: () => void }) {
+function ArchiveDialog({ detail, onArchived, onClose }: { detail: APIMediaDetail; onArchived: (archived: boolean) => void; onClose: () => void }) {
   const { media } = detail
   const queryClient = useQueryClient()
   const toast = useToast()
@@ -297,20 +297,26 @@ function ArchiveDialog({ detail, onClose }: { detail: APIMediaDetail; onClose: (
   const [done, setDone] = useState(false)
   const archive = useMutation({
     mutationFn: () => archiveMedia(media.id),
-    onSuccess: () => setDone(true),
+    onSuccess: async () => {
+      setDone(true)
+      onArchived(true)
+      await outdateMedia(queryClient)
+    },
     onError: (error) => toast("bad", errorMessage(error)),
   })
   const undo = useMutation({
     mutationFn: () => unarchiveMedia(media.id),
-    onSuccess: () => {
+    onSuccess: async () => {
       toast("good", `${media.title} er tilbage i biblioteket.`)
+      onArchived(false)
       onClose()
+      await invalidateMediaMutation(queryClient)
     },
     onError: (error) => toast("bad", errorMessage(error)),
   })
   const leave = async () => {
-    await queryClient.invalidateQueries({ queryKey: ["catalog"] })
     navigate("/bibliotek")
+    await invalidateMediaMutation(queryClient)
   }
   return (
     <Dialog

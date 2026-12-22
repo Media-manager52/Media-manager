@@ -12,7 +12,7 @@ import (
 
 // portalContinueItems lists titles the person started in the last days but
 // did not finish, newest first, with how far they got.
-func portalContinueItems(tracker *playbackTracker, viewer Viewer, now time.Time) []portalContinue {
+func portalContinueItems(tracker portalPlayback, viewer Viewer, now time.Time) []portalContinue {
 	live, history := tracker.snapshot()
 	sessions := append(append([]PlaybackSession(nil), live...), history...)
 	sort.SliceStable(sessions, func(i, j int) bool { return sessions[i].LastActivity.After(sessions[j].LastActivity) })

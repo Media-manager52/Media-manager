@@ -16,7 +16,7 @@ import (
 type backupSettings struct {
 	Directory     string
 	Configured    bool   // a backup key is available
-	KeyFile       string // the generated key's file, when the key came from one
+	KeyFile       string // the file the key is read from, when it is one
 	Offsite       backups.OffsiteStore
 	OffsiteKind   string
 	OffsitePrefix string
@@ -33,8 +33,13 @@ func loadBackupSettings(store *postgres.Store) (backupSettings, error) {
 		ensureGeneratedBackupKey(store)
 	}
 	settings.Configured = optionalSecret(backups.KeyReference) != ""
-	if settings.Configured && strings.TrimSpace(os.Getenv(backups.KeyReference)) == "" {
+	if key, ok := secretFromFile(backups.KeyReference); ok && key != "" {
+		// The Backup page must name the key that opens the backups. The file
+		// keeps winning over a key set later: earlier backups need it.
 		settings.KeyFile = strings.TrimSpace(os.Getenv(backups.KeyFileReference))
+		if own := strings.TrimSpace(os.Getenv(backups.KeyReference)); own != "" && own != key {
+			slog.Warn("backups are encrypted with the key in the key file, not with "+backups.KeyReference+"; remove one of them", "key_file", settings.KeyFile)
+		}
 	}
 	prefix, err := backups.NormalizeOffsitePrefix(os.Getenv("BACKUP_OFFSITE_PREFIX"))
 	if err != nil {

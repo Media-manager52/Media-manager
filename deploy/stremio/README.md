@@ -198,11 +198,11 @@ Reusing exactly the same path for a repaired file can delay its reappearance.
 
 Set `STREMIO_USENET_ENABLED=true` in the private `.env.stremio` and create `state`
 owned by the addon UID before starting Compose. The addon holds **no AltMount
-credential**: Media Manager prepares releases with AltMount. For your own
-AltMount, Media Manager needs `ALTMOUNT_API_KEY` in its own settings
-(`.env.integrations`) and AltMount's Stremio integration must be enabled; the
-AltMount installed with the Cosmos app needs neither (Media Manager reads its
-key and turns the integration on). The addon calls Media Manager in-process
+credential**: Media Manager prepares releases with AltMount. It reads
+AltMount's API key with the login saved under Forbindelser and turns
+AltMount's Stremio integration on, for your own AltMount as well as the one
+installed with the Cosmos app. `ALTMOUNT_API_KEY` in `.env` overrides the key;
+then turn AltMount's Stremio integration on yourself. The addon calls Media Manager in-process
 with the player token (`PLAYER_TOKEN`; without one, the owner token). The
 player token opens only the playback routes: library, title lookup and
 requests, streaming and stream preparation.

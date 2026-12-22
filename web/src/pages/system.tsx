@@ -395,11 +395,21 @@ function Repairs() {
   )
 }
 
-const recycleState: Record<string, string> = { planned: "Flyttes til papirkurven", retained: "I papirkurven", restore_planned: "Gendannes", purge_planned: "Slettes endeligt", awaiting_confirmation: "Venter på dig", failed: "Fejlet" }
+const recycleState: Record<string, string> = { planned: "Flyttes til papirkurven", retained: "I papirkurven", restore_planned: "Gendannes", purge_planned: "Slettes endeligt", awaiting_confirmation: "Venter på Plex", failed: "Kunne ikke gendannes" }
 
-/** Deleted titles, one row per delete, newest first. */
+/** The entries still in the recycle bin, one group per deleted title or replacement, newest first. */
+function recycleGroups(entries: APIRecycleEntry[]): APIRecycleEntry[][] {
+  const cycles = new Map<string, APIRecycleEntry[]>()
+  for (const entry of entries) {
+    if (entry.state === "restored" || entry.state === "purged") continue
+    cycles.set(entry.cycle_id, [...(cycles.get(entry.cycle_id) ?? []), entry])
+  }
+  return [...cycles.values()].sort((a, b) => b[0].created_at.localeCompare(a[0].created_at))
+}
+
+/** Deleted titles, and the owner's own files that a better release replaced. */
 function RecycleBin() {
-  const [adopted, setAdopted] = useState<{ entry: APIRecycleEntry; action: "restore" | "purge" } | null>(null)
+  const [ownFiles, setOwnFiles] = useState<OwnFilesTarget | null>(null)
   const queryClient = useQueryClient()
   const toast = useToast()
   const query = useQuery({ queryKey: ["recycle"], queryFn: ({ signal }) => loadRecycle(signal), refetchInterval: 30_000 })
@@ -413,82 +423,101 @@ function RecycleBin() {
   })
   if (query.error) return <ErrorBox error={query.error} retry={() => query.refetch()} />
   if (!query.data) return <Card><ListSkeleton /></Card>
-  const cycles = new Map<string, APIRecycleEntry[]>()
-  for (const entry of query.data) {
-    if (entry.purpose !== "media_delete" || entry.state === "restored" || entry.state === "purged") continue
-    cycles.set(entry.cycle_id, [...(cycles.get(entry.cycle_id) ?? []), entry])
-  }
-  const groups = [...cycles.values()].sort((a, b) => b[0].created_at.localeCompare(a[0].created_at))
+  const groups = recycleGroups(query.data)
   return (
     <Card>
-      <CardHeader title="Papirkurv" description="Slettede titler. De kan gendannes i 30 dage; derefter fjernes linkene for altid. Selve filerne i AltMount bliver aldrig slettet." />
+      <CardHeader title="Papirkurv" description="Slettede titler kan gendannes i 30 dage; derefter fjernes linkene for altid, men filerne i AltMount bliver liggende. Dine egne filer, som en bedre udgave har erstattet, bliver her, til du selv sletter dem." />
       {groups.length === 0 ? <Empty title="Papirkurven er tom" icon={<Trash2 className="size-8" />} /> : null}
       <ul className="status-list divide-y divide-line">
         {groups.map((entries) => {
           const first = entries[0]
-          const restorable = entries.every((entry) => entry.entry_kind === "link" && entry.state === "retained")
+          const own = first.entry_kind === "real_file"
+          // A group is only put back as a whole.
+          const retained = query.data.every((entry) => entry.cycle_id !== first.cycle_id || entry.state === "retained")
           const state = entries.every((entry) => entry.state === first.state) ? recycleState[first.state] ?? humanize(first.state) : "Flere tilstande"
+          // The server keeps the owner's own files for 30 days, whatever is asked.
+          const purgeable = own ? entries.filter((entry) => entry.state === "retained" && Date.parse(entry.purge_after) <= query.dataUpdatedAt) : []
           return (
             <li key={first.cycle_id} className="flex flex-wrap items-center gap-3 px-5 py-3 text-sm">
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 flex-1 basis-full sm:basis-0">
                 <div className="font-medium">{first.media_title}</div>
-                <div className="text-xs text-text-3">Slettet {formatRelative(first.created_at)} · {pluralize(entries.length, "fil", "filer")} · gemmes til {formatDateTime(first.purge_after)}</div>
+                <div className="text-xs text-text-3">
+                  {own
+                    ? <>Erstattet af en bedre udgave {formatRelative(first.created_at)} · {pluralize(entries.length, "egen fil", "egne filer")}{retained && purgeable.length === 0 ? <> · kan slettes fra {formatDateTime(first.purge_after)}</> : null}</>
+                    : <>Slettet {formatRelative(first.created_at)} · {pluralize(entries.length, "fil", "filer")} · gemmes til {formatDateTime(first.purge_after)}</>}
+                </div>
               </div>
-              <Badge tone={first.state === "failed" ? "bad" : "neutral"}>{state}</Badge>
-              {restorable ? <Button className="h-10 text-xs sm:h-8" busy={restore.isPending && restore.variables?.cycle_id === first.cycle_id} onClick={() => restore.mutate(first)}>Gendan</Button> : null}
-              {entries.some((entry) => entry.entry_kind === "real_file" && entry.state === "retained") ? (
-                <>
-                  <Button className="h-10 text-xs sm:h-8" onClick={() => setAdopted({ entry: entries.find((entry) => entry.entry_kind === "real_file" && entry.state === "retained")!, action: "restore" })}>Gendan fil</Button>
-                  <Button variant="ghost" className="h-10 text-xs text-bad sm:h-8" onClick={() => setAdopted({ entry: entries.find((entry) => entry.entry_kind === "real_file" && entry.state === "retained")!, action: "purge" })}>Slet for altid</Button>
-                </>
-              ) : null}
+              <Badge tone={entries.some((entry) => entry.state === "failed") ? "bad" : "neutral"}>{state}</Badge>
+              {retained && !own ? <Button className="h-10 text-xs sm:h-8" aria-label={`Gendan ${first.media_title}`} busy={restore.isPending && restore.variables?.cycle_id === first.cycle_id} onClick={() => restore.mutate(first)}>Gendan</Button> : null}
+              {retained && own ? <Button className="h-10 text-xs sm:h-8" aria-label={`Læg tilbage: ${first.media_title}`} onClick={() => setOwnFiles({ entries, action: "restore" })}>Læg tilbage</Button> : null}
+              {purgeable.length > 0 ? <Button variant="ghost-danger" className="h-10 text-xs sm:h-8" aria-label={`Slet for altid: ${first.media_title}`} onClick={() => setOwnFiles({ entries: purgeable, action: "purge" })}>Slet for altid</Button> : null}
             </li>
           )
         })}
       </ul>
-      <AdoptedFileDialog target={adopted} onClose={() => setAdopted(null)} />
+      <OwnFilesDialog target={ownFiles} onClose={() => setOwnFiles(null)} />
     </Card>
   )
 }
 
+type OwnFilesTarget = { entries: APIRecycleEntry[]; action: "restore" | "purge" }
+
 const restoreAdoptedPhrase = "RESTORE RETAINED ADOPTED FILE AFTER PLEX VERIFICATION"
 const purgeAdoptedPhrase = "PURGE RETAINED ADOPTED FILE"
 
-/** An overtaget (adopted) real file in the recycle bin: restore it, or delete it for good. */
-function AdoptedFileDialog({ target, onClose }: { target: { entry: APIRecycleEntry; action: "restore" | "purge" } | null; onClose: () => void }) {
+/** The owner's own (adopted) files that a better release replaced: put them back, or delete them for good. */
+function OwnFilesDialog({ target, onClose }: { target: OwnFilesTarget | null; onClose: () => void }) {
   const queryClient = useQueryClient()
   const toast = useToast()
   const [understood, setUnderstood] = useState(false)
+  // Files the server has already agreed to delete; it refuses to be asked twice.
+  const [deleted, setDeleted] = useState<string[]>([])
+  const close = () => { setUnderstood(false); setDeleted([]); onClose() }
   const run = useMutation({
-    mutationFn: () => target!.action === "restore" ? restoreAdoptedFiles(target!.entry.id, restoreAdoptedPhrase) : confirmRealFilePurge(target!.entry.id, purgeAdoptedPhrase),
-    onSuccess: async () => {
-      toast("good", target!.action === "restore" ? `${target!.entry.media_title} bliver lagt tilbage og tjekket i Plex.` : `Filen til ${target!.entry.media_title} er slettet for altid.`)
-      setUnderstood(false)
-      onClose()
-      await invalidateRecycleMutation(queryClient)
+    mutationFn: async ({ entries, action }: OwnFilesTarget) => {
+      // One restore covers every file of the replacement; each file is deleted by itself.
+      if (action === "restore") {
+        await restoreAdoptedFiles(entries[0].id, restoreAdoptedPhrase)
+        return
+      }
+      for (const entry of entries.filter((entry) => !deleted.includes(entry.id))) {
+        await confirmRealFilePurge(entry.id, purgeAdoptedPhrase)
+        setDeleted((ids) => [...ids, entry.id])
+      }
+    },
+    onSuccess: (_, { entries, action }) => {
+      const title = entries[0].media_title
+      toast("good", action === "restore" ? `${title} bliver lagt tilbage og tjekket i Plex.` : `${entries.length === 1 ? "Filen" : "Filerne"} til ${title} bliver slettet for altid.`)
+      close()
     },
     onError: (error) => toast("bad", errorMessage(error)),
+    onSettled: () => invalidateRecycleMutation(queryClient),
   })
   if (!target) return null
   const purge = target.action === "purge"
+  const title = target.entries[0].media_title
+  const one = target.entries.length === 1
   return (
     <Dialog
       open
-      onClose={() => { if (!run.isPending) { setUnderstood(false); onClose() } }}
-      title={purge ? `Slet filen til ${target.entry.media_title} for altid?` : `Læg filen til ${target.entry.media_title} tilbage?`}
+      onClose={() => { if (!run.isPending) close() }}
+      title={purge ? `Slet ${one ? "filen" : "filerne"} til ${title} for altid?` : `Læg ${one ? "filen" : "filerne"} til ${title} tilbage?`}
       footer={<>
-        <Button variant="ghost" disabled={run.isPending} onClick={() => { setUnderstood(false); onClose() }}>Fortryd</Button>
-        <Button variant={purge ? "danger" : "primary"} busy={run.isPending} disabled={purge && !understood} onClick={() => run.mutate()}>{purge ? "Slet for altid" : "Læg tilbage"}</Button>
+        <Button variant="ghost" disabled={run.isPending} onClick={close}>Fortryd</Button>
+        <Button variant={purge ? "danger" : "primary"} busy={run.isPending} disabled={purge && !understood} onClick={() => run.mutate(target)}>{purge ? "Slet for altid" : "Læg tilbage"}</Button>
       </>}
     >
       <div className="space-y-3 text-sm text-text-2">
-        <p>Det er en fil, du selv havde i biblioteket, og som Media Manager overtog: <span className="break-all font-mono text-xs">{target.entry.original_relative}</span></p>
+        <p>{one ? "Det er en fil, du selv havde i biblioteket, før Media Manager erstattede den med en bedre udgave:" : `Det er ${formatNumber(target.entries.length)} filer, du selv havde i biblioteket, før Media Manager erstattede dem med en bedre udgave:`}</p>
+        <ul className="max-h-48 space-y-1 overflow-y-auto">
+          {target.entries.map((entry) => <li key={entry.id} className="break-all font-mono text-xs">{entry.original_relative}{deleted.includes(entry.id) ? <span className="font-sans text-text-3"> · slettes</span> : null}</li>)}
+        </ul>
         {purge ? (
           <label className="flex items-start gap-2 font-medium text-text">
             <input type="checkbox" checked={understood} onChange={(event) => setUnderstood(event.target.checked)} className="mt-0.5" />
-            Jeg forstår, at filen slettes fra disken og ikke kan fås tilbage.
+            {one ? "Jeg forstår, at filen slettes fra disken og ikke kan fås tilbage." : "Jeg forstår, at filerne slettes fra disken og ikke kan fås tilbage."}
           </label>
-        ) : <p>Filen lægges tilbage på sin plads, og Media Manager tjekker bagefter, at Plex kan se den.</p>}
+        ) : <p>{one ? "Filen lægges" : "Filerne lægges"} tilbage på {one ? "sin plads" : "deres plads"}. Når Plex har fundet {one ? "den" : "dem"}, fjerner Media Manager den nye udgave fra biblioteket igen.</p>}
       </div>
     </Dialog>
   )

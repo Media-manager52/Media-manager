@@ -33,6 +33,7 @@ func newTeenKidsServerWith(t *testing.T, viewers *viewerStore) *httptest.Server 
 func newTeenKidsAddon(t *testing.T) *addon {
 	t.Helper()
 	mm, root := fixture(t)
+	mm.files["file-emhe"] = mm.details["m-emhe"]["files"].([]any)[0].(map[string]any)
 	dir := t.TempDir()
 	configPath := filepath.Join(dir, "catalogs-kids.json")
 	snapshotPath := filepath.Join(dir, "snapshot-kids.json")
@@ -158,12 +159,21 @@ func TestViewerProfileDecidesTheTeenSection(t *testing.T) {
 		t.Fatalf("Unge streams: %s", body)
 	}
 
+	teenFile := teenURL + "/play/file-emhe/episode.mkv"
+	if response, _ := get(t, teenFile); response.StatusCode != http.StatusOK {
+		t.Fatalf("Unge playing a teen title: %d", response.StatusCode)
+	}
+
 	// Moving Unge to Børn takes effect at once; the adult profile cannot switch.
 	if _, err := viewers.update("Unge", nil, nil, nil, nil, ptr("kids"), nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, body = get(t, teenURL+"/stream/series/tt0388595:5:13.json"); !strings.Contains(body, `"streams":[]`) {
 		t.Fatalf("switched viewer still gets teen streams: %s", body)
+	}
+	// An address the player kept from before the move is no way around it.
+	if response, _ := get(t, teenFile); response.StatusCode != http.StatusNotFound {
+		t.Fatalf("switched viewer still plays a teen title from an old address: %d", response.StatusCode)
 	}
 	if _, err := viewers.add("Far", "main", nil); err != nil {
 		t.Fatal(err)
@@ -259,5 +269,118 @@ func TestKidsViewerCannotReachAdultRowsThroughNoTeenURL(t *testing.T) {
 	}
 	if _, body := get(t, small+"/catalog/movie/kids-movies-popular.json"); !strings.Contains(body, "tt0000001") {
 		t.Fatalf("Børn row lost its title: %s", body)
+	}
+}
+
+// The owner can add the teen section on the website while the addon runs.
+// Børn must not see it before the next restart either.
+func TestTeenSectionAddedWhileRunningStaysHiddenForBorn(t *testing.T) {
+	kids := newTeenKidsAddon(t)
+	withTeen := kids.cat()
+	without := &catalogSet{byID: map[string]catalogDefinition{}}
+	for _, library := range withTeen.libraries {
+		if !library.Teen {
+			without.libraries = append(without.libraries, library)
+		}
+	}
+	for _, def := range withTeen.defs {
+		if !strings.HasPrefix(def.ID, "unge-") {
+			without.defs = append(without.defs, def)
+			without.byID[def.ID] = def
+		}
+	}
+	kids.catalogSet.Store(without)
+	viewers := newViewerStore(filepath.Join(t.TempDir(), "viewers.json"))
+	child, err := viewers.add("Liv", "kids", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler, err := newProfileHandler(viewers, nil, kids)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(handler)
+	defer server.Close()
+	manifest := func() string {
+		_, body := get(t, server.URL+"/"+child.Token+"/manifest.json")
+		return manifestCatalogIDs(t, body)
+	}
+	before := manifest()
+	kids.catalogSet.Store(withTeen)
+	if got := manifest(); got != before || strings.Contains(got, "unge-") {
+		t.Fatalf("Børn sees the new teen section: %s", got)
+	}
+	if _, body := get(t, server.URL+"/"+child.Token+"/catalog/series/unge-serier-popular.json"); strings.Contains(body, "tt0388595") {
+		t.Fatalf("Børn opened a teen row: %s", body)
+	}
+}
+
+// Switched off in Katalogstudie, the teen section is still in the catalog
+// Børn uses until the next build is done, many minutes later. Its titles must
+// not come out in the open meanwhile.
+func TestTeenSectionSwitchedOffStaysHiddenForBornUntilTheNextBuild(t *testing.T) {
+	kids := newTeenKidsAddon(t)
+	viewers := newViewerStore(filepath.Join(t.TempDir(), "viewers.json"))
+	child, err := viewers.add("Liv", "kids", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	teenager, err := viewers.add("Ida", "teen", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler, err := newProfileHandler(viewers, nil, kids)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(handler)
+	defer server.Close()
+	// EMHE is only in the teen section; Rasmus Klump is in both.
+	offered := func(viewer Viewer) bool {
+		_, body := get(t, server.URL+"/"+viewer.Token+"/stream/series/tt0388595:5:13.json")
+		return !strings.Contains(body, `"streams":[]`)
+	}
+	ownRow := func() bool {
+		_, body := get(t, server.URL+"/"+child.Token+"/catalog/movie/kids-movies-popular.json")
+		return strings.Contains(body, "tt0000001")
+	}
+	if !offered(teenager) || offered(child) || !ownRow() {
+		t.Fatal("the fixture is not as expected")
+	}
+	for name, config := range map[string]string{
+		"one teen library": `{"libraries":[
+			{"id":"kids-movies","name":"Børnefilm","type":"movie","rows":[{"id":"kids-movies-popular","name":"Populære","home":true}]},
+			{"id":"unge-film","name":"Film for unge","type":"movie","teen":true,"rows":[{"id":"unge-film-popular","name":"Populære"}]}]}`,
+		"the whole section": `{"libraries":[
+			{"id":"kids-movies","name":"Børnefilm","type":"movie","rows":[{"id":"kids-movies-popular","name":"Populære","home":true}]}]}`,
+		"the teen row": `{"libraries":[
+			{"id":"kids-movies","name":"Børnefilm","type":"movie","rows":[{"id":"kids-movies-popular","name":"Populære","home":true}]},
+			{"id":"unge-serier","name":"Serier for unge","type":"series","teen":true,"rows":[{"id":"unge-serier-popular","name":"Populære","enabled":false}]}]}`,
+	} {
+		if err := os.WriteFile(kids.cfg.CatalogConfig, []byte(config), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		set, err := loadCatalogSet(kids.cfg.CatalogConfig)
+		if err != nil {
+			t.Fatal(err)
+		}
+		kids.catalogSet.Store(set)
+		if offered(child) {
+			t.Errorf("%s switched off: Børn is offered a title only teenagers may see", name)
+		}
+		if response, _ := get(t, server.URL+"/"+child.Token+"/play/file-emhe/episode.mkv"); response.StatusCode != http.StatusNotFound {
+			t.Errorf("%s switched off: Børn plays a title only teenagers may see (%d)", name, response.StatusCode)
+		}
+		if !kids.teenOnlyTitles(child)["tt0388595"] {
+			t.Errorf("%s switched off: Børn finds a title only teenagers may see on Min side", name)
+		}
+		if !ownRow() {
+			t.Errorf("%s switched off: Børn lost a title of its own", name)
+		}
+	}
+	// Without catalog settings there is no teen section to leave out.
+	kids.catalogSet.Store(nil)
+	if rows, folders, only := kids.teenSets(); len(rows)+len(folders)+len(only) != 0 {
+		t.Fatalf("no catalog settings: %v %v %v", rows, folders, only)
 	}
 }

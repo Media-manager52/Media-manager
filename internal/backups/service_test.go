@@ -125,4 +125,10 @@ func TestFailedVerificationKeepsExistingVerifiedBackupFile(t *testing.T) {
 	if err != nil || string(got) != string(contents) {
 		t.Fatalf("existing verified backup got=%q err=%v", got, err)
 	}
+	// Nor may the failed copy stay: a server that restarts into the same
+	// failure would fill the disk.
+	left, err := os.ReadDir(directory)
+	if err != nil || len(left) != 1 {
+		t.Fatalf("a failed backup left files behind: %v %v", left, err)
+	}
 }

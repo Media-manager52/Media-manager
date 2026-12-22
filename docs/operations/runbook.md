@@ -86,7 +86,7 @@ Runtime variables in `.env` (Compose interpolation):
 | `ACQUISITION_RETAINED_OUTPUT_LIMIT` | no (4) | Retained failed-output jobs per workflow before owner review, integer 1–12. Raising it never deletes failures or queues work. |
 | `OWNER_TOKEN` | yes, ≥32 bytes | Owner bearer. Cosmos injects it; loopback clients use it. |
 | `PLAYER_TOKEN` | no, ≥32 bytes, ≠ `OWNER_TOKEN` | Narrow bearer for a playback client such as the Nuvio/Stremio addon. Accepted only on the `owner_or_player` routes: library list, title detail, file detail, discovery search/metadata, adding a title or season, streaming search, the selected NZB and stream preparation. Refused everywhere else. |
-| `ALTMOUNT_API_KEY` | no | AltMount's API key, used only by `POST /api/v1/streaming/releases/{id}/prepare`, which submits the viewer-selected NZB to AltMount's stream endpoint (category `nuvio`) and returns just the file's path on the read-only mount. Not needed for the AltMount installed together with Media Manager (connection marked `bundled`): the API reads that AltMount's key from it, keeps it in memory only, and turns its stream endpoint on. Without either that route answers 503. |
+| `ALTMOUNT_API_KEY` | no | AltMount's API key, used only by `POST /api/v1/streaming/releases/{id}/prepare`, which submits the viewer-selected NZB to AltMount's stream endpoint (category `nuvio`) and returns just the file's path on the read-only mount. Normally left empty: the API then reads the key from the connected AltMount with the login saved for it, keeps it in memory only, and turns that AltMount's stream endpoint on. A value here always wins. |
 | `MEDIA_MANAGER_API_PORT` | no (28081) | Loopback port for direct API. Never expose. |
 | `MEDIA_NETWORK` | no (`media-manager`) | External integrations network name. |
 | `MEDIA_MANAGER_UID`, `MEDIA_MANAGER_GID` | recommended | API container user (library permissions). |
@@ -109,7 +109,7 @@ API-only variables (set by Compose, overridable for standalone deploys):
 | `LISTEN_ADDR` | API bind address (default `0.0.0.0:8080` in-container). |
 | `HEALTHCHECK_URL` | Target for `media-manager healthcheck`. |
 | `BACKUP_DIRECTORY` | Backup output directory (default `/var/lib/media-manager/backups`). |
-| `BACKUP_ENCRYPTION_KEY` / `BACKUP_ENCRYPTION_KEY_FILE` | Base64 32-byte key for encrypted backups. Absent → backup creation disabled in the UI. |
+| `BACKUP_ENCRYPTION_KEY` / `BACKUP_ENCRYPTION_KEY_FILE` | Base64 32-byte key for encrypted backups. An existing key file wins over `BACKUP_ENCRYPTION_KEY`. Absent → backup creation disabled in the UI. |
 | `BACKUP_SCHEDULE`, `BACKUP_HOUR`, `BACKUP_KEEP_DAILY`, `BACKUP_KEEP_WEEKLY` | Automatic daily backup (default on wherever background tasks run and a backup key exists; `BACKUP_SCHEDULE=off` turns it off). It runs at `BACKUP_HOUR` UTC (default 3), or at any hour once the newest backup is older than 26 hours; a backup younger than 20 hours (also the owner's) skips the day, and a failed automatic attempt is retried after 6 hours. The newest `BACKUP_KEEP_DAILY` (7) automatic backups and the newest of each of the `BACKUP_KEEP_WEEKLY` (4) weeks before them keep their file; older automatic backup files are deleted (records stay, shown as deleted; off-site copies are untouched). Backups the owner takes are never deleted. |
 | `BACKUP_OFFSITE_KIND` | `s3`, `webdav`, or empty. Enables copying the encrypted backup artifact to off-site storage. |
 | `BACKUP_OFFSITE_PREFIX` | Relative object/folder prefix (default `media-manager/backups`). Parent traversal and unsafe characters are refused. |
@@ -252,7 +252,7 @@ Restore procedure (manual):
 2. Stop the API/UI (`docker compose stop api ui`).
 3. Create an empty database and restore the dump into it. Copy the dump into
    the database container or another container that can reach it, then use
-   `pg_restore --exit-on-error --no-owner --no-privileges --dbname <new-db>`.
+   `pg_restore -U <db-user> --exit-on-error --no-owner --no-privileges --dbname <new-db>`.
    Never overwrite the live database as a restore test.
 4. Run `docker compose run --rm api migrate` against the restored database.
 5. Verify `/health/ready` schema version.

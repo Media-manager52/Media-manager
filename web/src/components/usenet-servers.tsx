@@ -139,7 +139,7 @@ function ServerRow({ server, servers, index }: { server: APIUsenetServer; server
             {server.enabled ? "Slå fra" : "Slå til"}
           </Button>
           <Button variant="ghost" className="h-8 text-xs" onClick={() => setEditing(true)}>Rediger</Button>
-          <Button variant="ghost" className="h-8 text-xs" aria-label={`Slet ${label}`} disabled={lastActive} title={lastActive ? "Den eneste aktive server kan ikke slettes." : undefined} onClick={() => setDeleting(true)}>Slet</Button>
+          <Button variant="ghost-danger" className="h-8 text-xs" aria-label={`Slet ${label}`} disabled={lastActive} title={lastActive ? "Den eneste aktive server kan ikke slettes." : undefined} onClick={() => setDeleting(true)}>Slet</Button>
         </div>
       </div>
       {lastActive && servers.length === 1 ? <p className="mt-1 text-xs text-text-3">Det er din eneste server. Tilføj en ny, før du sletter eller slår denne fra.</p> : null}

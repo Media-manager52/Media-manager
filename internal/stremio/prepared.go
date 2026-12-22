@@ -49,6 +49,13 @@ func (u *usenetService) validPreparedSyntax(raw string) bool {
 	return checkRelativeAltMountPath(strings.TrimPrefix(prepared, "/")) == nil
 }
 
+// offeredPrepared reports whether t can start at once from this prepared
+// upload: its file is there, and the release is neither banned nor marked as
+// failing for the title. The source list hides those too.
+func (u *usenetService) offeredPrepared(t target, release, raw string) bool {
+	return !releaseBannedFor(t, release) && !releaseFailedFor(t, release) && u.validPrepared(raw)
+}
+
 // validPrepared reports whether raw names a file inside the AltMount mount.
 func (u *usenetService) validPrepared(raw string) bool {
 	prepared, ok := preparedPath(raw)

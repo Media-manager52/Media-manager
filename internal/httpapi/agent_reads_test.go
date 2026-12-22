@@ -121,7 +121,7 @@ func TestIndexerSettingsPatchIsBoundedAuditedAndIndexerOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	plex, err := store.CreateIntegration(ctx, postgres.Integration{Kind: "plex", Name: "Patch Plex", SecretRef: "PATCH_PLEX", Config: []byte(`{"base_url":"http://plex.invalid:32400"}`)})
+	plex, err := store.CreateIntegration(ctx, postgres.Integration{Kind: "plex", Name: "Patch Plex", SecretRef: "PATCH_PLEX", Config: []byte(`{"base_url":"http://plex.invalid:32400","allow_http":true}`)})
 	if err != nil {
 		t.Fatal(err)
 	}

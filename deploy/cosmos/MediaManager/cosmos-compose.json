@@ -71,7 +71,7 @@
       {
         "type": "success",
         "name": "setup",
-        "label": "Media Manager is installed. Open it from the Cosmos home page; the \"Kom i gang\" page shows the few steps left: sign in with Plex, type your news-server login, add an indexer and press \"Brug anbefalet opsætning\". Then add your first title."
+        "label": "Media Manager is installed. Open it from the Cosmos home page; the \"Kom i gang\" page shows the few steps left: sign in with Plex, type your news-server login, add an indexer and a free TMDB token (it fills the rows in Nuvio and Stremio), and press \"Brug anbefalet opsætning\". Then add your first title."
       },
       {if Context.stremioAddon}{
         "type": "info",

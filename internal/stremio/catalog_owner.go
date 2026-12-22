@@ -31,12 +31,14 @@ type CatalogRowView struct {
 	Failing bool `json:"failing,omitempty"`
 }
 type CatalogProfile struct {
-	Profile     string            `json:"profile"`
-	SnapshotAt  string            `json:"snapshot_at"`
-	LastAttempt string            `json:"last_attempt"`
-	Outcome     string            `json:"outcome"`
-	NextNight   *time.Time        `json:"next_night,omitempty"`
-	Running     bool              `json:"running"`
+	Profile     string     `json:"profile"`
+	SnapshotAt  string     `json:"snapshot_at"`
+	LastAttempt string     `json:"last_attempt"`
+	Outcome     string     `json:"outcome"`
+	NextNight   *time.Time `json:"next_night,omitempty"`
+	Running     bool       `json:"running"`
+	// MissingTMDB means no TMDB key is known, so the rows stay empty.
+	MissingTMDB bool              `json:"missing_tmdb"`
 	MDBList     bool              `json:"mdblist"`
 	Rows        []CatalogRowView  `json:"rows"`
 	Log         []string          `json:"log"`
@@ -61,6 +63,8 @@ func (s *Server) StartCatalog(profile string, audit func() error) error {
 			return err
 		}
 		go func() {
+			// Settings saved while this build runs are built after it.
+			defer a.wakeCatalog()
 			defer unlock()
 			a.buildCatalog(s.ctx, script, s.secrets)
 		}()
@@ -73,7 +77,7 @@ func (s *Server) CatalogProfiles(ctx context.Context, summary bool) ([]CatalogPr
 	var profiles []CatalogProfile
 	key := catalogMDBListKey(ctx, s.secrets) != ""
 	for _, a := range s.profiles {
-		p := CatalogProfile{Profile: a.profileID(), MDBList: key, Rows: []CatalogRowView{}, Log: []string{}, Outcome: "unknown", Shrunk: map[string]string{}}
+		p := CatalogProfile{Profile: a.profileID(), MissingTMDB: a.catalogMissesTMDB(ctx, s.secrets), MDBList: key, Rows: []CatalogRowView{}, Log: []string{}, Outcome: "unknown", Shrunk: map[string]string{}}
 		if a.cfg.CatalogSnapshot != "" {
 			dir := filepath.Dir(a.cfg.CatalogSnapshot)
 			lock, err := os.Open(filepath.Join(dir, ".lock"))
@@ -194,8 +198,13 @@ func (p *CatalogProfile) readLog(path string) error {
 			p.Outcome = "unchanged"
 		case strings.HasPrefix(line, "new snapshot lost too much"), strings.HasPrefix(line, "den nye udgave mistede for meget"):
 			p.Outcome = "held"
-		case strings.HasPrefix(line, "catalog build failed:"), strings.HasPrefix(line, "katalogbyggeriet fejlede:"), strings.HasPrefix(line, "kataloggeneratoren fejlede:"), strings.Contains(line, "keeping the current"), strings.Contains(line, "beholder den nuværende"), strings.HasPrefix(line, "no TMDB access token"), strings.HasPrefix(line, "der er endnu ingen TMDB-adgangsnøgle"):
+		case strings.HasPrefix(line, "catalog build failed:"), strings.HasPrefix(line, "katalogbyggeriet fejlede:"), strings.HasPrefix(line, "kataloggeneratoren fejlede:"), strings.Contains(line, "keeping the current"), strings.Contains(line, "beholder den nuværende"):
 			p.Outcome = "failed"
+		case strings.HasPrefix(line, "no TMDB access token"), strings.HasPrefix(line, "der er endnu ingen TMDB-adgangsnøgle"):
+			// Once there is a key, the first build with it is still to come.
+			if p.MissingTMDB {
+				p.Outcome = "failed"
+			}
 		case strings.HasPrefix(line, "WARNING: row "), strings.HasPrefix(line, "ADVARSEL: rækken "):
 			for _, format := range []string{"WARNING: row %s shrank %d -> %d", "ADVARSEL: rækken %s skrumpede %d -> %d"} {
 				var id string

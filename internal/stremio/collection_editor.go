@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // CollectionView is one Nuvio collection as the owner sees it in the
@@ -33,6 +34,9 @@ type CollectionTile struct {
 	OwnCover bool   `json:"own_cover"`
 	OwnLogo  bool   `json:"own_logo"`
 	Rows     int    `json:"rows"`
+	// CoverAt and LogoAt are when the owner's pictures were saved.
+	CoverAt time.Time `json:"-"`
+	LogoAt  time.Time `json:"-"`
 }
 
 var (
@@ -63,9 +67,10 @@ func (s *Server) Collections(ctx context.Context, profile string) ([]CollectionV
 	for _, collection := range collections {
 		view := CollectionView{ID: collection.ID, Title: collection.Title, Folders: []CollectionTile{}}
 		for _, folder := range collection.Folders {
+			coverAt, logoAt := a.artTime(folder.ID+".jpg"), a.artTime(folder.ID+"-logo.png")
 			view.Folders = append(view.Folders, CollectionTile{
 				ID: folder.ID, Title: folder.Title, Cover: folder.CoverImageURL, Emoji: folder.CoverEmoji, Logo: folder.TitleLogoURL, Hero: folder.HeroBackdropURL,
-				OwnCover: a.artExists(folder.ID + ".jpg"), OwnLogo: a.artExists(folder.ID + "-logo.png"), Rows: len(folder.Sources),
+				OwnCover: !coverAt.IsZero(), OwnLogo: !logoAt.IsZero(), Rows: len(folder.Sources), CoverAt: coverAt, LogoAt: logoAt,
 			})
 		}
 		views = append(views, view)
@@ -104,6 +109,28 @@ func (a *addon) tileExists(ctx context.Context, id string) bool {
 	return false
 }
 
+// TileArt is the file with the owner's own picture for a tile.
+func (s *Server) TileArt(profile, tile, kind string) (string, error) {
+	a, err := s.profileByID(profile)
+	if err != nil {
+		return "", err
+	}
+	name, ok := tileArtName(tile, kind)
+	if !ok || !a.artExists(name) {
+		return "", ErrTileMissing
+	}
+	return filepath.Join(a.artDir(), name), nil
+}
+
+// tileArtName is the file name of a tile's own "cover" or "logo".
+func tileArtName(tile, kind string) (string, bool) {
+	name := tile + ".jpg"
+	if kind == "logo" {
+		name = tile + "-logo.png"
+	}
+	return name, (kind == "cover" || kind == "logo") && artFileName.MatchString(name)
+}
+
 // SetTileArt saves the owner's picture for a tile: kind "cover" (JPEG, the
 // tile itself) or "logo" (PNG with transparency, shown above the rows).
 func (s *Server) SetTileArt(ctx context.Context, profile, tile, kind string, picture []byte) error {
@@ -114,11 +141,13 @@ func (s *Server) SetTileArt(ctx context.Context, profile, tile, kind string, pic
 	if !artFileName.MatchString(tile+".jpg") || !a.tileExists(ctx, tile) {
 		return ErrTileMissing
 	}
-	name, format := tile+".jpg", "jpeg"
-	if kind == "logo" {
-		name, format = tile+"-logo.png", "png"
-	} else if kind != "cover" {
+	name, ok := tileArtName(tile, kind)
+	if !ok {
 		return ErrArtInvalid
+	}
+	format := "jpeg"
+	if kind == "logo" {
+		format = "png"
 	}
 	if len(picture) == 0 || len(picture) > MaxArtBytes {
 		return ErrArtInvalid
@@ -190,12 +219,9 @@ func (s *Server) RemoveTileArt(ctx context.Context, profile, tile, kind string) 
 	if err != nil {
 		return err
 	}
-	if !artFileName.MatchString(tile+".jpg") || !a.tileExists(ctx, tile) {
+	name, ok := tileArtName(tile, kind)
+	if !ok || !a.tileExists(ctx, tile) {
 		return ErrTileMissing
-	}
-	name := tile + ".jpg"
-	if kind == "logo" {
-		name = tile + "-logo.png"
 	}
 	if err := os.Remove(filepath.Join(a.artDir(), name)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err

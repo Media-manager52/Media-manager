@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import type { APILibraryRoot } from "@/api/client"
-import { checkText, displaySetupSteps, recommendedText, setupStepDetail, suggestDestination, suggestSourceRoot } from "@/lib/setup"
+import { checkText, altMountSilent, displaySetupSteps, recommendedText, setupIssues, setupStepDetail, suggestDestination, suggestSourceRoot } from "@/lib/setup"
 
 const root = (plex: string, destination: string, source = "/mnt/altmount"): APILibraryRoot => ({
   id: plex, media_kind: "movie", name: plex, destination_root: destination, plex_visible_root: plex, source_visible_root: source, is_default: false, enabled: true,
@@ -69,6 +69,24 @@ describe("recommendedText", () => {
   })
 })
 
+describe("setup issues on Status", () => {
+  const step = (id: string, done: boolean, detail = "", optional = false) => ({ id, done, optional, detail }) as Parameters<typeof setupIssues>[0][number]
+
+  it("does not call an AltMount that is down a missing Usenet server", () => {
+    const silent = step("usenet", false, "AltMount did not answer: connection refused")
+    expect(altMountSilent(silent)).toBe(true)
+    expect(setupIssues([step("indexer", true), silent])).toEqual(["AltMount svarer ikke (se Indstillinger → Usenet-servere)"])
+    expect(setupIssues([step("indexer", false), silent])).toEqual(["AltMount svarer ikke (se Indstillinger → Usenet-servere)", "Opsætningen mangler: Tilføj en indexer"])
+    expect(setupIssues([step("usenet", false)])).toEqual(["Opsætningen mangler: Tilføj din Usenet-server"])
+  })
+
+  it("says what a missing TMDB key does", () => {
+    expect(setupIssues([step("metadata", false, "Add a TMDB token; without it the catalogs in Nuvio and Stremio stay empty")])).toEqual(["Opsætningen mangler: Tilføj en TMDB-nøgle (uden den er rækkerne i Nuvio og Stremio tomme)"])
+    expect(setupIssues([step("metadata", false)])).toEqual(["Opsætningen mangler: Søgning, plakater og beskrivelser"])
+    expect(setupIssues([step("seerr", false, "", true), step("metadata", true)])).toEqual([])
+  })
+})
+
 describe("setup checklist", () => {
   const step = (id: string, done: boolean, detail = "") => ({ id, done, optional: false, detail }) as Parameters<typeof displaySetupSteps>[0][number]
   it("shows the four library and profile steps as one", () => {
@@ -81,5 +99,19 @@ describe("setup checklist", () => {
   it("is done when all four are done and names what was set up", () => {
     const shown = displaySetupSteps([step("movie_root", true, "Film"), step("series_root", true, "Serier"), step("movie_profile", true, "Dansk"), step("series_profile", true, "Dansk")])
     expect(shown).toEqual([{ id: "libraries", done: true, optional: false, detail: "Film, Serier, Dansk" }])
+  })
+  it("asks for the address in Nuvio or Stremio, and counts who has one", () => {
+    expect(setupStepDetail(step("player", false, "Give each person an address"))).toContain("Lav en adresse til hver person")
+    expect(setupStepDetail(step("player", false, "Turn on the Stremio and Nuvio addon"))).toContain("slået fra")
+    expect(setupStepDetail(step("player", true, "1 people"))).toBe("1 person har sin egen adresse.")
+    expect(setupStepDetail(step("player", true, "4 people"))).toBe("4 personer har deres egen adresse.")
+    expect(setupStepDetail(step("player", true, "Shared address"))).toBe("Den fælles adresse er i brug.")
+  })
+  it("tells a Seerr address that cannot work from one waiting for a restart", () => {
+    expect(setupStepDetail(step("seerr", false, "Seerr is saved; Seerr intake starts after the API restarts with it configured"))).toContain("når Media Manager er genstartet")
+    expect(setupStepDetail(step("seerr", false, "Seerr is saved with an address that does not start with http:// or https://"))).toContain("Adressen på Seerr skal begynde med http://")
+  })
+  it("says that the rows are empty without a TMDB key", () => {
+    expect(setupStepDetail(step("metadata", false, "Add TMDB under Connections; the catalogs in Nuvio and Stremio stay empty without it"))).toContain("Uden den er alle rækker i Nuvio og Stremio tomme")
   })
 })

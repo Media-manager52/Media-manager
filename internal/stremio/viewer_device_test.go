@@ -167,6 +167,21 @@ func TestSelectedHDRestrictsEveryFallback(t *testing.T) {
 			t.Errorf("same name %s: %v", res, ok)
 		}
 	}
+	// A release the owner has blocked, or one that failed for this title, does not
+	// take over either, even when it is ready.
+	t.Cleanup(func() { setReleaseBans(nil); setReleaseFailures(nil, time.Now()) })
+	alt := chosen
+	alt.title, alt.rank, alt.indexer = "Copy.1080p", 2, "B"
+	u.choices["alternative"] = alt
+	setReleaseBans([]ReleaseBan{{Key: normalizeReleaseBanKey(alt.title), Release: alt.title}})
+	if _, _, ok := u.fallback("chosen"); ok {
+		t.Error("a blocked release took over")
+	}
+	setReleaseBans(nil)
+	setReleaseFailures([]ReleaseFailure{{ScopeKey: releaseScopeKey(movie.Kind, movie.IMDb), ReleaseKey: normalizeReleaseTitle(alt.title), ExpiresAt: time.Now().Add(time.Hour)}}, time.Now())
+	if _, _, ok := u.fallback("chosen"); ok {
+		t.Error("a failed release took over")
+	}
 	if fitsResolution("720p", "1080p") || fitsResolution("1080p", "") || !fitsResolution("1080p", "720p") {
 		t.Fatal("wrong HD ceiling")
 	}

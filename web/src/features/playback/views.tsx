@@ -250,7 +250,7 @@ function LiveSessionCard({ session, onStop }: { session: APIPlaybackSession; onS
         </p>
       ) : null}
       <div className="relative mt-3 flex justify-end">
-        <Button className="h-8 text-xs text-bad" variant="secondary" onClick={onStop}>Afslut stream</Button>
+        <Button className="h-8 text-xs" variant="secondary-danger" onClick={onStop}>Afslut stream</Button>
       </div>
     </article>
   )
@@ -515,7 +515,7 @@ export function PlaybackSection({ days = "7" }: { days?: DayWindow }) {
               </Button>
             ))}
             {shared.historyCount > 0 ? (
-              <Button variant="ghost" className="h-8 px-3 text-xs text-bad hover:text-bad" onClick={() => setConfirmClearShared(true)}>
+              <Button variant="ghost-danger" className="h-8 px-3 text-xs" onClick={() => setConfirmClearShared(true)}>
                 <Trash2 aria-hidden className="size-3.5" />
                 Ryd fælles-link historik
               </Button>

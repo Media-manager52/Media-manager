@@ -110,3 +110,14 @@ func episodeRangeContains(first int, tail string, want int) bool {
 	}
 	return false
 }
+
+// packRootOf returns the release folder (<category>/<release>) that holds a
+// prepared file, so sibling episodes are only looked up inside the same pack.
+func packRootOf(relative string) (string, bool) {
+	parts := strings.Split(strings.Trim(path.Clean(relative), "/"), "/")
+	// category, release folder and at least the file itself.
+	if len(parts) < 3 || parts[0] == "." || parts[0] == ".." || parts[1] == ".." {
+		return "", false
+	}
+	return parts[0] + "/" + parts[1], true
+}

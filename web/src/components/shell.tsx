@@ -479,7 +479,7 @@ export function AppShell({ children }: { children?: ReactNode }) {
             {settings.map((item) => <NavEntry key={item.to} item={item} counts={counts} variant="desktop" />)}
           </nav>
           <div className="mm-header-right ml-auto hidden items-center gap-2 lg:flex">
-            <div className="mm-search w-[90px] xl:w-[180px] max-xl:[&_input]:pr-3 max-xl:[&_kbd]:hidden">
+            <div className="mm-search w-[90px] xl:w-[180px] max-xl:[&_kbd]:hidden">
               <GlobalSearch shortcut />
             </div>
             <ThemeSwitch theme={theme} onChange={setTheme} compact />
@@ -498,7 +498,11 @@ export function AppShell({ children }: { children?: ReactNode }) {
             ) : null}
             <button
               type="button"
-              onClick={() => setSearching((value) => !value)}
+              onClick={() => {
+                returnFocusRef.current = null // the search field takes it, not the menu button
+                setSearching((value) => !value)
+                setDrawer(false)
+              }}
               aria-label={searching ? "Luk søgning" : "Søg i dine titler"}
               aria-expanded={searching}
               className="inline-flex size-10 items-center justify-center rounded-[10px] text-text-2 transition-colors hover:bg-surface-2 hover:text-text"
@@ -516,7 +520,7 @@ export function AppShell({ children }: { children?: ReactNode }) {
             </button>
             <button
               type="button"
-              onClick={() => setDrawer((value) => !value)}
+              onClick={() => { setDrawer((value) => !value); setSearching(false) }}
               aria-label={drawer ? "Luk menu" : "Åbn menu"}
               aria-expanded={drawer}
               aria-controls="mobile-menu"

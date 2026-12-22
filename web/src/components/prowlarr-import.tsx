@@ -5,6 +5,7 @@ import { useState } from "react"
 import { approveProwlarrImport, uploadProwlarrBackup, type APIProwlarrImport } from "@/api/client"
 import { useToast } from "@/components/toast"
 import { Badge, Button, Card, CardHeader } from "@/components/ui"
+import { pluralize } from "@/format"
 import { errorMessage, translateDetail } from "@/i18n"
 
 /** Kilder → Hent fra Prowlarr: read a Prowlarr backup and add its indexers (turned off). */
@@ -18,7 +19,7 @@ export function ProwlarrImportCard() {
     onSuccess: (result) => {
       setReview(result)
       setChosen({})
-      toast("good", `${result.candidates.length} indexere fundet i backuppen.`)
+      toast("good", `${pluralize(result.candidates.length, "indexer", "indexere")} fundet i backuppen.`)
     },
     onError: (error) => toast("bad", errorMessage(error)),
   })
@@ -28,7 +29,7 @@ export function ProwlarrImportCard() {
       setReview(result)
       setChosen({})
       toast("good", "Indexerne er tilføjet, men slået fra. Læg deres API-nøgler ind og slå dem til under Kilder.")
-      void client.invalidateQueries({ queryKey: ["integrations"] })
+      for (const queryKey of [["indexers"], ["settings", "integrations"], ["setup"], ["health"]]) void client.invalidateQueries({ queryKey })
     },
     onError: (error) => toast("bad", errorMessage(error)),
   })

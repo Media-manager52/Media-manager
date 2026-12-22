@@ -397,3 +397,16 @@ func TestFinishedSeriesHasNoNextEpisode(t *testing.T) {
 	today := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 	checkAiredEpisode(t, show.upcoming(today, false), nil)
 }
+
+func TestEpisodeScheduleExistsWithoutRowsAndMakesItsFolder(t *testing.T) {
+	folder := filepath.Join(t.TempDir(), "state")
+	a := newAddon(config{AddonToken: testToken, UsenetStateDir: folder}, nil, cinemeta{})
+	if a.episodes == nil {
+		t.Fatal("episode rows added later never get a schedule")
+	}
+	a.episodes.shows["tt1"] = showSchedule{TMDBID: 11, CheckedAt: time.Now()}
+	a.episodes.save()
+	if _, known := newEpisodeSchedule(folder).get("tt1"); !known {
+		t.Fatal("a new installation forgets the schedule")
+	}
+}
