@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -54,6 +55,8 @@ func getFamilyPopular(t *testing.T, a *addon, kind, id string) []map[string]any 
 	return res.Metas
 }
 
+// manifestHasFamilyPopular reports whether the manifest lists the family row.
+// It must be there once, films and series together, on the front page.
 func manifestHasFamilyPopular(t *testing.T, a *addon) bool {
 	t.Helper()
 	w := httptest.NewRecorder()
@@ -67,12 +70,19 @@ func manifestHasFamilyPopular(t *testing.T, a *addon) bool {
 	if err := json.Unmarshal(w.Body.Bytes(), &res); err != nil {
 		t.Fatal(err)
 	}
+	found := []map[string]any{}
 	for _, entry := range res.Catalogs {
-		if entry["id"] == familyPopularRowID && entry["name"] == "Populært i familien" {
-			return true
+		if name, _ := entry["name"].(string); strings.HasPrefix(name, "Populært i familien") {
+			found = append(found, entry)
 		}
 	}
-	return false
+	if len(found) > 1 {
+		t.Fatalf("family row listed %d times: %v", len(found), found)
+	}
+	if len(found) == 1 && (found[0]["id"] != familyPopularRowID || found[0]["type"] != "Familien" || found[0]["showInHome"] != true) {
+		t.Fatalf("family row = %v", found[0])
+	}
+	return len(found) == 1
 }
 
 func TestBuiltinFamilyPopularRowIsAvailableInKatalogstudie(t *testing.T) {
@@ -164,5 +174,18 @@ func TestPlaybackFamilyRowHiddenBelowFiveAndCappedAt40(t *testing.T) {
 	}
 	if metas := getFamilyPopular(t, b, "series", familyPopularRowID); len(metas) != 40 {
 		t.Fatalf("capped row length = %d, want 40", len(metas))
+	}
+}
+
+func TestPlaybackFamilyRowServesFilmsAndSeriesTogether(t *testing.T) {
+	a := familyPopularAddon(t, false)
+	now := time.Now()
+	a.playback.history = []PlaybackSession{
+		{Profile: "main", Kind: "movie", IMDb: "tt0000001", Title: "Film", Viewer: "Far", StartedAt: now},
+		{Profile: "main", Kind: "series", IMDb: "tt0000002", Title: "Serie", Viewer: "Far", StartedAt: now.Add(-time.Hour)},
+	}
+	metas := getFamilyPopular(t, a, "Familien", familyPopularRowID)
+	if len(metas) != 2 || metas[0]["type"] != "movie" || metas[1]["type"] != "series" {
+		t.Fatalf("family row = %#v", metas)
 	}
 }

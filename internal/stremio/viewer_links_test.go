@@ -186,7 +186,7 @@ func TestViewerProfileSwitchChangesManifestImmediately(t *testing.T) {
 	if !strings.Contains(body, `"id":"`+kidsAddonID+`"`) {
 		t.Fatalf("Børn manifest id: %s", body)
 	}
-	if ids := manifestCatalogIDs(t, body); ids != "kids-movies-popular,kids-movies-popular,kids-movies-search" {
+	if ids := manifestCatalogIDs(t, body); ids != "kids-movies-popular,kids-movies-search" {
 		t.Fatalf("Børn manifest catalogs = %s", ids)
 	}
 
@@ -194,7 +194,7 @@ func TestViewerProfileSwitchChangesManifestImmediately(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, body = get(t, server.URL+"/"+unge.Token+"/manifest.json")
-	if ids := manifestCatalogIDs(t, body); ids != "kids-movies-popular,kids-movies-popular,kids-movies-search" {
+	if ids := manifestCatalogIDs(t, body); ids != "kids-movies-popular,kids-movies-search" {
 		t.Fatalf("Unge -> Børn manifest catalogs = %s", ids)
 	}
 	if _, err := viewers.update("Unge", nil, nil, nil, nil, ptr("teen"), nil); err != nil {

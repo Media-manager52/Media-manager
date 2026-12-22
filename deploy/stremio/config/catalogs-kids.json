@@ -92,6 +92,7 @@
           "name": "For de mindste",
           "sort": "votes_desc",
           "limit": 100,
+          "home": true,
           "match": {
             "max_age": 4
           }
@@ -1601,6 +1602,7 @@
           "name": "Danske film",
           "sort": "votes_desc",
           "limit": 80,
+          "home": true,
           "match": {
             "original_language_any": [
               "da"
@@ -1627,6 +1629,7 @@
           "name": "Filmserier",
           "sort": "votes_desc",
           "limit": 80,
+          "home": true,
           "match": {
             "title_contains_any": [
               "Harry Potter",
@@ -1717,6 +1720,7 @@
           "name": "Komedier",
           "sort": "votes_desc",
           "limit": 100,
+          "home": true,
           "match": {
             "genres_any": [
               "Comedy"
@@ -1853,6 +1857,7 @@
           "name": "DR Ultra",
           "sort": "year_desc",
           "limit": 60,
+          "home": true,
           "match": {
             "networks_any": [
               "DR Ultra"
@@ -1907,6 +1912,7 @@
           "name": "Tegnefilm og anime",
           "sort": "votes_desc",
           "limit": 100,
+          "home": true,
           "match": {
             "genres_any": [
               "Animation"

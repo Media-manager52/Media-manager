@@ -62,13 +62,12 @@ func TestManifestListsEachLibraryAsItsOwnTypeWithDanishGenres(t *testing.T) {
 			}
 		}
 	}
-	// Shelves first in config order (short names, off the home screen), then
-	// the home row again under its media type, then the search catalogs.
+	// Each row once, under its library in config order, then the search
+	// catalogs.
 	want := []string{
-		"Danske film/dk-new/Nye danske film",
+		"Danske film/dk-new/Nye danske film/home",
 		"Danske film/dk-all/Alle A–Å",
 		"Danske serier/dks-all/Alle A–Å",
-		"movie/dk-new/Nye danske film/home",
 		"movie/danish-movies-search/Danske film",
 		"series/danish-series-search/Danske serier",
 	}
@@ -82,8 +81,8 @@ func TestManifestListsEachLibraryAsItsOwnTypeWithDanishGenres(t *testing.T) {
 	if !reflect.DeepEqual(genres["Danske serier/dks-all"], []any{"Drama", "Krimi", "Mysterier"}) {
 		t.Fatalf("dks-all genres=%v", genres["Danske serier/dks-all"])
 	}
-	if !reflect.DeepEqual(genres["movie/dk-new"], []any{"Drama", "Komedie"}) {
-		t.Fatalf("home row genres=%v", genres["movie/dk-new"])
+	if !reflect.DeepEqual(genres["Danske film/dk-new"], []any{"Drama", "Komedie"}) {
+		t.Fatalf("home row genres=%v", genres["Danske film/dk-new"])
 	}
 }
 

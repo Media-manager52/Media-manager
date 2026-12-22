@@ -60,7 +60,7 @@ func familyPopularViewerKey(session PlaybackSession) string {
 	return "shared"
 }
 
-// familyPopularRanked lists the profile's titles watched in the last 30
+// playbackFamilyRanked lists the profile's titles watched in the last 30
 // days, most distinct viewers first and newest watched first among equals.
 func (a *addon) playbackFamilyRanked() []familyPopularTitle {
 	if a.playback == nil {
@@ -145,8 +145,10 @@ func (a *addon) familyPopularDefs() []catalogDefinition {
 	return defs
 }
 
-// familyPopularManifestRows lists the playback-driven family row in the
-// manifest when it has at least familyPopularMinTitles titles.
+// familyPopularManifestRows lists the playback-driven family row once in the
+// manifest, with films and series together, when it has at least
+// familyPopularMinTitles titles. Without a shelf of its own the row can only
+// be listed per media type.
 func (a *addon) familyPopularManifestRows() []map[string]any {
 	ranked := a.playbackFamilyRanked()
 	if len(ranked) < familyPopularMinTitles {
@@ -162,19 +164,16 @@ func (a *addon) familyPopularManifestRows() []map[string]any {
 	}
 	rows := []map[string]any{}
 	for _, def := range a.familyPopularDefs() {
-		if def.Home {
-			for _, kind := range []string{"movie", "series"} {
-				if !kinds[kind] {
-					continue
-				}
-				rows = append(rows, map[string]any{
-					"type": kind, "id": def.ID, "name": def.Name, "showInHome": true, "extra": extra,
-				})
-			}
+		types := []string{def.manifestType()}
+		if types[0] == def.Type {
+			types = []string{"movie", "series"}
 		}
-		if def.Shelf != "" && def.Shelf != def.Type {
+		for _, kind := range types {
+			if (kind == "movie" || kind == "series") && !kinds[kind] {
+				continue
+			}
 			rows = append(rows, map[string]any{
-				"type": def.Shelf, "id": def.ID, "name": def.ShortName, "showInHome": false, "extra": extra,
+				"type": kind, "id": def.ID, "name": def.manifestName(), "showInHome": def.showInHome(catalogNow()), "extra": extra,
 			})
 		}
 	}

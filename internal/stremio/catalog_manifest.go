@@ -1,16 +1,17 @@
 package stremio
 
-// Manifest lists the catalogs: every row under its library's shelf (short
-// name, never on the home screen), then the home rows a second time under
-// their media type with the library in the name, then the search-only
-// catalogs. Shelves come first so Nuvio's Discover lists the libraries in
-// config order. genres holds a row's genre picker options (catalogExtras).
+// Manifest lists each catalog once: every row under its library's shelf in
+// config order, then the search-only catalogs. showInHome marks the rows for
+// the front page. A row must never be listed a second time under its media
+// type: apps that ignore showInHome then show the same catalog twice. Nuvio
+// adds the type to a front-page row's title ("DR - Danske serier"), so the
+// short name is enough. genres holds a row's genre picker options
+// (catalogExtras).
 func (s *catalogSet) Manifest(genres map[string][]string) []map[string]any {
 	if s == nil {
 		return nil
 	}
-	shelves := make([]map[string]any, 0, len(s.defs))
-	home := []map[string]any{}
+	rows := make([]map[string]any, 0, len(s.defs))
 	search := []map[string]any{}
 	for _, def := range s.defs {
 		if def.Playback != "" {
@@ -31,42 +32,15 @@ func (s *catalogSet) Manifest(genres map[string][]string) []map[string]any {
 			})
 			continue
 		}
-		showHome := def.showInHome(catalogNow())
-		shelf := def.Shelf
-		if shelf == "" || shelf == def.Type {
-			// No shelf of its own: one entry under the media type.
-			name := def.ShortName
-			if showHome {
-				name = def.Name
-			}
-			home = append(home, map[string]any{
-				"type":       def.Type,
-				"id":         def.ID,
-				"name":       name,
-				"showInHome": showHome,
-				"extra":      catalogExtras(genres[def.ID]),
-			})
-			continue
-		}
-		shelves = append(shelves, map[string]any{
-			"type":       shelf,
+		rows = append(rows, map[string]any{
+			"type":       def.manifestType(),
 			"id":         def.ID,
-			"name":       def.ShortName,
-			"showInHome": false,
+			"name":       def.manifestName(),
+			"showInHome": def.showInHome(catalogNow()),
 			"extra":      catalogExtras(genres[def.ID]),
 		})
-		if showHome {
-			// A front-page row needs its library in the name.
-			home = append(home, map[string]any{
-				"type":       def.Type,
-				"id":         def.ID,
-				"name":       def.Name,
-				"showInHome": true,
-				"extra":      catalogExtras(genres[def.ID]),
-			})
-		}
 	}
-	return append(append(shelves, home...), search...)
+	return append(rows, search...)
 }
 
 // Libraries returns the configured libraries in config order.

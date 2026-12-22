@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestCatalogFiltersUseLibraryMetadata(t *testing.T) {
@@ -89,7 +90,7 @@ func TestCatalogManifestKeepsLibraryRowsOffTheFrontPage(t *testing.T) {
 	for _, entry := range set.Manifest(nil) {
 		byID[entry["id"].(string)] = entry
 	}
-	if home := byID["new"]; home["showInHome"] != true || home["name"] != "Danske film · Nye danske film" {
+	if home := byID["new"]; home["showInHome"] != true || home["type"] != "Danske film" || home["name"] != "Nye danske film" {
 		t.Fatalf("home row=%v", home)
 	}
 	if row := byID["comedy"]; row["showInHome"] != false || row["name"] != "Komedier" {
@@ -111,6 +112,35 @@ func TestCatalogManifestKeepsLibraryRowsOffTheFrontPage(t *testing.T) {
 	}
 }
 
+// An app that ignores showInHome lists every entry of the manifest, so a row
+// listed under both its library and its media type shows up twice there.
+func TestBuiltinManifestListsEachCatalogOnce(t *testing.T) {
+	origNow := catalogNow
+	t.Cleanup(func() { catalogNow = origNow })
+	catalogNow = func() time.Time { return time.Date(2026, time.December, 22, 12, 0, 0, 0, time.UTC) }
+	for _, name := range []string{"catalogs.json", "catalogs-kids.json"} {
+		set, err := loadCatalogSet(filepath.Join("..", "..", "deploy", "stremio", "config", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		seen := map[string]bool{}
+		home := 0
+		for _, entry := range set.Manifest(nil) {
+			id := entry["id"].(string)
+			if seen[id] {
+				t.Errorf("%s lists %q twice", name, id)
+			}
+			seen[id] = true
+			if entry["showInHome"] == true {
+				home++
+			}
+		}
+		if home == 0 {
+			t.Errorf("%s puts no row on the front page", name)
+		}
+	}
+}
+
 func TestCatalogRowPrefixOverrideAvoidsDoubleNames(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "catalogs.json")
@@ -125,14 +155,10 @@ func TestCatalogRowPrefixOverrideAvoidsDoubleNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	byID := map[string]map[string]any{}
-	for _, entry := range set.Manifest(nil) {
-		byID[entry["id"].(string)] = entry
-	}
-	if got := byID["new"]["name"]; got != "Nye danske film" {
+	if got := set.byID["new"].Name; got != "Nye danske film" {
 		t.Fatalf("row with prefix=false got %q, want %q", got, "Nye danske film")
 	}
-	if got := byID["crime"]["name"]; got != "Danske film · Krimi og mystik" {
+	if got := set.byID["crime"].Name; got != "Danske film · Krimi og mystik" {
 		t.Fatalf("row inheriting library prefix got %q, want %q", got, "Danske film · Krimi og mystik")
 	}
 }

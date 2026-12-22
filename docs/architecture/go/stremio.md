@@ -61,7 +61,6 @@ Relevante områdetest omfatter `scripts/dev/check-area.sh stremio`.
 | [fallback_commit.go](../../../internal/stremio/fallback_commit.go) | Registrerer brugt reservevalg og afgrænser erstatning | `consumeFallback` |
 | [fallback_reservation.go](../../../internal/stremio/fallback_reservation.go) | Reserverer et reservevalg før brug | `reserveFallback` |
 | [family_popular.go](../../../internal/stremio/family_popular.go) | Definerer familiens populære titler | `playbackSessionTime` |
-| [family_popular_rules.go](../../../internal/stremio/family_popular_rules.go) | Optæller og rangerer familiens populære titler | `serveFamilyPopularCatalog` |
 | [genres.go](../../../internal/stremio/genres.go) | Normaliserer genrer til visning | `itemGenreLabels` |
 | [history.go](../../../internal/stremio/history.go) | Indlæser seerhistorik og gemte pakker | `isSeasonPack` |
 | [history_catalog.go](../../../internal/stremio/history_catalog.go) | Viser historik som katalog | `historyCatalog` |
@@ -70,6 +69,7 @@ Relevante områdetest omfatter `scripts/dev/check-area.sh stremio`.
 | [history_record.go](../../../internal/stremio/history_record.go) | Registrerer afspilning, pakke og måling | `recordPlayback` |
 | [http_cache.go](../../../internal/stremio/http_cache.go) | Styrer HTTP-mellemlagring | `Header` |
 | [lanes.go](../../../internal/stremio/lanes.go) | Kontrollerer om baggrundsarbejde er sat på pause | `lanePaused` |
+| [live_meta_card.go](../../../internal/stremio/live_meta_card.go) | Bygger titelkort til rækker, der fyldes ved forespørgsel | `liveMetaCard` |
 | [live_rows.go](../../../internal/stremio/live_rows.go) | Bygger dynamiske rækker fra målte udgivelser | `isSeriesRelease` |
 | [live_settings.go](../../../internal/stremio/live_settings.go) | Validerer indstillinger og anvender dem under drift | `LiveSettings` |
 | [logging.go](../../../internal/stremio/logging.go) | Logger hændelser fra tilføjelsen | `redactLogMessage` |

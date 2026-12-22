@@ -84,41 +84,6 @@ func TestReadyNowCatalogListsLibraryAndPreparedTitlesWithGenreAndKidsGuard(t *te
 	}
 }
 
-func TestFamilyPopularCatalogRanksByViewersAndPlays(t *testing.T) {
-	a := newAddon(config{AddonToken: testToken}, nil, cinemeta{})
-	a.playback = newPlaybackTracker("")
-	a.playback.history = []PlaybackSession{
-		{Profile: "main", Kind: "movie", IMDb: "tt10288566", Title: "Druk", Viewer: "Far", StartedAt: time.Now().Add(-2 * time.Hour)},
-		{Profile: "main", Kind: "movie", IMDb: "tt10288566", Title: "Druk", Viewer: "Mor", StartedAt: time.Now().Add(-time.Hour)},
-		{Profile: "main", Kind: "movie", IMDb: "tt0111161", Title: "Shawshank", Viewer: "Far", StartedAt: time.Now()},
-		{Profile: "kids", Kind: "movie", IMDb: "tt2294629", Title: "Frost", Viewer: "Barn", StartedAt: time.Now()},
-	}
-
-	w := httptest.NewRecorder()
-	a.routes().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/"+testToken+"/catalog/movie/family-popular-movies.json", nil))
-	if w.Code != http.StatusOK {
-		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
-	}
-	var res struct {
-		Metas []map[string]any `json:"metas"`
-	}
-	if err := json.Unmarshal(w.Body.Bytes(), &res); err != nil {
-		t.Fatal(err)
-	}
-	// Druk watched by 2 distinct viewers ranks ahead of Shawshank (1 viewer); kids profile sessions excluded.
-	if len(res.Metas) != 2 || res.Metas[0]["id"] != "tt10288566" || res.Metas[1]["id"] != "tt0111161" {
-		t.Fatalf("family-popular-movies=%#v", res.Metas)
-	}
-
-	// Kids profile does not expose adult family-popular catalogs.
-	a.cfg.KidsMode = true
-	w = httptest.NewRecorder()
-	a.routes().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/"+testToken+"/catalog/movie/family-popular-movies.json", nil))
-	if w.Code != http.StatusNotFound {
-		t.Fatalf("kids family-popular status=%d, want 404", w.Code)
-	}
-}
-
 func TestSeasonalHomeMonthsGatesChristmasRows(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "catalogs.json")
@@ -135,7 +100,7 @@ func TestSeasonalHomeMonthsGatesChristmasRows(t *testing.T) {
 	origNow := catalogNow
 	t.Cleanup(func() { catalogNow = origNow })
 
-	// December: row appears on home screen AND in its library shelf.
+	// December: the row in its library shelf is also on the home screen.
 	catalogNow = func() time.Time { return time.Date(2026, time.December, 13, 12, 0, 0, 0, time.UTC) }
 	decHome := false
 	for _, entry := range set.Manifest(nil) {
@@ -225,7 +190,7 @@ func TestReadySeriesIncludesSingleEpisodePremeasuredShowsAndExcludesFromMovies(t
 	}
 	// Manifest lists both ready rows quickly via hasReadyCandidate.
 	rows := a.liveManifestRows(t.Context())
-	if len(rows) != 2 || rows[0]["id"] != readyMoviesCatalogID || rows[1]["id"] != readySeriesCatalogID {
+	if len(rows) != 2 || rows[0]["id"] != readyMoviesCatalogID || rows[1]["id"] != readySeriesCatalogID || rows[0]["showInHome"] != true {
 		t.Fatalf("liveManifestRows=%#v", rows)
 	}
 }
