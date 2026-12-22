@@ -135,8 +135,8 @@ func TestBuiltinManifestListsEachCatalogOnce(t *testing.T) {
 				home++
 			}
 		}
-		if home == 0 {
-			t.Errorf("%s puts no row on the front page", name)
+		if home == 0 || home > siloCuratedRows {
+			t.Errorf("%s puts %d rows on the front page, want 1 to %d", name, home, siloCuratedRows)
 		}
 	}
 }

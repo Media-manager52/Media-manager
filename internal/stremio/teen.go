@@ -16,7 +16,8 @@ import (
 // Everything else stays the same addon, with the same history and settings.
 const noTeenSegment = "uden-unge"
 
-// teenExclusions lets the metadata worker skip cards removed before display.
+// teenExclusions lets the metadata worker skip cards removed before display,
+// and keeps a row with nothing but such cards out of the manifest.
 type teenExclusions struct{}
 
 // teenFilter serves the kids addon without its teen libraries. It hides their
@@ -100,6 +101,7 @@ func (f *teenFilter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	resource, tail, _ := strings.Cut(rest, "/")
 	switch resource {
 	case "manifest.json":
+		r = r.WithContext(context.WithValue(r.Context(), teenExclusions{}, only))
 		f.rewrite(w, r, func(body map[string]any) {
 			body["catalogs"] = keep(body["catalogs"], func(entry map[string]any) bool {
 				id, _ := entry["id"].(string)

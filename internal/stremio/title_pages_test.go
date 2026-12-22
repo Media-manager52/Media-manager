@@ -231,7 +231,7 @@ func TestTitleSeasonOverlapKeepsTVDBAdditions(t *testing.T) {
 
 func TestTitleQueueSkipsHiddenAndRechecksKidsSnapshot(t *testing.T) {
 	a := newAddon(config{KidsMode: true}, nil, cinemeta{})
-	s, err := parseCatalogSnapshot([]byte(`{"catalogs":{"all":[{"id":"tt0000001","type":"movie"},{"id":"tt0000002","type":"movie"}]}}`), "test")
+	s, err := parseCatalogSnapshot([]byte(`{"catalogs":{"all":[{"id":"tt0000001","type":"movie"},{"id":"tt0000002","type":"movie"},{"id":"tt0000004","type":"series"}]}}`), "test")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -246,6 +246,14 @@ func TestTitleQueueSkipsHiddenAndRechecksKidsSnapshot(t *testing.T) {
 	job := <-q.jobs
 	if job.id != "tt0000002" {
 		t.Fatalf("hidden card queued: %s", job.id)
+	}
+	// A row that mixes films and series asks for each card's own kind.
+	a.queueTitlePages(ctx, "", []map[string]any{{"id": "tt0000001", "type": "movie"}, {"id": "tt0000004", "type": "series"}})
+	if len(q.jobs) != 1 {
+		t.Fatalf("queued %d from a mixed row", len(q.jobs))
+	}
+	if mixed := <-q.jobs; mixed.id != "tt0000004" || mixed.kind != "series" {
+		t.Fatalf("mixed row queued %s %s", mixed.kind, mixed.id)
 	}
 	a.snapshot.Store(nil)
 	if q.warm(ctx, job) {

@@ -135,8 +135,8 @@ func (d catalogDefinition) manifestType() string {
 
 // manifestName is the name the row is listed under. Without a shelf of its
 // own nothing else says which library a front-page row comes from.
-func (d catalogDefinition) manifestName() string {
-	if d.manifestType() == d.Type && d.showInHome(catalogNow()) {
+func (d catalogDefinition) manifestName(home bool) string {
+	if home && d.manifestType() == d.Type {
 		return d.Name
 	}
 	return d.ShortName

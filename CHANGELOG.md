@@ -8,6 +8,7 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 - **Every catalog is listed once.** The addon listed its front-page rows twice, under the library ("Danske film") and again as "Film" or "Serier", and **Populært i familien** up to five times. Apps that show every catalog a manifest contains, such as older Nuvio versions for phone and computer, therefore showed the same catalogs more than once. Each catalog now has one entry under its library, with `showInHome` for the front page. Links to the earlier addresses of library rows still work.
 - **Rows meant for the front page can be shown there on TV.** **Klar med det samme** and six rows for children and teenagers were marked as hidden from the front page, so Nuvio's TV app never showed them even when they were switched on.
+- **Klar med det samme** is no longer listed on a child's address when the only ready titles are for teenagers.
 - The runbook no longer recommends giving providers on one backbone the same AltMount `storage_group`: AltMount then skips providers that still have a missing article.
 
 ### Changed

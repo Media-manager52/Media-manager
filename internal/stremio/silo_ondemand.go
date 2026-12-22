@@ -152,7 +152,7 @@ func siloHomeSectionRows(a *addon, now time.Time, teenRows, teenOnly map[string]
 			"featured": false, "item_limit": siloSectionLimit, "total_count": total,
 			"is_custom": false, "customized": false, "items": cards,
 		})
-		if len(rows) >= 14 {
+		if len(rows) >= siloCuratedRows {
 			break
 		}
 	}

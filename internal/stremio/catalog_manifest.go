@@ -32,11 +32,12 @@ func (s *catalogSet) Manifest(genres map[string][]string) []map[string]any {
 			})
 			continue
 		}
+		home := def.showInHome(catalogNow())
 		rows = append(rows, map[string]any{
 			"type":       def.manifestType(),
 			"id":         def.ID,
-			"name":       def.manifestName(),
-			"showInHome": def.showInHome(catalogNow()),
+			"name":       def.manifestName(home),
+			"showInHome": home,
 			"extra":      catalogExtras(genres[def.ID]),
 		})
 	}

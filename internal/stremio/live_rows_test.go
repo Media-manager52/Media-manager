@@ -1,6 +1,7 @@
 package stremio
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -190,8 +191,39 @@ func TestReadySeriesIncludesSingleEpisodePremeasuredShowsAndExcludesFromMovies(t
 	}
 	// Manifest lists both ready rows quickly via hasReadyCandidate.
 	rows := a.liveManifestRows(t.Context())
-	if len(rows) != 2 || rows[0]["id"] != readyMoviesCatalogID || rows[1]["id"] != readySeriesCatalogID || rows[0]["showInHome"] != true {
+	if len(rows) != 2 || rows[0]["id"] != readyMoviesCatalogID || rows[1]["id"] != readySeriesCatalogID || rows[0]["showInHome"] != true || rows[1]["showInHome"] != true {
 		t.Fatalf("liveManifestRows=%#v", rows)
+	}
+}
+
+// A child's address hides teen-only titles, so a row with nothing else to show
+// must not be listed for it, also when the answer comes from the short cache.
+func TestReadyRowIsNotListedForHiddenTitlesOnly(t *testing.T) {
+	mountDir := t.TempDir()
+	file := filepath.Join(mountDir, "movies", "Teen.2024", "Teen.mkv")
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte("ok"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	item := catalogSnapshotItem{ID: "tt0000009", Type: "movie", Name: "Teen"}
+	a := newAddon(config{AddonToken: testToken, KidsMode: true, UsenetEnabled: true, AltMountRoot: mountDir}, nil, cinemeta{})
+	a.snapshot.Store(&catalogSnapshot{Catalogs: map[string][]catalogSnapshotItem{"unge": {item}}, byID: map[string]catalogSnapshotItem{item.ID: item}})
+	a.usenet.premeasured.mu.Lock()
+	a.usenet.premeasured.films = map[string]premeasuredFilm{item.ID: {Release: "Teen.2024.1080p", Path: "/movies/Teen.2024/Teen.mkv", CoveredAt: time.Now()}}
+	a.usenet.premeasured.mu.Unlock()
+	child := context.WithValue(t.Context(), teenExclusions{}, map[string]bool{item.ID: true})
+	for _, state := range []string{"uncached", "cached"} {
+		if !a.hasReadyCandidate(t.Context(), "movie") {
+			t.Fatalf("%s: ready title is missing", state)
+		}
+		if a.hasReadyCandidate(child, "movie") {
+			t.Fatalf("%s: row listed with only hidden titles", state)
+		}
+		if got := a.readyCandidates(t.Context(), "movie"); len(got) != 1 {
+			t.Fatalf("candidates=%v", got)
+		}
 	}
 }
 

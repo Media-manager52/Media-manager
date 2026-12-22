@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -48,6 +49,10 @@ func (a *addon) serveReadyCatalog(w http.ResponseWriter, r *http.Request, kind, 
 // pre-measured file on the mount: it checks the short cache and the in-memory
 // library first, then stops at the first valid prepared file.
 func (a *addon) hasReadyCandidate(ctx context.Context, kind string) bool {
+	hidden, _ := ctx.Value(teenExclusions{}).(map[string]bool)
+	shown := func(imdb string) bool {
+		return imdbIDPattern.MatchString(imdb) && !hidden[imdb] && a.kidsAllowed(target{Kind: kind, IMDb: imdb})
+	}
 	snap := a.currentSnapshot()
 	preItems, preVersion, packs := a.snapshotPremeasured()
 	a.readyMu.Lock()
@@ -55,7 +60,7 @@ func (a *addon) hasReadyCandidate(ctx context.Context, kind string) bool {
 		entry.snap == snap && entry.kids == a.cfg.KidsMode &&
 		entry.premeasuredVersion == preVersion && entry.premeasuredLen == len(preItems) && entry.packsLen == len(packs) {
 		a.readyMu.Unlock()
-		return len(entry.list) > 0
+		return slices.ContainsFunc(entry.list, func(c readyCandidate) bool { return !hidden[c.imdb] })
 	}
 	a.readyMu.Unlock()
 
@@ -66,8 +71,7 @@ func (a *addon) hasReadyCandidate(ctx context.Context, kind string) bool {
 				if item.Kind != kind || item.PlayableFiles <= 0 {
 					continue
 				}
-				imdb := item.identity("imdb")
-				if imdbIDPattern.MatchString(imdb) && a.kidsAllowed(target{Kind: kind, IMDb: imdb}) {
+				if shown(item.identity("imdb")) {
 					return true
 				}
 			}
@@ -78,7 +82,7 @@ func (a *addon) hasReadyCandidate(ctx context.Context, kind string) bool {
 			if premeasuredKind(entry.imdb, entry.film, snap) != kind {
 				continue
 			}
-			if !imdbIDPattern.MatchString(entry.imdb) || !a.kidsAllowed(target{Kind: kind, IMDb: entry.imdb}) {
+			if !shown(entry.imdb) {
 				continue
 			}
 			if a.usenet.validPrepared(entry.film.Path) {
@@ -87,7 +91,7 @@ func (a *addon) hasReadyCandidate(ctx context.Context, kind string) bool {
 		}
 		if kind == "series" {
 			for _, pack := range packs {
-				if pack.Path == "" || !imdbIDPattern.MatchString(pack.IMDb) || !a.kidsAllowed(target{Kind: kind, IMDb: pack.IMDb}) {
+				if pack.Path == "" || !shown(pack.IMDb) {
 					continue
 				}
 				if a.usenet.validPrepared(pack.Path) {

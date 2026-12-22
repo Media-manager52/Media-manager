@@ -189,3 +189,22 @@ func TestPlaybackFamilyRowServesFilmsAndSeriesTogether(t *testing.T) {
 		t.Fatalf("family row = %#v", metas)
 	}
 }
+
+// Films and series are listed in one row, not once per media type.
+func TestManifestListsFamilyRowOnceWithUsenetEnabled(t *testing.T) {
+	a := newAddon(config{AddonToken: testToken, UsenetEnabled: true, AltMountRoot: t.TempDir(), CatalogConfig: familyPopularConfig(t, false)}, nil, cinemeta{})
+	a.playback = newPlaybackTracker("")
+	a.snapshot.Store(&catalogSnapshot{Catalogs: map[string][]catalogSnapshotItem{}, byID: map[string]catalogSnapshotItem{}})
+	for i := 1; i <= 6; i++ {
+		kind := "movie"
+		if i%2 == 0 {
+			kind = "series"
+		}
+		a.playback.history = append(a.playback.history, PlaybackSession{
+			Profile: "main", Kind: kind, IMDb: fmt.Sprintf("tt70000%02d", i), Title: "Titel", Viewer: "Far", StartedAt: time.Now(),
+		})
+	}
+	if !manifestHasFamilyPopular(t, a) {
+		t.Fatal("family row is missing")
+	}
+}

@@ -13,6 +13,7 @@ const (
 	siloMoviesLibrary = "1"
 	siloSeriesLibrary = "2"
 	siloSectionLimit  = 24
+	siloCuratedRows   = 20 // home rows from the catalog settings
 )
 
 func (s *siloServer) siloBrowseRoutes() {
@@ -189,11 +190,7 @@ func (s *siloServer) homeSections(ctx context.Context, v Viewer, withItems bool)
 		}
 	}
 	teenRows, teenOnly := s.teenSets(a, v)
-	curated := siloHomeSectionRows(a, time.Now(), teenRows, teenOnly)
-	if len(curated) > 10 {
-		curated = curated[:10]
-	}
-	for _, row := range curated {
+	for _, row := range siloHomeSectionRows(a, time.Now(), teenRows, teenOnly) {
 		sections = append(sections, row)
 	}
 	for _, raw := range sections {

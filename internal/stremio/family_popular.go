@@ -164,6 +164,7 @@ func (a *addon) familyPopularManifestRows() []map[string]any {
 	}
 	rows := []map[string]any{}
 	for _, def := range a.familyPopularDefs() {
+		home := def.showInHome(catalogNow())
 		types := []string{def.manifestType()}
 		if types[0] == def.Type {
 			types = []string{"movie", "series"}
@@ -173,7 +174,7 @@ func (a *addon) familyPopularManifestRows() []map[string]any {
 				continue
 			}
 			rows = append(rows, map[string]any{
-				"type": kind, "id": def.ID, "name": def.manifestName(), "showInHome": def.showInHome(catalogNow()), "extra": extra,
+				"type": kind, "id": def.ID, "name": def.manifestName(home), "showInHome": home, "extra": extra,
 			})
 		}
 	}
@@ -234,19 +235,7 @@ func (a *addon) familyPopularCatalog(w http.ResponseWriter, r *http.Request, kin
 		metas = append(metas, meta)
 	}
 	if extraRaw == "" {
-		if kindFilter != "" {
-			a.queueTitlePages(r.Context(), kindFilter, metas)
-		} else {
-			queued := 0
-			for _, meta := range metas {
-				id, _ := meta["id"].(string)
-				itemKind, _ := meta["type"].(string)
-				a.queueTitle(itemKind, id)
-				if queued++; queued == 3 {
-					break
-				}
-			}
-		}
+		a.queueTitlePages(r.Context(), kindFilter, metas)
 	}
 	writeJSON(w, http.StatusOK, familyPopularCacheSecond, map[string]any{"metas": metas})
 	return true
