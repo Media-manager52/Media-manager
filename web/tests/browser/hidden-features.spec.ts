@@ -99,39 +99,100 @@ test("Kilder reads a Prowlarr backup and adds chosen indexers turned off", async
 })
 
 test("a title without files can be archived, and the archive undone", async ({ page }) => {
+  await page.clock.install()
   const writes = await mockApi(page)
   const id = "0190a1b2-0000-7000-8000-0000000000aa"
-  await page.route(`**/api/v1/media/${id}/detail`, (route) => route.fulfill({ json: { data: { media: { id, kind: "movie", title: "Glemt film", year: 2001, identities: [] }, workflows: [], seasons: [], files: [] } } }))
+  let archived = false
+  await page.route(`**/api/v1/media/${id}/detail`, (route) => archived
+    ? route.fulfill({ status: 404, json: { error: { code: "not_found", message: "media not found" } } })
+    : route.fulfill({ json: { data: { media: { id, kind: "movie", title: "Glemt film", year: 2001, identities: [] }, workflows: [], seasons: [], files: [] } } }))
   await page.route(`**/api/v1/media/${id}/*archive`, (route) => {
-    writes.push({ method: "POST", path: new URL(route.request().url()).pathname, body: null })
+    const path = new URL(route.request().url()).pathname
+    archived = path.endsWith("/archive")
+    writes.push({ method: "POST", path, body: null })
     return route.fulfill({ status: 202, json: { data: {} } })
   })
   await page.goto(`/bibliotek/${id}`)
   await page.getByRole("button", { name: "Arkivér" }).click()
   await page.getByRole("dialog").getByRole("button", { name: "Arkivér" }).click()
   await expect(page.getByRole("dialog")).toContainText("er arkiveret")
+  // The page reads its title again every minute, and the server no longer has it.
+  const later = page.waitForResponse("**/api/v1/settings/modules")
+  await page.clock.fastForward(65_000)
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")))
+  await later
+  await page.waitForLoadState("networkidle")
   await page.getByRole("dialog").getByRole("button", { name: "Fortryd" }).click()
   await expect.poll(() => writes.map((w) => w.path)).toEqual([`/api/v1/media/${id}/archive`, `/api/v1/media/${id}/unarchive`])
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  await expect(page.getByRole("heading", { level: 1, name: "Glemt film" })).toBeVisible()
 })
 
-test("an adopted file in the recycle bin is restored, or deleted only after ticking the warning", async ({ page }) => {
+const ownFile = (id: string, episode: number, purgeAfter: number) => ({
+  id, cycle_id: "c1", media_id: "m", media_title: "Gammel serie", adopted_file_id: `a-${id}`, root_id: "root", entry_kind: "real_file", purpose: "upgrade_displacement",
+  original_relative: `Gammel serie (1999)/afsnit ${episode}.mkv`, recycle_relative: "x", altmount_source_retained: false, purge_after: new Date(Date.now() + purgeAfter).toISOString(),
+  state: "retained", confirmation_required: true, restore_attempts: 0, created_at: new Date(Date.now() - 86_400_000).toISOString(),
+})
+
+test("the owner's own replaced files are put back together, or deleted only after ticking the warning", async ({ page }) => {
   const writes = await mockApi(page)
-  const entry = { id: "r1", cycle_id: "c1", media_id: "m", media_title: "Gammel film", adopted_file_id: "a1", root_id: "root", entry_kind: "real_file", purpose: "media_delete", original_relative: "Gammel film (1999)/film.mkv", recycle_relative: "x", altmount_source_retained: false, purge_after: new Date(Date.now() + 86_400_000).toISOString(), state: "retained", confirmation_required: true, restore_attempts: 0, created_at: new Date().toISOString() }
+  const entries = [ownFile("r1", 1, -3_600_000), ownFile("r2", 2, -3_600_000)]
   await page.route("**/api/v1/recycle**", async (route) => {
     if (route.request().method() === "POST") {
       writes.push({ method: "POST", path: new URL(route.request().url()).pathname, body: route.request().postDataJSON() })
       return route.fulfill({ status: 202, json: { data: { status: "ok", id: "r1" } } })
     }
-    return route.fulfill({ json: { data: [entry] } })
+    return route.fulfill({ json: { data: entries } })
   })
   await page.goto("/system/papirkurv")
+  await expect(page.getByText("2 egne filer")).toBeVisible()
   await page.getByRole("button", { name: "Slet for altid" }).click()
   const dialog = page.getByRole("dialog")
+  await expect(dialog).toContainText("Gammel serie (1999)/afsnit 1.mkv")
+  await expect(dialog).toContainText("Gammel serie (1999)/afsnit 2.mkv")
   await expect(dialog.getByRole("button", { name: "Slet for altid" })).toBeDisabled()
   await dialog.getByLabel(/Jeg forstår/).check()
   await dialog.getByRole("button", { name: "Slet for altid" }).click()
-  await expect.poll(() => writes.at(-1)).toEqual({ method: "POST", path: "/api/v1/recycle/r1/confirm-purge", body: { confirmation: "PURGE RETAINED ADOPTED FILE" } })
-  await page.getByRole("button", { name: "Gendan fil" }).click()
-  await page.getByRole("dialog").getByRole("button", { name: "Læg tilbage" }).click()
-  await expect.poll(() => writes.at(-1)).toEqual({ method: "POST", path: "/api/v1/recycle/r1/restore-adopted", body: { confirmation: "RESTORE RETAINED ADOPTED FILE AFTER PLEX VERIFICATION" } })
+  // Every file is deleted by itself.
+  await expect.poll(() => writes.map((write) => write.path)).toEqual(["/api/v1/recycle/r1/confirm-purge", "/api/v1/recycle/r2/confirm-purge"])
+  expect(writes.map((write) => write.body)).toEqual([{ confirmation: "PURGE RETAINED ADOPTED FILE" }, { confirmation: "PURGE RETAINED ADOPTED FILE" }])
+  await expect(dialog).toHaveCount(0)
+  // One restore covers all of them.
+  await page.getByRole("button", { name: "Læg tilbage" }).click()
+  await dialog.getByRole("button", { name: "Læg tilbage" }).click()
+  await expect.poll(() => writes.slice(2)).toEqual([{ method: "POST", path: "/api/v1/recycle/r1/restore-adopted", body: { confirmation: "RESTORE RETAINED ADOPTED FILE AFTER PLEX VERIFICATION" } }])
+})
+
+test("the owner's own files cannot be deleted before the server allows it", async ({ page }) => {
+  await mockApi(page)
+  await page.route("**/api/v1/recycle", (route) => route.fulfill({ json: { data: [ownFile("r1", 1, 86_400_000)] } }))
+  await page.goto("/system/papirkurv")
+  await expect(page.getByText(/1 egen fil · kan slettes fra/)).toBeVisible()
+  await expect(page.getByRole("button", { name: "Læg tilbage" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Slet for altid" })).toHaveCount(0)
+})
+
+test("deleting the owner's own files goes on where it stopped", async ({ page }) => {
+  await mockApi(page)
+  const entries = [ownFile("r1", 1, -3_600_000), ownFile("r2", 2, -3_600_000), ownFile("r3", 3, -3_600_000)]
+  const asked: string[] = []
+  await page.route("**/api/v1/recycle**", async (route) => {
+    if (route.request().method() !== "POST") return route.fulfill({ json: { data: entries } })
+    const id = new URL(route.request().url()).pathname.split("/").at(-2)!
+    asked.push(id)
+    if (id === "r2" && asked.length === 2) return route.fulfill({ status: 503, json: { error: { code: "service_unavailable", message: "database is busy" } } })
+    // Like the server: a file it has agreed to delete is not one that can be asked for.
+    if (asked.filter((other) => other === id).length > 1 && id !== "r2") return route.fulfill({ status: 409, json: { error: { code: "purge_not_confirmed", message: "not a candidate" } } })
+    return route.fulfill({ status: 202, json: { data: { status: "ok", id } } })
+  })
+  await page.goto("/system/papirkurv")
+  await page.getByRole("button", { name: "Slet for altid: Gammel serie" }).click()
+  const dialog = page.getByRole("dialog")
+  await dialog.getByLabel(/Jeg forstår/).check()
+  await dialog.getByRole("button", { name: "Slet for altid" }).click()
+  await expect(dialog.getByRole("listitem").first()).toContainText("afsnit 1.mkv · slettes")
+  await expect(dialog.getByRole("listitem").nth(1)).not.toContainText("slettes")
+  await dialog.getByRole("button", { name: "Slet for altid" }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(asked).toEqual(["r1", "r2", "r2", "r3"])
 })

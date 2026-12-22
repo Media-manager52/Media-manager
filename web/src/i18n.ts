@@ -657,7 +657,7 @@ const errorCodes: Record<string, string> = {
   invalid_attention: "Vælg om arbejdet kræver handling.",
   invalid_authentication: "Vælg enten login uden adgangskode eller login med konto.",
   invalid_backup: "Sikkerhedskopiens reference er ugyldig.",
-  invalid_base_url: "Adressen skal være en gyldig https-adresse (eller http, hvis tilladt) uden brugernavn, forespørgsel eller del efter #.",
+  invalid_base_url: "Adressen skal begynde med http:// eller https:// og må ikke indeholde brugernavn, adgangskode, ? eller #. Eksempel: http://seerr:5055",
   invalid_category: "Kategorien skal være ét ord.",
   invalid_collection: "Titelsamlingen har et ugyldigt navn eller indhold.",
   invalid_content_type: "Vælg en IMDb-eksport som CSV-fil.",
@@ -718,6 +718,7 @@ const errorCodes: Record<string, string> = {
   link_awaiting_plex: "En del af titlen ligger i biblioteket, men Plex har ikke bekræftet den endnu. Flyt den, når Plex har bekræftet.",
   media_exists: "Titlen findes allerede i biblioteket.",
   media_has_open_work: "Titlen har arbejde i gang. Annullér eller afslut det, før titlen slettes.",
+  media_has_own_files: "Titlen har filer, du selv havde i biblioteket, og dem sletter Media Manager ikke sammen med titlen. Ligger de under System → Papirkurv, så læg dem tilbage eller slet dem dér først.",
   media_removed: "Titlen blev fjernet fra biblioteket tidligere og kan ikke tilføjes som ny igen.",
   metadata_error: "Søgningen efter titeloplysninger hos TMDB fejlede. Prøv igen om lidt.",
   metadata_persistence_failed: "Titeloplysningerne kunne ikke gemmes. Prøv igen.",
@@ -747,7 +748,7 @@ const errorCodes: Record<string, string> = {
   policy_changed: "Kvalitetsprofilen er blevet ændret, efter runden blev brugt op. Anvend den nye kvalitetsprofil i stedet for at starte en ny runde.",
   publication_identity_required: "Titlen skal have et år og en bekræftet identitet, som Plex understøtter, før der kan søges.",
   publication_not_rejectable: "Kun arbejde, hvor Plex ikke fandt filen i tide, eller udgivelsen fejlede, kan kasseres.",
-  purge_not_confirmed: "Sletningen skal bekræftes præcist som vist.",
+  purge_not_confirmed: "Filen kan ikke slettes endnu. Dine egne filer gemmes i mindst 30 dage, efter at en bedre udgave har erstattet dem.",
   ready_release_no_longer_eligible: "Den fundne udgivelse passer ikke længere. Vent på, at der ledes igen.",
   recommended_setup_unavailable: "Den anbefalede opsætning er ikke tilgængelig lige nu.",
   reconciliation_failed: "AltMount-jobbet kunne ikke tjekkes sikkert. Prøv igen om lidt.",
@@ -759,7 +760,7 @@ const errorCodes: Record<string, string> = {
   release_rejection_failed: "Udgivelsen kan ikke kasseres sikkert lige nu.",
   release_rejection_refused: "Udgivelsen kan ikke kasseres i denne tilstand. Genindlæs arbejdet.",
   relocate_failed: "Titlen kunne ikke flyttes til den anden mappe. Prøv igen.",
-  restore_not_confirmed: "Gendannelsen skal bekræftes præcist som vist.",
+  restore_not_confirmed: "Filen kan ikke lægges tilbage nu. Titlen har arbejde i gang, eller den nye udgave er allerede skiftet ud. Afslut arbejdet, og prøv igen.",
   reverification_failed: "Den gemte fil kan ikke kontrolleres sikkert lige nu.",
   revival_failed: "De afviste arkiver kunne ikke genoplives. Prøv igen.",
   round_not_waiting: "Arbejdet venter ikke på en ny runde.",
@@ -866,6 +867,8 @@ export function premeasureTonightResultText(result: { status?: string; queued?: 
       if (queued <= 0) return "Allerede klar"
       return queued === 1 ? "1 titel sat i gang" : `${queued} titler sat i gang`
     }
+    case "nothing_tonight":
+      return "Ingen serier fra jeres Min liste sendes i aften"
     case "already_ready":
     default:
       return "Allerede klar"
@@ -957,6 +960,17 @@ const catalogLabels: Record<string, string> = {
   unchanged: "Gennemført · samme indhold", held: "Tilbageholdt · for mange rækker eller titler forsvandt", failed: "Byggeriet mislykkedes",
 }
 export const catalogLabel = (code: string) => catalogLabels[code] ?? humanize(code)
+
+/** Why the newest catalog build failed, from the last error in its log; "" when it does not say. */
+export function catalogFailureText(log: string[]): string {
+  const build = log.slice(log.findLastIndex((line) => line.startsWith("== ")) + 1)
+  const error = build.findLast((line) => /^[\w.]*(Error|Exception): /.test(line) || line.startsWith("katalogbyggeriet fejlede: ")) ?? ""
+  if (/HTTP 401\b/.test(error)) return "TMDB afviste nøglen. Ret den under Forbindelser."
+  if (/HTTP 429\b/.test(error)) return "TMDB tog ikke imod flere opslag lige nu."
+  if (/URLError|TimeoutError|timed out/.test(error)) return "TMDB kunne ikke nås."
+  if (/no space left/i.test(error)) return "Serveren har ikke mere plads på disken."
+  return ""
+}
 
 /** Button label and status message for moving a row in Katalogstudie. */
 export function catalogMoveLabel(direction: "up" | "down"): string {

@@ -7,7 +7,7 @@ import { ApiError, createImportList, createMDBList, deleteImportList, loadImport
 import { OptionPicker } from "@/components/option-picker"
 import { useToast } from "@/components/toast"
 import { Badge, Button, Card, cx, Dialog, Empty, ErrorBox, PageHeader, Segmented, ListSkeleton } from "@/components/ui"
-import { formatNumber, formatRelative } from "@/format"
+import { formatNumber, formatRelative, pluralize } from "@/format"
 import { errorMessage, listEntryDetail, listEntryLabel, listEntryTone, listSyncDetail } from "@/i18n"
 import { titleHref } from "@/lib/links"
 import { profileOptions, rootOptions } from "@/lib/pickers"
@@ -142,11 +142,11 @@ function ListCard({ list }: { list: APIImportList }) {
         <div className="flex flex-wrap gap-2">
           {list.enabled ? <Button variant="ghost" className="h-10 text-xs sm:h-8" busy={sync.isPending} onClick={() => sync.mutate()}>Læs nu</Button> : null}
           <Button variant="ghost" className="h-10 text-xs sm:h-8" onClick={() => setEditing((value) => !value)}>Rediger</Button>
-          <Button variant="ghost" className="h-10 text-xs sm:h-8" aria-label={`Slet ${list.name}`} onClick={() => setDeleting(true)}>Slet</Button>
+          <Button variant="ghost-danger" className="h-10 text-xs sm:h-8" aria-label={`Slet ${list.name}`} onClick={() => setDeleting(true)}>Slet</Button>
         </div>
       </div>
       <div className="space-y-2 px-5 py-4 text-sm">
-        <p className="text-text-2">{counts.total ? `${formatNumber(counts.total)} titler på listen${tally ? `: ${tally}` : ""}.` : "Listen er ikke læst endnu."}</p>
+        <p className="text-text-2">{counts.total ? `${pluralize(counts.total, "titel", "titler")} på listen${tally ? `: ${tally}` : ""}.` : "Listen er ikke læst endnu."}</p>
         {problem ? <p role="alert" className="rounded-xl border border-warn/30 bg-warn-soft px-3.5 py-2.5 text-sm text-warn">{problem}</p> : null}
         <div className="grid gap-x-4 gap-y-1 text-xs text-text-3 sm:grid-cols-2">
           <span>Film: {folder(list.movie_root_name, list.movie_quality_profile)}</span>

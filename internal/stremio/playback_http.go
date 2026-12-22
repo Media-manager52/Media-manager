@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -158,17 +159,18 @@ func parseResponseTotalSize(code int, header http.Header) int64 {
 // countingWriter reports every byte of a successful video answer to the tracker.
 type countingWriter struct {
 	http.ResponseWriter
-	ctx         context.Context
-	status      int
-	sent        int64
-	sized       bool
-	startedAt   time.Time
-	firstByte   bool
-	writeFailed bool
-	onTotal     func(total int64)
-	onFirstByte func(ttfbMs int64)
-	report      func(sent int64, done bool)
-	last        time.Time
+	ctx          context.Context
+	status       int
+	sent         int64
+	sized        bool
+	startedAt    time.Time
+	firstByte    bool
+	writeFailed  bool
+	disconnected bool // playerClosed
+	onTotal      func(total int64)
+	onFirstByte  func(ttfbMs int64)
+	report       func(sent int64, done bool)
+	last         time.Time
 }
 
 // completed reports whether the response body announced by Content-Length was
@@ -250,6 +252,23 @@ func (writer *countingWriter) recordSent(n int64) {
 	}
 }
 
+// playerClosed reports a write that failed because the player closed the
+// connection, not because the file could not be read. The handler can learn
+// this before net/http cancels the request.
+func playerClosed(err error) bool {
+	return errors.Is(err, syscall.EPIPE) || errors.Is(err, syscall.ECONNRESET)
+}
+
+func (writer *countingWriter) noteWriteError(err error) {
+	writer.writeFailed = true
+	writer.disconnected = writer.disconnected || playerClosed(err)
+}
+
+// outcome is what admit's final report needs to know about this transfer.
+func (writer *countingWriter) outcome() playbackTransferOutcome {
+	return playbackTransferOutcome{completed: writer.completed(), disconnected: writer.disconnected}
+}
+
 func (writer *countingWriter) Write(data []byte) (int, error) {
 	if writer.status == 0 {
 		writer.status = http.StatusOK
@@ -271,7 +290,7 @@ func (writer *countingWriter) Write(data []byte) (int, error) {
 	}
 	n, err := writer.ResponseWriter.Write(data)
 	if err != nil {
-		writer.writeFailed = true
+		writer.noteWriteError(err)
 	}
 	writer.recordSent(int64(n))
 	return n, err
@@ -341,7 +360,7 @@ func (writer *countingWriter) ReadFrom(src io.Reader) (int64, error) {
 			if errors.Is(err, io.EOF) {
 				return total, nil
 			}
-			writer.writeFailed = true
+			writer.noteWriteError(err)
 			return total, err
 		}
 		if n < chunk {

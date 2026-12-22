@@ -1061,6 +1061,16 @@ def build_unions(config: dict, snapshot: dict[str, list[dict]], own_rows: set[st
             print(f"  {row['id']}: {len(ordered)} (all rows)", flush=True)
 
 
+def fill_row_ids(config: dict) -> dict:
+    """Give every row the id the addon reads it by. A row may leave its id out;
+    loadCatalogSet() in internal/stremio/catalog_load.go then makes the same one."""
+    for library in config["libraries"]:
+        for row in library["rows"]:
+            name = re.sub(r"[^a-z0-9]+", "-", str(row.get("name") or "").lower()).strip("-")
+            row["id"] = str(row.get("id") or "").strip() or f"{str(library.get('id') or '').strip()}-{name}"
+    return config
+
+
 def main() -> int:
     global TOKEN
     parser = argparse.ArgumentParser()
@@ -1075,7 +1085,7 @@ def main() -> int:
                         help="where to write the updated state (the refresh script installs it)")
     parser.add_argument("--from-existing", help="apply catalog options to a snapshot without requesting provider data")
     args = parser.parse_args()
-    config = json.loads(Path(args.config).read_text())
+    config = fill_row_ids(json.loads(Path(args.config).read_text()))
     if args.from_existing:
         output = json.loads(Path(args.from_existing).read_text())
         catalogs = apply_snapshot_options(config, output["catalogs"])

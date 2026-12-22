@@ -247,7 +247,11 @@ func (s *Server) SaveCatalogConfig(profile string, raw []byte, audit func(previo
 	}
 	a.catalogSet.Store(set)
 	logf("catalog config: %s saved from Katalogstudie (%d rows)", a.cfg.CatalogConfig, lint.Rows)
-	if err := s.StartCatalog(profile, func() error { return nil }); err != nil && !errors.Is(err, ErrCatalogBusy) && !errors.Is(err, ErrCatalogDisabled) {
+	switch err := s.StartCatalog(profile, func() error { return nil }); {
+	case errors.Is(err, ErrCatalogBusy):
+		// The running build may have read the old settings.
+		a.wakeCatalog()
+	case err != nil && !errors.Is(err, ErrCatalogDisabled):
 		logf("catalog config: build after save: %v", err)
 	}
 	return lint, nil

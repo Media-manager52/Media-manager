@@ -118,11 +118,10 @@ func (tracker *playbackTracker) admit(key string, viewer requestViewer, info pla
 		if done {
 			session.open--
 			if session.open == 0 {
-				completed := false
+				completed, canceled := false, requestCtx.Err() != nil
 				if outcome, ok := requestCtx.Value(playbackTransferOutcomeKey{}).(*playbackTransferOutcome); ok && outcome != nil {
-					completed = outcome.completed
+					completed, canceled = outcome.completed, canceled || outcome.disconnected
 				}
-				canceled := requestCtx != nil && requestCtx.Err() != nil
 				if completed && sent > 0 {
 					// A completed finite range stays a normal burst-buffered
 					// session even if the player closes the socket at once.

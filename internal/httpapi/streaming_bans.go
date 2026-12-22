@@ -16,7 +16,8 @@ type releaseBanInput struct {
 }
 
 func (server *Server) listReleaseBans(writer http.ResponseWriter, request *http.Request) {
-	if !server.requireStremio(writer) {
+	if server.stremio == nil {
+		writeJSON(writer, http.StatusOK, dataEnvelope{Data: []stremio.ReleaseBan{}})
 		return
 	}
 	bans, err := server.stremio.ReleaseBans(request.Context())

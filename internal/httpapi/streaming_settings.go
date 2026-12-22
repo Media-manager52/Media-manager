@@ -49,6 +49,15 @@ func (server *Server) putStreamingSettings(writer http.ResponseWriter, request *
 		writeError(writer, http.StatusBadRequest, "invalid_settings", err.Error())
 		return
 	}
+	// A profile that is switched off now gets its settings back later.
+	var saved stremio.LiveSettings
+	if found, err := server.store.RuntimeSetting(request.Context(), streamingSettingsKey, &saved); err == nil && found {
+		for id, profile := range saved.Profiles {
+			if _, active := current.Profiles[id]; !active {
+				current.Profiles[id] = profile
+			}
+		}
+	}
 	if err := server.store.SetRuntimeSetting(request.Context(), streamingSettingsKey, current, time.Now()); err != nil {
 		writeError(writer, http.StatusInternalServerError, "settings_not_saved", "the settings apply now but could not be saved for the next start")
 		return
@@ -66,6 +75,14 @@ func (server *Server) ApplySavedStreamingSettings(ctx context.Context) error {
 	found, err := server.store.RuntimeSetting(ctx, streamingSettingsKey, &saved)
 	if err != nil || !found {
 		return err
+	}
+	// Settings of a profile that is switched off now stay saved; they must not
+	// keep the others from getting theirs.
+	active := server.stremio.LiveSettings().Profiles
+	for id := range saved.Profiles {
+		if _, ok := active[id]; !ok {
+			delete(saved.Profiles, id)
+		}
 	}
 	return server.stremio.ApplyLiveSettings(saved)
 }

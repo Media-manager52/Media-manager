@@ -207,6 +207,8 @@ func friendlyPack(r usenetRelease) string {
 	switch {
 	case multiSeasonTag.MatchString(r.Title):
 		return "Flere sæsoner i én pakke"
+	case coversSeveralSeasons(r.Title):
+		return "Hele serien i én pakke"
 	case r.value("release_scope") == "season_pack" || isSeasonPack(r.Title):
 		return "Hele sæsonen i én pakke"
 	}

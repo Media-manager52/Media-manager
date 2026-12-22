@@ -6,7 +6,8 @@ import { buildCatalog, loadCatalogRow, loadCatalogs, type CatalogProfile, type C
 import { Poster, sizedArtwork } from "@/components/poster"
 import { useToast } from "@/components/toast"
 import { Badge, Button, Card, cx, Dialog, Empty, ErrorBox, ListSkeleton, PageHeader, SearchField } from "@/components/ui"
-import { catalogLabel, errorMessage } from "@/i18n"
+import { pluralize } from "@/format"
+import { catalogFailureText, catalogLabel, errorMessage } from "@/i18n"
 
 const dk = new Intl.DateTimeFormat("da-DK", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Copenhagen" })
 function date(value: string) {
@@ -21,6 +22,26 @@ function outcomeTone(p: CatalogProfile): "info" | "good" | "warn" | "bad" | "neu
   if (lower === "installed" || lower === "unchanged" || lower.includes("ok") || lower.includes("success") || lower.includes("updated") || lower.includes("complete")) return "good"
   if (lower.includes("fail") || lower.includes("error")) return "bad"
   return "warn"
+}
+
+/** Says in plain words why a catalog is empty or no longer renewed, and what to do. */
+function BuildProblem({ profile: p }: { profile: CatalogProfile }) {
+  const box = "border-b border-line px-5 py-4 text-sm leading-relaxed sm:px-6"
+  if (p.missing_tmdb) {
+    return (
+      <div role="alert" className={cx(box, "bg-warn-soft text-warn")}>
+        {p.snapshot_at ? "Rækkerne bliver ikke fornyet" : "Rækkerne er tomme"}, fordi Media Manager mangler en TMDB-nøgle. Den er gratis.{" "}
+        <Link to="/indstillinger/forbindelser" className="font-semibold underline">Tilføj TMDB under Forbindelser</Link>, så bygges kataloget med det samme.
+      </div>
+    )
+  }
+  if (p.running || p.outcome !== "failed") return null
+  return (
+    <div role="alert" className={cx(box, "bg-bad-soft text-bad")}>
+      Det seneste byggeri mislykkedes. {catalogFailureText(p.log) || "Byggeloggen nederst viser hvorfor."}{" "}
+      {p.snapshot_at ? "Nuvio og Stremio viser stadig det forrige katalog." : "Rækkerne er tomme, til et byggeri lykkes."}
+    </div>
+  )
 }
 
 function RowTitles({ profile, row }: { profile: CatalogProfile; row: CatalogRow }) {
@@ -103,7 +124,7 @@ export function CatalogsPage() {
   const busy = query.data?.some((p) => p.running) || build.isPending
   return (
     <>
-      <PageHeader title="Kataloger" description="Katalogrækker i Stremio og Nuvio. Alle tider vises i dansk tid." actions={<div className="flex flex-wrap items-center gap-3"><Link to="/kataloger/studie" className="inline-flex min-h-10 items-center rounded-lg bg-text px-3.5 text-sm font-semibold text-bg hover:opacity-90">Ret rækker i Katalogstudie</Link><Link to="/kataloger/samlinger" className="inline-flex min-h-10 items-center rounded-lg border border-line bg-surface px-3.5 text-sm font-medium hover:bg-surface-2">Samlinger og billeder</Link><SearchField label="Søg i katalogrækker" placeholder="Række eller bibliotek" value={filter} onChange={setFilter} /></div>} />
+      <PageHeader title="Kataloger" description="Katalogrækker i Stremio og Nuvio. Alle tider vises i dansk tid." actions={query.data?.length !== 0 ? <div className="flex flex-wrap items-center gap-3"><Link to="/kataloger/studie" className="inline-flex min-h-10 items-center rounded-lg bg-text px-3.5 text-sm font-semibold text-bg hover:opacity-90">Ret rækker i Katalogstudie</Link><Link to="/kataloger/samlinger" className="inline-flex min-h-10 items-center rounded-lg border border-line bg-surface px-3.5 text-sm font-medium hover:bg-surface-2">Samlinger og billeder</Link><SearchField label="Søg i katalogrækker" placeholder="Række eller bibliotek" value={filter} onChange={setFilter} /></div> : undefined} />
       {query.isPending ? <Card><ListSkeleton rows={6} /></Card> : null}
       {query.error ? <ErrorBox error={query.error} retry={() => void query.refetch()} /> : null}
       {build.error ? <div className="mb-4"><ErrorBox error={build.error} /></div> : null}
@@ -119,11 +140,11 @@ export function CatalogsPage() {
               <div className="flex flex-wrap items-start justify-between gap-4 px-5 pb-4 pt-5 sm:px-6">
                 <div className="min-w-0 flex-1 basis-56">
                   <h2 className="text-base font-semibold tracking-tight">{catalogLabel(p.profile)}</h2>
-                  <p className="mt-0.5 text-sm text-text-2">{[libraryText, `${p.rows.length} rækker`].filter(Boolean).join(" · ")}</p>
+                  <p className="mt-0.5 text-sm text-text-2">{[libraryText, pluralize(p.rows.length, "række", "rækker")].filter(Boolean).join(" · ")}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge tone={outcomeTone(p)}>{statusLabel}</Badge>
-                  <Button className="min-h-10 px-3.5 text-sm" busy={p.running || (build.isPending && build.variables === p.profile)} disabled={busy || !p.next_night} onClick={() => setConfirm(p.profile)}>Byg nu</Button>
+                  <Button className="min-h-10 px-3.5 text-sm" busy={p.running || (build.isPending && build.variables === p.profile)} disabled={busy || !p.next_night || p.missing_tmdb} onClick={() => setConfirm(p.profile)}>Byg nu</Button>
                 </div>
               </div>
               <dl className="grid grid-cols-2 gap-x-4 gap-y-3.5 border-b border-line px-5 py-4 sm:grid-cols-4 sm:px-6 sm:py-[18px]">
@@ -131,7 +152,7 @@ export function CatalogsPage() {
                   ["Aktivt katalog", p.snapshot_at ? date(p.snapshot_at) : "Intet byggetidspunkt registreret"],
                   ["Næste natbyggeri", p.next_night ? date(p.next_night) : "Slået fra"],
                   ["Seneste forsøg", p.last_attempt ? date(p.last_attempt) + " · " + (p.running ? "Byggeri i gang" : catalogLabel(p.outcome)) : p.running ? "Byggeri i gang" : "Intet forsøg registreret"],
-                  ["MDBList-nøgle", p.mdblist ? "Sat" : p.profile === "kids" ? "Mangler · børnerækkerne bruger kun TMDB’s aldersmærker" : "Mangler"],
+                  ["MDBList-nøgle", p.mdblist ? "Sat" : p.profile === "kids" ? "Ikke tilføjet (valgfri) · børnerækkerne bruger kun TMDB’s aldersmærker" : "Ikke tilføjet (valgfri)"],
                 ] as Array<[string, string]>).map(([label, value]) => (
                   <div key={label} className="min-w-0">
                     <dt className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-text-3">{label}</dt>
@@ -139,6 +160,7 @@ export function CatalogsPage() {
                   </div>
                 ))}
               </dl>
+              <BuildProblem profile={p} />
               {p.rows.length ? <CatalogRows profile={p} filter={filter} /> : <Empty title="Ingen katalogrækker" />}
               <details className="group border-t border-line">
                 <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-2.5 px-5 py-3 text-sm font-medium text-text-2 hover:text-text sm:px-6 [&::-webkit-details-marker]:hidden">

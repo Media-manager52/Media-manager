@@ -150,4 +150,5 @@ Relevante områdetest omfatter `scripts/dev/check-area.sh search`, `scripts/dev/
 | [shared_library_test.go](../../../internal/acquisition/shared_library_test.go) | Test af delt bibliotek | `TestSharedPlexLibraryKeepsEachRootsFiles` |
 | [stream_measure_test.go](../../../internal/acquisition/stream_measure_test.go) | Test · Måler en streams egenskaber | `TestMeasuredFactsReadSpokenAndSubtitleLanguages` |
 | [stream_explain_test.go](../../../internal/acquisition/stream_explain_test.go) | Integrationstest · Skelner tomme importer fra manglende afsnit | `TestNoStreamsIsExplainedByTheImportsFiles` |
+| [stream_key_test.go](../../../internal/acquisition/stream_key_test.go) | Test · Læser streamingnøglen fra den tilsluttede AltMount | `TestStreamKeyIsReadFromTheConnectedAltMount` |
 | [stream_probe_integration_test.go](../../../internal/acquisition/stream_probe_integration_test.go) | Integrationstest · Afprøver streamkilden | `TestSourceProbeIsBoundedCachedAndNeverAcquires` |

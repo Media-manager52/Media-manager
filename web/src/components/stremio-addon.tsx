@@ -161,6 +161,7 @@ function ViewersCard({ kids }: { kids: boolean }) {
       setName("")
       setAccess(0)
       void client.invalidateQueries({ queryKey: ["stremio-viewers"] })
+      void client.invalidateQueries({ queryKey: ["setup"] })
       toast("good", `${viewer.name} har fået sin egen adresse.`)
     },
     onError: (error) => toast("bad", errorMessage(error)),
@@ -186,6 +187,7 @@ function ViewersCard({ kids }: { kids: boolean }) {
       setRemoving(null)
       toast("good", `${viewer.name}s adresse er slettet og virker ikke længere.`)
       void client.invalidateQueries({ queryKey: ["stremio-viewers"] })
+      void client.invalidateQueries({ queryKey: ["setup"] })
     },
     onError: (error) => toast("bad", errorMessage(error)),
   })
@@ -409,7 +411,7 @@ function ViewersCard({ kids }: { kids: boolean }) {
                     </button>
                     <button type="button" aria-label={`Omdøb ${viewer.name}`} title="Omdøb" onClick={() => { setRenaming(viewer); setRenameText(viewer.name) }} className={iconButton}><Pencil aria-hidden className="size-4" /><span>Omdøb</span></button>
                     <button type="button" aria-label={`Ny adresse til ${viewer.name}`} title="Ny adresse (den gamle holder op med at virke)" onClick={() => setRotating(viewer)} className={iconButton}><RefreshCw aria-hidden className="size-4" /><span>Ny adresse</span></button>
-                    <button type="button" aria-label={`Slet ${viewer.name}`} title="Slet" onClick={() => setRemoving(viewer)} className={`${iconButton} hover:bg-bad-soft hover:text-bad`}><Trash2 aria-hidden className="size-4" /><span>Slet</span></button>
+                    <button type="button" aria-label={`Slet ${viewer.name}`} title="Slet" onClick={() => setRemoving(viewer)} className={`${iconButton} text-bad! hover:bg-bad-soft!`}><Trash2 aria-hidden className="size-4" /><span>Slet</span></button>
                   </div>
                   {isRevealed ? (
                     <div className="flex flex-wrap items-center gap-2">

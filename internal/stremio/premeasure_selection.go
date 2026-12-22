@@ -8,7 +8,7 @@ import (
 // (AltMount would register every season). A season pack is measured from
 // one episode, whose languages are every episode's (upload rules).
 func isPackEntry(entry streamEntry) bool {
-	return multiSeasonTag.MatchString(entry.release.Title)
+	return coversSeveralSeasons(entry.release.Title)
 }
 
 func isSeasonPackEntry(entry streamEntry) bool {
@@ -138,7 +138,7 @@ func (u *usenetService) measurableCopy(t target, r usenetRelease, reserve bool) 
 	}
 	for id, info := range u.choices {
 		if id != r.ID && !info.unreadable && !info.measured && info.target == t && normalizeReleaseTitle(info.title) == name && !skipMeasuring(info.indexer) &&
-			!multiSeasonTag.MatchString(info.title) && releaseIDPattern.MatchString(id) && !u.blockedLocked(info.healthKey) && !skipped[info.healthKey] &&
+			!coversSeveralSeasons(info.title) && releaseIDPattern.MatchString(id) && !u.blockedLocked(info.healthKey) && !skipped[info.healthKey] &&
 			info.seenAt.After(since) {
 			copies = append(copies, copyOf{id: id, cached: info.cached, indexer: info.indexer, seen: info.seenAt})
 		}

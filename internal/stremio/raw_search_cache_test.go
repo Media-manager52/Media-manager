@@ -1,7 +1,9 @@
 package stremio
 
 import (
+	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"sync"
 	"sync/atomic"
@@ -203,5 +205,54 @@ func TestRawSearchCacheConcurrentAccess(t *testing.T) {
 	defer a.usenet.rawMu.Unlock()
 	if len(a.usenet.rawCache) > rawSearchCacheLimit || len(a.usenet.rawLoads) != 0 {
 		t.Fatalf("raw cache %d pending %d", len(a.usenet.rawCache), len(a.usenet.rawLoads))
+	}
+}
+
+// A viewer who opens a title and leaves again cuts the search off. Someone
+// else waiting for the same title must get their own answer, not the failure.
+func TestRawSearchContinuesWhenTheSearchingViewerLeaves(t *testing.T) {
+	var calls atomic.Int32
+	started := make(chan struct{})
+	a, movie := readyTestAddon(t, func(w http.ResponseWriter, r *http.Request) {
+		// The server only notices that a client left once it has read the body.
+		_, _ = io.Copy(io.Discard, r.Body)
+		if calls.Add(1) == 1 {
+			close(started)
+			<-r.Context().Done()
+			return
+		}
+		writeRawSearchRelease(w)
+	})
+	leaving, leave := context.WithCancel(t.Context())
+	left := make(chan error, 1)
+	go func() {
+		_, err := a.usenet.sharedRawSearchEntries(leaving, movie)
+		left <- err
+	}()
+	<-started
+	type answer struct {
+		entries []streamEntry
+		err     error
+	}
+	const waiting = 3
+	answers := make(chan answer, waiting)
+	for range waiting {
+		go func() {
+			entries, err := a.usenet.sharedRawSearchEntries(t.Context(), movie)
+			answers <- answer{entries, err}
+		}()
+	}
+	time.Sleep(20 * time.Millisecond) // let them join the running search
+	leave()
+	if err := <-left; err == nil {
+		t.Fatal("the viewer who left got an answer")
+	}
+	for range waiting {
+		if got := <-answers; got.err != nil || len(got.entries) != 1 {
+			t.Fatalf("waiting viewer: entries=%d err=%v", len(got.entries), got.err)
+		}
+	}
+	if calls.Load() != 2 {
+		t.Fatalf("searches = %d, want the cut-off one and one shared by those waiting", calls.Load())
 	}
 }

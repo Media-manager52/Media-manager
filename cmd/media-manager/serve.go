@@ -202,9 +202,8 @@ func loadOldBoysCredentials(store *postgres.Store, integrationSecrets *integrati
 
 // newViewerStreaming builds viewer playback: release lists for any title and
 // AltMount stream preparation. Preparation needs AltMount's API key (its
-// stream endpoint accepts nothing else): ALTMOUNT_API_KEY, or, for the
-// AltMount installed together with Media Manager, the key read from it.
-// Without either the route answers 503.
+// stream endpoint accepts nothing else): ALTMOUNT_API_KEY, or else the key
+// read from the connected AltMount with the login saved for it.
 func newViewerStreaming(store *postgres.Store, scheduler *indexers.Scheduler, resolveSecret func(string) (string, error), oldBoys *oldboyscredentials.Service) (*acquisition.BrowseService, *acquisition.StreamPreparer) {
 	browse := &acquisition.BrowseService{Search: &acquisition.SearchService{Store: store, Scheduler: scheduler, ResolveSecret: resolveSecret, OldBoysCredentials: oldBoys}, EnrichDetails: strings.EqualFold(os.Getenv("BROWSE_ENRICH_DETAILS"), "true")}
 	if !strings.EqualFold(os.Getenv("STREAMING_NZB_CACHE"), "off") {
@@ -218,7 +217,7 @@ func newViewerStreaming(store *postgres.Store, scheduler *indexers.Scheduler, re
 			slog.Warn("streaming NZB cache is unavailable; playback will use guarded direct grabs")
 		}
 	}
-	preparer := &acquisition.StreamPreparer{Browse: browse, APIKey: optionalSecret("ALTMOUNT_API_KEY"), BundledKey: true, Category: acquisition.DefaultStreamCategory, Timeout: 100 * time.Second, MediaProbe: mediainfo.NewProbe()}
+	preparer := &acquisition.StreamPreparer{Browse: browse, APIKey: optionalSecret("ALTMOUNT_API_KEY"), KeyFromConnection: true, Category: acquisition.DefaultStreamCategory, Timeout: 100 * time.Second, MediaProbe: mediainfo.NewProbe()}
 	return browse, preparer
 }
 

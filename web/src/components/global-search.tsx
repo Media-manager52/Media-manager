@@ -15,6 +15,40 @@ function isApplePlatform(): boolean {
 }
 
 /**
+ * Lays the results over the page next to their field. The field can be narrow
+ * and can stand at the bottom of the side menu, which cuts off what is inside
+ * it, so the results get their own width and open where there is room.
+ */
+function placeResults(results: HTMLDivElement | null) {
+  const field = results?.parentElement
+  if (!results || !field) return
+  const place = () => {
+    const gap = 8
+    const edge = 12
+    const box = field.getBoundingClientRect()
+    const width = Math.min(Math.max(box.width, 340), window.innerWidth - 2 * edge)
+    const below = window.innerHeight - box.bottom - gap - edge
+    const above = box.top - gap - edge
+    const upwards = below < 320 && above > below
+    const left = box.left + width <= window.innerWidth - edge ? box.left : box.right - width
+    Object.assign(results.style, {
+      left: `${Math.max(edge, left)}px`,
+      width: `${width}px`,
+      top: upwards ? "auto" : `${box.bottom + gap}px`,
+      bottom: upwards ? `${window.innerHeight - box.top + gap}px` : "auto",
+      maxHeight: `${Math.max(upwards ? above : below, 0)}px`,
+    })
+  }
+  place()
+  window.addEventListener("resize", place)
+  window.addEventListener("scroll", place, true)
+  return () => {
+    window.removeEventListener("resize", place)
+    window.removeEventListener("scroll", place, true)
+  }
+}
+
+/**
  * Search field at the top of every page: queries the server for matching
  * library titles so the full catalogue never has to be fetched just to search.
  * With `shortcut`, Ctrl+K (⌘K) or "/" jumps to it.
@@ -75,6 +109,7 @@ export function GlobalSearch({ onNavigate, autoFocus = false, shortcut = false }
     setValue("")
     setDebounced("")
     setActiveIndex(-1)
+    input.current?.blur()
     onNavigate?.()
   }
   const onSubmit = (event: FormEvent) => {
@@ -96,20 +131,18 @@ export function GlobalSearch({ onNavigate, autoFocus = false, shortcut = false }
       setActiveIndex(-1)
       return
     }
-    if (!showResults || navigableTargets.length === 0) return
-    if (event.key === "ArrowDown") {
-      event.preventDefault()
-      setActiveIndex((current) => (current + 1) % navigableTargets.length)
-    } else if (event.key === "ArrowUp") {
-      event.preventDefault()
-      setActiveIndex((current) => (current <= 0 ? navigableTargets.length - 1 : current - 1))
-    }
+    if (!showResults || navigableTargets.length === 0 || (event.key !== "ArrowDown" && event.key !== "ArrowUp")) return
+    event.preventDefault()
+    const last = navigableTargets.length - 1
+    const next = event.key === "ArrowDown" ? (activeIndex >= last ? 0 : activeIndex + 1) : activeIndex <= 0 ? last : activeIndex - 1
+    setActiveIndex(next)
+    document.getElementById(`${id}-opt-${next}`)?.scrollIntoView({ block: "nearest" })
   }
   const allLibraryIndex = plex && matches.length > 0 ? matches.length : -1
   const addNewIndex = plex ? (matches.length > 0 ? matches.length + 1 : 0) : -1
   return (
     <div
-      className={cx("px-1", shortcut && "relative")}
+      className="px-1"
       onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) { setOpen(false); setActiveIndex(-1) } }}
       onKeyDown={onKeyDown}
     >
@@ -124,11 +157,11 @@ export function GlobalSearch({ onNavigate, autoFocus = false, shortcut = false }
           value={value}
           onFocus={() => setOpen(true)}
           onChange={(event) => { setValue(event.target.value); setOpen(true); setActiveIndex(-1) }}
-          placeholder="Søg i dine titler"
+          placeholder={shortcut ? "Søg" : "Søg i dine titler"}
           autoComplete="off"
           aria-keyshortcuts={shortcut ? "Control+K /" : undefined}
           aria-activedescendant={clampedActive >= 0 ? `${id}-opt-${clampedActive}` : undefined}
-          className={cx("h-10 w-full rounded-lg border border-line bg-surface pl-9 text-sm shadow-sm placeholder:text-text-3 lg:h-9", value ? "pr-12" : shortcut ? "pr-16" : "pr-3")}
+          className={cx("h-10 w-full rounded-lg border border-line bg-surface pl-9 text-sm shadow-sm placeholder:text-text-3 lg:h-9", value ? "pr-12" : shortcut ? "pr-3 xl:pr-16" : "pr-3")}
         />
         {value ? (
           <button
@@ -144,7 +177,12 @@ export function GlobalSearch({ onNavigate, autoFocus = false, shortcut = false }
         ) : null}
       </form>
       {showResults ? (
-        <div className={cx("mt-2 overflow-hidden rounded-lg border border-line bg-surface text-sm shadow-card", shortcut && "absolute inset-x-0 z-40 shadow-lift")}>
+        <div
+          ref={shortcut ? placeResults : undefined}
+          // The field keeps the focus: Safari gives a pressed link none, and losing it closes the results before the click.
+          onMouseDown={(event) => event.preventDefault()}
+          className={cx("rounded-lg border border-line bg-surface text-sm", shortcut ? "fixed z-40 overflow-y-auto shadow-lift" : "mt-2 overflow-hidden shadow-card")}
+        >
           {searching ? <p role="status" className="px-3 py-2 text-text-2">Søger…</p> : null}
           {!searching && search.error ? <p role="alert" className="px-3 py-2 text-bad">Biblioteket kunne ikke søges. Prøv igen.</p> : null}
           {!searching && search.data && matches.length === 0 ? <p className="px-3 py-2 text-text-2">Ingen af dine titler passer.</p> : null}

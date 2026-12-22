@@ -4,6 +4,7 @@ import { AlertTriangle, Stethoscope } from "lucide-react"
 import { loadPlayback } from "@/api/client"
 import { OwnerNotices } from "@/components/owner-notices"
 import { MoreLink } from "@/components/overview-ui"
+import { SetupBanner } from "@/components/setup-banner"
 import { NowPlayingCard } from "@/features/playback/views"
 import { StreamingSummaryCard } from "@/components/streaming-summary"
 import { WhatsNewCard } from "@/components/whats-new"
@@ -26,6 +27,7 @@ export function StreamingOverview() {
       <div className="flex flex-col gap-6">
         {playback.error ? <ErrorBox error={playback.error} retry={() => playback.refetch()} /> : null}
         <OwnerNotices />
+        <SetupBanner />
         <NowPlayingCard />
         <StreamingSummaryCard />
         <WhatsNewCard />

@@ -3,7 +3,7 @@ import { Activity, AlertTriangle, CalendarDays, CheckCircle2, ChevronDown, Chevr
 import { useState } from "react"
 import { Link } from "react-router"
 
-import { loadAttentionWorkflows, loadCalendar, loadDashboard, loadRecentAdditions, loadSetupStatus, loadSystemHealth, type APIWorkflow } from "@/api/client"
+import { loadAttentionWorkflows, loadCalendar, loadDashboard, loadRecentAdditions, loadSystemHealth, type APIWorkflow } from "@/api/client"
 import { Poster, sizedArtwork } from "@/components/poster"
 import { OverviewHero } from "@/components/overview-hero"
 import { CardTitle, MoreLink } from "@/components/overview-ui"
@@ -14,13 +14,13 @@ import { plexAltMountSummary } from "@/lib/altmount-status"
 import { describeVariant, titleHref, workflowHref } from "@/lib/links"
 import { greeting } from "@/lib/overview-tiles"
 import { OwnerNotices } from "@/components/owner-notices"
+import { SetupBanner } from "@/components/setup-banner"
 import { NowPlayingCard } from "@/features/playback/views"
 import { StreamingOverview } from "@/components/streaming-overview"
 import { StreamingSummaryCard } from "@/components/streaming-summary"
 import { WeeklySummaryCard } from "@/components/weekly-summary"
 import { WhatsNewCard } from "@/components/whats-new"
 import { usePlexModule } from "@/lib/modules"
-import { displaySetupSteps } from "@/lib/setup"
 
 export function OverviewPage() {
   const plex = usePlexModule()
@@ -40,7 +40,7 @@ function LibraryOverview() {
         description={counts ? summary(counts.needs_attention, counts.active_workflows, paused) : "Hvad der sker i dit bibliotek lige nu, og hvad der kræver dig."}
         actions={(
           <>
-            <Link to="/bibliotek/mangler" className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-line bg-surface px-3.5 text-sm font-medium hover:bg-surface-2"><SearchCheck aria-hidden className="size-4" />Find manglende</Link>
+            <Link to="/bibliotek/mangler" className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-line bg-surface px-3.5 text-sm font-medium text-text hover:bg-surface-2"><SearchCheck aria-hidden className="size-4" />Find manglende</Link>
             <Link to="/tilfoej" className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-text px-3.5 text-sm font-semibold text-bg hover:opacity-90"><Plus aria-hidden className="size-4" />Tilføj titel</Link>
           </>
         )}
@@ -74,23 +74,6 @@ function summary(attention: number, active: number, paused: boolean): string {
   const waiting = attention === 0 ? "Intet venter på dig." : attention === 1 ? "1 sag venter på dig." : `${formatNumber(attention)} sager venter på dig.`
   if (paused) return `${waiting} Baggrundsarbejdet er slået fra. Du kan stadig afspille film og serier.`
   return `${waiting} ${formatNumber(active)} åbne forløb i alt.`
-}
-
-/** Shown only while a required setup step is missing. */
-function SetupBanner() {
-  const query = useQuery({ queryKey: ["setup", "status"], queryFn: ({ signal }) => loadSetupStatus(signal) })
-  if (!query.data || query.data.complete) return null
-  const required = displaySetupSteps(query.data.steps).filter((step) => !step.optional)
-  return (
-    <Link to="/kom-i-gang" className="flex items-center gap-3.5 rounded-2xl border border-info/30 bg-info-soft p-4 text-sm shadow-card transition-colors hover:brightness-[0.98] sm:p-5">
-      <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-surface text-info"><SearchCheck className="size-4" /></span>
-      <div className="min-w-0 flex-1">
-        <div className="font-semibold">Opsætningen er ikke færdig</div>
-        <div className="mt-0.5 text-text-2">{required.filter((step) => step.done).length} af {required.length} trin er klaret. Se, hvad der mangler.</div>
-      </div>
-      <ChevronRight aria-hidden className="size-4 shrink-0 text-text-3" />
-    </Link>
-  )
 }
 
 /** The titles that most recently got a verified file in the library. */

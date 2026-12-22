@@ -59,8 +59,9 @@ also create and search titles directly.
 - AltMount (required for Usenet acquisition), on the same Docker host or
   reachable from it.
 - At least one Newznab-compatible indexer.
-- A TMDB API read access token (optional; without it title search uses Plex; discovery and descriptive
-  metadata).
+- A TMDB API read access token (free). Every row in Nuvio and Stremio is built
+  from TMDB and stays empty without it. With Plex alone it is optional: title
+  search then uses Plex, with less descriptive metadata.
 - Optional: Seerr/Overseerr/Jellyseerr for requests.
 - Host folders for movies and TV, and the parent folder that contains
   AltMount's FUSE mount.
@@ -276,13 +277,16 @@ commissioned indexers search; an indexer whose commissioning failed shows
 
 ### Metadata providers
 
-TMDB is the primary source for discovery and descriptive metadata. Without
+TMDB is the primary source for discovery and descriptive metadata, and every
+row in Nuvio and Stremio is built from it: without a TMDB token those rows stay
+empty, and **Kom i gang** and **Kataloger** say so. Without
 TMDB or Seerr, title search, adding titles and season lists use Plex's metadata
 service with the default Plex connection's token: a Plex title is used only
 when Plex names its TMDB id, titles are in English like TMDB's, and the
 original language is not known. For richer metadata create a free TMDB *API Read Access
 Token* and add it under **Indstillinger → Forbindelser → Tilføj TMDB**. It is
-stored encrypted, tested, and used at once, without a restart. Alternatively put
+stored encrypted, tested, and used at once, without a restart; the rows are built
+right away. Alternatively put
 it in `.env.integrations` as `TMDB_ACCESS_TOKEN=...` and recreate the API (the
 environment value wins). TVDB and Simkl are optional supplements:
 `TVDB_API_KEY`/`TVDB_SUBSCRIBER_PIN` and `SIMKL_CLIENT_ID`. Without TMDB,
@@ -390,7 +394,13 @@ The title page has two buttons next to **Opdatér oplysninger**:
   bin (a hidden `.media-manager-recycle` folder in the library root) for 30
   days; **System → Papirkurv** lists them with a **Gendan** button. The
   AltMount file is never deleted. A title that was never in Plex is simply
-  removed and can be added again.
+  removed and can be added again. A title with files you had in the library
+  yourself is not deleted.
+
+**System → Papirkurv** also lists your own files that a better release has
+replaced. **Læg tilbage** puts them back and removes the replacement once Plex
+has found them. They stay until you choose **Slet for altid**, which is
+possible after 30 days.
 
 The same actions are available to agents as `POST /api/v1/media/{id}/relocate`
 and `DELETE /api/v1/media/{id}?cancel_open_work=true`.

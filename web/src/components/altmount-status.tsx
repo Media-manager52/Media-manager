@@ -4,7 +4,7 @@ import { Link } from "react-router"
 import { loadAltMountStatus, type APIAltMountServerStatus, type APIAltMountStream } from "@/api/client"
 import { AltMountSwitch } from "@/components/altmount-switch"
 import { Badge, Card, CardHeader, cx, Dot, Empty, ErrorBox, Progress, Stat, ListSkeleton } from "@/components/ui"
-import { formatBytes, formatDateTime, formatRelative } from "@/format"
+import { formatBytes, formatDateTime, formatRelative, formatTraffic } from "@/format"
 import { altMountBuildText } from "@/lib/altmount-switch"
 import { quotaPercent, serverState, streamProgress, streamStatusLabel } from "@/lib/altmount-status"
 import { scopeLabel, titleHref } from "@/lib/links"
@@ -33,7 +33,7 @@ export function AltMountStatusSection() {
       {status.can_switch ? <AltMountSwitch version={status.version} /> : null}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Stat label="Drev" tone={!drive ? "neutral" : drive.healthy ? "good" : "bad"} value={!drive ? "Ukendt" : drive.healthy ? "Kører" : "Fejler"} hint={drive?.path} />
-        <Stat label="Hentet det seneste døgn" value={formatBytes(status.bytes_downloaded_24h)} hint={`${formatBytes(status.download_speed_bytes_per_sec)}/s lige nu`} />
+        <Stat label="Hentet det seneste døgn" value={formatTraffic(status.bytes_downloaded_24h)} hint={`${formatTraffic(status.download_speed_bytes_per_sec)}/s lige nu`} />
         <Stat label="Usenet-servere slået til" value={active.length} hint={`${status.streams.length} ${status.streams.length === 1 ? "fil afspilles" : "filer afspilles"} nu`} />
       </div>
       <Card>
@@ -76,8 +76,8 @@ function ServerRow({ server }: { server: APIAltMountServerStatus }) {
         <div className="flex flex-wrap gap-x-4 gap-y-1 pl-5 text-xs text-text-3">
           {server.name ? <span className="[overflow-wrap:anywhere]">{server.host}</span> : null}
           <span>{live.used_connections} af {live.max_connections} forbindelser</span>
-          {live.current_speed_bytes_per_sec > 0 ? <span className="tabular font-medium text-text-2">{formatBytes(live.current_speed_bytes_per_sec)}/s</span> : null}
-          <span>{formatBytes(live.byte_count_24h)} det seneste døgn</span>
+          {live.current_speed_bytes_per_sec > 0 ? <span className="tabular font-medium text-text-2">{formatTraffic(live.current_speed_bytes_per_sec)}/s</span> : null}
+          <span>{formatTraffic(live.byte_count_24h)} det seneste døgn</span>
           {live.ping_ms > 0 ? <span>{live.ping_ms} ms</span> : null}
           {live.failure_reason ? <span className="text-bad">{live.failure_reason}</span> : null}
         </div>
@@ -86,7 +86,7 @@ function ServerRow({ server }: { server: APIAltMountServerStatus }) {
         <div className="flex flex-col gap-1 pl-5">
           <Progress value={quota} max={100} tone={live.quota_exceeded || quota >= 90 ? "bad" : quota >= 75 ? "warn" : "info"} label={`Kvote for ${server.name || server.host}`} />
           <span className="text-xs text-text-3">
-            Kvote: {formatBytes(live.quota_used)} af {formatBytes(live.quota_bytes)} brugt ({quota} %){live.quota_reset_at ? ` · nulstilles ${formatDateTime(live.quota_reset_at)}` : ""}
+            Kvote: {formatTraffic(live.quota_used)} af {formatTraffic(live.quota_bytes)} brugt ({quota} %){live.quota_reset_at ? ` · nulstilles ${formatDateTime(live.quota_reset_at)}` : ""}
           </span>
         </div>
       ) : null}
@@ -112,7 +112,7 @@ function StreamRow({ stream }: { stream: APIAltMountStream }) {
       <Progress value={progress} max={100} label={`Afspillet af ${stream.title?.title ?? stream.file}`} />
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-text-3">
         <span>{progress} % af {formatBytes(stream.total_size)}</span>
-        <span>{formatBytes(stream.bytes_per_second)}/s</span>
+        <span>{formatTraffic(stream.bytes_per_second)}/s</span>
         <span>Startet {formatRelative(stream.started_at)}</span>
         {stream.title ? <span className="[overflow-wrap:anywhere]">{stream.file}</span> : null}
       </div>

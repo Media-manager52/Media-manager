@@ -22,8 +22,8 @@ folder for movies, TV shows and backups (created for you, with the subfolders
 Everything under **Advanced** (your own AltMount instead of the included one,
 AltMount's folder, user and group ID, and the Docker network shared with Plex and
 Seerr, which is created when it does not exist) can stay as it is. Plex,
-news-server and indexer logins (and an optional TMDB token) are entered on the
-website afterwards.
+news-server and indexer logins and a free TMDB token are entered on the website
+afterwards.
 
 **Stremio and Nuvio addon** (on by default) adds a second address,
 `stremio-<app name>.<your domain>`, without Cosmos login: Stremio and Nuvio cannot log in, so
@@ -47,8 +47,10 @@ Once accepted it appears without adding a source.
 - A Usenet news-server account (AltMount itself is installed with Media Manager;
   see [AltMount](#altmount)).
 - At least one Newznab-compatible indexer.
-- Optional: a free TMDB API read access token, added on the website. Without TMDB
-  or Seerr, title search uses Plex's metadata service through your Plex sign-in.
+- A free TMDB API read access token, added on the website. Every row in Nuvio and
+  Stremio is built from TMDB and stays empty without it. With Plex alone it is
+  optional: title search then uses Plex's metadata service through your Plex
+  sign-in.
 - A Docker network shared with Plex and Seerr (default `media-stack`).
 - Host folders for movies, TV, AltMount's files and encrypted backups.
 - `/dev/fuse` on the host (standard on Linux), for AltMount's drive.
@@ -87,21 +89,26 @@ publish.
 
 1. Open the installed Media Manager app from Cosmos (Cosmos OpenID handles the login).
 2. Under **Indstillinger → Forbindelser** choose **Log ind med Plex** and allow
-   Media Manager on Plex. Title search then works through Plex; **TMDB** is
-   optional. AltMount is already connected.
+   Media Manager on Plex, then **Tilføj TMDB** with a free TMDB token: the rows
+   in Nuvio and Stremio are built at once, and are empty without it. AltMount is
+   already connected.
 3. Under **Indstillinger → Usenet-servere** add your news-server login (address,
    user name, password) and choose **Test login**.
 4. Add and commission a **Newznab** indexer under **Kilder**.
 5. On **Kom i gang** choose **Brug anbefalet opsætning**. It sets up the library
    folders and the "Dansk tekst eller tale" profile after showing you the proposal.
    Then add a title.
-6. Optional: configure Seerr, off-site backups and more metadata providers.
+6. To watch in Nuvio or Stremio, give each person an address under
+   **Indstillinger → Stremio og Nuvio**. If you do not use Plex, switch the Plex
+   library off under **Indstillinger → Moduler**; **Kom i gang** then leaves out
+   the Plex steps.
+7. Optional: configure Seerr, off-site backups and more metadata providers.
 
 The install form no longer asks for the Plex token, an indexer key or the AltMount
 secret: these are entered on the website, stored encrypted and tested there. The
 `PLEX_TOKEN`, `NEWZNAB_PRIMARY_API_KEY`, `ALTMOUNT_SECRET` and
 `BACKUP_ENCRYPTION_KEY` environment variables still work if you set them on the API
-service yourself.
+service yourself; for the backup key, see [The backup key](#the-backup-key) first.
 
 ## AltMount
 
@@ -230,6 +237,10 @@ it a backup cannot be restored on another server. To read it, run
 terminal in Cosmos. If the file is lost after backups were made, Media Manager does
 not create a new key (it could not open those backups): backups stay off and the
 API log names the file.
+
+The file wins over a `BACKUP_ENCRYPTION_KEY` set later, because the earlier backups
+need it; the API log warns when the two differ. To use a key of your own from the
+start, set `BACKUP_ENCRYPTION_KEY` and leave `BACKUP_ENCRYPTION_KEY_FILE` empty.
 
 ## Reinstalling
 

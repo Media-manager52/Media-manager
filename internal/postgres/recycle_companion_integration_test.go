@@ -3,6 +3,7 @@ package postgres
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 	"uuid"
@@ -103,5 +104,41 @@ func TestDeletingATitleRecyclesItsSubtitleLinks(t *testing.T) {
 	}
 	if deleted := fixture.count(t, `SELECT count(*) FROM media_items WHERE id=$1 AND deleted_at IS NOT NULL`, item.ID.String()); deleted != 0 {
 		t.Fatal("the title is still deleted after a full restore")
+	}
+}
+
+// TestTheRecycleBinListsWhatIsStillThereFirst: a restored or purged title is
+// history, and must not push something the owner can still get back off the list.
+func TestTheRecycleBinListsWhatIsStillThereFirst(t *testing.T) {
+	fixture := newFailureRecoveryFixture(t)
+	ctx := fixture.ctx
+	root, err := fixture.store.CreateLibraryRoot(ctx, LibraryRoot{MediaKind: catalog.KindMovie, Name: "Recycle Order", DestinationRoot: t.TempDir(), PlexVisibleRoot: "/media/Recycle Order", SourceVisibleRoot: "/mnt/altmount", PlexInstanceID: &fixture.plex.ID, PlexLibraryID: "75", Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	item := fixture.movieItem(t, "Recycle Order", "900988")
+	if _, err := fixture.store.CreateManualMedia(ctx, item, root.ID, fixture.profile.ID, fixture.altMount.ID, nil, false, "test"); err != nil {
+		t.Fatal(err)
+	}
+	add := func(path, state string, age time.Duration) {
+		t.Helper()
+		if _, err := fixture.store.Pool.Exec(ctx, `INSERT INTO recycle_entries(id,cycle_id,media_id,root_id,entry_kind,original_path,purge_after,state,confirmation_required,created_at) VALUES($1,$1,$2,$3,'link',$4,now()+interval '30 days',$5,false,$6)`, uuid.NewV7().String(), item.ID.String(), root.ID.String(), path, state, time.Now().UTC().Add(-age)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("purged.mkv", "purged", time.Hour)
+	add("restored.mkv", "restored", 2*time.Hour)
+	add("newer.mkv", "retained", 20*24*time.Hour)
+	add("older.mkv", "retained", 25*24*time.Hour)
+	entries, err := fixture.store.ListRecycleEntries(ctx, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var order []string
+	for _, entry := range entries {
+		order = append(order, entry.OriginalRelative)
+	}
+	if want := []string{"newer.mkv", "older.mkv", "purged.mkv"}; !slices.Equal(order, want) {
+		t.Fatalf("recycle list=%v, want %v", order, want)
 	}
 }

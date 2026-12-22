@@ -122,6 +122,13 @@ class NuvioCatalogLanguageTests(unittest.TestCase):
         self.assertIn(arabic_danish, catalogs["danish-movies-alle"])
 
 
+    def test_a_row_without_an_id_gets_the_one_the_addon_uses(self):
+        config = load_generator().fill_row_ids({"libraries": [{"id": "film", "rows": [
+            {"name": "Uden id"}, {"name": " Søde & sjove! ", "id": " "}, {"name": "Fast", "id": " film-fast "}]}]})
+        self.assertEqual([row["id"] for row in config["libraries"][0]["rows"]],
+                         ["film-uden-id", "film-s-de-sjove", "film-fast"])
+
+
 def load_generator():
     import importlib.util
     spec = importlib.util.spec_from_file_location("gen_catalog_snapshot", GENERATOR)

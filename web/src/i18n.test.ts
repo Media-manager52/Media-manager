@@ -4,7 +4,7 @@ import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
 
-import { actionLabel, activityActorLabel, activityLabel, attentionLabel, catalogLintRowLabel, catalogLintSummary, catalogLintWarningText, componentOutcomeLabel, errorMessage, humanize, indexerROIAmbiguousNameHint, indexerROIVerdictLabel, indexerROIVerdictTone, notificationDeliveryLabel, notificationDeliveryTone, queueEventLabel, releaseBlockScopeLabel, repairReasonLabel, stateLabel, stateTone, translateDetail, workflowDisplayState } from "@/i18n"
+import { actionLabel, activityActorLabel, activityLabel, attentionLabel, catalogFailureText, catalogLintRowLabel, catalogLintSummary, catalogLintWarningText, componentOutcomeLabel, errorMessage, humanize, indexerROIAmbiguousNameHint, indexerROIVerdictLabel, indexerROIVerdictTone, notificationDeliveryLabel, notificationDeliveryTone, premeasureTonightResultText, queueEventLabel, releaseBlockScopeLabel, repairReasonLabel, stateLabel, stateTone, translateDetail, workflowDisplayState } from "@/i18n"
 
 describe("labels", () => {
   it("translates known workflow states and keeps unknown codes readable", () => {
@@ -210,5 +210,25 @@ describe("catalog linter wording", () => {
     expect(catalogLintWarningText({ code: "catalog_kids_age_above_limit", rows: [row("a", "Populære", "Børnefilm")], count: 2, age_limit: 7, titles: ["Otte", "Ti"] }))
       .toBe('Rækken "Børnefilm · Populære" indeholder 2 titler over aldersgrænsen på 7 år (fx "Otte", "Ti").')
     expect(catalogLintWarningText({ code: "something_new", rows: [] })).toBe("Something new")
+  })
+})
+
+describe("why a catalog build failed", () => {
+  const log = (line: string) => ["== 22-12-2026 03:45 main ==", "Henter rækker", line, "exit status 1"]
+  it("names what the owner can act on", () => {
+    expect(catalogFailureText(log('RuntimeError: HTTP 401: {"status_code":7,"status_message":"Invalid API key: You must be granted a valid key.","success":false}'))).toContain("Ret den under Forbindelser")
+    expect(catalogFailureText(log("urllib.error.URLError: <urlopen error [Errno 111] Connection refused>"))).toBe("TMDB kunne ikke nås.")
+    expect(catalogFailureText(log("OSError: [Errno 28] No space left on device"))).toContain("ikke mere plads")
+  })
+  it("reads only the newest build, and says nothing when the log does not", () => {
+    expect(catalogFailureText([...log("RuntimeError: HTTP 401: {}"), "== 23-12-2026 03:45 main ==", "exit status 1"])).toBe("")
+    expect(catalogFailureText([])).toBe("")
+  })
+})
+
+describe("the button that prepares tonight's episodes", () => {
+  it("tells nothing on tonight from everything ready", () => {
+    expect(premeasureTonightResultText({ status: "nothing_tonight", queued: 0 })).toContain("sendes i aften")
+    expect(premeasureTonightResultText({ status: "already_ready", queued: 0 })).toBe("Allerede klar")
   })
 })

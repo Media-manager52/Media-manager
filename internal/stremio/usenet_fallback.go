@@ -53,14 +53,20 @@ type prepareFailure struct {
 	safe      bool
 	// dead is errDeadRelease read back from a finished preparation's record.
 	dead bool
+	// deferred is errBackgroundDeferred: Media Manager declined to prepare it
+	// in the background, which says nothing about the release and cost nothing.
+	deferred bool
 	// episodeMissing means the release works but lacks the asked episode.
 	episodeMissing bool
 }
 
 func (e *prepareFailure) Error() string { return e.message }
 
-// Is lets a dead release still be recognised after its record was saved.
-func (e *prepareFailure) Is(target error) bool { return e.dead && target == errDeadRelease }
+// Is lets a dead release and a declined preparation still be recognised after
+// they were read back from the preparation's record.
+func (e *prepareFailure) Is(target error) bool {
+	return e.dead && target == errDeadRelease || e.deferred && target == errBackgroundDeferred
+}
 
 // The kinds of failure a preparation record keeps (preparedStream.Failure).
 const (
@@ -181,7 +187,7 @@ func (u *usenetService) nextReleasesLocked(id string, selected choiceInfo) []str
 		if time.Since(candidate.seenAt) > choiceFreshFor || selected.rank > 0 && candidate.rank <= selected.rank || fightPart(candidate.title) != wantPart {
 			continue
 		}
-		if normalizeReleaseTitle(candidate.title) == normalizeReleaseTitle(selected.title) || multiSeasonTag.MatchString(candidate.title) {
+		if normalizeReleaseTitle(candidate.title) == normalizeReleaseTitle(selected.title) || coversSeveralSeasons(candidate.title) {
 			continue
 		}
 		if subtitleEvidenceRank(candidate.evidence) < wantSubtitles {

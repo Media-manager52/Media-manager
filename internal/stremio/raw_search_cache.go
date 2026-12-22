@@ -20,6 +20,9 @@ type rawSearchLoad struct {
 	invalid map[string]bool
 	entries []streamEntry
 	err     error
+	// abandoned: the viewer who was searching left, so those waiting must
+	// search themselves instead of sharing the cut-off answer.
+	abandoned bool
 }
 
 const rawSearchCacheLimit = 512
@@ -126,21 +129,27 @@ func (u *usenetService) sharedRawSearchEntries(ctx context.Context, t target) ([
 	if ctx.Value(backgroundSearch{}) != nil {
 		return u.fetchRawSearchEntries(ctx, t)
 	}
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
 	key := t.Kind + ":" + t.stremioID()
-	u.rawMu.Lock()
-	if cached, ok := u.rawCache[key]; ok && time.Now().Before(cached.until) {
-		entries := cloneStreamEntries(cached.entries)
-		u.rawMu.Unlock()
-		return u.filterLiveRawEntries(t, entries), nil
-	}
-	if active := u.rawLoads[key]; active != nil {
-		done := active.done
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		u.rawMu.Lock()
+		if cached, ok := u.rawCache[key]; ok && time.Now().Before(cached.until) {
+			entries := cloneStreamEntries(cached.entries)
+			u.rawMu.Unlock()
+			return u.filterLiveRawEntries(t, entries), nil
+		}
+		active := u.rawLoads[key]
+		if active == nil {
+			break
+		}
 		u.rawMu.Unlock()
 		select {
-		case <-done:
+		case <-active.done:
+			if active.abandoned {
+				continue
+			}
 			if active.err != nil {
 				return nil, active.err
 			}
@@ -149,6 +158,7 @@ func (u *usenetService) sharedRawSearchEntries(ctx context.Context, t target) ([
 			return nil, ctx.Err()
 		}
 	}
+	// rawMu is still held: nobody else is searching for this title.
 	if u.rawLoads == nil {
 		u.rawLoads = map[string]*rawSearchLoad{}
 	}
@@ -159,9 +169,10 @@ func (u *usenetService) sharedRawSearchEntries(ctx context.Context, t target) ([
 	entries, err := u.fetchRawSearchEntries(ctx, t)
 	load.entries = cloneStreamEntries(entries)
 	load.err = err
+	load.abandoned = ctx.Err() != nil
 
 	u.rawMu.Lock()
-	if err == nil && len(entries) > 0 && ctx.Err() == nil && !load.rejects(entries) {
+	if err == nil && len(entries) > 0 && !load.abandoned && !load.rejects(entries) {
 		ttl := 5 * time.Minute
 		if u.wasIncomplete(key) {
 			ttl = 30 * time.Second

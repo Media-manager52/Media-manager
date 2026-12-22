@@ -55,6 +55,9 @@ func seerrFromWebsite(ctx context.Context, store integrationLister, resolveSecre
 		if json.Unmarshal(integration.Config, &config) != nil || strings.TrimSpace(config.BaseURL) == "" {
 			return websiteSeerr{}, "the Seerr connection has no address"
 		}
+		if !postgres.ValidServiceURL(config.BaseURL, config.AllowHTTP) {
+			return websiteSeerr{}, "the address of the Seerr connection must start with https:// or http://; correct it under Forbindelser"
+		}
 		if strings.TrimSpace(integration.SecretRef) == "" {
 			return websiteSeerr{}, "the Seerr connection has no API key"
 		}

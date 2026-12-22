@@ -188,3 +188,69 @@ test("Katalogstudie disables the reorder controls while a build is running", asy
     await expect(page.getByRole("button", { name })).toBeDisabled()
   }
 })
+
+test("Katalogstudie keeps unsaved changes when the owner comes back to the tab", async ({ page }) => {
+  await page.clock.install()
+  await mockApi(page)
+  let reads = 0
+  await page.route("**/api/v1/system/catalogs/main/config", (route) => {
+    reads++
+    return route.fulfill({ json: { data: { profile: "main", config: { libraries: [{ id: "film", name: "Film", type: "movie", rows: [{ id: "b", name: "Nye" }] }] }, follows_builtin: true, versions: [] } } })
+  })
+  await page.goto("/kataloger/studie")
+  await page.getByLabel("Navn på rækken Nye").fill("Nye film")
+  // Away long enough for every answer on the page to be old.
+  await page.clock.fastForward(60_000)
+  const refreshed = page.waitForResponse("**/api/v1/settings/stremio")
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")))
+  await refreshed
+  await page.waitForLoadState("networkidle")
+  await expect(page.getByLabel("Navn på rækken Nye film")).toHaveValue("Nye film")
+  expect(reads).toBe(1)
+})
+
+test("Katalogstudie never shows an old answer that a new one is about to replace", async ({ page }) => {
+  await page.clock.install()
+  await mockApi(page)
+  let reads = 0
+  let answer = () => {}
+  await page.route("**/api/v1/system/catalogs/*/config", async (route) => {
+    const profile = new URL(route.request().url()).pathname.split("/").at(-2)
+    if (profile === "main" && ++reads === 2) await new Promise<void>((resolve) => { answer = resolve })
+    return route.fulfill({ json: { data: { profile, config: { libraries: [{ id: "film", name: "Film", type: "movie", rows: [{ id: "b", name: profile === "main" ? "Nye" : "Nye for børn" }] }] }, follows_builtin: true, versions: [] } } })
+  })
+  await page.goto("/kataloger/studie")
+  await expect(page.getByLabel("Navn på rækken Nye", { exact: true })).toBeVisible()
+  await page.getByText("Børn og Unge", { exact: true }).click()
+  await expect(page.getByLabel("Navn på rækken Nye for børn")).toBeVisible()
+  await page.clock.fastForward(60_000)
+  await page.getByText("Voksen", { exact: true }).click()
+  await expect.poll(() => reads).toBe(2)
+  // A change typed into the old answer would be gone a moment later.
+  await expect(page.getByLabel(/^Navn på rækken/)).toHaveCount(0)
+  answer()
+  await expect(page.getByLabel("Navn på rækken Nye", { exact: true })).toBeVisible()
+})
+
+test("Katalogstudie offers no children's catalog without a children's profile", async ({ page }) => {
+  await mockApi(page)
+  await page.goto("/kataloger/studie")
+  await expect(page.getByRole("radio", { name: "Børn og Unge" })).toBeVisible()
+  await page.route("**/api/v1/settings/stremio", (route) => route.fulfill({ json: { data: { enabled: true, shared_links_enabled: true, manifest_url: "https://stremio.example.test/t/manifest.json" } } }))
+  await page.reload()
+  await expect(page.getByLabel("Navn på rækken Populære")).toBeVisible()
+  await expect(page.getByRole("radio", { name: "Børn og Unge" })).toHaveCount(0)
+  // Chosen before the page knew that there is no such profile.
+  let answer = () => {}
+  await page.route("**/api/v1/settings/stremio", async (route) => {
+    await new Promise<void>((resolve) => { answer = resolve })
+    return route.fulfill({ json: { data: { enabled: true, shared_links_enabled: true, manifest_url: "https://stremio.example.test/t/manifest.json" } } })
+  })
+  await page.reload()
+  await page.getByText("Børn og Unge", { exact: true }).click()
+  const back = page.waitForRequest("**/api/v1/system/catalogs/main/config")
+  answer()
+  await back
+  await expect(page.getByLabel("Navn på rækken Populære")).toBeVisible()
+  await expect(page.getByRole("radio", { name: "Børn og Unge" })).toHaveCount(0)
+})

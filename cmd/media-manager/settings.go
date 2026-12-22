@@ -44,13 +44,24 @@ func requiredSecret(name string) (string, error) {
 }
 
 func optionalSecret(name string) string {
-	if file := strings.TrimSpace(os.Getenv(name + "_FILE")); file != "" {
-		body, err := os.ReadFile(file)
-		if err == nil {
-			return strings.TrimSpace(string(body))
-		}
+	if value, ok := secretFromFile(name); ok {
+		return value
 	}
 	return strings.TrimSpace(os.Getenv(name))
+}
+
+// secretFromFile returns the secret in the file NAME_FILE points at, which
+// wins over NAME itself; ok is false when there is no such file.
+func secretFromFile(name string) (value string, ok bool) {
+	file := strings.TrimSpace(os.Getenv(name + "_FILE"))
+	if file == "" {
+		return "", false
+	}
+	body, err := os.ReadFile(file)
+	if err != nil {
+		return "", false
+	}
+	return strings.TrimSpace(string(body)), true
 }
 
 // ensureGeneratedBackupKey creates the backup key at BACKUP_ENCRYPTION_KEY_FILE

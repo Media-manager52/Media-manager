@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -37,9 +39,18 @@ type fakeStremioControl struct {
 	readiness        []stremio.StreamingReadiness
 	readinessCalls   int
 	persistQueues    []stremio.PersistQueueStats
+	catalogsMissTMDB bool
+	tmdbChanges      int
+	viewers          []stremio.ViewerLink
+	nothingPlayed    bool
+	collections      []stremio.CollectionView
+	tileFile         string
 }
 
 func (f *fakeStremioControl) Playback(liveOnly bool) ([]stremio.PlaybackSession, []stremio.PlaybackSession) {
+	if f.nothingPlayed {
+		return nil, nil
+	}
 	live := []stremio.PlaybackSession{{ID: "watching"}}
 	if liveOnly {
 		return live, nil
@@ -67,7 +78,7 @@ func (f *fakeStremioControl) ClearSharedPlaybackHistory(ctx context.Context) (in
 	}
 	return f.sharedCleared, f.sharedClearErr
 }
-func (f *fakeStremioControl) Viewers() []stremio.ViewerLink      { return nil }
+func (f *fakeStremioControl) Viewers() []stremio.ViewerLink      { return f.viewers }
 func (f *fakeStremioControl) SharedLinksEnabled() bool           { return f.sharedEnabled }
 func (f *fakeStremioControl) SetSharedLinksEnabled(v bool) error { f.sharedEnabled = v; return nil }
 func (f *fakeStremioControl) RemoveViewer(string) error          { return nil }
@@ -116,7 +127,17 @@ func (f *fakeStremioControl) RequestNuvioSync(string) (stremio.NuvioSyncOrder, e
 }
 
 func (f *fakeStremioControl) Collections(context.Context, string) ([]stremio.CollectionView, error) {
-	return nil, stremio.ErrCatalogMissing
+	if f.collections == nil {
+		return nil, stremio.ErrCatalogMissing
+	}
+	return f.collections, nil
+}
+
+func (f *fakeStremioControl) TileArt(_, _, kind string) (string, error) {
+	if f.tileFile == "" || kind != "cover" {
+		return "", stremio.ErrTileMissing
+	}
+	return f.tileFile, nil
 }
 
 func (f *fakeStremioControl) SetTileArt(context.Context, string, string, string, []byte) error {
@@ -314,6 +335,9 @@ func TestStremioSharedSettingsAndHistoryCleanupRoutes(t *testing.T) {
 func (f *fakeStremioControl) CatalogProfiles(context.Context, bool) ([]stremio.CatalogProfile, error) {
 	return []stremio.CatalogProfile{}, nil
 }
+
+func (f *fakeStremioControl) CatalogsMissTMDB(context.Context) bool { return f.catalogsMissTMDB }
+func (f *fakeStremioControl) TMDBChanged()                          { f.tmdbChanges++ }
 
 func (f *fakeStremioControl) StartCatalog(profile string, audit func() error) error {
 	if profile == "main" {
@@ -570,5 +594,71 @@ func TestPremeasureTonightRouteIsOwnerOnlyAndMapsRefusals(t *testing.T) {
 	ctrl.tonightErr = stremio.ErrPremeasureBusy
 	if rec := call(owner); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "premeasure_busy") {
 		t.Fatalf("busy tonight status=%d body=%s", rec.Code, rec.Body.String())
+	}
+}
+
+// TestOwnTilePicturesLoadFromTheWebsitesAddress: the page may only load
+// pictures from its own address, not from the addon's.
+func TestOwnTilePicturesLoadFromTheWebsitesAddress(t *testing.T) {
+	owner := strings.Repeat("x", 32)
+	s, err := New(Config{OwnerToken: owner, Version: "test"}, &postgres.Store{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), "mm-film.jpg")
+	if err := os.WriteFile(file, []byte("\xff\xd8\xffbillede"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	saved := time.UnixMilli(1_700_000_000_123)
+	s.SetStremio(&fakeStremioControl{tileFile: file, collections: []stremio.CollectionView{{ID: "c", Folders: []stremio.CollectionTile{
+		{ID: "mm-film", Cover: "https://addon.example/art/mm-film.jpg", OwnCover: true, CoverAt: saved, Logo: "https://image.tmdb.org/logo.png"},
+		{ID: "mm-serier", Cover: "https://image.tmdb.org/cover.jpg"},
+	}}}})
+	call := func(path, token string) *httptest.ResponseRecorder {
+		request := httptest.NewRequest(http.MethodGet, path, nil)
+		request.Header.Set("Authorization", "Bearer "+token)
+		recorder := httptest.NewRecorder()
+		s.Handler().ServeHTTP(recorder, request)
+		return recorder
+	}
+	const cover = "/api/v1/system/nuvio-collections/main/tiles/mm-film/cover"
+	body := call("/api/v1/system/nuvio-collections/main", owner).Body.String()
+	for _, want := range []string{`"cover":"` + cover + `?v=1700000000123"`, `"logo":"https://image.tmdb.org/logo.png"`, `"cover":"https://image.tmdb.org/cover.jpg"`} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("collections lack %s: %s", want, body)
+		}
+	}
+	if got := call(cover+"?v=1700000000123", owner); got.Code != http.StatusOK || got.Header().Get("Content-Type") != "image/jpeg" || !strings.HasSuffix(got.Body.String(), "billede") {
+		t.Fatalf("picture: status=%d type=%q", got.Code, got.Header().Get("Content-Type"))
+	}
+	if got := call(strings.Replace(cover, "/cover", "/logo", 1), owner); got.Code != http.StatusNotFound {
+		t.Fatalf("a logo that was never made: status=%d", got.Code)
+	}
+	if got := call(cover, ""); got.Code != http.StatusUnauthorized {
+		t.Fatalf("without the owner's token: status=%d", got.Code)
+	}
+}
+
+// TestReadsAnswerEmptyWhileTheAddonIsOff: Status, Kataloger and Fejlrapporter
+// also show an installation without Nuvio and Stremio.
+func TestReadsAnswerEmptyWhileTheAddonIsOff(t *testing.T) {
+	owner := strings.Repeat("x", 32)
+	s, err := New(Config{OwnerToken: owner, Version: "test"}, &postgres.Store{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for path, want := range map[string]string{
+		"/api/v1/system/catalogs?summary=true": `{"data":[]}`,
+		"/api/v1/system/nuvio-profiles":        `{"data":{"available":false}}`,
+		"/api/v1/streaming/release-bans":       `{"data":[]}`,
+		"/api/v1/system/streaming":             `{"data":[]}`,
+	} {
+		request := httptest.NewRequest(http.MethodGet, path, nil)
+		request.Header.Set("Authorization", "Bearer "+owner)
+		recorder := httptest.NewRecorder()
+		s.Handler().ServeHTTP(recorder, request)
+		if recorder.Code != http.StatusOK || strings.TrimSpace(recorder.Body.String()) != want {
+			t.Fatalf("%s: status=%d body=%s", path, recorder.Code, recorder.Body)
+		}
 	}
 }

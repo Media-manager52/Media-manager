@@ -65,6 +65,9 @@ func (server *Server) tmdbChanged() {
 	if server.config.TMDBChanged != nil {
 		server.config.TMDBChanged()
 	}
+	if server.stremio != nil {
+		server.stremio.TMDBChanged()
+	}
 }
 
 // metadataProviderStates reports each metadata provider; TMDB is live because

@@ -247,3 +247,48 @@ func TestTurningPlaybackShieldOffIsPersistedAndLeavesLivePlaybackUntouched(t *te
 		t.Fatalf("restarted GET status=%d body=%s", restartGet.Code, restartGet.Body)
 	}
 }
+
+// TestSavedStreamingSettingsSurviveASwitchedOffProfile proves that switching
+// the children's profile off neither resets the adults' saved settings at the
+// next start nor forgets the children's own.
+func TestSavedStreamingSettingsSurviveASwitchedOffProfile(t *testing.T) {
+	store := openHTTPTestStore(t)
+	ctx := context.Background()
+	both := defaultStreamingSettings()
+	if put := streamingSettingsCall(streamingSettingsServer(t, newStreamingSettingsControl(both), store), http.MethodPut,
+		`{"playback_shield":false,"profiles":{"main":{"measure_on_open":true,"premeasure_at":"11:00"},"kids":{"measure_on_open":true,"premeasure_at":"06:15"}}}`); put.Code != http.StatusOK {
+		t.Fatal(put.Body)
+	}
+	alone := defaultStreamingSettings()
+	delete(alone.Profiles, "kids")
+	control := &adultsOnlyControl{newStreamingSettingsControl(alone)}
+	server := streamingSettingsServer(t, control.streamingSettingsControl, store)
+	server.stremio = control
+	if err := server.ApplySavedStreamingSettings(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := control.LiveSettings(); got.PlaybackShield || got.Profiles["main"].PremeasureAt != "11:00" || len(got.Profiles) != 1 {
+		t.Fatalf("the adults' saved settings were not applied: %+v", got)
+	}
+	if put := streamingSettingsCall(server, http.MethodPut, `{"playback_shield":true,"profiles":{"main":{"measure_on_open":true,"premeasure_at":"12:00"}}}`); put.Code != http.StatusOK || strings.Contains(put.Body.String(), "kids") {
+		t.Fatalf("%d %s", put.Code, put.Body)
+	}
+	restarted := newStreamingSettingsControl(both)
+	if err := streamingSettingsServer(t, restarted, store).ApplySavedStreamingSettings(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := restarted.LiveSettings(); got.Profiles["main"].PremeasureAt != "12:00" || got.Profiles["kids"].PremeasureAt != "06:15" {
+		t.Fatalf("the children's settings were forgotten: %+v", got)
+	}
+}
+
+// adultsOnlyControl refuses the children's profile, as the addon does while it
+// is switched off.
+type adultsOnlyControl struct{ *streamingSettingsControl }
+
+func (c *adultsOnlyControl) ApplyLiveSettings(settings stremio.LiveSettings) error {
+	if _, ok := settings.Profiles["kids"]; ok {
+		return stremio.ErrLiveSettingsInvalid
+	}
+	return c.streamingSettingsControl.ApplyLiveSettings(settings)
+}

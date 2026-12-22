@@ -24,11 +24,14 @@ func (store *Store) LoadRecycleEntry(ctx context.Context, entryID uuid.UUID) (Re
 	return entries[0], nil
 }
 
+// ListRecycleEntries returns what is in the recycle bin, newest first, and after
+// that what has left it. A deleted series can have hundreds of files, so what
+// is still there comes before the history.
 func (store *Store) ListRecycleEntries(ctx context.Context, limit int) ([]RecycleEntry, error) {
-	if limit < 1 || limit > 500 {
+	if limit < 1 || limit > 1000 {
 		limit = 100
 	}
-	rows, err := store.Pool.Query(ctx, recycleEntrySelect+` ORDER BY entry.created_at DESC LIMIT $1`, limit)
+	rows, err := store.Pool.Query(ctx, recycleEntrySelect+` ORDER BY entry.state IN ('restored','purged'),entry.created_at DESC,entry.id DESC LIMIT $1`, limit)
 	if err != nil {
 		return nil, err
 	}

@@ -83,7 +83,7 @@ func (u *usenetService) measureCandidates(t target, streams []map[string]any, cl
 		// A season pack is measured from one episode (its languages are
 		// every episode's); a whole-series pack is left out.
 		if info.target != t || info.unreadable || info.needsDolbyVision || info.measured && !u.canRestore(info) ||
-			camTag.MatchString(info.title) || releaseBannedFor(t, info.title) || releaseFailedFor(t, info.title) || skipMeasuring(info.indexer) || multiSeasonTag.MatchString(info.title) || fightPart(info.title) > 1 || u.choiceReady(info) {
+			camTag.MatchString(info.title) || releaseBannedFor(t, info.title) || releaseFailedFor(t, info.title) || skipMeasuring(info.indexer) || coversSeveralSeasons(info.title) || fightPart(info.title) > 1 || u.choiceReady(info) {
 			continue
 		}
 		ids = append(ids, id)

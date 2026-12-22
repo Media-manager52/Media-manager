@@ -133,9 +133,13 @@ func TestPlaybackFamilyRowRanksDistinctViewersAndNewestTies(t *testing.T) {
 		t.Fatalf("main family row = %#v", metas)
 	}
 
-	// The kids profile shows its own viewers and keeps adult viewers out.
+	// The kids profile shows its own viewers and keeps adult viewers out, and
+	// also a title that has since left the children's catalogs.
 	kids := familyPopularAddon(t, true)
+	kids.snapshot.Store(&catalogSnapshot{byID: map[string]catalogSnapshotItem{"tt0000005": {ID: "tt0000005", Type: "movie", Name: "Børn"}}})
 	kids.playback.history = []PlaybackSession{
+		{Profile: "teen", Kind: "movie", IMDb: "tt0000007", Title: "Fjernet", Viewer: "Barn", StartedAt: now},
+		{Profile: "kids", Kind: "movie", IMDb: "tt0000007", Title: "Fjernet", Viewer: "Barn 2", StartedAt: now},
 		{Profile: "kids", Kind: "movie", IMDb: "tt0000005", Title: "Børn", Viewer: "Barn", StartedAt: now},
 		{Profile: "kids", Kind: "movie", IMDb: "tt0000005", Title: "Børn", Viewer: "Barn 2", StartedAt: now.Add(-time.Hour)},
 		{Profile: "main", Kind: "movie", IMDb: "tt0000006", Title: "Voksen", Viewer: "Far", StartedAt: now},

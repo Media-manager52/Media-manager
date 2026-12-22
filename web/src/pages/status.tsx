@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react"
 import { Link } from "react-router"
 
 import {
-  loadBackgroundLanes, loadBackups, loadDashboard, loadIndexers, loadNuvioSync, loadStaleOutbox, loadSystemHealth,
+  loadBackgroundLanes, loadBackups, loadCatalogs, loadDashboard, loadIndexers, loadNuvioSync, loadSetupStatus, loadStaleOutbox, loadSystemHealth,
   retireStaleOutbox, type APIBackupRecord, type APIIndexerUsage, type APIStaleOutboxSummary,
 } from "@/api/client"
 import { NuvioProfilesCard } from "@/components/nuvio-profiles"
@@ -13,7 +13,8 @@ import { useToast } from "@/components/toast"
 import { Badge, Button, Card, CardHeader, Dialog, Dot, ErrorBox, ListSkeleton, PageHeader } from "@/components/ui"
 import { formatDateTime, formatNumber, formatRelative, pluralize } from "@/format"
 import { confirmedExternalCopy } from "@/lib/backup-evidence"
-import { errorMessage } from "@/i18n"
+import { catalogLabel, errorMessage } from "@/i18n"
+import { displaySetupSteps, setupStepText } from "@/lib/setup"
 import { taskName } from "@/lib/tasks"
 
 function usableBackup(record: APIBackupRecord): boolean {
@@ -67,15 +68,35 @@ export function StatusPage() {
   const stale = useQuery({ queryKey: ["stale-outbox"], queryFn: ({ signal }) => loadStaleOutbox(signal), refetchInterval: 60_000 })
   const lanes = useQuery({ queryKey: ["system-lanes"], queryFn: ({ signal }) => loadBackgroundLanes(signal), refetchInterval: 30_000 })
 
-  const queries = [health, backups, indexers, nuvio, dashboard, stale, lanes]
-  const anyError = queries.some((query) => query.error)
-  const loading = queries.some((query) => query.isPending)
+  const setup = useQuery({ queryKey: ["setup", "status"], queryFn: ({ signal }) => loadSetupStatus(signal), refetchInterval: 60_000 })
+  const catalogs = useQuery({ queryKey: ["catalogs"], queryFn: ({ signal }) => loadCatalogs(signal), refetchInterval: 60_000 })
+
+  const sources = [
+    { name: "databasen", query: health },
+    { name: "backup", query: backups },
+    { name: "indexerne", query: indexers },
+    { name: "Nuvio-profilerne", query: nuvio },
+    { name: "baggrundsarbejdet", query: dashboard },
+    { name: "de gamle hændelser", query: stale },
+    { name: "streaming-banerne", query: lanes },
+    { name: "opsætningen", query: setup },
+    { name: "katalogerne", query: catalogs },
+  ]
+  const unread = sources.filter(({ query }) => query.error)
+  const anyError = unread.length > 0
+  const loading = sources.some(({ query }) => query.isPending)
 
   const issues: string[] = []
   const info: string[] = []
   if (health.data) {
     if (health.data.database_state !== "ready") issues.push("Databasen er ikke klar")
     if (health.data.schema_version !== health.data.expected_schema) issues.push(`Databasen har skema ${health.data.schema_version}, men forventer ${health.data.expected_schema}`)
+  }
+  const missingSteps = setup.data ? displaySetupSteps(setup.data.steps).filter((step) => !step.optional && !step.done) : []
+  if (missingSteps.length > 0) issues.push(`Opsætningen mangler: ${missingSteps.map((step) => setupStepText[step.id]?.title ?? step.id).join(", ")}`)
+  for (const profile of catalogs.data ?? []) {
+    // A missing TMDB key is a step of the setup.
+    if (profile.outcome === "failed" && !profile.missing_tmdb && !profile.running) issues.push(`Kataloget til ${catalogLabel(profile.profile).toLocaleLowerCase("da")}en kunne ikke bygges sidst`)
   }
   if (indexers.data) {
     for (const indexer of indexers.data) {
@@ -103,7 +124,7 @@ export function StatusPage() {
   const tone = anyError ? "warn" : issues.length > 0 ? "warn" : loading ? "neutral" : "good"
   const title = anyError ? "Kan ikke vurdere alt lige nu" : loading ? "Tjekker systemet…" : issues.length > 0 ? "Der er noget, du skal se på" : "Alt kører"
   const subtitle = anyError
-    ? "En eller flere oplysninger kunne ikke hentes. Kortene nedenfor viser det, der faktisk kunne læses."
+    ? [`Kunne ikke læse ${unread.length > 4 ? "de fleste oplysninger" : new Intl.ListFormat("da").format(unread.map(({ name }) => name))}`, ...issues].join(" · ")
     : loading
       ? "Henter status fra Media Manager."
       : issues.length > 0
@@ -124,6 +145,12 @@ export function StatusPage() {
                 <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
                 <p className="mt-1 text-sm leading-relaxed text-text-2">{subtitle}</p>
               </div>
+              {anyError || missingSteps.length > 0 ? (
+                <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
+                  {anyError ? <Button busy={unread.some(({ query }) => query.isFetching)} onClick={() => unread.forEach(({ query }) => void query.refetch())}>Prøv igen</Button> : null}
+                  {missingSteps.length > 0 ? <Link to="/kom-i-gang" className="inline-flex min-h-10 items-center text-sm font-medium text-accent-strong hover:underline">Åbn Kom i gang</Link> : null}
+                </div>
+              ) : null}
               {info.length > 0 ? (
                 <ul className="mt-3 space-y-1 text-sm text-text-2">
                   {info.map((line) => <li key={line} className="flex gap-2"><span aria-hidden>·</span><span>{line}</span></li>)}
@@ -215,7 +242,9 @@ function IndexersCard({ query }: { query: { data?: APIIndexerUsage[]; error: unk
       query={query}
       action={<Link to="/kilder" className="inline-flex min-h-10 items-center text-sm font-medium text-accent-strong hover:underline">Se kilder</Link>}
     >
-      {(items) => (
+      {(items) => items.length === 0 ? (
+        <p className="py-2 text-sm text-text-2">Ingen indexere endnu. Tilføj mindst én under Kilder, før Media Manager kan finde film og serier.</p>
+      ) : (
         <ul className="divide-y divide-line">
           {[...items].sort((a, b) => Number(b.enabled) - Number(a.enabled) || a.name.localeCompare(b.name, "da")).map((indexer) => (
             <li key={indexer.id} className="flex items-start gap-3 py-3 text-sm">

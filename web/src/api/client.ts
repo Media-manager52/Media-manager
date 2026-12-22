@@ -44,7 +44,7 @@ export type APISeerrObservedFolder = { media_kind: "movie" | "series"; root_fold
 export type APISeerrRouting = { routes: APISeerrRoute[]; observed_folders: APISeerrObservedFolder[] }
 export type APILibraryRoot = { id: string; media_kind: "movie" | "series"; name: string; destination_root: string; plex_visible_root: string; source_visible_root: string; plex_instance_id?: string; plex_library_id?: string; edition?: "standard" | "4k"; is_default: boolean; enabled: boolean }
 export type APIQualityProfile = { id: string; media_kind: "movie" | "series"; name: string; policy_version: number; policy: Record<string, unknown>; upgrades_enabled: boolean; is_default: boolean; enabled: boolean }
-export type APISetupStep = { id: "plex" | "altmount" | "usenet" | "indexer" | "movie_root" | "series_root" | "movie_profile" | "series_profile" | "metadata" | "seerr"; done: boolean; optional: boolean; detail: string }
+export type APISetupStep = { id: "plex" | "altmount" | "usenet" | "indexer" | "movie_root" | "series_root" | "movie_profile" | "series_profile" | "metadata" | "player" | "seerr"; done: boolean; optional: boolean; detail: string }
 export type APISetupStatus = { complete: boolean; secret_storage_enabled: boolean; servarr_enabled: boolean; seerr_intake_enabled: boolean; steps: APISetupStep[] }
 export type APIConnectionCheck = { ok: boolean; detail: string }
 export type APIPlexLibrary = { key: string; title: string; type: string; locations: string[] }
@@ -607,6 +607,8 @@ export type CatalogRow = { id: string; library: string; name: string; title_coun
 export type CatalogProfile = {
   profile: string; snapshot_at: string; last_attempt: string; outcome: string; next_night?: string
   running: boolean; mdblist: boolean; log: string[]; shrunk: Record<string, string>
+  /** No TMDB key is known, so no catalog can be built. */
+  missing_tmdb: boolean
   rows: CatalogRow[]
 }
 export const loadCatalogs = (signal?: AbortSignal) => requestJSON<CatalogProfile[]>("/api/v1/system/catalogs?summary=true", { signal })

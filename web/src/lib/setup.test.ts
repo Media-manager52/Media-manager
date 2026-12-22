@@ -82,4 +82,18 @@ describe("setup checklist", () => {
     const shown = displaySetupSteps([step("movie_root", true, "Film"), step("series_root", true, "Serier"), step("movie_profile", true, "Dansk"), step("series_profile", true, "Dansk")])
     expect(shown).toEqual([{ id: "libraries", done: true, optional: false, detail: "Film, Serier, Dansk" }])
   })
+  it("asks for the address in Nuvio or Stremio, and counts who has one", () => {
+    expect(setupStepDetail(step("player", false, "Give each person an address"))).toContain("Lav en adresse til hver person")
+    expect(setupStepDetail(step("player", false, "Turn on the Stremio and Nuvio addon"))).toContain("slået fra")
+    expect(setupStepDetail(step("player", true, "1 people"))).toBe("1 person har sin egen adresse.")
+    expect(setupStepDetail(step("player", true, "4 people"))).toBe("4 personer har deres egen adresse.")
+    expect(setupStepDetail(step("player", true, "Shared address"))).toBe("Den fælles adresse er i brug.")
+  })
+  it("tells a Seerr address that cannot work from one waiting for a restart", () => {
+    expect(setupStepDetail(step("seerr", false, "Seerr is saved; Seerr intake starts after the API restarts with it configured"))).toContain("når Media Manager er genstartet")
+    expect(setupStepDetail(step("seerr", false, "Seerr is saved with an address that does not start with http:// or https://"))).toContain("Adressen på Seerr skal begynde med http://")
+  })
+  it("says that the rows are empty without a TMDB key", () => {
+    expect(setupStepDetail(step("metadata", false, "Add TMDB under Connections; the catalogs in Nuvio and Stremio stay empty without it"))).toContain("Uden den er alle rækker i Nuvio og Stremio tomme")
+  })
 })

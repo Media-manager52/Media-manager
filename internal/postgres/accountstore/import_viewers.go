@@ -38,10 +38,6 @@ func (store *Accounts) ImportLegacyStreamingViewers(ctx context.Context, records
 	inserted := 0
 	for _, rec := range records {
 		rec.Name = strings.TrimSpace(rec.Name)
-		if rec.Profile == "kids" {
-			// A legacy kids address always included the teen section (Unge).
-			rec.Profile = "teen"
-		}
 		if !validViewerName(rec.Name) || !validViewerProfile(rec.Profile) {
 			continue
 		}
@@ -66,13 +62,13 @@ func (store *Accounts) ImportLegacyStreamingViewers(ctx context.Context, records
 		}
 		tag, err := tx.Exec(ctx, `
 			INSERT INTO streaming_viewers
-				(id, name, profile, token_hash, token_ciphertext, dolby_vision, device, language, max_concurrent_streams, created_at, updated_at)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+				(id, name, profile, token_hash, token_ciphertext, dolby_vision, device, language, max_concurrent_streams, expires_at, created_at, updated_at)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
 			ON CONFLICT DO NOTHING`,
 			rec.ID.String(), rec.Name, rec.Profile,
 			rec.TokenHash, rec.TokenCiphertext,
 			rec.DolbyVision, rec.Device, rec.Language, rec.MaxConcurrentStreams,
-			createdAt, now,
+			utcOrNil(rec.ExpiresAt), createdAt, now,
 		)
 		if err != nil {
 			return 0, false, err

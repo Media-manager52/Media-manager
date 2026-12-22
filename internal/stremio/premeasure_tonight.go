@@ -17,8 +17,10 @@ const (
 	// PremeasureTonightQueued means work was queued for the returned title count.
 	PremeasureTonightQueued = "queued"
 	// PremeasureTonightAlreadyReady means every tonight title was already
-	// ready (or nothing airs tonight for the watchlists).
+	// ready.
 	PremeasureTonightAlreadyReady = "already_ready"
+	// PremeasureTonightNothing means no series on the watchlists airs tonight.
+	PremeasureTonightNothing = "nothing_tonight"
 	// PremeasureTonightWaitingForShield means playback is active, so no new
 	// work was started.
 	PremeasureTonightWaitingForShield = "waiting_for_shield"
@@ -28,6 +30,10 @@ const (
 )
 
 const premeasureTonightCooldown = time.Minute
+
+// premeasureTonightSaved is every saved title of a large family: only the
+// series airing today are queued, and films must not crowd them out.
+const premeasureTonightSaved = 5000
 
 // PremeasureTonightResult is what a "Klargør til i aften" click did.
 type PremeasureTonightResult struct {
@@ -59,7 +65,7 @@ func (server *Server) PremeasureTonight(ctx context.Context) (PremeasureTonightR
 		ctx = context.Background()
 	}
 	var work []premeasureTonightProfileWork
-	queued := 0
+	airing, queued := 0, 0
 	for _, a := range server.profiles {
 		if a == nil || a.usenet == nil {
 			continue
@@ -68,6 +74,7 @@ func (server *Server) PremeasureTonight(ctx context.Context) (PremeasureTonightR
 		if len(films) == 0 {
 			continue
 		}
+		airing += len(films)
 		pending := make([]premeasureFilm, 0, len(films))
 		for _, film := range films {
 			if a.usenet.premeasureReadyFilm(film, now) {
@@ -79,6 +86,9 @@ func (server *Server) PremeasureTonight(ctx context.Context) (PremeasureTonightR
 			work = append(work, premeasureTonightProfileWork{a: a, films: pending})
 			queued += len(pending)
 		}
+	}
+	if airing == 0 {
+		return PremeasureTonightResult{Status: PremeasureTonightNothing}, nil
 	}
 	if queued == 0 {
 		return PremeasureTonightResult{Status: PremeasureTonightAlreadyReady}, nil
@@ -155,7 +165,7 @@ func (a *addon) premeasureTonightFilms(ctx context.Context, now time.Time) []pre
 	}
 	queryCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	saved, err := a.watchlist.ProfileTitles(queryCtx, a.profileID(), premeasureFavoritesLimit)
+	saved, err := a.watchlist.ProfileTitles(queryCtx, a.profileID(), premeasureTonightSaved)
 	if err != nil {
 		logf("premeasure tonight: saved titles: %v", err)
 		return nil

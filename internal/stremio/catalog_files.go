@@ -112,6 +112,29 @@ func writeFileAtomic(path string, raw []byte, mode os.FileMode) error {
 	return nil
 }
 
+// catalogTMDBToken is the TMDB token the catalogs are built with, or "". The
+// addon's own STREMIO_TMDB_ACCESS_TOKEN wins, as everywhere in the addon; then
+// Media Manager's current token (environment or website).
+func (a *addon) catalogTMDBToken(ctx context.Context, secrets Secrets) string {
+	token := strings.TrimSpace(getenv("TMDB_ACCESS_TOKEN"))
+	if path := strings.TrimSpace(getenv("TMDB_ACCESS_TOKEN_FILE")); token == "" && path != "" {
+		if raw, err := os.ReadFile(path); err == nil {
+			token = strings.TrimSpace(string(raw))
+		}
+	}
+	if token == "" && secrets.TMDBToken != nil {
+		if value, err := secrets.TMDBToken(ctx); err == nil {
+			token = strings.TrimSpace(value)
+		}
+	}
+	if token == "" {
+		token = strings.TrimSpace(a.cfg.TMDBToken)
+	}
+	return token
+}
+
+// catalogMDBListKey is the addon's STREMIO_MDBLIST_API_KEY, else the MDBList
+// connection saved on the website, or "".
 func catalogMDBListKey(ctx context.Context, secrets Secrets) string {
 	mdblistKey := mediaManagerSecret("STREMIO_MDBLIST_API_KEY")
 	if mdblistKey == "" && secrets.MDBListKey != nil {

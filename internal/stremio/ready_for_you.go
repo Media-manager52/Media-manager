@@ -137,7 +137,7 @@ func (a *addon) readyForYouEntries(ctx context.Context) []readyForYouEntry {
 		if kind != "movie" && kind != "series" {
 			continue
 		}
-		if !a.usenet.validPrepared(film.Path) {
+		if !a.usenet.offeredPrepared(target{Kind: kind, IMDb: imdb}, film.Release, film.Path) {
 			continue
 		}
 		entry := readyForYouEntry{imdb: imdb, kind: kind, at: film.CoveredAt}
@@ -169,9 +169,6 @@ func (a *addon) readyForYouEntries(ctx context.Context) []readyForYouEntry {
 		if pack.MeasuredPath != "" && !measuredUpload(pack.MeasuredPath, pack.Path, true) {
 			continue
 		}
-		if !a.usenet.validPrepared(pack.Path) {
-			continue
-		}
 		kind := pack.Kind
 		if kind != "movie" && kind != "series" {
 			if snapshot != nil {
@@ -182,6 +179,9 @@ func (a *addon) readyForYouEntries(ctx context.Context) []readyForYouEntry {
 			if kind != "movie" && kind != "series" {
 				kind = "series"
 			}
+		}
+		if !a.usenet.offeredPrepared(target{Kind: kind, IMDb: pack.IMDb}, pack.Release, pack.Path) {
+			continue
 		}
 		add(readyForYouEntry{
 			imdb: pack.IMDb, kind: kind, name: pack.Title, year: pack.Year, at: pack.PreparedAt,

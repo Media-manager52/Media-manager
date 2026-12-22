@@ -58,7 +58,7 @@ func TestOwnerRequestDecisionReachesSeerrAndQueuesIntake(t *testing.T) {
 	store := openHTTPTestStore(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)
-	instance, err := store.CreateIntegration(ctx, postgres.Integration{Kind: "seerr", Name: "Decision Seerr", Enabled: true, Default: true, Config: json.RawMessage(`{"base_url":"http://seerr.invalid:5055"}`), SecretRef: "SEERR_API_KEY"})
+	instance, err := store.CreateIntegration(ctx, postgres.Integration{Kind: "seerr", Name: "Decision Seerr", Enabled: true, Default: true, Config: json.RawMessage(`{"base_url":"http://seerr.invalid:5055","allow_http":true}`), SecretRef: "SEERR_API_KEY"})
 	if err != nil {
 		t.Fatal(err)
 	}

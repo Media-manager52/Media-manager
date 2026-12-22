@@ -70,16 +70,31 @@ test("an episode without air time is left out while dated episodes still show", 
   expect(errors).toEqual([])
 })
 
-test("Klargør til i aften is disabled with a Danish explanation when nothing airs tonight", async ({ page }) => {
+test("Klargør til i aften asks the server even when Plex has no episode tonight", async ({ page }) => {
   await mockApi(page, { calendar: [
     episode({ episode: 1, episode_title: "I morgen afsnit", air_date: recentDay(1) }),
     episode({ episode: 2, episode_title: "Senere afsnit", air_date: recentDay(3) }),
   ] })
+  let asked = 0
+  await page.route("**/api/v1/system/streaming/premeasure/tonight", (route) => {
+    asked++
+    return route.fulfill({ json: { data: { status: "nothing_tonight", queued: 0 } } })
+  })
   await page.goto("/kalender")
-  const button = page.getByRole("button", { name: "Klargør til i aften" })
-  await expect(button).toBeDisabled()
-  await expect(page.getByText("Der er ingen afsnit i aften.")).toBeVisible()
-  expect(await page.getByRole("status").count()).toBe(0)
+  // The button follows the viewers' own lists, which this page does not know.
+  await page.getByRole("button", { name: "Klargør til i aften" }).click()
+  await expect(page.getByRole("status")).toContainText("Ingen serier fra jeres Min liste sendes i aften")
+  expect(asked).toBe(1)
+})
+
+test("Klargør til i aften is hidden when the streaming addon is off", async ({ page }) => {
+  await mockApi(page, { calendar: entries })
+  await page.route("**/api/v1/settings/stremio", (route) => route.fulfill({ json: { data: { enabled: false, shared_links_enabled: false } } }))
+  const addon = page.waitForResponse("**/api/v1/settings/stremio")
+  await page.goto("/kalender")
+  await expect(page.getByRole("link", { name: /I dag afsnit/ })).toBeVisible()
+  await addon
+  await expect(page.getByRole("button", { name: "Klargør til i aften" })).toHaveCount(0)
 })
 
 test.describe("phone 390x844", () => {

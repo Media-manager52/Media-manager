@@ -13,10 +13,11 @@ type nuvioSyncInput struct {
 }
 
 func (server *Server) nuvioSyncStatus(writer http.ResponseWriter, _ *http.Request) {
-	if !server.requireStremio(writer) {
-		return
+	status := stremio.NuvioSyncStatus{}
+	if server.stremio != nil {
+		status = server.stremio.NuvioSync()
 	}
-	writeJSON(writer, http.StatusOK, dataEnvelope{Data: server.stremio.NuvioSync()})
+	writeJSON(writer, http.StatusOK, dataEnvelope{Data: status})
 }
 
 func (server *Server) requestNuvioSync(writer http.ResponseWriter, request *http.Request) {

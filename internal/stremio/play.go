@@ -89,7 +89,7 @@ func (a *addon) kidsFileAllowed(ctx context.Context, file managedFile) bool {
 		a.kidsMedia[key] = cached
 		a.filesMu.Unlock()
 	}
-	return a.kidsAllowed(cached.target)
+	return a.kidsAllowedIn(ctx, cached.target)
 }
 
 // servePreparedFromMount serves a prepared Usenet file directly from the

@@ -56,7 +56,7 @@ export function HostSection() {
             <div className="mt-1.5 text-xs text-text-3">ud til seerne · ind: {rate ? `${rate.rx} Mbit/s` : "…"}</div>
           </div>
           {data.disks.map((disk) => (
-            <Meter key={disk.path} label={disk.label} used={disk.total_bytes - disk.free_bytes} total={disk.total_bytes} detail={`${formatBytes(disk.free_bytes)} ledig af ${formatBytes(disk.total_bytes)}`} />
+            <Meter key={disk.path} label={disk.label} used={disk.total_bytes - disk.free_bytes} total={disk.total_bytes} detail={`${disk.free_bytes > 0 ? formatBytes(disk.free_bytes) : "0 B"} ledig af ${formatBytes(disk.total_bytes)}`} />
           ))}
         </div>
       </Card>

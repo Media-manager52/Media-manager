@@ -39,7 +39,7 @@ func (u *usenetService) rememberChoiceWithHealth(ctx context.Context, release us
 			info.audio = nil
 		}
 	}
-	info.preferredPack = info.seasonPack && preferredPack(streamEntry{release: release, completeSeries: multiSeasonTag.MatchString(release.Title)})
+	info.preferredPack = info.seasonPack && preferredPack(streamEntry{release: release, completeSeries: coversSeveralSeasons(release.Title)})
 	u.choices[release.ID] = info
 	u.mu.Unlock()
 	var raw string
@@ -59,7 +59,7 @@ func (u *usenetService) rememberChoiceWithHealth(ctx context.Context, release us
 			logf("Could not persist reused stream selection")
 		}
 	}
-	return streamEntry{release: release, ready: ready, size: size, completeSeries: multiSeasonTag.MatchString(release.Title)}
+	return streamEntry{release: release, ready: ready, size: size, completeSeries: coversSeveralSeasons(release.Title)}
 }
 func (u *usenetService) rememberPrepared(raw, title string) {
 	urlTitle := releaseTitleFromURL(raw)

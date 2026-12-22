@@ -3,6 +3,7 @@ package stremio
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 )
@@ -12,8 +13,8 @@ type profileWatchlist map[string][]WatchItem
 func (w profileWatchlist) Add(context.Context, string, WatchItem) error      { return nil }
 func (w profileWatchlist) Remove(context.Context, string, string) error      { return nil }
 func (w profileWatchlist) List(context.Context, string) ([]WatchItem, error) { return nil, nil }
-func (w profileWatchlist) ProfileTitles(_ context.Context, profile string, _ int) ([]WatchItem, error) {
-	return append([]WatchItem(nil), w[profile]...), nil
+func (w profileWatchlist) ProfileTitles(_ context.Context, profile string, limit int) ([]WatchItem, error) {
+	return append([]WatchItem(nil), w[profile][:min(limit, len(w[profile]))]...), nil
 }
 
 func tonightAddon(t *testing.T, m *premeasureMM, items []catalogSnapshotItem) *addon {
@@ -215,6 +216,11 @@ func TestPremeasureTonightRateLimitAndAlreadyReady(t *testing.T) {
 	if len(m.snapshotSearch()) != searches || len(m.snapshotPrepares()) != prepares {
 		t.Fatalf("already-ready call did work: searches=%v prepares=%v", m.snapshotSearch(), m.snapshotPrepares())
 	}
+	// The day after, none of the saved series is on.
+	clock = clock.Add(24 * time.Hour)
+	if none, err := server.PremeasureTonight(context.Background()); err != nil || none.Status != PremeasureTonightNothing || none.Queued != 0 {
+		t.Fatalf("nothing on = %+v err=%v", none, err)
+	}
 	waitForTonightIdle(t, a)
 }
 
@@ -230,4 +236,18 @@ func TestPremeasureTonightRefusesWhileNightlyRunIsBusy(t *testing.T) {
 		t.Fatalf("err = %v, want ErrPremeasureBusy", err)
 	}
 	a.premeasureGate.Unlock()
+}
+
+func TestPremeasureTonightFindsASeriesSavedBehindManyFilms(t *testing.T) {
+	a := tonightAddon(t, &premeasureMM{}, []catalogSnapshotItem{{ID: "tt0000001", Type: "series", Name: "I aften"}})
+	a.episodes.shows["tt0000001"] = showSchedule{Next: &airedEpisode{Season: 1, Episode: 1, AirDate: "2026-12-16"}}
+	var saved []WatchItem
+	for i := range premeasureFavoritesLimit {
+		saved = append(saved, WatchItem{IMDb: fmt.Sprintf("tt1%06d", i), Kind: "movie", Title: "Film"})
+	}
+	a.watchlist = profileWatchlist{"kids": append(saved, WatchItem{IMDb: "tt0000001", Kind: "series", Title: "I aften"})}
+	films := a.premeasureTonightFilms(t.Context(), time.Date(2026, 12, 16, 18, 0, 0, 0, copenhagen))
+	if len(films) != 1 || films[0].ID != "tt0000001" {
+		t.Fatalf("films = %+v", films)
+	}
 }

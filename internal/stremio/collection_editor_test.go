@@ -96,6 +96,19 @@ func TestCollectionEditorSavesChecksAndRemovesArt(t *testing.T) {
 	if !views[0].Folders[0].OwnCover || !views[0].Folders[0].OwnLogo {
 		t.Fatalf("own art not reported: %+v", views[0].Folders[0])
 	}
+	for kind, want := range map[string]string{"cover": "mm-kids-movies.jpg", "logo": "mm-kids-movies-logo.png"} {
+		if file, err := server.TileArt("kids", "mm-kids-movies", kind); err != nil || filepath.Base(file) != want {
+			t.Fatalf("%s file = %q, %v", kind, file, err)
+		}
+	}
+	for _, bad := range [][2]string{{"mm-kids-movies", "hero"}, {"mm-nope", "cover"}, {"../art/mm-kids-movies", "cover"}} {
+		if file, err := server.TileArt("kids", bad[0], bad[1]); !errors.Is(err, ErrTileMissing) {
+			t.Fatalf("%v file = %q, %v", bad, file, err)
+		}
+	}
+	if err := server.RemoveTileArt(ctx, "kids", "mm-kids-movies", "poster"); !errors.Is(err, ErrTileMissing) || !a.artExists("mm-kids-movies.jpg") {
+		t.Fatalf("an unknown kind removed the cover: %v", err)
+	}
 	if err := server.RemoveTileArt(ctx, "kids", "mm-kids-movies", "cover"); err != nil {
 		t.Fatal(err)
 	}

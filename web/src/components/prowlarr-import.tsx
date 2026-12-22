@@ -28,7 +28,7 @@ export function ProwlarrImportCard() {
       setReview(result)
       setChosen({})
       toast("good", "Indexerne er tilføjet, men slået fra. Læg deres API-nøgler ind og slå dem til under Kilder.")
-      void client.invalidateQueries({ queryKey: ["integrations"] })
+      for (const queryKey of [["indexers"], ["settings", "integrations"], ["setup"], ["health"]]) void client.invalidateQueries({ queryKey })
     },
     onError: (error) => toast("bad", errorMessage(error)),
   })

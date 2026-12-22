@@ -11,6 +11,7 @@ import (
 func newAddon(cfg config, mm *mediaManager, meta cinemeta) *addon {
 	a := &addon{cfg: cfg, mm: mm, cinemeta: meta, tmdb: cfg.tmdbResolver(), tvdb: newTVDBClient(cfg.TVDBBaseURL, cfg.TVDBKey, nil), share: newPlexShare(cfg), minSide: newMinSideLimiter(), files: map[string]cachedFile{}, streamsCache: map[string]streamCacheEntry{}}
 	a.live = newLiveProfile()
+	a.catalogWake = make(chan struct{}, 1)
 	a.sportsDB = &sportsDBGate{}
 	a.ufc.eventsURL, a.ufc.artworkURL, a.ufc.gate = cfg.UFCEventsURL, cfg.UFCArtworkURL, a.sportsDB
 	a.wrestling.wikiURL = cfg.WrestlingWikiURL
@@ -44,14 +45,8 @@ func newAddon(cfg config, mm *mediaManager, meta cinemeta) *addon {
 			logf("catalog snapshot: %d catalogs from %s", len(snapshot.Catalogs), snapshot.Source)
 		}
 	}
-	if a.cat() != nil {
-		for _, def := range a.cat().defs {
-			if def.Episodes != "" {
-				a.episodes = newEpisodeSchedule(cfg.UsenetStateDir)
-				break
-			}
-		}
-	}
+	// Also without episode rows: the owner can add them while it runs.
+	a.episodes = newEpisodeSchedule(cfg.UsenetStateDir)
 	a.usenet = newUsenet(a)
 	return a
 }

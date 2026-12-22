@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -193,5 +194,60 @@ func TestReadyForYouRowPerformsNoSearchCalls(t *testing.T) {
 	}
 	if got := requests.Load(); got != 0 {
 		t.Fatalf("building the row made %d upstream requests, want 0", got)
+	}
+}
+
+func TestReadyRowsLeaveOutBannedAndFailingReleases(t *testing.T) {
+	t.Cleanup(func() { setReleaseBans(nil); setReleaseFailures(nil, time.Now()) })
+	mount := t.TempDir()
+	for _, file := range []string{"/movies/a.mkv", "/movies/b.mkv", "/tv/pack.mkv"} {
+		writeReadyFile(t, mount, file)
+	}
+	a := newAddon(config{AddonToken: testToken, UsenetEnabled: true, AltMountRoot: mount, UsenetStateDir: t.TempDir()}, nil, cinemeta{})
+	a.snapshot.Store(&catalogSnapshot{Catalogs: map[string][]catalogSnapshotItem{}, byID: map[string]catalogSnapshotItem{}})
+	a.usenet.premeasured.mu.Lock()
+	a.usenet.premeasured.films = map[string]premeasuredFilm{
+		"tt0000001": {Release: "First.Film.2020.1080p.WEB-DL-A", Path: "/movies/a.mkv", CoveredAt: time.Now()},
+		"tt0000002": {Release: "Second.Film.2021.1080p.WEB-DL-B", Path: "/movies/b.mkv", CoveredAt: time.Now()},
+	}
+	a.usenet.premeasured.mu.Unlock()
+	a.usenet.mu.Lock()
+	a.usenet.history.Packs = []savedPack{{Kind: "series", IMDb: "tt0000003", Title: "Serie", Release: "Serie.S01.1080p.WEB-DL-C", Path: "/tv/pack.mkv", Measured: true, PreparedAt: time.Now()}}
+	a.usenet.mu.Unlock()
+	server := &Server{bans: &memoryBans{}, profiles: []*addon{a}}
+	shown := func() string {
+		var ids []string
+		for _, kind := range []string{"movie", "series"} {
+			for _, candidate := range a.readyCandidates(t.Context(), kind) {
+				ids = append(ids, candidate.imdb)
+			}
+		}
+		for _, entry := range a.readyForYouEntries(t.Context()) {
+			ids = append(ids, entry.imdb)
+		}
+		slices.Sort(ids)
+		return strings.Join(ids, " ")
+	}
+	if got := shown(); got != "tt0000001 tt0000001 tt0000002 tt0000002 tt0000003 tt0000003" {
+		t.Fatalf("before: %s", got)
+	}
+	// A ban shows at once, also on the other profile's row that was just built.
+	if _, err := server.BanRelease(t.Context(), "First.Film.2020.1080p.WEB-DL-A", "Forkert film"); err != nil {
+		t.Fatal(err)
+	}
+	if got := shown(); got != "tt0000002 tt0000002 tt0000003 tt0000003" {
+		t.Fatalf("after the ban: %s", got)
+	}
+	if _, err := server.BanRelease(t.Context(), "Serie.S01.1080p.WEB-DL-C", "Forkert serie"); err != nil {
+		t.Fatal(err)
+	}
+	if a.hasReadyCandidate(t.Context(), "series") {
+		t.Fatal("the series row is still listed")
+	}
+	// A release that keeps failing for the title leaves the rows too.
+	setReleaseFailures([]ReleaseFailure{{ScopeKey: releaseScopeKey("movie", "tt0000002"), ReleaseKey: normalizeReleaseTitle("Second.Film.2021.1080p.WEB-DL-B"), ExpiresAt: time.Now().Add(time.Hour)}}, time.Now())
+	a.forgetStreams()
+	if got := shown(); got != "" || a.hasReadyCandidate(t.Context(), "movie") {
+		t.Fatalf("after the failures: %q", got)
 	}
 }

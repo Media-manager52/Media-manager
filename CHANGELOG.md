@@ -4,6 +4,55 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Fixed
+
+**Start and set-up**
+
+- **A mistyped address no longer keeps Media Manager from starting.** A Seerr address saved without `http://`, such as `seerr:5055`, was accepted on the website and then stopped the whole application at its next start, also after an automatic update, and could not be corrected on the website. Addresses are now checked when they are saved, and a Seerr connection that cannot be used is left out at start with a message in the log.
+- **Playback works through an AltMount of your own.** Without `ALTMOUNT_API_KEY` in the environment every Usenet release was refused, although the connection test passed. Media Manager now reads the key with the login saved for the connection, as it did for the AltMount installed with the Cosmos app, and never sends the key of one AltMount to another.
+- **The rows in Nuvio and Stremio are built as soon as a TMDB token is saved**, not the next night. **Kom i gang**, **Kataloger** and **Status** say that every row is empty without the token, or why the newest build failed. The installation guides no longer call the token optional.
+- **Kom i gang asks for what you use.** It has a step for the address in Nuvio or Stremio, leaves out the Plex steps when the Plex library is switched off, and is linked from the streaming overview while something is missing.
+- **Episode schedules are kept over a restart on new installations**, and switching the episode rows on again works without one.
+- **A failed test restore before an upgrade leaves no copy behind.** Each new attempt left another full backup file on the disk. **System → Backup** names the key file whenever its key is the one in use.
+- **Moving viewers to the database keeps the end of a guest pass and "Børneprofil (uden Unge)".** Installations that added the encryption key later got permanent guest passes and children in the teen profile.
+- Switching the children's profile off no longer resets the playback settings of the adult one.
+
+**Children**
+
+- **An address changed from Unge to Børn can no longer continue a film only teenagers may see** from a link its player already had, a teen section switched on later is left out of Børn without a restart, one that is switched off stays out of it until the new catalog is built, and **Populært i familien** no longer shows children a teen film that has left the catalog.
+
+**Playback**
+
+- **A stopped player leaves Afspilning after a few seconds.** Some stopped streams stayed there for up to four minutes, and for most of the first minute they counted against the limit on simultaneous streams. The log no longer calls such a stop a failed transfer.
+- **Playback survives a restart of Media Manager** when the file was already prepared by somebody else, or belongs to a prepared season pack.
+- **A file AltMount has found broken stays blocked after a restart** instead of being offered as ready.
+- **One viewer leaving a stream list no longer empties it for others** who opened the same title at that moment.
+- Series packs named "Complete Series" without season numbers are treated as whole-series packs.
+- **Klargør til i aften** finds the series on Min liste when somebody has saved many films, works when the calendar for Plex is empty, and says when nothing airs tonight.
+- Releases that are banned or have failed no longer count as ready in **Klar med det samme** and the personal ready row.
+
+**Night job and catalogs**
+
+- **An edit that changed no titles no longer lets a later TMDB outage empty the catalog**, and settings saved while a build runs are built after it.
+- A new catalog is in use as soon as it is built, not up to half a minute later.
+- A row of your own without a type no longer makes every later build fail.
+- The night job remembers how much of the day's exploring is left over a restart, gives back a place it did not use, and forgets old failures when it says it does. Its list of checked titles no longer grows without end.
+
+**Website**
+
+- **Katalogstudie keeps unsaved edits** when you switch to another window or tab and back.
+- **Collection tiles show their pictures on Samlinger.** The page's security policy blocked every picture served from the addon's own address; the website now serves them from its own.
+- **Papirkurv lists your own files that a better release has replaced.** They were kept on the disk but never shown, so they could neither be put back nor deleted. A deleted series with hundreds of files no longer hides everything else in the list, and deleting a title that has files of your own says why it is refused.
+- **Status, Kataloger and Fejlrapporter work with the Stremio and Nuvio addon switched off** instead of showing an error.
+- The search results are no longer cut off at the bottom of the side menu or squeezed to the width of the field, and a result can be opened in Safari.
+- **Fortryd stays on the screen after a title is archived.** The page looked for the archived title again within a minute and replaced the offer with "Titlen findes ikke længere".
+- **Status** names what it could not read, still shows what else needs you, and can try again.
+- Archiving a title and approving a Prowlarr import update the lists at once; the menu and the search on a phone close each other; air dates keep their day west of Greenwich; Usenet traffic and quotas use the same units as the quota you typed; "Børn og Unge" is hidden without a children's profile; empty pages say what to do; the chosen tab of System and Indstillinger is in view on a phone; buttons that delete are red.
+
+### Added
+
+- `GET /api/v1/system/nuvio-collections/{profile}/tiles/{tile}/{kind}` serves the collection pictures to the website. The setup status has a `player` step, a catalog says when it is missing TMDB (`missing_tmdb`), and tonight's preparation can answer `nothing_tonight`.
+
 ## [0.1.0-beta.95] - 2026-12-22
 
 Beta.95 lists every catalog once in Nuvio instead of twice or more, and lets rows meant for the front page be shown there on TV. See the [release record](docs/releases/v0.1.0-beta.95.md) for verification details and rollback guidance.

@@ -12,10 +12,10 @@ import (
 var ErrNoStreamKey = errors.New("AltMount reported no API key")
 
 // StreamAccess turns on AltMount's stream endpoint when it is off and returns
-// the API key that endpoint accepts. It is meant only for the AltMount
-// installed together with Media Manager: that one runs without a login on
-// Media Manager's private network, has no key the owner could copy, and
-// creates its admin (with a key) the first time its settings are read.
+// the API key that endpoint accepts. It reads the key with the login Media
+// Manager already has for this AltMount, so the owner has nothing to copy. The
+// AltMount installed together with Media Manager creates its admin (with a
+// key) the first time its settings are read.
 func (client *HTTPClient) StreamAccess(ctx context.Context) (string, error) {
 	var config struct {
 		APIKey  string `json:"api_key"`

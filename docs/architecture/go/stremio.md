@@ -285,6 +285,7 @@ Relevante områdetest omfatter `scripts/dev/check-area.sh stremio`.
 | [catalog_refresh_test.go](../../../internal/stremio/catalog_refresh_test.go) | Test · Opdaterer katalogindhold | `TestDefaultCatalogConfigIsInstalledOnlyWhenMissing` |
 | [catalog_row_health_test.go](../../../internal/stremio/catalog_row_health_test.go) | Test · Vurderer den enkelte rækkes tilstand | `TestManifestSurvivesFailingRowAndAllRowsFailing` |
 | [catalog_studio_test.go](../../../internal/stremio/catalog_studio_test.go) | Test · Validerer og redigerer katalogopsætning | `TestLintCatalogConfigFindsErrorsAndWarnings` |
+| [catalog_wake_test.go](../../../internal/stremio/catalog_wake_test.go) | Test · Bygger katalogerne straks, når nøglen til TMDB gemmes | `TestCatalogsAreBuiltAtOnceWhenTheTMDBKeyIsSaved` |
 | [catalogs_test.go](../../../internal/stremio/catalogs_test.go) | Test · Definerer biblioteker, rækker og filtre | `TestCatalogFiltersUseLibraryMetadata` |
 | [cinemeta_test.go](../../../internal/stremio/cinemeta_test.go) | Test · Henter metadata gennem Cinemeta | `TestCinemetaSendsUserAgent` |
 | [collection_editor_test.go](../../../internal/stremio/collection_editor_test.go) | Test · Håndterer redigering af samlinger | `TestCollectionEditorSavesChecksAndRemovesArt` |
@@ -320,6 +321,7 @@ Relevante områdetest omfatter `scripts/dev/check-area.sh stremio`.
 | [persist_queue_test.go](../../../internal/stremio/persist_queue_test.go) | Test · Sætter skrivninger i kø til varig lagring | `TestPersistenceRetriesInMutationOrder` |
 | [playback_admission_test.go](../../../internal/stremio/playback_admission_test.go) | Test af adgang til afspilning | `TestConcurrentPlaybackAdmission` |
 | [playback_backend_test.go](../../../internal/stremio/playback_backend_test.go) | Test · Definerer lagring af afspilningsdata | `TestPlaybackTrackerBackendImportsLegacyAndPersistsAsync` |
+| [playback_disconnect_test.go](../../../internal/stremio/playback_disconnect_test.go) | Test · Fjerner en stoppet afspiller fra livevisningen | `TestStoppedPlayerLeavesTheLiveView` |
 | [playback_merge_test.go](../../../internal/stremio/playback_merge_test.go) | Test af samling af afspilningssessioner | `TestSnapshotMergesSameWatchLiveSessions` |
 | [playback_progress_test.go](../../../internal/stremio/playback_progress_test.go) | Test · Følger afspilningens fremdrift | `TestTailProbeDoesNotFinishAnEpisode` |
 | [playback_safety_test.go](../../../internal/stremio/playback_safety_test.go) | Test af sikkerhed ved afspilning | `TestConcurrentLimitDecisionTable` |
@@ -335,6 +337,7 @@ Relevante områdetest omfatter `scripts/dev/check-area.sh stremio`.
 | [premeasure_explore_test.go](../../../internal/stremio/premeasure_explore_test.go) | Test · Finder nye mål for måling | `TestExploreRankEqualRanksWithAndWithoutPreferredGroup` |
 | [premeasure_failures_test.go](../../../internal/stremio/premeasure_failures_test.go) | Test · Husker udgaver, der fejlede tidligere nætter | `TestNightJobStopsRepeatingFailedUploads` |
 | [premeasure_main_test.go](../../../internal/stremio/premeasure_main_test.go) | Test · Måler den primære kandidat | `TestPlaybackKnownExpiresAndBeginRecoversMetadata` |
+| [premeasure_memory_test.go](../../../internal/stremio/premeasure_memory_test.go) | Test · Husker dagens budget og fejlede udgivelser efter en genstart | `TestARestartKeepsWhatIsLeftOfTodaysExploring` |
 | [premeasure_overflow_test.go](../../../internal/stremio/premeasure_overflow_test.go) | Test af overløb ved forhåndsmåling | `TestPremeasurePackBeyondHistory` |
 | [premeasure_personal_test.go](../../../internal/stremio/premeasure_personal_test.go) | Test · Finder næste episode ud fra igangværende afspilninger | `TestPremeasurePersonalTitlesComeBeforeGenericRows` |
 | [premeasure_retry_test.go](../../../internal/stremio/premeasure_retry_test.go) | Test · Vælger hvornår en måling skal gentages | `TestRetryPremeasureRefusesWhileNightlyRunIsBusy` |
@@ -352,6 +355,7 @@ Relevante områdetest omfatter `scripts/dev/check-area.sh stremio`.
 | [ready_for_you_test.go](../../../internal/stremio/ready_for_you_test.go) | Test · Bygger det personlige katalog med klare titler | `TestReadyForYouRowHidesWithoutPreparedTitles` |
 | [release_bans_test.go](../../../internal/stremio/release_bans_test.go) | Test · Blokerer udgivelser fra streaming | `TestBannedReleaseDisappearsFromEveryIndexerUntilLifted` |
 | [release_cache_test.go](../../../internal/stremio/release_cache_test.go) | Test · Mellemlagrer fundne udgivelser | `TestReleaseCacheAcrossEpisodesAndLoads` |
+| [reused_choice_test.go](../../../internal/stremio/reused_choice_test.go) | Test · Afspiller og spærrer den rigtige kopi efter en genstart | `TestReusedCopyKeepsPlayingAfterARestart` |
 | [reliability_fixes_test.go](../../../internal/stremio/reliability_fixes_test.go) | Test af tidligere fejl i pålidelighed | `TestStartPreparationWaitForRecordRemovalHonorsCanceledContext` |
 | [reliability_test.go](../../../internal/stremio/reliability_test.go) | Test · Indlæser udgivergruppers pålidelighed | `TestReliabilityRankForNormalizesGroupAndIgnoresEmpty` |
 | [request_log_test.go](../../../internal/stremio/request_log_test.go) | Test · Logger profilkald med svarstatus og overførsel | `TestPlaybackLogsDescribeCompletedAndInterruptedTransfers` |

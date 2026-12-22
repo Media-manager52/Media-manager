@@ -102,6 +102,10 @@ func (s *episodeSchedule) save() {
 	raw, err := json.Marshal(s.shows)
 	s.mu.RUnlock()
 	if err == nil {
+		// A new installation has no state folder before something is saved.
+		err = os.MkdirAll(filepath.Dir(s.path), 0o700)
+	}
+	if err == nil {
 		tmp := s.path + ".tmp"
 		if err = os.WriteFile(tmp, raw, 0o600); err == nil {
 			err = os.Rename(tmp, s.path)

@@ -16,9 +16,17 @@ import (
 // Everything else stays the same addon, with the same history and settings.
 const noTeenSegment = "uden-unge"
 
-// teenExclusions lets the metadata worker skip cards removed before display,
-// and keeps a row with nothing but such cards out of the manifest.
+// teenExclusions carries the titles that only the teen section has. It lets the
+// metadata worker skip cards removed before display, keeps a row with nothing
+// but such cards out of the manifest, and stops their files.
 type teenExclusions struct{}
+
+// kidsAllowedIn is kidsAllowed for one request: Børn also does without the
+// titles that only the teen section has.
+func (a *addon) kidsAllowedIn(ctx context.Context, t target) bool {
+	only, _ := ctx.Value(teenExclusions{}).(map[string]bool)
+	return a.kidsAllowed(t) && !only[t.IMDb]
+}
 
 // teenFilter serves the kids addon without its teen libraries. It hides their
 // rows, search and collection tiles, drops titles that only the teen section
@@ -26,12 +34,16 @@ type teenExclusions struct{}
 type teenFilter struct {
 	a    *addon
 	next http.Handler
+}
 
+// teenSection is a profile's teen ids for one version of its catalogs.
+type teenSection struct {
 	mu       sync.Mutex
+	catalogs *catalogSet
 	snapshot *catalogSnapshot
 	rows     map[string]bool // catalog ids of the teen libraries
 	folders  map[string]bool // collection folder ids of the teen libraries
-	only     map[string]bool // title ids found only in teen rows
+	only     map[string]bool // title ids in no row outside the teen libraries
 }
 
 func newTeenFilter(a *addon, next http.Handler) *teenFilter {
@@ -48,55 +60,64 @@ func (a *addon) hasTeen() bool {
 	return false
 }
 
-// sets returns the teen ids for the current snapshot, recomputed whenever
-// the nightly refresh replaces it.
-func (f *teenFilter) sets() (rows, folders, only map[string]bool) {
-	snapshot := f.a.currentSnapshot()
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.rows != nil && f.snapshot == snapshot {
-		return f.rows, f.folders, f.only
+// teenSets returns the teen ids, recomputed whenever the owner saves catalog
+// settings or the nightly refresh replaces the snapshot.
+func (a *addon) teenSets() (rows, folders, only map[string]bool) {
+	catalogs, snapshot := a.cat(), a.currentSnapshot()
+	section := &a.teen
+	section.mu.Lock()
+	defer section.mu.Unlock()
+	if section.rows != nil && section.catalogs == catalogs && section.snapshot == snapshot {
+		return section.rows, section.folders, section.only
 	}
 	rows, folders = map[string]bool{}, map[string]bool{}
 	teenLibrary := map[string]bool{}
-	for _, library := range f.a.cat().Libraries() {
+	for _, library := range catalogs.Libraries() {
 		if library.Teen {
 			teenLibrary[library.ID] = true
 			folders["mm-"+library.ID] = true
 		}
 	}
-	if f.a.cat() != nil {
-		for _, def := range f.a.cat().defs {
+	if catalogs != nil {
+		for _, def := range catalogs.defs {
 			if teenLibrary[def.Library] {
 				rows[def.ID] = true
 			}
 		}
 	}
 	only = map[string]bool{}
-	if snapshot != nil {
+	if catalogs != nil && snapshot != nil {
+		// A row that was just switched off stays in the snapshot until the next
+		// build, and nothing says there whether it was a teen row. So a title
+		// is Børn's only through a row the settings still have for them.
 		elsewhere := map[string]bool{}
-		for id, items := range snapshot.Catalogs {
-			if rows[id] {
+		for _, def := range catalogs.defs {
+			if rows[def.ID] {
 				continue
 			}
-			for _, item := range items {
+			for _, item := range snapshot.Catalogs[def.ID] {
 				elsewhere[item.ID] = true
 			}
 		}
-		for id := range rows {
-			for _, item := range snapshot.Catalogs[id] {
+		for _, items := range snapshot.Catalogs {
+			for _, item := range items {
 				if !elsewhere[item.ID] {
 					only[item.ID] = true
 				}
 			}
 		}
 	}
-	f.snapshot, f.rows, f.folders, f.only = snapshot, rows, folders, only
+	section.catalogs, section.snapshot = catalogs, snapshot
+	section.rows, section.folders, section.only = rows, folders, only
 	return rows, folders, only
 }
 
 func (f *teenFilter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	rows, folders, only := f.sets()
+	rows, folders, only := f.a.teenSets()
+	if len(rows) == 0 && len(only) == 0 {
+		f.next.ServeHTTP(w, r)
+		return
+	}
 	_, rest, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
 	resource, tail, _ := strings.Cut(rest, "/")
 	switch resource {
@@ -154,7 +175,9 @@ func (f *teenFilter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		f.next.ServeHTTP(w, r)
 	default:
-		f.next.ServeHTTP(w, r)
+		// An address of a file may be older than the viewer's move to Børn;
+		// the player checks these too (kidsAllowedIn).
+		f.next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), teenExclusions{}, only)))
 	}
 }
 

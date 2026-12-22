@@ -11,6 +11,7 @@ import { OptionPicker } from "@/components/option-picker"
 import { fieldClass } from "@/components/setup-forms"
 import { useToast } from "@/components/toast"
 import { Badge, Button, Card, CardHeader, Empty, ErrorBox, ListSkeleton, SearchField } from "@/components/ui"
+import { pluralize } from "@/format"
 import { errorMessage, humanize } from "@/i18n"
 import { adoptionBatchLimit, adoptionPhrase, mediaGuess, mediaGuessKey, proposedName, reviewTitleGuesses, seasonVariant, validSeasonVariant, type MediaGuess } from "@/lib/adoption"
 import { profileOptions, rootOptions } from "@/lib/pickers"
@@ -294,7 +295,7 @@ function Preview({ batch, reopened, onReopen }: { batch: APIAdoptionBatch; reope
   const reviewing = batch.state === "review"
   return (
     <Card>
-      <CardHeader title="3. Se, hvad der vil ske" description={`${approved.length} filer overtages. Ingen er flyttet endnu.`} action={reviewing ? <Button variant="primary" busy={lock.isPending} disabled={approved.length === 0 || unresolved > 0 || reopened.size > 0 || approved.length > adoptionBatchLimit} onClick={() => lock.mutate()}>Lås planen</Button> : undefined} />
+      <CardHeader title="3. Se, hvad der vil ske" description={`${pluralize(approved.length, "fil", "filer")} overtages. Ingen er flyttet endnu.`} action={reviewing ? <Button variant="primary" busy={lock.isPending} disabled={approved.length === 0 || unresolved > 0 || reopened.size > 0 || approved.length > adoptionBatchLimit} onClick={() => lock.mutate()}>Lås planen</Button> : undefined} />
       {reviewing && unresolved > 0 ? <p className="px-5 pt-3 text-sm text-text-2">Filer, der mangler gennemgang: {unresolved}. Godkend dem eller spring dem over, før planen kan låses.</p> : null}
       {approved.length === 0 ? <Empty title="Du har ikke godkendt nogen filer endnu" /> : null}
       <ul className="divide-y divide-line">

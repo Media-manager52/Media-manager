@@ -35,7 +35,7 @@ func (u *usenetService) waitForPreparation(ctx context.Context, id string, retry
 			// reserve. The API has confirmed that no submission occurred.
 			return u.waitForPreparation(ctx, id, false)
 		}
-		return "", &prepareFailure{message: errBackgroundDeferred.Error(), skipBlock: true}
+		return "", &prepareFailure{message: errBackgroundDeferred.Error(), skipBlock: true, deferred: true}
 	}
 	if p.Error != "" {
 		return "", &prepareFailure{

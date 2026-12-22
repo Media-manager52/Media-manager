@@ -73,6 +73,7 @@ func (a *addon) runPremeasure(ctx context.Context) {
 		return
 	}
 	a.usenet.loadPremeasured()
+	a.usenet.restoreExploreBudget()
 	var wake <-chan struct{}
 	if a.live != nil {
 		wake = a.live.wake

@@ -99,7 +99,9 @@ func newProfileHandler(viewers *viewerStore, tracker *playbackTracker, profiles 
 			return nil, errors.New("kids catalog configuration or snapshot did not load")
 		}
 		handlers[i] = a.routeMux()
-		if a.cfg.KidsMode && a.hasTeen() {
+		if a.cfg.KidsMode {
+			// Also without a teen section: the owner can add one while the
+			// addon runs, and the filter then takes effect at once.
 			noTeen[i] = newTeenFilter(a, handlers[i])
 		}
 	}
@@ -240,7 +242,7 @@ func newProfileHandler(viewers *viewerStore, tracker *playbackTracker, profiles 
 				report:      report,
 			}
 			defer func() {
-				transferOutcome.completed = counter.completed()
+				*transferOutcome = counter.outcome()
 				report(counter.sent, true)
 			}()
 			w = counter

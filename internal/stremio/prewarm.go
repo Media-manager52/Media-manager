@@ -113,7 +113,7 @@ func (u *usenetService) prewarmList(t target, streams []map[string]any) string {
 		return ""
 	}
 	info := u.choice(id)
-	if info.target != t || multiSeasonTag.MatchString(info.title) || fightPart(info.title) > 1 || u.isPrepared(info.title) {
+	if info.target != t || coversSeveralSeasons(info.title) || fightPart(info.title) > 1 || u.isPrepared(info.title) {
 		return ""
 	}
 	select {
@@ -250,7 +250,7 @@ func (u *usenetService) prewarmNextEpisode(current choiceInfo, viewer requestVie
 	if id == "" {
 		return
 	}
-	if info := u.choice(id); info.target != next || u.isPrepared(info.title) || multiSeasonTag.MatchString(info.title) {
+	if info := u.choice(id); info.target != next || u.isPrepared(info.title) || coversSeveralSeasons(info.title) {
 		return
 	}
 	select {
@@ -262,7 +262,7 @@ func (u *usenetService) prewarmNextEpisode(current choiceInfo, viewer requestVie
 	// Another viewer or a list opener may have prepared this episode
 	// while we waited. Choice IDs change across searches.
 	info := u.choice(id)
-	if ctx.Err() != nil || info.target != next || u.isPrepared(info.title) || multiSeasonTag.MatchString(info.title) {
+	if ctx.Err() != nil || info.target != next || u.isPrepared(info.title) || coversSeveralSeasons(info.title) {
 		return
 	}
 	if _, ready := u.savedPackStreams(next); ready {

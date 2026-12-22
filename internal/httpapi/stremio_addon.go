@@ -45,6 +45,8 @@ type StremioControl interface {
 	CatalogRow(profile, id string) (stremio.CatalogRowView, bool)
 	CatalogProfiles(context.Context, bool) ([]stremio.CatalogProfile, error)
 	StartCatalog(string, func() error) error
+	CatalogsMissTMDB(context.Context) bool
+	TMDBChanged()
 	CatalogConfig(profile string) (stremio.CatalogConfig, error)
 	BuiltinCatalogConfig(profile string) ([]byte, error)
 	CheckCatalogConfig(profile string, raw []byte) (stremio.CatalogLint, error)
@@ -72,6 +74,7 @@ type StremioControl interface {
 	NuvioSync() stremio.NuvioSyncStatus
 	RequestNuvioSync(mode string) (stremio.NuvioSyncOrder, error)
 	Collections(ctx context.Context, profile string) ([]stremio.CollectionView, error)
+	TileArt(profile, tile, kind string) (file string, err error)
 	SetTileArt(ctx context.Context, profile, tile, kind string, picture []byte) error
 	SetTileHero(ctx context.Context, profile, tile, hero string) error
 	RemoveTileArt(ctx context.Context, profile, tile, kind string) error

@@ -56,12 +56,32 @@ func (store *viewerStore) reloadLocked() {
 	store.modTime = info.ModTime()
 }
 
+// markFileInUse writes the version into an older viewers.json that is served as
+// it is, without an encryption key. Its Børn are without the teen section from
+// here on, and stay so when a key later moves the viewers to PostgreSQL.
+func (store *viewerStore) markFileInUse() {
+	raw, err := os.ReadFile(store.path)
+	if err != nil {
+		return
+	}
+	var file viewerFile
+	if json.Unmarshal(raw, &file) != nil || file.Version >= viewerFileVersion {
+		return
+	}
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	if err := store.saveStateLocked(file.Viewers, file.SharedLinksDisabled); err != nil {
+		logf("viewers: %v", err)
+	}
+	store.modTime, store.checkedAt = time.Time{}, time.Time{} // read on the next lookup
+}
+
 func (store *viewerStore) saveListLocked(list []Viewer) error {
 	return store.saveStateLocked(list, store.sharedLinksDisabled)
 }
 
 func (store *viewerStore) saveStateLocked(list []Viewer, sharedDisabled bool) error {
-	raw, err := json.MarshalIndent(viewerFile{Viewers: list, SharedLinksDisabled: sharedDisabled}, "", "  ")
+	raw, err := json.MarshalIndent(viewerFile{Version: viewerFileVersion, Viewers: list, SharedLinksDisabled: sharedDisabled}, "", "  ")
 	if err != nil {
 		return err
 	}

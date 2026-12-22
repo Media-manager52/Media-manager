@@ -85,7 +85,7 @@ func (a *addon) hasReadyCandidate(ctx context.Context, kind string) bool {
 			if !shown(entry.imdb) {
 				continue
 			}
-			if a.usenet.validPrepared(entry.film.Path) {
+			if a.usenet.offeredPrepared(target{Kind: kind, IMDb: entry.imdb}, entry.film.Release, entry.film.Path) {
 				return true
 			}
 		}
@@ -94,7 +94,7 @@ func (a *addon) hasReadyCandidate(ctx context.Context, kind string) bool {
 				if pack.Path == "" || !shown(pack.IMDb) {
 					continue
 				}
-				if a.usenet.validPrepared(pack.Path) {
+				if a.usenet.offeredPrepared(target{Kind: kind, IMDb: pack.IMDb}, pack.Release, pack.Path) {
 					return true
 				}
 			}
@@ -149,7 +149,7 @@ func (a *addon) readyCandidates(ctx context.Context, kind string) []readyCandida
 			if !imdbIDPattern.MatchString(imdb) || !a.kidsAllowed(target{Kind: kind, IMDb: imdb}) {
 				continue
 			}
-			if !a.usenet.validPrepared(film.Path) {
+			if !a.usenet.offeredPrepared(target{Kind: kind, IMDb: imdb}, film.Release, film.Path) {
 				continue
 			}
 			name, year := "", 0
@@ -165,7 +165,7 @@ func (a *addon) readyCandidates(ctx context.Context, kind string) []readyCandida
 				if pack.Path == "" || !imdbIDPattern.MatchString(pack.IMDb) || !a.kidsAllowed(target{Kind: kind, IMDb: pack.IMDb}) {
 					continue
 				}
-				if !a.usenet.validPrepared(pack.Path) {
+				if !a.usenet.offeredPrepared(target{Kind: kind, IMDb: pack.IMDb}, pack.Release, pack.Path) {
 					continue
 				}
 				add(readyCandidate{imdb: pack.IMDb, name: pack.Title, year: pack.Year, at: pack.PreparedAt})

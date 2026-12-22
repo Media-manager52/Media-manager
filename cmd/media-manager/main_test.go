@@ -226,3 +226,28 @@ func TestBackupWorkerRefusesToStartWithoutABackupKey(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestTheBackupPageNamesTheKeyFileWheneverItsKeyIsUsed(t *testing.T) {
+	for _, name := range []string{"BACKUP_DIRECTORY", "BACKUP_OFFSITE_KIND", "BACKUP_OFFSITE_PREFIX"} {
+		t.Setenv(name, "")
+	}
+	file := filepath.Join(t.TempDir(), "backup-encryption.key")
+	inFile := base64.StdEncoding.EncodeToString(make([]byte, 32))
+	set := base64.StdEncoding.EncodeToString([]byte(strings.Repeat("k", 32)))
+	t.Setenv(backups.KeyFileReference, file)
+	t.Setenv(backups.KeyReference, set)
+	// Only the key that was set: it is used, and there is no file to name.
+	settings, err := loadBackupSettings(nil)
+	if err != nil || !settings.Configured || settings.KeyFile != "" {
+		t.Fatalf("without a file: %+v %v", settings, err)
+	}
+	// A key file from the first start keeps winning, so the page must name it:
+	// the key that was set later opens none of the backups.
+	if err := os.WriteFile(file, []byte(inFile+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	settings, err = loadBackupSettings(nil)
+	if used, _ := requiredSecret(backups.KeyReference); err != nil || used != inFile || settings.KeyFile != file {
+		t.Fatalf("with both: used=%q %+v %v", used, settings, err)
+	}
+}

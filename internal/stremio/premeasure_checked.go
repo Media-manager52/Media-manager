@@ -64,8 +64,26 @@ func (u *usenetService) rememberChecked(result premeasureResult) {
 		u.premeasured.checked = map[string]premeasureCheck{}
 	}
 	u.premeasured.checked[premeasureResultKey(result)] = premeasureCheck{At: time.Now().UTC(), Outcome: result.Outcome, Reason: result.Reason, Release: result.Release, Limited: result.Limited}
+	u.pruneCheckedLocked(time.Now())
 	u.premeasured.mu.Unlock()
 	u.saveChecked()
+}
+
+// pruneCheckedLocked forgets the outcomes too old to hold (premeasureShortcut),
+// so the file does not grow with every episode ever checked. The measure set's
+// films stay: measureSetNow counts them. The caller holds premeasured.mu.
+func (u *usenetService) pruneCheckedLocked(now time.Time) {
+	measured := map[string]bool{}
+	if u.premeasured.measure != nil {
+		for _, imdb := range u.premeasured.measure.Films {
+			measured[imdb] = true
+		}
+	}
+	for key, check := range u.premeasured.checked {
+		if now.Sub(check.At) > premeasureRecheck && !measured[key] {
+			delete(u.premeasured.checked, key)
+		}
+	}
 }
 
 func (u *usenetService) saveChecked() {

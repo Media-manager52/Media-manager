@@ -319,8 +319,35 @@ func TestCompleteSeriesPackCanServeLaterSeason(t *testing.T) {
 	if !ok || len(got) != 1 {
 		t.Fatal("complete-series pack did not serve a later season")
 	}
-	parsed, _ := url.Parse(got[0]["url"].(string))
-	_ = parsed
+
+	// The same pack when its name has no season numbers.
+	u.history.Packs = nil
+	u.rememberPack(choiceInfo{target: target{Kind: "series", IMDb: "tt1234567", Season: 1, Episode: 1}, seasonPack: true, title: "Show.Complete.Series.1080p.BluRay-GRP"}, "/nuvio/complete/release/Season 1/Show.S01E01.1080p.mkv")
+	if got, ok := u.savedPackStreams(target{Kind: "series", IMDb: "tt1234567", Season: 2, Episode: 3}); !ok || len(got) != 1 {
+		t.Fatal("a pack named Complete Series did not serve a later season")
+	}
+}
+
+func TestWholeSeriesPacksAreRecognised(t *testing.T) {
+	for title, want := range map[string]bool{
+		"Show.S01-S05.1080p.BluRay":             true,
+		"Show.S01-05.1080p.BluRay":              true,
+		"Show.Complete.Series.1080p.BluRay":     true,
+		"Show.The.Complete.Series.1080p.WEB-DL": true,
+		// One season, whatever else the name says.
+		"Show.S01.Complete.Series.1080p":      false,
+		"Show.Season.1.Complete.Series.1080p": false,
+		"Show.S01.COMPLETE.1080p":             false,
+		"Show.Complete.Season.1.1080p":        false,
+		"Show.S01E01.1080p":                   false,
+	} {
+		if got := coversSeveralSeasons(title); got != want {
+			t.Errorf("coversSeveralSeasons(%q) = %v, want %v", title, got, want)
+		}
+	}
+	if got := friendlyPack(usenetRelease{Title: "Show.Complete.Series.1080p.BluRay"}); got != "Hele serien i én pakke" {
+		t.Errorf("label = %q", got)
+	}
 }
 
 // A flat pack keeps its episodes directly in the release folder. The next
