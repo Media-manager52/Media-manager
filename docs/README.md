@@ -71,6 +71,7 @@ The [changelog](../CHANGELOG.md) summarizes changes; the
 
 | Release record | Changes |
 | --- | --- |
+| [releases/v0.1.0-beta.95.md](releases/v0.1.0-beta.95.md) | Ninety-fifth public beta (2026-12-22) lists every Nuvio catalog once and lets front-page rows be shown on TV. |
 | [releases/v0.1.0-beta.94.md](releases/v0.1.0-beta.94.md) | Ninety-fourth public beta (2026-12-21) handles releases AltMount cannot open as release failures again, gives the night job a memory of failing uploads and fixes the next episode after a season finale. |
 | [releases/v0.1.0-beta.93.md](releases/v0.1.0-beta.93.md) | Ninety-third public beta (2026-12-21) adds year and IMDb-ID search (with Cinemeta fallback), Nordic original titles for TMDB-only titles and single-letter folded movie search fallback. |
 | [releases/v0.1.0-beta.92.md](releases/v0.1.0-beta.92.md) | Ninety-second public beta (2026-12-21) hardens stream selection, kids pre-measuring and Silo API v2 security, playback tracking, memory bounds and edge cases. |

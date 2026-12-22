@@ -4,6 +4,12 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+## [0.1.0-beta.95] - 2026-12-22
+
+Beta.95 lists every catalog once in Nuvio instead of twice or more, and lets rows meant for the front page be shown there on TV. See the [release record](docs/releases/v0.1.0-beta.95.md) for verification details and rollback guidance.
+
+**Upgrade:** this release keeps the database schema at 91. Take a verified backup before upgrading.
+
 ### Fixed
 
 - **Every catalog is listed once.** The addon listed its front-page rows twice, under the library ("Danske film") and again as "Film" or "Serier", and **Populært i familien** up to five times. Apps that show every catalog a manifest contains, such as older Nuvio versions for phone and computer, therefore showed the same catalogs more than once. Each catalog now has one entry under its library, with `showInHome` for the front page. Links to the earlier addresses of library rows still work.
@@ -1431,6 +1437,7 @@ The first public beta: `main` at `0041902`, database schema 51. Everything Media
 - A subtitle-failed season output remained unpublished, undeleted, and visible for owner review as required.
 - The supported Docker stack, schema 30, production UI build, Go race suite, browser suite, and GitLab pipeline have passing evidence.
 
+[0.1.0-beta.95]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.95
 [0.1.0-beta.94]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.94
 [0.1.0-beta.93]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.93
 [0.1.0-beta.92]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.92
