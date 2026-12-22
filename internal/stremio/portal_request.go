@@ -139,7 +139,7 @@ func servePortal(w http.ResponseWriter, r *http.Request, viewers *viewerStore, t
 		view.Watches = portalWatches(watched, viewer, now)
 		view.Continue = portalContinueItems(watched, viewer, now)
 		view.History = portalHistoryView(watched, viewer, now)
-		view.Streams = portalStreams(tracker, viewer, now)
+		view.Streams = portalStreams(watched, viewer, now)
 		activeStreams = len(view.Streams)
 	} else {
 		view.History = &portalHistory{Error: "Kunne ikke hente din historik lige nu. Prøv igen om lidt."}

@@ -40,10 +40,10 @@ func (p allowedPlayback) snapshot() (live, history []PlaybackSession) {
 }
 
 // watchedBy is what Min side shows the person of what they watched. Somebody
-// moved from Unge to Børn no longer sees the films only teenagers may, nor one
-// that has left the catalog, which no longer says whom it was for.
+// moved to a younger profile no longer sees the films only older ones may, nor
+// one that has left the catalog, which no longer says whom it was for.
 func (a *addon) watchedBy(tracker *playbackTracker, viewer Viewer) portalPlayback {
-	if !viewer.noTeen() {
+	if !a.cfg.KidsMode {
 		return tracker
 	}
 	hidden := a.teenOnlyTitles(viewer)
@@ -97,11 +97,8 @@ func portalHistoryItems(tracker portalPlayback, viewer Viewer, now time.Time) []
 
 // portalStreams lists the person's own active streams with a title fallback,
 // a device hint and how long each has been playing.
-func portalStreams(tracker *playbackTracker, viewer Viewer, now time.Time) []portalStream {
-	if tracker == nil {
-		return nil
-	}
-	live, _ := tracker.snapshotFor(true)
+func portalStreams(tracker portalPlayback, viewer Viewer, now time.Time) []portalStream {
+	live, _ := tracker.snapshot()
 	var streams []portalStream
 	for _, s := range live {
 		if s.Kind == playbackKindMessage || !s.belongsTo(viewer.ID, viewer.Name) {

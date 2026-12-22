@@ -233,6 +233,9 @@ func (f *teenFilter) capture(w http.ResponseWriter, r *http.Request, edit func([
 	// kept that answer must not be told that it is still right.
 	inner := r.Clone(r.Context())
 	inner.Header.Del("If-None-Match")
+	if r.Method == http.MethodHead {
+		inner.Method = http.MethodGet // the ETag is of the answer itself
+	}
 	recorder := httptest.NewRecorder()
 	f.next.ServeHTTP(recorder, inner)
 	body := recorder.Body.Bytes()
@@ -256,7 +259,9 @@ func (f *teenFilter) capture(w http.ResponseWriter, r *http.Request, edit func([
 		}
 	}
 	w.WriteHeader(recorder.Code)
-	_, _ = w.Write(body)
+	if r.Method != http.MethodHead {
+		_, _ = w.Write(body)
+	}
 }
 
 // keep filters a decoded JSON array of objects.

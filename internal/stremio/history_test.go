@@ -358,8 +358,10 @@ func TestWholeSeriesPacksAreRecognised(t *testing.T) {
 			t.Errorf("coversSeveralSeasons(%q) = %v, want %v", title, got, want)
 		}
 	}
-	if got := friendlyPack(usenetRelease{Title: "Show.Complete.Series.1080p.BluRay"}); got != "Hele serien i én pakke" {
-		t.Errorf("label = %q", got)
+	for title, want := range map[string]string{"Show.Complete.Series.1080p.BluRay": "Hele serien i én pakke", "Show.Season.1-2.1080p.BluRay": "Flere sæsoner i én pakke"} {
+		if got := friendlyPack(usenetRelease{Title: title}); got != want {
+			t.Errorf("%s: label = %q", title, got)
+		}
 	}
 }
 

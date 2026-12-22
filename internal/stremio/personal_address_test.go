@@ -71,7 +71,7 @@ func TestPersonalAddressNeverTurnsIntoTheSharedOne(t *testing.T) {
 // A shared token the owner chose may hold characters an address, HTML and JSON
 // write in another way.
 func TestPersonalAddressHidesASharedTokenWithSpecialCharacters(t *testing.T) {
-	const shared, own = "shared+token/with|special&characters==", "0123abcd"
+	const shared, own = `shared+token|with"special\characters&nøgle==`, "0123abcd"
 	writer := &tokenRewriter{from: shared, to: own}
 	encoded, _ := json.Marshal(map[string]string{"url": "https://x.test/" + shared + "/manifest.json"})
 	page := &bytes.Buffer{}
@@ -80,7 +80,7 @@ func TestPersonalAddressHidesASharedTokenWithSpecialCharacters(t *testing.T) {
 	}
 	redirect := &http.Request{URL: &url.URL{Path: "/" + shared + "/catalog/movie/"}}
 	for name, text := range map[string]string{"json": string(encoded), "location": redirect.URL.String(), "query": url.QueryEscape(shared), "path": url.PathEscape(shared), "text": shared} {
-		if got := string(writer.rename([]byte(text))); strings.Contains(got, "special") || !strings.Contains(got, own) {
+		if got := string(writer.rename([]byte(text))); strings.Contains(got, "special") || strings.Contains(got, "==") || !strings.Contains(got, own) {
 			t.Errorf("%s: %s", name, got)
 		}
 	}

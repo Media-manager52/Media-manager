@@ -86,6 +86,9 @@ func TestMovedFromUngeToBornNothingOfUngeIsLeft(t *testing.T) {
 	if ownTag == "" || ownTag == teenTag {
 		t.Fatalf("ETag for Børn %q, for Unge %q", ownTag, teenTag)
 	}
+	if response, err := http.Head(own + "/manifest.json"); err != nil || response.Header.Get("ETag") != ownTag {
+		t.Fatalf("HEAD: %v, ETag differs from GET", err)
+	}
 	if response, body := get(t, own+"/manifest.json", "If-None-Match", ownTag); response.StatusCode != http.StatusNotModified || body != "" {
 		t.Fatalf("unchanged list: %d %q", response.StatusCode, body)
 	}

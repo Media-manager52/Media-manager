@@ -70,12 +70,17 @@ func encodedToken(token string) *regexp.Regexp {
 		return nil
 	}
 	var pattern strings.Builder
-	for _, char := range []byte(token) {
-		literal := regexp.QuoteMeta(string(rune(char)))
-		if escaped := html.EscapeString(string(rune(char))); escaped != string(rune(char)) {
-			literal += "|" + escaped
+	for _, char := range token {
+		literal, percent := string(char), ""
+		for _, part := range []byte(literal) {
+			percent += fmt.Sprintf("%%(?i:%02x)", part)
 		}
-		fmt.Fprintf(&pattern, `(?:%s|%%(?i:%02x)|&#%d;|\\u(?i:%04x))`, literal, char, char, char)
+		forms := []string{percent, fmt.Sprintf("&#%d;", char), fmt.Sprintf(`\\u(?i:%04x)`, char)}
+		if literal == `"` || literal == `\` {
+			forms = append(forms, regexp.QuoteMeta(`\`+literal)) // JSON; before the character itself
+		}
+		forms = append(forms, regexp.QuoteMeta(html.EscapeString(literal)), regexp.QuoteMeta(literal))
+		pattern.WriteString("(?:" + strings.Join(forms, "|") + ")")
 	}
 	return regexp.MustCompile(pattern.String())
 }

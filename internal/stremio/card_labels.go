@@ -205,7 +205,7 @@ func friendlySource(r usenetRelease) string {
 
 func friendlyPack(r usenetRelease) string {
 	switch {
-	case multiSeasonTag.MatchString(r.Title):
+	case multiSeasonTag.MatchString(r.Title), seasonListTag.MatchString(r.Title):
 		return "Flere sæsoner i én pakke"
 	case coversSeveralSeasons(r.Title):
 		return "Hele serien i én pakke"
