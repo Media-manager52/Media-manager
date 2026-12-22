@@ -47,8 +47,8 @@ Once accepted it appears without adding a source.
 - A Usenet news-server account (AltMount itself is installed with Media Manager;
   see [AltMount](#altmount)).
 - At least one Newznab-compatible indexer.
-- A free TMDB API read access token, added on the website. Every row in Nuvio and
-  Stremio is built from TMDB and stays empty without it. With Plex alone it is
+- A free TMDB API read access token, added on the website. The film and
+  series rows in Nuvio and Stremio are built from TMDB and stay empty without it. With Plex alone it is
   optional: title search then uses Plex's metadata service through your Plex
   sign-in.
 - A Docker network shared with Plex and Seerr (default `media-stack`).

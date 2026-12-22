@@ -157,7 +157,7 @@ func (server *Server) tonightShieldActive() bool {
 	return false
 }
 
-// premeasureTonightFilms lists the episodes airing today in Copenhagen for
+// premeasureTonightFilms lists the episodes that are new in Denmark today for
 // the series on this profile's watchlist, in watchlist order.
 func (a *addon) premeasureTonightFilms(ctx context.Context, now time.Time) []premeasureFilm {
 	if a == nil || a.watchlist == nil || a.episodes == nil {
@@ -171,7 +171,7 @@ func (a *addon) premeasureTonightFilms(ctx context.Context, now time.Time) []pre
 		return nil
 	}
 	snapshot := a.currentSnapshot()
-	day := now.In(copenhagen).Format("2006-01-02")
+	today := now.In(copenhagen)
 	seen := map[string]bool{}
 	var films []premeasureFilm
 	for _, title := range saved {
@@ -193,7 +193,11 @@ func (a *addon) premeasureTonightFilms(ctx context.Context, now time.Time) []pre
 		if !ok {
 			continue
 		}
-		episode := episodeAiringOn(show, day)
+		aired := today
+		if inSnapshot && item.Language != "" && !airsSameDay(item) {
+			aired = today.AddDate(0, 0, -1) // the evening before, over there
+		}
+		episode := episodeAiringOn(show, aired.Format("2006-01-02"))
 		if episode == nil {
 			continue
 		}

@@ -2,6 +2,7 @@ package stremio
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -12,9 +13,48 @@ const (
 	portalHistoryMax   = 10
 )
 
+// portalPlayback is what Min side reads of what was played.
+type portalPlayback interface {
+	snapshot() (live, history []PlaybackSession)
+}
+
+// allowedPlayback leaves out the names of titles that are not for the person
+// any more. The time they took still counts in the week, and no list shows a
+// session without a name.
+type allowedPlayback struct {
+	portalPlayback
+	allowed func(PlaybackSession) bool
+}
+
+func (p allowedPlayback) snapshot() (live, history []PlaybackSession) {
+	live, history = p.portalPlayback.snapshot()
+	live, history = slices.Clone(live), slices.Clone(history)
+	for _, sessions := range [][]PlaybackSession{live, history} {
+		for i := range sessions {
+			if !p.allowed(sessions[i]) {
+				sessions[i].Title = ""
+			}
+		}
+	}
+	return live, history
+}
+
+// watchedBy is what Min side shows the person of what they watched. Somebody
+// moved from Unge to Børn no longer sees the films only teenagers may, nor one
+// that has left the catalog, which no longer says whom it was for.
+func (a *addon) watchedBy(tracker *playbackTracker, viewer Viewer) portalPlayback {
+	if !viewer.noTeen() {
+		return tracker
+	}
+	hidden := a.teenOnlyTitles(viewer)
+	return allowedPlayback{tracker, func(session PlaybackSession) bool {
+		return !hidden[session.IMDb] && a.kidsAllowed(target{Kind: session.Kind, IMDb: session.IMDb})
+	}}
+}
+
 // portalHistoryView builds the person's most recent plays, split into the
 // first five rows and the rest behind "Vis flere".
-func portalHistoryView(tracker *playbackTracker, viewer Viewer, now time.Time) *portalHistory {
+func portalHistoryView(tracker portalPlayback, viewer Viewer, now time.Time) *portalHistory {
 	items := portalHistoryItems(tracker, viewer, now)
 	history := &portalHistory{Items: items}
 	if len(items) > portalHistoryShown {
@@ -26,10 +66,7 @@ func portalHistoryView(tracker *playbackTracker, viewer Viewer, now time.Time) *
 
 // portalHistoryItems lists the person's latest plays, newest first, up to
 // ten, with how far they got and the date in plain Danish.
-func portalHistoryItems(tracker *playbackTracker, viewer Viewer, now time.Time) []portalHistoryItem {
-	if tracker == nil {
-		return nil
-	}
+func portalHistoryItems(tracker portalPlayback, viewer Viewer, now time.Time) []portalHistoryItem {
 	live, history := tracker.snapshot()
 	sessions := append(append([]PlaybackSession(nil), live...), history...)
 	sort.SliceStable(sessions, func(i, j int) bool { return sessions[i].LastActivity.After(sessions[j].LastActivity) })
@@ -93,7 +130,7 @@ func portalStreams(tracker *playbackTracker, viewer Viewer, now time.Time) []por
 
 // portalWatches lists the person's own playback of the last days, newest
 // first, one line per title or episode.
-func portalWatches(tracker *playbackTracker, viewer Viewer, now time.Time) []portalWatch {
+func portalWatches(tracker portalPlayback, viewer Viewer, now time.Time) []portalWatch {
 	live, history := tracker.snapshot()
 	sessions := append(append([]PlaybackSession(nil), live...), history...)
 	sort.SliceStable(sessions, func(i, j int) bool { return sessions[i].LastActivity.After(sessions[j].LastActivity) })

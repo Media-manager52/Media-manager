@@ -251,3 +251,27 @@ func TestPremeasureTonightFindsASeriesSavedBehindManyFilms(t *testing.T) {
 		t.Fatalf("films = %+v", films)
 	}
 }
+
+// An American episode is shown there in the evening, which is the next morning
+// here. A Danish one is on the same day.
+func TestTonightFollowsTheDayTheEpisodeIsNewInDenmark(t *testing.T) {
+	now := time.Date(2026, 12, 16, 18, 0, 0, 0, copenhagen)
+	a := tonightAddon(t, &premeasureMM{}, []catalogSnapshotItem{
+		{ID: "tt0000001", Type: "series", Name: "American", Language: "en"},
+		{ID: "tt0000002", Type: "series", Name: "Dansk", Language: "da"},
+	})
+	for _, id := range []string{"tt0000001", "tt0000002"} {
+		a.episodes.shows[id] = showSchedule{
+			Last: &airedEpisode{Season: 1, Episode: 1, AirDate: "2026-12-15"},
+			Next: &airedEpisode{Season: 1, Episode: 2, AirDate: "2026-12-16"},
+		}
+	}
+	a.watchlist = profileWatchlist{"kids": {{IMDb: "tt0000001", Kind: "series", Title: "American"}, {IMDb: "tt0000002", Kind: "series", Title: "Dansk"}}}
+	got := map[string]int{}
+	for _, film := range a.premeasureTonightFilms(t.Context(), now) {
+		got[film.ID] = film.Episode
+	}
+	if len(got) != 2 || got["tt0000001"] != 1 || got["tt0000002"] != 2 {
+		t.Fatalf("episodes = %v", got)
+	}
+}

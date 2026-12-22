@@ -124,14 +124,27 @@ func (a *addon) buildCatalog(ctx context.Context, script string, secrets Secrets
 		output.Flush()
 		return err
 	}
+	stopped := func() bool {
+		if ctx.Err() == nil {
+			return false
+		}
+		note("bygningen blev afbrudt, fordi Media Manager stoppede") // not a failed build
+		return true
+	}
 	if err := generate(true); err != nil {
-		if mdblistKey == "" || ctx.Err() != nil {
+		if stopped() {
+			return
+		}
+		if mdblistKey == "" {
 			note("kataloggeneratoren fejlede: %v; beholder den nuværende udgave", err)
 			return
 		}
 		// A refused or unreachable MDBList must not cost the TMDB rows.
 		note("kataloggeneratoren fejlede med MDBList (%v); bygger uden den", err)
 		if err := generate(false); err != nil {
+			if stopped() {
+				return
+			}
 			note("kataloggeneratoren fejlede: %v; beholder den nuværende udgave", err)
 			return
 		}

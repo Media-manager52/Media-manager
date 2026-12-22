@@ -5,6 +5,10 @@ serveren selv en kopi af databasen og af den version, der kørte før. Denne gui
 forklarer, hvad kopierne indeholder, og hvordan du går tilbage til den forrige
 version eller gendanner databasen.
 
+Det gælder, når udrulningsværktøjet eller Cosmos opdaterer. Opdaterer du selv med
+Docker Compose, bliver der ikke taget en kopi: tag en kontrolleret backup under
+**System → Backup** først.
+
 Kopierne ligger kun på serveren og kan kun læses af administratorer. Derfor
 starter kommandoerne her med `sudo`, og du skal være logget på serveren.
 
@@ -194,7 +198,7 @@ sudo docker compose cp "$BACKUP/media-manager.dump" postgres:/tmp/media-manager.
 sudo docker compose exec -T postgres sh -c \
   'dropdb -U "$POSTGRES_USER" --force "$POSTGRES_DB" && createdb -U "$POSTGRES_USER" "$POSTGRES_DB"'
 sudo docker compose exec -T postgres sh -c \
-  'pg_restore --exit-on-error --no-owner --no-privileges --dbname "$POSTGRES_DB" /tmp/media-manager.dump && rm /tmp/media-manager.dump'
+  'pg_restore -U "$POSTGRES_USER" --exit-on-error --no-owner --no-privileges --dbname "$POSTGRES_DB" /tmp/media-manager.dump && rm /tmp/media-manager.dump'
 ```
 
 Start derefter den version, der hører til dumpet – normalt den forrige version

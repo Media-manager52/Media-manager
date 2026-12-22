@@ -153,7 +153,8 @@ func (u *usenetService) fallback(id string) (string, choiceInfo, bool) {
 	}
 	var candidates []candidateEntry
 	for otherID, candidate := range u.choices {
-		if otherID == id || !samePlaybackTarget(failed, candidate) || !danishSubtitleEvidence(candidate.evidence) || u.blockedLocked(candidate.healthKey) {
+		if otherID == id || !samePlaybackTarget(failed, candidate) || !danishSubtitleEvidence(candidate.evidence) || u.blockedLocked(candidate.healthKey) ||
+			releaseBannedFor(failed.target, candidate.title) || releaseFailedFor(failed.target, candidate.title) {
 			continue
 		}
 		if candidate.seasonPack {

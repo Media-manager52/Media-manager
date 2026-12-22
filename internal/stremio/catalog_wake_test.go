@@ -79,6 +79,13 @@ func TestCatalogsAreBuiltAtOnceWhenTheTMDBKeyIsSaved(t *testing.T) {
 		}
 		return profiles[0].MissingTMDB
 	}
+	outcome := func() string {
+		profiles, err := server.CatalogProfiles(t.Context(), true)
+		if err != nil || len(profiles) != 1 {
+			t.Fatalf("%+v %v", profiles, err)
+		}
+		return profiles[0].Outcome
+	}
 	if !server.CatalogsMissTMDB(t.Context()) || !missing() {
 		t.Fatal("the missing key is not reported")
 	}
@@ -88,9 +95,15 @@ func TestCatalogsAreBuiltAtOnceWhenTheTMDBKeyIsSaved(t *testing.T) {
 	if _, err := os.Stat(a.cfg.CatalogSnapshot); err == nil {
 		t.Fatal("built without a key")
 	}
+	if got := outcome(); got != "failed" {
+		t.Fatalf("outcome without a key = %q", got)
+	}
 	saved.Store("website-key")
 	if server.CatalogsMissTMDB(t.Context()) || missing() {
 		t.Fatal("the saved key is still reported missing")
+	}
+	if got := outcome(); got == "failed" {
+		t.Fatal("the try without a key still counts as a failed build")
 	}
 	server.TMDBChanged()
 	wait("the catalogs waited after the key was saved", func() bool {

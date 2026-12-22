@@ -10,7 +10,7 @@ import (
 
 // portalWeekSummary is the person's own watch time and three most watched
 // titles in the current week, which starts Monday morning Danish time.
-func portalWeekSummary(tracker *playbackTracker, viewer Viewer, now time.Time) *portalWeek {
+func portalWeekSummary(tracker portalPlayback, viewer Viewer, now time.Time) *portalWeek {
 	start := weekStart(now)
 	live, history := tracker.snapshot()
 	sessions := append(append([]PlaybackSession(nil), live...), history...)

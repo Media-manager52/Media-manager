@@ -54,6 +54,13 @@ type ViewerLink struct {
 	ExpiresAt *time.Time `json:"expires_at,omitempty"`
 }
 
+// Played reports whether anything was played lately. Unlike Playback it knows
+// what stopped a moment ago, which is not in the history yet.
+func (server *Server) Played() bool {
+	live, history := server.tracker.snapshot()
+	return len(live)+len(history) > 0
+}
+
 // Playback returns the live sessions (newest first) and optionally the finished ones.
 func (server *Server) Playback(liveOnly bool) (live, history []PlaybackSession) {
 	return server.tracker.liveView(liveOnly)

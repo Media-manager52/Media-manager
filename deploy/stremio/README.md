@@ -201,8 +201,8 @@ owned by the addon UID before starting Compose. The addon holds **no AltMount
 credential**: Media Manager prepares releases with AltMount. It reads
 AltMount's API key with the login saved under Forbindelser and turns
 AltMount's Stremio integration on, for your own AltMount as well as the one
-installed with the Cosmos app (`ALTMOUNT_API_KEY` in `.env.integrations`
-overrides that). The addon calls Media Manager in-process
+installed with the Cosmos app. `ALTMOUNT_API_KEY` in `.env` overrides the key;
+then turn AltMount's Stremio integration on yourself. The addon calls Media Manager in-process
 with the player token (`PLAYER_TOKEN`; without one, the owner token). The
 player token opens only the playback routes: library, title lookup and
 requests, streaming and stream preparation.

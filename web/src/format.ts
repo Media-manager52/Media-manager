@@ -41,8 +41,13 @@ export function formatRelative(value: string | undefined | null, now = Date.now(
   if (abs < 45) return "lige nu"
   if (abs < 3600) return relative.format(Math.round(seconds / 60), "minute")
   if (abs < 86400) return relative.format(Math.round(seconds / 3600), "hour")
-  if (abs < 86400 * 30) return relative.format(Math.round(seconds / 86400), "day")
+  // "i går" is a day in the calendar, not 24 hours.
+  if (abs < 86400 * 30) return relative.format(Math.round((midnight(time) - midnight(now)) / 86400_000), "day")
   return formatDate(value)
+}
+
+function midnight(time: number): number {
+  return new Date(time).setHours(0, 0, 0, 0)
 }
 
 export function formatNumber(value: number | undefined | null): string {

@@ -78,3 +78,23 @@ func TestStoppedPlayerLeavesTheLiveView(t *testing.T) {
 		t.Fatalf("%d of %d stopped players still looked like they were playing", stuck, watches)
 	}
 }
+
+// A film stopped a moment ago has left Afspilning and is not in the history
+// yet. Something was played all the same.
+func TestPlayedKnowsWhatStoppedAMomentAgo(t *testing.T) {
+	server := &Server{tracker: newPlaybackTracker("")}
+	if server.Played() {
+		t.Fatal("played before anything was")
+	}
+	now := time.Now()
+	server.tracker.sessions["one"] = &liveSession{
+		PlaybackSession: PlaybackSession{ID: "one", Title: "Frost", IMDb: "tt2294629", SizeBytes: 100 << 20, BytesSent: 60 << 20, PositionBytes: 60 << 20, StartedAt: now.Add(-time.Minute), LastActivity: now.Add(-20 * time.Second)},
+		clientClosedAt:  now.Add(-20 * time.Second),
+	}
+	if live, history := server.Playback(false); len(live)+len(history) != 0 {
+		t.Fatalf("the test no longer tests anything: %v %v", live, history)
+	}
+	if !server.Played() {
+		t.Fatal("what was just stopped does not count")
+	}
+}

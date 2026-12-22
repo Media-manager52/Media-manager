@@ -252,7 +252,7 @@ Restore procedure (manual):
 2. Stop the API/UI (`docker compose stop api ui`).
 3. Create an empty database and restore the dump into it. Copy the dump into
    the database container or another container that can reach it, then use
-   `pg_restore --exit-on-error --no-owner --no-privileges --dbname <new-db>`.
+   `pg_restore -U <db-user> --exit-on-error --no-owner --no-privileges --dbname <new-db>`.
    Never overwrite the live database as a restore test.
 4. Run `docker compose run --rm api migrate` against the restored database.
 5. Verify `/health/ready` schema version.

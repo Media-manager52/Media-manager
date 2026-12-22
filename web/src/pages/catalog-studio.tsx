@@ -40,7 +40,7 @@ function LintBox({ lint }: { lint: CatalogLintReport }) {
               )
             })}
           </ul>
-          <p className="text-xs text-text-3">Advarsler stopper ikke, når du gemmer. Tjekket ud fra katalogen fra seneste bygning.</p>
+          <p className="text-xs text-text-3">Advarsler forhindrer dig ikke i at gemme. Tjekket bruger kataloget fra den seneste bygning.</p>
         </div>
       ) : null}
     </div>
@@ -313,7 +313,10 @@ export function CatalogStudioPage() {
     queryFn: ({ signal }) => loadCatalogs(signal),
     refetchInterval: (query) => (query.state.data?.some((item) => item.running) ? 5000 : 30000),
   })
-  const running = studio.data?.running === true || catalogs.data?.some((item) => item.profile === profile && item.running) === true
+  // The settings are only read again after a save, so the list, which is, says
+  // when the build is done.
+  const listed = catalogs.dataUpdatedAt > studio.dataUpdatedAt ? catalogs.data?.find((item) => item.profile === profile) : undefined
+  const running = (listed ?? studio.data)?.running === true
   return (
     <div className="space-y-6">
       <PageHeader

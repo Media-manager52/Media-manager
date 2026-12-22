@@ -8,46 +8,57 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 **Start and set-up**
 
-- **A mistyped address no longer keeps Media Manager from starting.** A Seerr address saved without `http://`, such as `seerr:5055`, was accepted on the website and then stopped the whole application at its next start, also after an automatic update, and could not be corrected on the website. Addresses are now checked when they are saved, and a Seerr connection that cannot be used is left out at start with a message in the log.
-- **Playback works through an AltMount of your own.** Without `ALTMOUNT_API_KEY` in the environment every Usenet release was refused, although the connection test passed. Media Manager now reads the key with the login saved for the connection, as it did for the AltMount installed with the Cosmos app, and never sends the key of one AltMount to another.
-- **The rows in Nuvio and Stremio are built as soon as a TMDB token is saved**, not the next night. **Kom i gang**, **Kataloger** and **Status** say that every row is empty without the token, or why the newest build failed. The installation guides no longer call the token optional.
+- **A mistyped address no longer keeps Media Manager from starting.** A Seerr address saved without `http://`, such as `seerr:5055`, was accepted on the website and then stopped the whole application at its next start, also after an automatic update, and could not be corrected on the website. The addresses of Plex, AltMount and Seerr are now checked when they are saved, and a Seerr connection that cannot be used is left out at start with a message in the log. The same goes for a Seerr connection set in `.env` and switched off on the website.
+- **Playback works through an AltMount of your own.** Without `ALTMOUNT_API_KEY` in the environment every Usenet release was refused, although the connection test passed. Media Manager now reads the key with the login saved for the connection and turns AltMount's Stremio integration on, as it did for the AltMount installed with the Cosmos app. A key it has read itself is never sent to another AltMount.
+- **The rows in Nuvio and Stremio start building as soon as a TMDB token is saved**, not up to an hour later. **Kom i gang**, **Kataloger** and **Status** say that the rows are empty without the token, and **Kataloger** why the newest build failed. The installation guides say that Nuvio and Stremio need the token; only with Plex alone is it optional.
 - **Kom i gang asks for what you use.** It has a step for the address in Nuvio or Stremio, leaves out the Plex steps when the Plex library is switched off, and is linked from the streaming overview while something is missing.
 - **Episode schedules are kept over a restart on new installations**, and switching the episode rows on again works without one.
-- **A failed test restore before an upgrade leaves no copy behind.** Each new attempt left another full backup file on the disk. **System → Backup** names the key file whenever its key is the one in use.
-- **Moving viewers to the database keeps the end of a guest pass and "Børneprofil (uden Unge)".** Installations that added the encryption key later got permanent guest passes and children in the teen profile.
+- **A failed test restore before an upgrade leaves no copy behind.** Each new attempt left another full backup file on the disk; files left by an earlier version are not removed. **System → Backup** names the key file whenever its key is the one in use.
+- **Moving viewers to the database keeps the end of a guest pass and "Børneprofil (uden Unge)".** Installations that added the encryption key later got permanent guest passes and children in the teen profile. Update first and add the key afterwards. If you added it with an earlier version, look through the profiles and guest passes under **Personer**: the old file cannot tell the two apart.
 - Switching the children's profile off no longer resets the playback settings of the adult one.
+- **An AltMount that does not answer is called just that** on the overview and **Status**, not a missing Usenet server.
+
+**Personal addresses**
+
+- **A person's own address only ever leads to that person's own address.** Written in an unusual way it could be answered with the address the whole profile shares, which has no limit on streams, does not end with a guest pass and shows the teen section. If you have given out personal addresses or guest passes, switch the shared addresses off under **Indstillinger → Stremio og Nuvio** when nobody uses them.
+- A request can no longer be left out of the limit on simultaneous streams by saying that it only prepares a film.
 
 **Children**
 
 - **An address changed from Unge to Børn can no longer continue a film only teenagers may see** from a link its player already had, a teen section switched on later is left out of Børn without a restart, one that is switched off stays out of it until the new catalog is built, and **Populært i familien** no longer shows children a teen film that has left the catalog.
+- **Somebody moved from Unge to Børn no longer meets the teen titles** on Min side or in the source overview, in a list the app had kept from before, or when TMDB does not answer the first time.
+- A teen section stays hidden from Børn also when one of its rows is named "Search".
 
 **Playback**
 
-- **A stopped player leaves Afspilning after a few seconds.** Some stopped streams stayed there for up to four minutes, and for most of the first minute they counted against the limit on simultaneous streams. The log no longer calls such a stop a failed transfer.
-- **Playback survives a restart of Media Manager** when the file was already prepared by somebody else, or belongs to a prepared season pack.
+- **A stopped player leaves Afspilning after a few seconds.** Some stopped streams stayed there for up to four minutes. The log no longer calls such a stop a failed transfer, and calls a broken connection to a shared Plex server by its name.
+- **A film can be continued after a restart of Media Manager** when the file was already prepared by somebody else, or belongs to a prepared season pack.
 - **A file AltMount has found broken stays blocked after a restart** instead of being offered as ready.
 - **One viewer leaving a stream list no longer empties it for others** who opened the same title at that moment.
-- Series packs named "Complete Series" without season numbers are treated as whole-series packs.
-- **Klargør til i aften** finds the series on Min liste when somebody has saved many films, works when the calendar for Plex is empty, and says when nothing airs tonight.
+- Series packs named "Complete Series" without season numbers, or with several seasons in other words ("Season 1-5", "S01.S02.S03"), are treated as whole-series packs.
+- A release you have blocked, or one that has failed for the title, no longer takes over when another one breaks.
+- **Klargør til i aften** finds the series on Min liste when somebody has saved many films, works when the calendar for Plex is empty, says when nothing airs tonight, and prepares the American episodes that are new in Denmark today, not tomorrow.
 - Releases that are banned or have failed no longer count as ready in **Klar med det samme** and the personal ready row.
 
 **Night job and catalogs**
 
 - **An edit that changed no titles no longer lets a later TMDB outage empty the catalog**, and settings saved while a build runs are built after it.
 - A new catalog is in use as soon as it is built, not up to half a minute later.
-- A row of your own without a type no longer makes every later build fail.
+- A row of your own without an id no longer makes every later build fail.
+- **The notice about a catalog that could not be built is sent again.** It looked for the English lines of an older version in a log that is written in Danish. A build that Media Manager itself stopped, because it was restarted, is not called failed.
+- The unlisted rows `history-movies` and `history-series`, which showed everybody the whole household's history, are gone.
 - The night job remembers how much of the day's exploring is left over a restart, gives back a place it did not use, and forgets old failures when it says it does. Its list of checked titles no longer grows without end.
 
 **Website**
 
-- **Katalogstudie keeps unsaved edits** when you switch to another window or tab and back.
+- **Katalogstudie keeps unsaved edits** when you switch to another window or browser tab and back. Switching between Voksen and Børn og Unge still discards them. The arrows work again as soon as a build is done.
 - **Collection tiles show their pictures on Samlinger.** The page's security policy blocked every picture served from the addon's own address; the website now serves them from its own.
-- **Papirkurv lists your own files that a better release has replaced.** They were kept on the disk but never shown, so they could neither be put back nor deleted. A deleted series with hundreds of files no longer hides everything else in the list, and deleting a title that has files of your own says why it is refused.
+- **Papirkurv lists your own files that a better release has replaced.** They were kept on the disk but never shown on the website, so they could neither be put back nor deleted there. A deleted series with hundreds of files no longer hides everything else in the list, and deleting a title that has files of your own says why it is refused.
 - **Status, Kataloger and Fejlrapporter work with the Stremio and Nuvio addon switched off** instead of showing an error.
 - The search results are no longer cut off at the bottom of the side menu or squeezed to the width of the field, and a result can be opened in Safari.
 - **Fortryd stays on the screen after a title is archived.** The page looked for the archived title again within a minute and replaced the offer with "Titlen findes ikke længere".
 - **Status** names what it could not read, still shows what else needs you, and can try again.
-- Archiving a title and approving a Prowlarr import update the lists at once; the menu and the search on a phone close each other; air dates keep their day west of Greenwich; Usenet traffic and quotas use the same units as the quota you typed; "Børn og Unge" is hidden without a children's profile; empty pages say what to do; the chosen tab of System and Indstillinger is in view on a phone; buttons that delete are red.
+- Archiving a title and approving a Prowlarr import update the lists at once; the menu and the search on a phone close each other; air dates keep their day west of Greenwich; "i går" is yesterday in the calendar, not 24 hours ago; Usenet traffic and quotas use the same units as the quota you typed; "Børn og Unge" is hidden without a children's profile; empty pages say what to do; the chosen tab of System and Indstillinger is in view on a phone; buttons that delete are red.
 
 ### Added
 

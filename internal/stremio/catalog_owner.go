@@ -198,8 +198,13 @@ func (p *CatalogProfile) readLog(path string) error {
 			p.Outcome = "unchanged"
 		case strings.HasPrefix(line, "new snapshot lost too much"), strings.HasPrefix(line, "den nye udgave mistede for meget"):
 			p.Outcome = "held"
-		case strings.HasPrefix(line, "catalog build failed:"), strings.HasPrefix(line, "katalogbyggeriet fejlede:"), strings.HasPrefix(line, "kataloggeneratoren fejlede:"), strings.Contains(line, "keeping the current"), strings.Contains(line, "beholder den nuværende"), strings.HasPrefix(line, "no TMDB access token"), strings.HasPrefix(line, "der er endnu ingen TMDB-adgangsnøgle"):
+		case strings.HasPrefix(line, "catalog build failed:"), strings.HasPrefix(line, "katalogbyggeriet fejlede:"), strings.HasPrefix(line, "kataloggeneratoren fejlede:"), strings.Contains(line, "keeping the current"), strings.Contains(line, "beholder den nuværende"):
 			p.Outcome = "failed"
+		case strings.HasPrefix(line, "no TMDB access token"), strings.HasPrefix(line, "der er endnu ingen TMDB-adgangsnøgle"):
+			// Once there is a key, the first build with it is still to come.
+			if p.MissingTMDB {
+				p.Outcome = "failed"
+			}
 		case strings.HasPrefix(line, "WARNING: row "), strings.HasPrefix(line, "ADVARSEL: rækken "):
 			for _, format := range []string{"WARNING: row %s shrank %d -> %d", "ADVARSEL: rækken %s skrumpede %d -> %d"} {
 				var id string

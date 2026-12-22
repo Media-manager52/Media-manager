@@ -162,6 +162,23 @@ func CertificateExpiry(read func(string) ([]byte, error), path string) (time.Tim
 	return cert.NotAfter, true
 }
 
+// catalogLogAge is how long a failed build is worth telling about. Catalogs in
+// use are tried every night.
+const catalogLogAge = 48 * time.Hour
+
+// catalogAttempt is when the newest refresh in a catalog refresh log began.
+func catalogAttempt(logLines []string) time.Time {
+	var latest time.Time
+	for _, line := range logLines {
+		if fields := strings.Fields(line); len(fields) == 4 && fields[0] == "==" && fields[2] == "refresh" {
+			if at, err := time.Parse(time.RFC3339, fields[1]); err == nil {
+				latest = at
+			}
+		}
+	}
+	return latest
+}
+
 // CatalogOutcome reads the outcome of the newest refresh in a catalog refresh
 // log. It returns "failed" when the latest attempt failed, "unknown" when no
 // attempt is present, or the recorded outcome otherwise.
@@ -180,13 +197,14 @@ func CatalogOutcome(logLines []string) string {
 			continue
 		}
 		switch {
-		case strings.HasPrefix(line, "installed "):
+		case strings.HasPrefix(line, "installed "), strings.HasPrefix(line, "installerede "):
 			outcome = "installed"
-		case line == "unchanged":
+		case line == "unchanged", line == "uændret":
 			outcome = "unchanged"
-		case strings.HasPrefix(line, "new snapshot lost too much"):
+		case strings.HasPrefix(line, "new snapshot lost too much"), strings.HasPrefix(line, "den nye udgave mistede for meget"):
 			outcome = "held"
-		case strings.HasPrefix(line, "catalog build failed:"), strings.Contains(line, "keeping the current"), strings.HasPrefix(line, "no TMDB access token"):
+		case strings.HasPrefix(line, "catalog build failed:"), strings.HasPrefix(line, "katalogbyggeriet fejlede:"), strings.HasPrefix(line, "kataloggeneratoren fejlede:"),
+			strings.Contains(line, "keeping the current"), strings.Contains(line, "beholder den nuværende"):
 			outcome = "failed"
 		}
 	}

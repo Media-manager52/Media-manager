@@ -173,7 +173,9 @@ func (f *teenFilter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			return
 		}
-		f.next.ServeHTTP(w, r)
+		// A tmdb: id that could not be looked up here may be known in a moment,
+		// so the list and the page check again (kidsAllowedIn).
+		f.next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), teenExclusions{}, only)))
 	default:
 		// An address of a file may be older than the viewer's move to Børn;
 		// the player checks these too (kidsAllowedIn).
@@ -227,8 +229,12 @@ func (f *teenFilter) rewriteList(w http.ResponseWriter, r *http.Request, edit fu
 }
 
 func (f *teenFilter) capture(w http.ResponseWriter, r *http.Request, edit func([]byte) ([]byte, bool)) {
+	// The addon's own ETag is of the answer with the teen section. An app that
+	// kept that answer must not be told that it is still right.
+	inner := r.Clone(r.Context())
+	inner.Header.Del("If-None-Match")
 	recorder := httptest.NewRecorder()
-	f.next.ServeHTTP(recorder, r)
+	f.next.ServeHTTP(recorder, inner)
 	body := recorder.Body.Bytes()
 	if recorder.Code == http.StatusOK {
 		if out, ok := edit(bytes.TrimSpace(body)); ok {
@@ -238,6 +244,15 @@ func (f *teenFilter) capture(w http.ResponseWriter, r *http.Request, edit func([
 	for key, values := range recorder.Header() {
 		if key != "Content-Length" {
 			w.Header()[key] = values
+		}
+	}
+	if w.Header().Get("ETag") != "" {
+		etag := responseETag(noTeenSegment, body)
+		w.Header().Set("ETag", etag)
+		if etagMatches(strings.Join(r.Header.Values("If-None-Match"), ","), etag) {
+			w.Header().Del("Content-Type")
+			w.WriteHeader(http.StatusNotModified)
+			return
 		}
 	}
 	w.WriteHeader(recorder.Code)

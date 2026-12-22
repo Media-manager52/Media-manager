@@ -63,7 +63,6 @@ Relevante områdetest omfatter `scripts/dev/check-area.sh stremio`.
 | [family_popular.go](../../../internal/stremio/family_popular.go) | Definerer familiens populære titler | `playbackSessionTime` |
 | [genres.go](../../../internal/stremio/genres.go) | Normaliserer genrer til visning | `itemGenreLabels` |
 | [history.go](../../../internal/stremio/history.go) | Indlæser seerhistorik og gemte pakker | `isSeasonPack` |
-| [history_catalog.go](../../../internal/stremio/history_catalog.go) | Viser historik som katalog | `historyCatalog` |
 | [history_pack_match.go](../../../internal/stremio/history_pack_match.go) | Matcher en episode med en tidligere pakke | `packFor` |
 | [history_pack_streams.go](../../../internal/stremio/history_pack_streams.go) | Genbruger streams fra tidligere pakker | `savedPackRelease` |
 | [history_record.go](../../../internal/stremio/history_record.go) | Registrerer afspilning, pakke og måling | `recordPlayback` |

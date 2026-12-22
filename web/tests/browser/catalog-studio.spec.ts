@@ -75,7 +75,7 @@ test("Katalogstudie checks automatically before saving and shows warnings withou
   await expect(page.getByText('Rækkerne "Film · Populære" og "Film · Nye" viser næsten de samme titler (75 % af titlerne går igen).', { exact: true })).toBeVisible()
   await expect(page.getByText('Rækken "Film · Nye" viser kun 3 titler (færre end 5).', { exact: true })).toBeVisible()
   await expect(page.getByText('Biblioteket "Film" har 2 rækker med samme navn: "Populære".', { exact: true })).toBeVisible()
-  await expect(page.getByText("Advarsler stopper ikke, når du gemmer. Tjekket ud fra katalogen fra seneste bygning.", { exact: true })).toBeVisible()
+  await expect(page.getByText("Advarsler forhindrer dig ikke i at gemme. Tjekket bruger kataloget fra den seneste bygning.", { exact: true })).toBeVisible()
   const saved = writes.find((write) => write.method === "PUT")
   expect((saved?.body as { config: typeof config }).config.libraries[0].rows[1].name).toBe("Nye film")
 })
@@ -181,12 +181,19 @@ test("Katalogstudie reorders rows, saves, reloads and sees the new order", async
 test("Katalogstudie disables the reorder controls while a build is running", async ({ page }) => {
   await mockApi(page)
   const config = { libraries: [{ id: "film", name: "Film", type: "movie", rows: [{ id: "a", name: "Populære" }, { id: "b", name: "Nye" }] }] }
-  await page.route("**/api/v1/system/catalogs/main/config", (route) => route.fulfill({ json: { data: { profile: "main", config, follows_builtin: false, running: true, versions: [] } } }))
+  let running = true
+  await page.clock.install()
+  await page.route("**/api/v1/system/catalogs?*", (route) => route.fulfill({ json: { data: [{ profile: "main", mdblist: false, outcome: "installed", running, log: [], shrunk: {}, rows: [] }] } }))
+  await page.route("**/api/v1/system/catalogs/main/config", (route) => route.fulfill({ json: { data: { profile: "main", config, follows_builtin: false, running, versions: [] } } }))
   await page.goto("/kataloger/studie")
   await expect(page.getByLabel("Navn på rækken Populære")).toBeVisible()
   for (const name of ["Flyt rækken Populære op", "Flyt rækken Nye op", "Flyt rækken Populære ned", "Flyt rækken Nye ned", "Flyt Film op", "Flyt Film ned"]) {
     await expect(page.getByRole("button", { name })).toBeDisabled()
   }
+  // The settings were read while the build ran, and are not read again.
+  running = false
+  await page.clock.runFor(6_000)
+  await expect(page.getByRole("button", { name: "Flyt rækken Nye op" })).toBeEnabled()
 })
 
 test("Katalogstudie keeps unsaved changes when the owner comes back to the tab", async ({ page }) => {

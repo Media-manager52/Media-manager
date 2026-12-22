@@ -211,7 +211,9 @@ func (s *Service) conditions(ctx context.Context, now time.Time) ([]Condition, e
 		if err != nil {
 			continue
 		}
-		if CatalogOutcome(strings.Split(string(raw), "\n")) == "failed" {
+		// A profile that is switched off keeps its last log for good.
+		lines := strings.Split(string(raw), "\n")
+		if CatalogOutcome(lines) == "failed" && now.Sub(catalogAttempt(lines)) < catalogLogAge {
 			result = append(result, CatalogCondition(log.Profile))
 		}
 	}

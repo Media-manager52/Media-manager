@@ -134,10 +134,11 @@ func servePortal(w http.ResponseWriter, r *http.Request, viewers *viewerStore, t
 	now := portalNow()
 	activeStreams := 0
 	if tracker != nil {
-		view.Week = portalWeekSummary(tracker, viewer, now)
-		view.Watches = portalWatches(tracker, viewer, now)
-		view.Continue = portalContinueItems(tracker, viewer, now)
-		view.History = portalHistoryView(tracker, viewer, now)
+		watched := profile.watchedBy(tracker, viewer)
+		view.Week = portalWeekSummary(watched, viewer, now)
+		view.Watches = portalWatches(watched, viewer, now)
+		view.Continue = portalContinueItems(watched, viewer, now)
+		view.History = portalHistoryView(watched, viewer, now)
 		view.Streams = portalStreams(tracker, viewer, now)
 		activeStreams = len(view.Streams)
 	} else {

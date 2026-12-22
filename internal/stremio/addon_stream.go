@@ -14,7 +14,7 @@ func (a *addon) stream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t, ok := parseStreamTarget(r.PathValue("type"), id)
-	if !ok || !a.kidsAllowed(t) {
+	if !ok || !a.kidsAllowedIn(r.Context(), t) {
 		writeJSON(w, http.StatusOK, 0, map[string]any{"streams": []any{}})
 		return
 	}

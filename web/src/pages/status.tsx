@@ -14,7 +14,7 @@ import { Badge, Button, Card, CardHeader, Dialog, Dot, ErrorBox, ListSkeleton, P
 import { formatDateTime, formatNumber, formatRelative, pluralize } from "@/format"
 import { confirmedExternalCopy } from "@/lib/backup-evidence"
 import { catalogLabel, errorMessage } from "@/i18n"
-import { displaySetupSteps, setupStepText } from "@/lib/setup"
+import { altMountSilent, openSetupSteps, setupIssues } from "@/lib/setup"
 import { taskName } from "@/lib/tasks"
 
 function usableBackup(record: APIBackupRecord): boolean {
@@ -92,8 +92,9 @@ export function StatusPage() {
     if (health.data.database_state !== "ready") issues.push("Databasen er ikke klar")
     if (health.data.schema_version !== health.data.expected_schema) issues.push(`Databasen har skema ${health.data.schema_version}, men forventer ${health.data.expected_schema}`)
   }
-  const missingSteps = setup.data ? displaySetupSteps(setup.data.steps).filter((step) => !step.optional && !step.done) : []
-  if (missingSteps.length > 0) issues.push(`Opsætningen mangler: ${missingSteps.map((step) => setupStepText[step.id]?.title ?? step.id).join(", ")}`)
+  const openSteps = openSetupSteps(setup.data?.steps ?? [])
+  const unfinished = openSteps.some((step) => !altMountSilent(step))
+  issues.push(...setupIssues(setup.data?.steps ?? []))
   for (const profile of catalogs.data ?? []) {
     // A missing TMDB key is a step of the setup.
     if (profile.outcome === "failed" && !profile.missing_tmdb && !profile.running) issues.push(`Kataloget til ${catalogLabel(profile.profile).toLocaleLowerCase("da")}en kunne ikke bygges sidst`)
@@ -145,10 +146,12 @@ export function StatusPage() {
                 <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
                 <p className="mt-1 text-sm leading-relaxed text-text-2">{subtitle}</p>
               </div>
-              {anyError || missingSteps.length > 0 ? (
+              {anyError || openSteps.length > 0 ? (
                 <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
                   {anyError ? <Button busy={unread.some(({ query }) => query.isFetching)} onClick={() => unread.forEach(({ query }) => void query.refetch())}>Prøv igen</Button> : null}
-                  {missingSteps.length > 0 ? <Link to="/kom-i-gang" className="inline-flex min-h-10 items-center text-sm font-medium text-accent-strong hover:underline">Åbn Kom i gang</Link> : null}
+                  {openSteps.length > 0 ? (
+                    <Link to={unfinished ? "/kom-i-gang" : "/indstillinger/usenet-servere"} className="inline-flex min-h-10 items-center text-sm font-medium text-accent-strong hover:underline">{unfinished ? "Åbn Kom i gang" : "Åbn Usenet-servere"}</Link>
+                  ) : null}
                 </div>
               ) : null}
               {info.length > 0 ? (
@@ -238,7 +241,7 @@ function IndexersCard({ query }: { query: { data?: APIIndexerUsage[]; error: unk
   return (
     <QueryCard
       title="Indexere"
-      description="De tjenester, Media Manager søger i. Slåede fra indexere vises med årsagen, så du ved, om der skal en ny nøgle til."
+      description="De tjenester, Media Manager søger i. Indexere, der er slået fra, vises med årsagen, så du ved, om der skal en ny nøgle til."
       query={query}
       action={<Link to="/kilder" className="inline-flex min-h-10 items-center text-sm font-medium text-accent-strong hover:underline">Se kilder</Link>}
     >

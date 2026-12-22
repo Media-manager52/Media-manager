@@ -38,6 +38,21 @@ test("the overview without the Plex library says how far the set-up is", async (
   await expect(page).toHaveURL(/\/kom-i-gang$/)
 })
 
+test("the overview says that AltMount does not answer, not that the set-up is unfinished", async ({ page }) => {
+  await mockApi(page)
+  await page.route("**/api/v1/setup/status", (route) => route.fulfill({ json: { data: { complete: false, steps: [
+    { id: "altmount", done: true, optional: false, detail: "AltMount" },
+    { id: "usenet", done: false, optional: false, detail: "AltMount did not answer: connection refused" },
+    { id: "indexer", done: true, optional: false, detail: "Indexer" },
+  ] } } }))
+  await page.goto("/")
+  const banner = page.getByRole("link", { name: /AltMount svarer ikke/ })
+  await expect(banner).toBeVisible()
+  await expect(page.getByText("Opsætningen er ikke færdig")).toHaveCount(0)
+  await banner.click()
+  await expect(page).toHaveURL(/\/indstillinger\/usenet-servere$/)
+})
+
 test.describe("Kataloger says why the rows are empty or old", () => {
   const catalog = (overrides: Record<string, unknown>) => ({
     profile: "main", mdblist: false, outcome: "failed", running: false, last_attempt: "2026-12-22T03:45:00+01:00", snapshot_at: "", next_night: "2026-12-23T03:45:00+01:00",

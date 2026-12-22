@@ -49,18 +49,6 @@ func savedPackRelease(pack savedPack, season int) usenetRelease {
 	return release
 }
 
-func (u *usenetService) historyEntries(kind string) []watchEntry {
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	entries := make([]watchEntry, 0, len(u.history.Entries))
-	for _, entry := range u.history.Entries {
-		if entry.Kind == kind {
-			entries = append(entries, entry)
-		}
-	}
-	return entries
-}
-
 // A ready episode keeps the same opaque link across catalog refreshes. Include
 // both its identity and exact path so different episodes/copies never alias.
 func readyChoiceID(t target, prepared string) string {

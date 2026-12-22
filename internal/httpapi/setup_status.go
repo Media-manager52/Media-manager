@@ -164,7 +164,7 @@ func (server *Server) playerSetupStep(required bool) SetupStep {
 	}
 	if people := len(server.stremio.Viewers()); people > 0 {
 		step.Done, step.Detail = true, strconv.Itoa(people)+" people"
-	} else if live, history := server.stremio.Playback(false); len(live)+len(history) > 0 {
+	} else if server.stremio.Played() {
 		step.Done, step.Detail = true, "Shared address"
 	}
 	return step

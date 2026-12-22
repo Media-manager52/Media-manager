@@ -334,12 +334,25 @@ func TestWholeSeriesPacksAreRecognised(t *testing.T) {
 		"Show.S01-05.1080p.BluRay":              true,
 		"Show.Complete.Series.1080p.BluRay":     true,
 		"Show.The.Complete.Series.1080p.WEB-DL": true,
+		"Show.Season.1-5.1080p.BluRay":          true,
+		"Show Season 1 to Season 5 1080p":       true,
+		"Show.Seasons.1.to.5.1080p":             true,
+		"Show Seasons 1 - 5 1080p":              true,
+		"Show.S01.to.S05.1080p":                 true,
+		"Show.S01.S02.S03.1080p":                true,
 		// One season, whatever else the name says.
 		"Show.S01.Complete.Series.1080p":      false,
 		"Show.Season.1.Complete.Series.1080p": false,
 		"Show.S01.COMPLETE.1080p":             false,
 		"Show.Complete.Season.1.1080p":        false,
 		"Show.S01E01.1080p":                   false,
+		"Show.Season.1.1080p":                 false,
+		"Show Season 1 - 1080p":               false,
+		"Show.Season.1-720p":                  false,
+		"Show Season 2 - 05 1080p":            false,
+		"Show.Season.10.1080p":                false,
+		"Show.S01.1080p.H.264-S02":            false,
+		"Show.S01E01.S01E02.1080p":            false,
 	} {
 		if got := coversSeveralSeasons(title); got != want {
 			t.Errorf("coversSeveralSeasons(%q) = %v, want %v", title, got, want)

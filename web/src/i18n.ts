@@ -718,7 +718,7 @@ const errorCodes: Record<string, string> = {
   link_awaiting_plex: "En del af titlen ligger i biblioteket, men Plex har ikke bekræftet den endnu. Flyt den, når Plex har bekræftet.",
   media_exists: "Titlen findes allerede i biblioteket.",
   media_has_open_work: "Titlen har arbejde i gang. Annullér eller afslut det, før titlen slettes.",
-  media_has_own_files: "Titlen har filer, du selv havde i biblioteket, og dem sletter Media Manager ikke sammen med titlen. Ligger de under System → Papirkurv, så læg dem tilbage eller slet dem dér først.",
+  media_has_own_files: "Titlen har filer, du selv havde i biblioteket, og dem sletter Media Manager ikke sammen med titlen. Filer, som en bedre udgave har erstattet, ligger under System → Papirkurv og kan slettes dér efter 30 dage.",
   media_removed: "Titlen blev fjernet fra biblioteket tidligere og kan ikke tilføjes som ny igen.",
   metadata_error: "Søgningen efter titeloplysninger hos TMDB fejlede. Prøv igen om lidt.",
   metadata_persistence_failed: "Titeloplysningerne kunne ikke gemmes. Prøv igen.",

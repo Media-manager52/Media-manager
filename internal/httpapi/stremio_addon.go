@@ -54,6 +54,7 @@ type StremioControl interface {
 	PreviewCatalogRow(profile string, raw []byte, rowID string) (stremio.CatalogRowPreview, bool, error)
 	SaveCatalogConfig(profile string, raw []byte, audit func(previous []byte) error) (stremio.CatalogLint, error)
 	Playback(liveOnly bool) (live, history []stremio.PlaybackSession)
+	Played() bool
 	SharingAlerts() []stremio.ViewerSharingAlert
 	PlaybackShield() stremio.PlaybackShieldStatus
 	PersistQueues() []stremio.PersistQueueStats

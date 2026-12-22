@@ -57,6 +57,7 @@ func (f *fakeStremioControl) Playback(liveOnly bool) ([]stremio.PlaybackSession,
 	}
 	return live, []stremio.PlaybackSession{{ID: "finished", StartedAt: time.Now()}}
 }
+func (f *fakeStremioControl) Played() bool                                { return !f.nothingPlayed }
 func (f *fakeStremioControl) SharingAlerts() []stremio.ViewerSharingAlert { return f.sharingAlerts }
 func (f *fakeStremioControl) PlaybackShield() stremio.PlaybackShieldStatus {
 	return stremio.PlaybackShieldStatus{Enabled: true, Active: true, LiveStreams: 1}
