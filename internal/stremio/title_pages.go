@@ -178,6 +178,8 @@ func startTitlePages(ctx context.Context, profiles []*addon) {
 	}
 }
 
+// queueTitlePages fetches the first cards' title pages ahead of time. An empty
+// kind means the row mixes films and series, and each card tells its own.
 func (a *addon) queueTitlePages(ctx context.Context, kind string, metas []map[string]any) {
 	if a.titleQueue == nil {
 		return
@@ -189,7 +191,11 @@ func (a *addon) queueTitlePages(ctx context.Context, kind string, metas []map[st
 		if hidden[id] {
 			continue
 		}
-		a.queueTitle(kind, id)
+		cardKind := kind
+		if cardKind == "" {
+			cardKind, _ = meta["type"].(string)
+		}
+		a.queueTitle(cardKind, id)
 		remaining--
 		if remaining == 0 {
 			break

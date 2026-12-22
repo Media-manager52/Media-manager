@@ -307,6 +307,15 @@ serier, Julekalendere and Engelske serier, with genre, decade, studio, network
 and franchise rows where the metadata source supports them. Rows that need
 Plex watch history, Plex availability, or unsupported score data stay disabled.
 
+The manifest lists each row once, with its library's name as the catalog type,
+so Nuvio's Discover offers one type per library. `"home": true` on a row sets
+`showInHome` for it (`home_months` limits that to certain months); every other
+row has `showInHome: false` and is reached through its library. Nuvio's TV app
+never puts a row with `showInHome: false` on the front page, even when it is
+switched on in the home settings, so a row meant for the front page needs
+`"home": true`. Older Nuvio versions for phone and computer ignore the field
+and list every row.
+
 The adult snapshot uses `original_language_any` to include only Danish and English
 originals. The English Action and Action & Adventure rows keep their discovery
 order and add matching English titles from the rest of the snapshot. Nuvio

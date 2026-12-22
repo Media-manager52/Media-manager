@@ -124,9 +124,27 @@ func (d catalogDefinition) showInHome(now time.Time) bool {
 	return slices.Contains(d.HomeMonths, int(now.Month()))
 }
 
+// manifestType is the type the row is listed under: its shelf, or its media
+// type when it has no shelf of its own.
+func (d catalogDefinition) manifestType() string {
+	if d.Shelf == "" {
+		return d.Type
+	}
+	return d.Shelf
+}
+
+// manifestName is the name the row is listed under. Without a shelf of its
+// own nothing else says which library a front-page row comes from.
+func (d catalogDefinition) manifestName(home bool) string {
+	if home && d.manifestType() == d.Type {
+		return d.Name
+	}
+	return d.ShortName
+}
+
 // servesType reports whether a catalog request's type addresses this row:
-// its shelf, or its media type (home rows, and links saved before rows had
-// shelves).
+// its shelf, or its media type (links saved while home rows were also listed
+// under it, or before rows had shelves).
 func (d catalogDefinition) servesType(kind string) bool {
 	return kind == d.Type || (d.Shelf != "" && kind == d.Shelf)
 }
