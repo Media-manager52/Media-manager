@@ -20,6 +20,14 @@ func resetPrewarm(t *testing.T) {
 	nextEpisodePrewarms.reset()
 }
 
+// waitForPrewarmAtCleanup lets a preparation the test started finish before the
+// test's directories are removed; it writes to them until it is done. Call it
+// after the directories are made: cleanups run last first.
+func waitForPrewarmAtCleanup(t *testing.T) {
+	t.Helper()
+	t.Cleanup(func() { waitFor(t, func() bool { return len(prewarmSlot) == 0 }) })
+}
+
 func waitFor(t *testing.T, condition func() bool) {
 	t.Helper()
 	deadline := time.Now().Add(3 * time.Second)
@@ -44,6 +52,7 @@ func prewarmAddon(t *testing.T) (*addon, *atomic.Int32) {
 	}))
 	t.Cleanup(mm.Close)
 	a := newAddon(config{UsenetEnabled: true, UsenetStateDir: t.TempDir(), AltMountRoot: root, MMBaseURL: mm.URL, MMOwnerToken: "owner", AddonToken: testToken}, nil, cinemeta{})
+	waitForPrewarmAtCleanup(t)
 	return a, &calls
 }
 

@@ -125,6 +125,7 @@ func newPremeasureAddonKind(t *testing.T, m *premeasureMM, language, kind string
 	}
 	cfg := config{KidsMode: true, UsenetEnabled: true, UsenetStateDir: t.TempDir(), AltMountRoot: m.root, MMBaseURL: server.URL,
 		MMOwnerToken: "owner", AddonToken: testToken, CatalogSnapshot: snapshot, PremeasureRows: []string{"kids-film"}, PremeasureDepth: 8}
+	waitForPrewarmAtCleanup(t)
 	return newAddon(cfg, newMediaManager(server.URL, "owner", server.Client()), cinemeta{})
 }
 
