@@ -192,7 +192,7 @@ func (service *Service) createAndVerify(ctx context.Context, id uuid.UUID) (stri
 	if err := os.Chmod(rawPath, 0o600); err != nil {
 		return "", 0, "", 0, phaseError{phase: "database dump", err: err}
 	}
-	filename := id.String() + ".mmbackup"
+	filename := backupFilename(id, time.Now())
 	finalPath := filepath.Join(directory, filename)
 	encryptedFile, err := os.CreateTemp(directory, ".backup-*.encrypted")
 	if err != nil {
@@ -231,6 +231,34 @@ func (service *Service) createAndVerify(ctx context.Context, id uuid.UUID) (stri
 		return "", 0, "", 0, phaseError{phase: "storage finalization", err: err}
 	}
 	return filename, size, checksum, schemaVersion, nil
+}
+
+// backupFilename names one attempt's file. The time keeps an attempt from
+// replacing an earlier file with the same id: a backup holds its own record as
+// still running, so a database restored from it makes that backup again, and
+// would otherwise overwrite the very file (and off-site copy) it came from.
+func backupFilename(id uuid.UUID, now time.Time) string {
+	return id.String() + "-" + now.UTC().Format(backupTimeLayout) + ".mmbackup"
+}
+
+const backupTimeLayout = "20060102T150405Z"
+
+// isBackupFilename reports whether name is a file of backup id: with the time
+// it was made, or without it as before v0.1.0-beta.97.
+func isBackupFilename(id uuid.UUID, name string) bool {
+	rest, ok := strings.CutPrefix(name, id.String())
+	if !ok {
+		return false
+	}
+	if rest == ".mmbackup" {
+		return true
+	}
+	stamp, ok := strings.CutSuffix(strings.TrimPrefix(rest, "-"), ".mmbackup")
+	if !ok || !strings.HasPrefix(rest, "-") {
+		return false
+	}
+	_, err := time.Parse(backupTimeLayout, stamp)
+	return err == nil
 }
 
 func (service *Service) verifyRestore(ctx context.Context, runner CommandRunner, encryptedPath string, key []byte, directory string, id uuid.UUID) (int64, error) {
@@ -368,7 +396,7 @@ func (service *Service) PruneAutomatic(records []postgres.BackupRecord) (int, er
 	}
 	removed := 0
 	for _, record := range records {
-		if !record.Automatic || record.State != "verified" || filepath.Base(record.Filename) != record.Filename || !strings.HasSuffix(record.Filename, ".mmbackup") || record.Filename != record.ID.String()+".mmbackup" {
+		if !record.Automatic || record.State != "verified" || filepath.Base(record.Filename) != record.Filename || !strings.HasSuffix(record.Filename, ".mmbackup") || !isBackupFilename(record.ID, record.Filename) {
 			continue
 		}
 		path := filepath.Join(directory, record.Filename)

@@ -73,7 +73,7 @@ export function StremioAddonSection() {
     return (
       <Card>
         <Empty title="Tilføjelsen til Stremio og Nuvio er slået fra">
-          Med den kan du se dit bibliotek og afspille film og serier fra Usenet direkte i Stremio og Nuvio. Installeret fra Cosmos-markedet: installér Media Manager igen med <b>Stremio- og Nuvio-tilføjelsen</b> slået til (dine data bliver). Ellers: sæt <code>STREMIO_ENABLED=true</code> og <code>STREMIO_PUBLIC_BASE_URL</code> og giv tilføjelsen en adresse uden login (port 7000). Se vejledningen deploy/stremio/README.md.
+          Med den kan du se dit bibliotek og afspille film og serier fra Usenet direkte i Stremio og Nuvio. Installeret fra Cosmos-markedet: tag først en backup og gem begge nøglefiler (se System → Backup), og installér så Media Manager igen med <b>Stremio- og Nuvio-tilføjelsen</b> slået til. Ellers: sæt <code>STREMIO_ENABLED=true</code> og <code>STREMIO_PUBLIC_BASE_URL</code> og giv tilføjelsen en adresse uden login (port 7000). Se vejledningen deploy/stremio/README.md.
         </Empty>
       </Card>
     )
@@ -265,6 +265,11 @@ function ViewersCard({ kids }: { kids: boolean }) {
   return (
     <SettingsCard title="Personer" description="Giv hver person sin egen adresse, så Afspilning viser præcis hvem der ser hvad. Installér adressen i personens Nuvio-profil i stedet for den fælles adresse.">
       {viewers.error ? <div className="pb-3"><ErrorBox error={viewers.error} retry={() => viewers.refetch()} /></div> : null}
+      {(viewers.data ?? []).some((viewer) => viewer.needs_new_address) ? (
+        <div role="alert" className="mb-3 rounded-xl border border-warn/30 bg-warn-soft p-4 text-sm text-warn">
+          Serveren kan ikke læse alle personers adresser, fordi den har fået en anden nøgle. Har du den gamle nøglefil (secret-encryption.key), så læg den tilbage, og genstart Media Manager: så virker de gamle adresser igen. Ellers lav en ny adresse til hver person; deres indstillinger og historik er bevaret.
+        </div>
+      ) : null}
       {(viewers.data ?? []).length > 0 || kids ? (
         <HintBox>
           Hver person vælger selv skærm, sprog og Dolby Vision på sin egen <strong className="font-medium text-text">Min side</strong>. Du behøver ikke at rette det for dem her.
@@ -299,10 +304,15 @@ function ViewersCard({ kids }: { kids: boolean }) {
                       {(networks.get(viewer.name) ?? 0) >= sharedAddressNetworks ? (
                         <span className="font-medium text-warn"> · Brugt fra {networks.get(viewer.name)} steder de sidste 7 dage – er adressen delt?</span>
                       ) : null}
+                      {viewer.needs_new_address ? <span className="font-medium text-bad"> · Skal have en ny adresse</span> : null}
                     </div>
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
+                  {viewer.needs_new_address ? (
+                    <Button className="h-8 text-xs" onClick={() => setRotating(viewer)}><RefreshCw aria-hidden className="size-3.5" />Lav ny adresse</Button>
+                  ) : (
+                  <>
                   <Button className="h-8 text-xs" onClick={() => void copy(viewer)}>
                     {isCopied ? <Check aria-hidden className="size-3.5 text-good" /> : <Copy aria-hidden className="size-3.5" />}
                     {isCopied ? "Kopieret" : "Kopiér adresse"}
@@ -316,6 +326,8 @@ function ViewersCard({ kids }: { kids: boolean }) {
                     <ExternalLink aria-hidden className="size-3.5" />
                     <span className="hidden xl:inline">Stremio</span>
                   </a>
+                  </>
+                  )}
                   {viewer.portal_url ? (
                     <a
                       href={viewer.portal_url}
@@ -390,7 +402,7 @@ function ViewersCard({ kids }: { kids: boolean }) {
                     </label>
                   </div>
                   <div className="flex flex-wrap items-center gap-1 border-t border-line pt-3">
-                    {canShare ? (
+                    {canShare && !viewer.needs_new_address ? (
                       <button type="button" aria-label={`Del ${viewer.name}s adresse`} title="Del adresse" onClick={() => void share(viewer)} className={iconButton}><Share2 aria-hidden className="size-4" /><span>Del</span></button>
                     ) : null}
                     {viewer.portal_url ? (
@@ -405,10 +417,10 @@ function ViewersCard({ kids }: { kids: boolean }) {
                         <span>Kopiér {viewer.name}s Min side-link</span>
                       </button>
                     ) : null}
-                    <button type="button" aria-label={isRevealed ? `Skjul ${viewer.name}s adresse` : `Vis ${viewer.name}s adresse`} aria-expanded={isRevealed} title={isRevealed ? "Skjul adresse" : "Vis adresse"} onClick={() => setRevealedName(isRevealed ? null : viewer.name)} className={iconButton}>
+                    {viewer.needs_new_address ? null : <button type="button" aria-label={isRevealed ? `Skjul ${viewer.name}s adresse` : `Vis ${viewer.name}s adresse`} aria-expanded={isRevealed} title={isRevealed ? "Skjul adresse" : "Vis adresse"} onClick={() => setRevealedName(isRevealed ? null : viewer.name)} className={iconButton}>
                       {isRevealed ? <EyeOff aria-hidden className="size-4" /> : <Eye aria-hidden className="size-4" />}
                       <span>{isRevealed ? `Skjul ${viewer.name}s adresse` : `Vis ${viewer.name}s adresse`}</span>
-                    </button>
+                    </button>}
                     <button type="button" aria-label={`Omdøb ${viewer.name}`} title="Omdøb" onClick={() => { setRenaming(viewer); setRenameText(viewer.name) }} className={iconButton}><Pencil aria-hidden className="size-4" /><span>Omdøb</span></button>
                     <button type="button" aria-label={`Ny adresse til ${viewer.name}`} title="Ny adresse (den gamle holder op med at virke)" onClick={() => setRotating(viewer)} className={iconButton}><RefreshCw aria-hidden className="size-4" /><span>Ny adresse</span></button>
                     <button type="button" aria-label={`Slet ${viewer.name}`} title="Slet" onClick={() => setRemoving(viewer)} className={`${iconButton} text-bad! hover:bg-bad-soft!`}><Trash2 aria-hidden className="size-4" /><span>Slet</span></button>

@@ -52,6 +52,10 @@ type ViewerLink struct {
 	MaxConcurrentStreams int    `json:"max_concurrent_streams,omitempty"`
 	// ExpiresAt is when a guest pass stops working (absent: no end).
 	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+	// NeedsNewAddress is set when the saved address cannot be read with this
+	// server's key (a restored database without its key). ManifestURL and
+	// PortalURL are then empty until the owner makes a new address.
+	NeedsNewAddress bool `json:"needs_new_address,omitempty"`
 }
 
 // Played reports whether anything was played lately. Unlike Playback it knows

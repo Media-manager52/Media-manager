@@ -68,7 +68,7 @@ ghcr.io/media-manager52/media-manager-api:stable
 updates automatically) runs released code, never every commit on `main`. Before
 an update changes the database schema, the API writes a restore-verified copy
 of the database to the backups folder
-(`before-upgrade-schema-<old>-<time>.mmbackup`, newest three kept;
+(`before-upgrade-schema-<old>-<time>.mmbackup`, the newest of each of the last three schemas kept;
 `BACKUP_BEFORE_MIGRATE=true`) and refuses to upgrade if that copy fails. The
 NZB cache lives in its own volume (`<name>-cache`), so updates do not empty it.
 
@@ -108,7 +108,7 @@ The install form no longer asks for the Plex token, an indexer key or the AltMou
 secret: these are entered on the website, stored encrypted and tested there. The
 `PLEX_TOKEN`, `NEWZNAB_PRIMARY_API_KEY`, `ALTMOUNT_SECRET` and
 `BACKUP_ENCRYPTION_KEY` environment variables still work if you set them on the API
-service yourself; for the backup key, see [The backup key](#the-backup-key) first.
+service yourself; for the backup key, see [The two keys](#the-two-keys) first.
 
 ## AltMount
 
@@ -227,7 +227,7 @@ Connections page shows a yellow "mangler en krypteringsnøgle" warning. Fix it i
 Cosmos: **ServApps → `<app name>-api` (or `<app name>` on installs from December 2026) → Environment**, set `SECRET_ENCRYPTION_KEY`
 to the output of `openssl rand -hex 32`, save, and keep the value somewhere safe.
 
-## The backup key
+## The two keys
 
 Backups are encrypted with a key that Media Manager creates on its first start, in
 the same volume (`backup-encryption.key`, `BACKUP_ENCRYPTION_KEY_FILE`). The
@@ -237,6 +237,10 @@ it a backup cannot be restored on another server. To read it, run
 terminal in Cosmos. If the file is lost after backups were made, Media Manager does
 not create a new key (it could not open those backups): backups stay off and the
 API log names the file.
+
+`secret-encryption.key` in the same folder opens the saved logins and people's
+personal addresses. **Save a copy of it too.** After a restore without it, saved
+logins must be entered again and each person needs a new address.
 
 The file wins over a `BACKUP_ENCRYPTION_KEY` set later, because the earlier backups
 need it; the API log warns when the two differ. To use a key of your own from the

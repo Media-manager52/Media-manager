@@ -4,6 +4,25 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+**Upgrade:** this release keeps the database schema at 91. With Docker Compose, a later release that changes the database now takes a checked copy of it first, so its first start can take longer.
+
+### Fixed
+
+**Before the new year**
+
+- **New wrestling episodes are found from January 2027.** Until the title page knows a new season's exact times, WWE and AEW episodes were searched on the day before they were shown. When the first date has no upload, the other is now searched too.
+- The rows **Film fra 2025** and **Nye serier fra 2026** are now **Film fra 2026** and **Nye serier**.
+
+**Backup and restore**
+
+- **Streaming starts after a restore without the second key.** One personal address that could not be read kept the whole Stremio and Nuvio addon from starting. The people are now kept, marked **Skal have en ny adresse**, and get a new address with one button; putting the old `secret-encryption.key` back makes the old addresses work again.
+- **A restored backup is no longer overwritten.** A database restored from a backup made that same backup again shortly after its first start, over the file it came from and over its off-site copy. Backup files now carry the time they were made.
+- **A saved backup key works on a new server.** `backup-decrypt` ignored `BACKUP_ENCRYPTION_KEY` when the new server had already made its own key file; both are now tried.
+- **Docker Compose takes a checked copy before an update changes the database**, as the Cosmos app does (`BACKUP_BEFORE_MIGRATE`).
+- **An upgrade that keeps failing no longer deletes the copy from before it**, and an interrupted one no longer leaves a temporary database behind each time.
+- **You are told when backups stop.** A missing backup key gives a warning on the overview, and **Status** says when backups are off or the newest is more than 26 hours old.
+- **System → Backup** also shows where the key for saved logins is, and the website and the Cosmos installer say to save both keys. The website no longer advises making a new key, or installing again, without mentioning what that loses.
+
 ## [0.1.0-beta.96] - 2026-12-23
 
 Beta.96 corrects the errors found on a new installation and in a full review of the server and the website. See the [release record](docs/releases/v0.1.0-beta.96.md) for verification details and rollback guidance.

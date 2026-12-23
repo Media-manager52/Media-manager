@@ -17,6 +17,7 @@ type backupSettings struct {
 	Directory     string
 	Configured    bool   // a backup key is available
 	KeyFile       string // the file the key is read from, when it is one
+	SecretKeyFile string // the file the key for saved logins is read from, when it is one
 	Offsite       backups.OffsiteStore
 	OffsiteKind   string
 	OffsitePrefix string
@@ -41,6 +42,7 @@ func loadBackupSettings(store *postgres.Store) (backupSettings, error) {
 			slog.Warn("backups are encrypted with the key in the key file, not with "+backups.KeyReference+"; remove one of them", "key_file", settings.KeyFile)
 		}
 	}
+	settings.SecretKeyFile = secretKeyFileInUse()
 	prefix, err := backups.NormalizeOffsitePrefix(os.Getenv("BACKUP_OFFSITE_PREFIX"))
 	if err != nil {
 		return backupSettings{}, fmt.Errorf("off-site backup prefix: %w", err)
@@ -73,7 +75,7 @@ func loadBackupSettings(store *postgres.Store) (backupSettings, error) {
 
 // backupBeforeUpgrade takes a restore-verified copy of the database before
 // AUTO_MIGRATE moves it to a newer schema, when BACKUP_BEFORE_MIGRATE=true
-// (set by the Cosmos app, which updates itself). Migrations only go forward,
+// (set by the Cosmos app and by compose.yaml). Migrations only go forward,
 // so without this copy a bad update could not be undone. A new database (no
 // schema yet) or one that is already current needs no copy. When the copy
 // fails, the server stops before touching the database: an update must never

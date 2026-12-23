@@ -65,6 +65,9 @@ type Config struct {
 	// BackupKeyFile is where the backup key is kept when it is a file (shown
 	// to the owner so a copy can be saved; the key itself is never returned).
 	BackupKeyFile string
+	// SecretKeyFile is where the key for saved logins and personal addresses
+	// is kept when it is a file (shown on the Backup page too).
+	SecretKeyFile string
 	// BackupSchedule describes the automatic daily backup (Enabled false
 	// when it does not run in this process).
 	BackupSchedule      BackupSchedule

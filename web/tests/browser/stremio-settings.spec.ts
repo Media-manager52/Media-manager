@@ -104,3 +104,20 @@ test("the Min side link can be copied", async ({ page, context }) => {
   await expect(page.getByRole("status").filter({ hasText: "Livs Min side-link er kopieret." })).toBeVisible()
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(portal)
 })
+
+test("a person whose saved address cannot be read gets a new one with one button", async ({ page }) => {
+  const viewer: MockStremioViewer = { name: "Mor", profile: "main", manifest_url: "", portal_url: "", created_at: "2026-12-01T00:00:00Z", needs_new_address: true }
+  const writes = await mockApi(page, { stremioViewers: [viewer] })
+  await page.goto("/indstillinger/stremio")
+  const row = page.getByRole("listitem").filter({ hasText: "Mor" })
+  await expect(row).toContainText("Skal have en ny adresse")
+  await expect(page.getByRole("alert").filter({ hasText: "secret-encryption.key" })).toBeVisible()
+  await expect(row.getByRole("button", { name: "Kopiér adresse" })).toHaveCount(0)
+  await row.getByRole("button", { name: "Indstillinger for Mor" }).click()
+  await expect(row.getByRole("button", { name: "Vis Mors adresse" })).toHaveCount(0)
+  await row.getByRole("button", { name: "Lav ny adresse" }).click()
+  await page.getByRole("dialog").getByRole("button", { name: /adresse/i }).click()
+  await expect.poll(() => writes.at(-1)?.path).toBe("/api/v1/settings/stremio/viewers/Mor/rotate")
+  await expect(row).not.toContainText("Skal have en ny adresse")
+  await expect(row.getByRole("button", { name: "Kopiér adresse" })).toBeVisible()
+})

@@ -117,9 +117,9 @@ func TestSportsEpisodeMatchesDateNamedUploads(t *testing.T) {
 }
 
 func TestSportsEpisodeSearchAsksForTheUSAirDate(t *testing.T) {
-	var query string
+	var queries []string
 	transport := oldBoysPageTransport(func(r *http.Request) (*http.Response, error) {
-		query = r.URL.Query().Get("q")
+		queries = append(queries, r.URL.Query().Get("q"))
 		body := `<?xml version="1.0"?><rss><channel></channel></rss>`
 		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/rss+xml"}}, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
 	})
@@ -138,8 +138,8 @@ func TestSportsEpisodeSearchAsksForTheUSAirDate(t *testing.T) {
 	if _, err := (&BrowseService{}).browseNewznab(context.Background(), client, postgres.Integration{ID: id}, indexerConfig{}, postgres.SearchContext{Media: media}, media, in); err != nil {
 		t.Fatal(err)
 	}
-	if query != "WWE SmackDown 2026 11 27" {
-		t.Fatalf("q=%q", query)
+	if strings.Join(queries, "|") != "WWE SmackDown 2026 11 27|WWE SmackDown 2026 11 28" {
+		t.Fatalf("q=%q", queries)
 	}
 }
 
@@ -185,5 +185,75 @@ func TestSportsEventIDRejectsOtherDates(t *testing.T) {
 		if got := browseMatches(o, media, in); got != want {
 			t.Errorf("%s: match=%v want=%v", title, got, want)
 		}
+	}
+}
+
+// An episode the title page only knows by its date is sent as midnight UTC,
+// the evening before in the US: when that day has no upload, the date itself
+// is searched too, and a found episode costs no second search.
+func TestSportsEpisodeSearchesTheSecondDateOnlyWhenTheFirstIsEmpty(t *testing.T) {
+	for _, test := range []struct {
+		aired, upload string
+		want          []string
+	}{
+		{"2027-01-04T00:00:00.000Z", "WWE.RAW.2027.01.04.1080p.WEB.h264-HEEL", []string{"WWE RAW 2027 01 03", "WWE RAW 2027 01 04"}},
+		{"2027-01-05T01:00:00.000Z", "WWE.RAW.2027.01.04.1080p.WEB.h264-HEEL", []string{"WWE RAW 2027 01 04"}},
+	} {
+		var queries []string
+		transport := oldBoysPageTransport(func(r *http.Request) (*http.Response, error) {
+			query := r.URL.Query().Get("q")
+			queries = append(queries, query)
+			item := ""
+			if strings.HasSuffix(query, "2027 01 04") {
+				item = `<item><title>` + test.upload + `</title><guid>a1</guid><link>https://indexer.test/get/a1</link><enclosure url="https://indexer.test/get/a1" length="1000" type="application/x-nzb"/></item>`
+			}
+			body := `<?xml version="1.0"?><rss><channel>` + item + `</channel></rss>`
+			return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/rss+xml"}}, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+		})
+		scheduler := indexers.NewScheduler(1, nil)
+		id := uuid.NewV7()
+		if err := scheduler.Configure(id.String(), indexers.Budget{MinimumInterval: time.Millisecond, FailureBackoff: time.Second, MaximumBackoff: time.Minute, QueryLimit: 100, GrabLimit: 10, LimitWindow: time.Hour}); err != nil {
+			t.Fatal(err)
+		}
+		client, err := newznab.New(newznab.Config{IndexerID: id.String(), BaseURL: "https://indexer.test/api", APIKey: "key", Timeout: time.Second}, scheduler, transport)
+		if err != nil {
+			t.Fatal(err)
+		}
+		year := uint16(1993)
+		in := BrowseInput{Kind: catalog.KindSeries, IMDb: "tt0185103", Title: "WWE Monday Night RAW", Year: 1993, Season: 35, Episode: 1, AiredAt: test.aired}
+		media := catalog.MediaItem{Kind: catalog.KindSeries, Title: in.Title, Year: &year, Identities: in.identities()}
+		found, err := (&BrowseService{}).browseNewznab(context.Background(), client, postgres.Integration{ID: id}, indexerConfig{}, postgres.SearchContext{Media: media}, media, in)
+		if err != nil || len(found) != 1 || found[0].Title != test.upload {
+			t.Fatalf("aired %s: found=%+v err=%v", test.aired, found, err)
+		}
+		if strings.Join(queries, "|") != strings.Join(test.want, "|") {
+			t.Fatalf("aired %s: queries=%q want %q", test.aired, queries, test.want)
+		}
+	}
+}
+
+// A failed search for the second date is a failure, not "no uploads": that
+// answer would be remembered and hide the episode.
+func TestSportsEpisodeReportsAFailedSecondDate(t *testing.T) {
+	transport := oldBoysPageTransport(func(r *http.Request) (*http.Response, error) {
+		status, body := 200, `<?xml version="1.0"?><rss><channel></channel></rss>`
+		if strings.HasSuffix(r.URL.Query().Get("q"), "2027 01 04") {
+			status, body = 503, "busy"
+		}
+		return &http.Response{StatusCode: status, Header: http.Header{"Content-Type": {"application/rss+xml"}}, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+	})
+	scheduler := indexers.NewScheduler(1, nil)
+	id := uuid.NewV7()
+	if err := scheduler.Configure(id.String(), indexers.Budget{MinimumInterval: time.Millisecond, FailureBackoff: time.Second, MaximumBackoff: time.Minute, QueryLimit: 100, GrabLimit: 10, LimitWindow: time.Hour}); err != nil {
+		t.Fatal(err)
+	}
+	client, err := newznab.New(newznab.Config{IndexerID: id.String(), BaseURL: "https://indexer.test/api", APIKey: "key", Timeout: time.Second}, scheduler, transport)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := BrowseInput{Kind: catalog.KindSeries, IMDb: "tt0185103", Title: "WWE Monday Night RAW", Year: 1993, Season: 35, Episode: 1, AiredAt: "2027-01-04T00:00:00.000Z"}
+	media := catalog.MediaItem{Kind: catalog.KindSeries, Title: in.Title, Identities: in.identities()}
+	if _, err := (&BrowseService{}).browseNewznab(context.Background(), client, postgres.Integration{ID: id}, indexerConfig{}, postgres.SearchContext{Media: media}, media, in); err == nil {
+		t.Fatal("a failed second search was reported as an empty answer")
 	}
 }

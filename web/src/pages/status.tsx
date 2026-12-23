@@ -12,7 +12,7 @@ import { BackgroundLanesCard } from "@/components/tasks-section"
 import { useToast } from "@/components/toast"
 import { Badge, Button, Card, CardHeader, Dialog, Dot, ErrorBox, ListSkeleton, PageHeader } from "@/components/ui"
 import { formatDateTime, formatNumber, formatRelative, pluralize } from "@/format"
-import { confirmedExternalCopy } from "@/lib/backup-evidence"
+import { backupTooOld, confirmedExternalCopy } from "@/lib/backup-evidence"
 import { catalogLabel, errorMessage } from "@/i18n"
 import { altMountSilent, openSetupSteps, setupIssues } from "@/lib/setup"
 import { taskName } from "@/lib/tasks"
@@ -110,7 +110,10 @@ export function StatusPage() {
     }
   }
   if (backups.data) {
-    if (!latestVerified(backups.data.records)) issues.push("Der er ingen verificeret backup endnu")
+    const latest = latestVerified(backups.data.records)
+    if (!backups.data.configured) issues.push("Der bliver ikke taget backup, fordi serveren mangler en backup-nøgle")
+    else if (!latest) issues.push("Der er ingen verificeret backup endnu")
+    else if (backupTooOld(latest)) issues.push("Den nyeste backup er mere end 26 timer gammel")
   }
   if (nuvio.data?.available && nuvio.data.last) {
     const summary = nuvioSummary(nuvio.data.last.summary)

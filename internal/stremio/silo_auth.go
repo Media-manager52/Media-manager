@@ -164,7 +164,7 @@ func (s *siloServer) parseToken(token, wantKind string) (Viewer, bool) {
 		return Viewer{}, false
 	}
 	v, ok := s.viewerByKey(payload.Sub)
-	if !ok || v.expired(time.Now()) || siloTokenFingerprint(v.Token) != payload.FP {
+	if !ok || v.Token == "" || v.expired(time.Now()) || siloTokenFingerprint(v.Token) != payload.FP {
 		return Viewer{}, false
 	}
 	return v, true
@@ -226,7 +226,7 @@ func (s *siloServer) handleLogin(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	if !ok || !siloSecureEqual(body.Password, found.Token) {
+	if !ok || found.Token == "" || !siloSecureEqual(body.Password, found.Token) {
 		siloProblem(w, http.StatusUnauthorized, "invalid_credentials", "Wrong username or password.")
 		return
 	}

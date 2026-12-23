@@ -91,7 +91,7 @@
       {
         "type": "warning",
         "name": "secret-key",
-        "label": "Keep the volume {ServiceName}-api-state when you update or move the app: it holds the keys for your saved logins and backups. Save a copy of backup-encryption.key somewhere safe (System → Backup shows where); without it a backup cannot be restored on another server."
+        "label": "Keep the volume {ServiceName}-api-state when you update or move the app: it holds the keys for your saved logins and backups. Save a copy of both backup-encryption.key and secret-encryption.key somewhere safe outside this server (System → Backup shows where). Without the first a backup cannot be opened on another server; without the second your saved logins and personal addresses are lost."
       }
     ]
   },

@@ -56,7 +56,7 @@ func TestCreateAndVerifyUsesIsolatedRestoreLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if filename != id.String()+".mmbackup" || size < 1 || len(checksum) != 64 || schemaVersion != postgres.CurrentSchemaVersion {
+	if filename == id.String()+".mmbackup" || !isBackupFilename(id, filename) || size < 1 || len(checksum) != 64 || schemaVersion != postgres.CurrentSchemaVersion {
 		t.Fatalf("filename=%q size=%d checksum=%q schema=%d", filename, size, checksum, schemaVersion)
 	}
 	if info, err := os.Stat(filepath.Join(directory, filename)); err != nil || !info.Mode().IsRegular() {
@@ -130,5 +130,25 @@ func TestFailedVerificationKeepsExistingVerifiedBackupFile(t *testing.T) {
 	left, err := os.ReadDir(directory)
 	if err != nil || len(left) != 1 {
 		t.Fatalf("a failed backup left files behind: %v %v", left, err)
+	}
+}
+
+// A restored database holds the record of the backup it came from as still
+// running, so it makes that backup again; the file it came from must survive.
+func TestBackupMadeAgainKeepsTheEarlierFile(t *testing.T) {
+	id := uuid.NewV7()
+	first := backupFilename(id, time.Date(2026, 12, 23, 2, 30, 0, 0, time.UTC))
+	again := backupFilename(id, time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC))
+	if first == again || first != id.String()+"-20261223T023000Z.mmbackup" {
+		t.Fatalf("first=%q again=%q", first, again)
+	}
+	for name, want := range map[string]bool{
+		first: true, again: true, id.String() + ".mmbackup": true,
+		uuid.NewV7().String() + ".mmbackup": false, id.String() + "-other.mmbackup": false,
+		id.String() + "20261223T023000Z.mmbackup": false, id.String(): false, "../" + first: false,
+	} {
+		if got := isBackupFilename(id, name); got != want {
+			t.Errorf("isBackupFilename(%q)=%v want %v", name, got, want)
+		}
 	}
 }

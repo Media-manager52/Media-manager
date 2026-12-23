@@ -58,6 +58,30 @@ func (s *BrowseService) searchSportsEpisode(ctx context.Context, client *newznab
 	return client.BrowseSearch(ctx, request)
 }
 
+// searchSportsEpisodeDates searches the US date first and the UTC date only
+// when the first has no upload of the episode. An episode the title page only
+// knows by its date is sent as midnight UTC, which is the evening before in
+// the US, so its real date is the second one. Some shows really do start at
+// midnight UTC, so the time alone cannot tell the two apart.
+func (s *BrowseService) searchSportsEpisodeDates(ctx context.Context, client *newznab.Client, media catalog.MediaItem, in BrowseInput, dates []string) ([]releases.Observation, error) {
+	var found []releases.Observation
+	for _, date := range dates {
+		observations, err := s.searchSportsEpisode(ctx, client, sportsTitle(media, in), date)
+		if err != nil {
+			// Nothing matched so far, so an answer without this date would be
+			// remembered as "no uploads".
+			return nil, err
+		}
+		found = append(found, observations...)
+		for _, observation := range observations {
+			if match, ok := sportsEpisodeMatches(observation, media, in); ok && match {
+				return found, nil
+			}
+		}
+	}
+	return found, nil
+}
+
 // eventDate is the date in an event_id ("wwe:2026-01-24").
 func (in BrowseInput) eventDate() (time.Time, bool) {
 	_, value, ok := strings.Cut(in.Event, ":")

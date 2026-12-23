@@ -104,7 +104,7 @@ API-only variables (set by Compose, overridable for standalone deploys):
 | --- | --- |
 | `DATABASE_URL` | Full libpq URL; alternative to `PGHOST`/`PGPORT`/`PGUSER`/`PGPASSWORD`/`PGDATABASE`. |
 | `AUTO_MIGRATE` | `true` runs embedded migrations at startup. |
-| `BACKUP_BEFORE_MIGRATE` | `true` (Cosmos app) writes a restore-verified copy of the database to the backups folder (`before-upgrade-schema-<old>-<time>.mmbackup`, newest three kept) before `AUTO_MIGRATE` upgrades the schema, and stops the start without touching the database when that copy fails. Needs a backup key. |
+| `BACKUP_BEFORE_MIGRATE` | `true` (the default in the Cosmos app and `compose.yaml`) writes a restore-verified copy of the database to the backups folder (`before-upgrade-schema-<old>-<time>.mmbackup`, newest copy of each of the last three schemas kept) before `AUTO_MIGRATE` upgrades the schema, and stops the start without touching the database when that copy fails. Needs a backup key. The API answers only when the copy is done, which takes a while for a large database; set `false` when something else takes the copy, as the [deployment broker](github-vps.md) does. |
 | `MEDIA_MANAGER_INTERNAL_URL` | Address other containers on the shared network use for the API (default `http://media-manager-api-1:8080`; the Cosmos app sets `http://<service>:8080`). Used for the suggested Seerr webhook address. |
 | `LISTEN_ADDR` | API bind address (default `0.0.0.0:8080` in-container). |
 | `HEALTHCHECK_URL` | Target for `media-manager healthcheck`. |
@@ -245,7 +245,9 @@ Restore procedure (manual):
    docker compose exec -T api media-manager backup-decrypt /tmp/media-manager.mmbackup /tmp/media-manager.dump
    docker compose cp api:/tmp/media-manager.dump ./media-manager.dump
    ```
-   `BACKUP_ENCRYPTION_KEY` must be present in the API environment. The command
+   The key that made the backup must be the API's key file or its
+   `BACKUP_ENCRYPTION_KEY`; both are tried, so on a new server that already made
+   its own key file, set the saved key as `BACKUP_ENCRYPTION_KEY`. The command
    validates the format and AES-GCM authentication and writes the dump only
    after the complete authenticated stream succeeds; a tampered/truncated input
    leaves no partial plaintext output.
@@ -264,6 +266,12 @@ key that opens database-stored secrets separately too: the artifact cannot be
 decrypted or its sealed integration secrets used without them. Protect all of
 these as secrets. Recreate the file-only catalog and collection-art files
 listed above from their separate copy before using the restored instance.
+
+Put `secret-encryption.key` (or `SECRET_ENCRYPTION_KEY`) from the old server
+back before the first start on the restored database. Without it everything
+starts, but saved logins must be entered again, and each person under
+**Personer** is marked as needing a new address; their settings and history are
+kept. Putting the old key back later makes the old addresses work again.
 
 ### Prune repeated release observations
 

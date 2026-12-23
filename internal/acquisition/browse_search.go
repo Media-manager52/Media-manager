@@ -27,7 +27,7 @@ func (s *BrowseService) browseNewznab(ctx context.Context, client *newznab.Clien
 		return s.searchSportsEvent(ctx, client, media)
 	}
 	if dates := in.airDates(); in.Kind == catalog.KindSeries && len(dates) > 0 && sportsTitle(media, in) != "" {
-		return s.searchSportsEpisode(ctx, client, sportsTitle(media, in), dates[0])
+		return s.searchSportsEpisodeDates(ctx, client, media, in, dates)
 	}
 	if in.Kind != catalog.KindSeries || in.Season < 1 {
 		observations, err := s.searchNewznab(ctx, client, i, c, search)

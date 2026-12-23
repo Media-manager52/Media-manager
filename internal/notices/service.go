@@ -160,6 +160,13 @@ func (s *Service) conditions(ctx context.Context, now time.Time) ([]Condition, e
 		}
 		add(BackupCondition(last, now))
 	}
+	if !s.cfg.BackupConfigured && s.cfg.Store != nil && s.cfg.Store.Pool != nil {
+		earlier, err := s.cfg.Store.BackupsExist(ctx)
+		if err != nil {
+			return nil, err
+		}
+		add(BackupKeyCondition(), earlier)
+	}
 
 	if s.cfg.Store != nil && s.cfg.Store.Pool != nil {
 		refusals, err := s.cfg.Store.StreamLimitRefusalsSince(ctx, now.Add(-StreamLimitRefusalWindow))

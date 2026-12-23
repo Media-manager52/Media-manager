@@ -91,3 +91,24 @@ func TestBeforeUpgradeVerifiesTheOldSchemaAndNamesTheCopy(t *testing.T) {
 		t.Fatal("a restored schema that differs from the database's must fail")
 	}
 }
+
+// An upgrade from schema 88 that stops at 90 is tried again at every restart;
+// the copies of the half-upgraded database must not push out the one of 88.
+func TestPruneBeforeUpgradeKeepsTheCopyFromBeforeAFailingUpgrade(t *testing.T) {
+	directory := t.TempDir()
+	for _, name := range []string{
+		"before-upgrade-schema-88-20270101T000000Z.mmbackup",
+		"before-upgrade-schema-90-20270101T000100Z.mmbackup",
+		"before-upgrade-schema-90-20270101T000200Z.mmbackup",
+		"before-upgrade-schema-90-20270101T000300Z.mmbackup",
+	} {
+		if err := os.WriteFile(filepath.Join(directory, name), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pruneBeforeUpgrade(directory, 3)
+	left, err := filepath.Glob(filepath.Join(directory, "*"))
+	if err != nil || len(left) != 2 || filepath.Base(left[0]) != "before-upgrade-schema-88-20270101T000000Z.mmbackup" || filepath.Base(left[1]) != "before-upgrade-schema-90-20270101T000300Z.mmbackup" {
+		t.Fatalf("left=%v err=%v", left, err)
+	}
+}

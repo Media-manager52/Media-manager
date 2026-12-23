@@ -5,9 +5,11 @@ serveren selv en kopi af databasen og af den version, der kørte før. Denne gui
 forklarer, hvad kopierne indeholder, og hvordan du går tilbage til den forrige
 version eller gendanner databasen.
 
-Det gælder, når udrulningsværktøjet eller Cosmos opdaterer. Opdaterer du selv med
-Docker Compose, bliver der ikke taget en kopi: tag en kontrolleret backup under
-**System → Backup** først.
+Det gælder, når udrulningsværktøjet opdaterer. Med Cosmos og med Docker Compose
+tager Media Manager selv en kontrolleret kopi af databasen, når en ny version
+ændrer den: filen `before-upgrade-schema-<gammel>-<tid>.mmbackup` i mappen med
+backups (`data/backups` med Compose). Den tager ikke en kopi af programmet eller
+af `.env`-filerne, og med Compose gælder det fra v0.1.0-beta.97.
 
 Kopierne ligger kun på serveren og kan kun læses af administratorer. Derfor
 starter kommandoerne her med `sudo`, og du skal være logget på serveren.

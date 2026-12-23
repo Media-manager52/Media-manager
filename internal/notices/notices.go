@@ -82,6 +82,14 @@ func BackupCondition(lastVerified *time.Time, now time.Time) (Condition, bool) {
 	return condition("backup_overdue", "backup", LevelError, "Backup er for gammel", detail, "/system/backup"), true
 }
 
+// BackupKeyCondition reports that backups were made before, but the server now
+// has no key and makes none.
+func BackupKeyCondition() Condition {
+	return condition("backup_key_missing", "backup-key", LevelError, "Der bliver ikke taget backup",
+		"Serveren mangler sin backup-nøgle, så nye backups er slået fra. Læg den gamle nøglefil (backup-encryption.key) tilbage, og genstart Media Manager. Uden den kan dine tidligere backups heller ikke åbnes.",
+		"/system/backup")
+}
+
 // IndexerCondition reports an enabled indexer that has been failing for at
 // least an hour.
 func IndexerCondition(id, name string, failingSince, now time.Time) (Condition, bool) {
