@@ -21,6 +21,8 @@ type usenetRelease struct {
 	Indexer    string        `json:"indexer"`
 	Facts      []releaseFact `json:"facts"`
 	Sources    int           `json:"-"`
+	// lastResort is above 0 for a foreign dub or a 3D copy (lastResort*).
+	lastResort int
 }
 type usenetResults struct {
 	Releases  []usenetRelease  `json:"releases"`

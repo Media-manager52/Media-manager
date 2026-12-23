@@ -86,6 +86,13 @@ func nativeAttributeGUID(fields []releases.RawField) (string, bool) {
 	return value, false
 }
 
+// fillerID is what some indexers send for a title they could not identify
+// (tvdbid 0, imdb 0000000). It belongs to no title, so it is no evidence.
+func fillerID(value string) bool {
+	value = strings.TrimSpace(value)
+	return strings.Trim(strings.TrimPrefix(strings.ToLower(value), "tt"), "0") == ""
+}
+
 func normalizeFacts(fields []releases.RawField, observedAt time.Time) []releases.Fact {
 	aliases := map[string]string{"tvdbid": "tvdb_id", "tmdbid": "tmdb_id", "tmdb": "tmdb_id", "imdb": "imdb_id", "imdbid": "imdb_id", "tvmazeid": "tvmaze_id", "rageid": "rage_id", "season": "season_number", "episode": "episode", "language": "language", "resolution": "resolution", "size": "size", "group": "group", "subtitle": "subtitle_languages", "subtitles": "subtitle_languages", "subs": "subtitle_languages", "subtitlelanguage": "subtitle_languages", "subtitlelanguages": "subtitle_languages", "subtitle_language": "subtitle_languages", "usenetdate": "usenet_date", "tvairdate": "tv_air_date", "tvtitle": "tv_title", "files": "files", "grabs": "grabs", "comments": "comments"}
 	for alias, name := range mediaAliases {
@@ -96,7 +103,7 @@ func normalizeFacts(fields []releases.RawField, observedAt time.Time) []releases
 	for index, field := range fields {
 		attribute := strings.ToLower(strings.TrimSpace(field.Name))
 		name, exists := aliases[attribute]
-		if !exists || strings.TrimSpace(field.Value) == "" {
+		if !exists || strings.TrimSpace(field.Value) == "" || strings.HasSuffix(name, "_id") && fillerID(field.Value) {
 			continue
 		}
 		// Free Newznab fields that carry their own evidence. Normalize only

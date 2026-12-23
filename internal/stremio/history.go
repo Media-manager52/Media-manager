@@ -64,6 +64,10 @@ type watchHistory struct {
 }
 
 var (
+	// seasonExtrasTag is a season's bonus material; seasonPartTag is a season
+	// released in parts (S04.Part.1).
+	seasonExtrasTag   = regexp.MustCompile(`(?i)(?:^|[.\s_])S[0-9]{1,3}[.\s_-]+(?:extras?|bonus|featurettes?|special[.\s_-]features)(?:[.\s_-]|$)`)
+	seasonPartTag     = regexp.MustCompile(`(?i)(?:^|[.\s_-])S[0-9]{1,3}[.\s_-]+(?:part|pt|vol|volume)[.\s_-]?(?:[0-9]{1,2}|i{1,3}|one|two|three|four)(?:[.\s_-]|$)`)
 	seasonPackTag     = regexp.MustCompile(`(?i)(?:^|[.\s_-])S([0-9]{1,2})(?:[.\s_-]|$)`)
 	episodeTag        = regexp.MustCompile(`(?i)(?:^|[.\s_-])S[0-9]{1,3}[.\s_-]?E[0-9]{1,4}(?:[.\s_-]|$)`)
 	episodeRangeTag   = regexp.MustCompile(`(?i)(?:^|[.\s_-])S[0-9]{1,3}[.\s_-]?E[0-9]{1,4}(?:[.\s_-]*-[.\s_-]*[Ee][0-9]{1,4}|-[0-9]{1,3}|E[0-9]{1,4})(?:[.\s_-]|$)`)
@@ -73,6 +77,9 @@ var (
 )
 
 func isSeasonPack(title string) bool {
+	if seasonExtrasTag.MatchString(title) {
+		return false
+	}
 	if episodeRangeTag.MatchString(title) || completeSeasonTag.MatchString(title) {
 		return true
 	}

@@ -31,8 +31,7 @@ const (
 )
 
 var preparedSuffix = regexp.MustCompile(`(?i)\.mm-[0-9a-f]+$`)
-var camTag = regexp.MustCompile(`(?i)(^|[.\s_-])(cam|camrip|ts|telesync|tele-sync|hdcam|hdts)([.\s_-]|$)`)
-var hdrTag = regexp.MustCompile(`(?i)(^|[.\s_-])hdr(10\+?|10plus)?([.\s_-]|$)`)
+var hdrTag = regexp.MustCompile(`(?i)(^|[.\s_-])hdr(10\+?|10plus|10p)?([.\s_-]|$)`)
 var dolbyVisionTag = regexp.MustCompile(`(?i)(^|[.\s_-])(dv|dovi)([.\s_-]|$)|dolby[\s.]*vision`)
 var hlgTag = regexp.MustCompile(`(?i)(^|[.\s_-])hlg([.\s_-]|$)`)
 var webTag = regexp.MustCompile(`(?i)(^|[.\s_-])web([.\s_-]|$)`)

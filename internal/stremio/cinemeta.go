@@ -29,6 +29,8 @@ type cinemetaMeta struct {
 	// original is set by the TMDB resolver when Name is a Nordic title's
 	// original name rather than TMDB's English one.
 	original bool
+	// englishName and originalLanguage are set by the TMDB resolver.
+	englishName, originalLanguage string
 }
 
 func (c cinemeta) Meta(ctx context.Context, kind, imdb string) (cinemetaMeta, error) {

@@ -66,11 +66,39 @@ func (u *usenetService) searchEntries(ctx context.Context, t target) ([]streamEn
 	return entries, nil
 }
 
+// danishTitleWait bounds the TMDB lookup of a Danish title; it is normally
+// answered from the cache of the title page the viewer came from.
+const danishTitleWait = 2 * time.Second
+
+func (a *addon) danishTitle(ctx context.Context, t target) string {
+	if !imdbPattern.MatchString(t.IMDb) {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(ctx, danishTitleWait)
+	defer cancel()
+	meta, err := a.tmdb.DanishMeta(ctx, t.Kind, t.IMDb)
+	if err != nil {
+		return ""
+	}
+	return meta.Name
+}
+
+// otherTitle is name when it differs from the title already searched for and
+// fits the search.
+func otherTitle(name, title string) string {
+	name = strings.TrimSpace(name)
+	if strings.EqualFold(name, strings.TrimSpace(title)) || len(name) > 250 {
+		return ""
+	}
+	return name
+}
+
 func (u *usenetService) fetchRawSearchEntries(ctx context.Context, t target) ([]streamEntry, error) {
 	tmdbID, tmdbOnly := t.tmdbID()
 	var title string
 	var year int
 	var ok bool
+	var englishTitle, originalLanguage string
 	event, isEvent := ufcEvent{}, ufcIDPattern.MatchString(t.IMDb)
 	if isEvent {
 		if event, ok = u.a.ufcEventByID(ctx, t.IMDb); !ok {
@@ -105,6 +133,7 @@ func (u *usenetService) fetchRawSearchEntries(ctx context.Context, t target) ([]
 			return nil, err
 		}
 		title, year, ok = meta.Name, meta.FirstYear(), true
+		englishTitle, originalLanguage = meta.englishName, meta.originalLanguage
 	}
 	// TMDB comes before the catalog snapshot: the snapshot holds the English
 	// display name ("Seaside Hotel"), while uploads of Nordic titles use the
@@ -113,6 +142,7 @@ func (u *usenetService) fetchRawSearchEntries(ctx context.Context, t target) ([]
 	if !ok && u.a.tmdb != nil {
 		if meta, err := u.a.tmdb.Meta(ctx, t.Kind, t.IMDb); err == nil {
 			title, year, ok = meta.Name, meta.FirstYear(), true
+			englishTitle, originalLanguage = meta.englishName, meta.originalLanguage
 		}
 	}
 	if !ok {
@@ -153,6 +183,16 @@ func (u *usenetService) fetchRawSearchEntries(ctx context.Context, t target) ([]
 				in["title"] = name
 			}
 			in["aired_at"] = aired
+		}
+	}
+	if originalLanguage != "" {
+		// Uploads also use the title's other names: Another Round for Druk,
+		// Vaiana for Moana.
+		if name := otherTitle(englishTitle, title); name != "" {
+			in["english_title"] = name
+		}
+		if name := otherTitle(u.a.danishTitle(ctx, t), title); name != "" {
+			in["danish_title"] = name
 		}
 	}
 	if ctx.Value(backgroundSearch{}) != nil {
@@ -206,6 +246,7 @@ func (u *usenetService) fetchRawSearchEntries(ctx context.Context, t target) ([]
 		best.ready, best.verified = groupReady, groupVerified
 		best.completeSeries = coversSeveralSeasons(best.release.Title)
 		best.release.Sources = len(group)
+		best.release.lastResort = lastResort(best.release, title, originalLanguage)
 		entries = append(entries, best)
 	}
 	return mergeSameFiles(entries), nil

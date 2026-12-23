@@ -66,7 +66,7 @@ func highlight(entries []streamEntry, kids, readyFirst bool, kind string) ([]str
 		if len(ready) == maxReadyHighlights {
 			break
 		}
-		if i != pick && entry.ready {
+		if i != pick && entry.ready && entry.release.lastResort == lastResortNone {
 			taken[i] = cardReady
 			ready = append(ready, i)
 		}
@@ -116,6 +116,11 @@ func entryLessKind(a, b streamEntry, kids, readyFirst, series bool) bool {
 			return da
 		}
 	}
+	// A foreign dub, then a 3D copy, only when nothing else is there; not even
+	// a prepared one comes before a copy the viewer can follow.
+	if a.release.lastResort != b.release.lastResort {
+		return a.release.lastResort < b.release.lastResort
+	}
 	if readyFirst && a.ready != b.ready {
 		return a.ready
 	}
@@ -142,6 +147,10 @@ func entryLessKind(a, b streamEntry, kids, readyFirst, series bool) bool {
 		// A season pack before single episodes: one grab covers the season.
 		if pa, pb := preferredPack(a), preferredPack(b); pa != pb {
 			return pa
+		}
+		// The episode itself before a file of two or more episodes.
+		if ma, mb := episodeRangeTag.MatchString(a.release.Title), episodeRangeTag.MatchString(b.release.Title); ma != mb {
+			return mb
 		}
 	}
 	qa, qb := qualityOrder(a.release), qualityOrder(b.release)

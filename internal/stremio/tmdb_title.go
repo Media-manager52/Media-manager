@@ -119,10 +119,10 @@ func (r *tmdbResolver) tmdbTitle(ctx context.Context, kind string, tmdbID int) (
 	entry := tmdbCacheEntry{}
 	if section == "tv" {
 		name := searchName(payload.Name, payload.OriginalName, payload.OriginalLanguage)
-		entry.meta = cinemetaMeta{Name: name, Year: yearPrefix(r.titleDate(section, tmdbID, payload.FirstAirDate, payload.tmdbDateFallbacks)), original: name != payload.Name}
+		entry.meta = cinemetaMeta{Name: name, Year: yearPrefix(r.titleDate(section, tmdbID, payload.FirstAirDate, payload.tmdbDateFallbacks)), original: name != payload.Name, englishName: payload.Name, originalLanguage: payload.OriginalLanguage}
 	} else {
 		name := searchName(payload.Title, payload.OriginalTitle, payload.OriginalLanguage)
-		entry.meta = cinemetaMeta{Name: name, Year: yearPrefix(r.titleDate(section, tmdbID, payload.ReleaseDate, payload.tmdbDateFallbacks)), original: name != payload.Title}
+		entry.meta = cinemetaMeta{Name: name, Year: yearPrefix(r.titleDate(section, tmdbID, payload.ReleaseDate, payload.tmdbDateFallbacks)), original: name != payload.Title, englishName: payload.Title, originalLanguage: payload.OriginalLanguage}
 	}
 	for _, imdb := range []string{payload.External.IMDb, payload.IMDb} {
 		if imdb = strings.TrimSpace(imdb); imdbPattern.MatchString(imdb) {

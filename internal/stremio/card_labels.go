@@ -96,37 +96,6 @@ func capitalize(s string) string {
 	return strings.ToUpper(string(runes[0])) + string(runes[1:])
 }
 
-// titleAudioCodes reads audio languages from scene tags after the title.
-//
-// "GERMAN.DL" (German scene "Dual Language") is the named language plus the
-// original language, and "GERMAN.ML" is several; "WEB-DL" is not, because
-// "DL" only counts right after a language word.
-func titleAudioCodes(title string) (codes []string, multi, dual, original bool) {
-	rest := title
-	if loc := releaseTagStart.FindStringIndex(title); loc != nil {
-		rest = title[loc[0]:]
-	}
-	previousWasLanguage := false
-	for _, token := range releaseTokenSep.Split(strings.ToLower(rest), -1) {
-		switch token {
-		case "multi":
-			multi = true
-		case "dual":
-			dual = true
-		case "dl":
-			original = original || previousWasLanguage
-		case "ml":
-			multi = multi || previousWasLanguage
-		}
-		code := titleLanguages[token]
-		if code != "" {
-			codes = append(codes, code)
-		}
-		previousWasLanguage = code != ""
-	}
-	return codes, multi, dual, original
-}
-
 // friendlySubtitles only speaks about Danish subtitles, and only when there
 // is something to say. Unknown is the normal case and is left out.
 func friendlySubtitles(r usenetRelease) string {
@@ -197,7 +166,7 @@ func friendlySource(r usenetRelease) string {
 	case 2:
 		return "Optaget fra tv"
 	}
-	if camTag.MatchString(r.Title) {
+	if cinemaCopy(r.Title) {
 		return "Filmet i biografen"
 	}
 	return ""
@@ -209,6 +178,10 @@ func friendlyPack(r usenetRelease) string {
 		return "Flere sæsoner i én pakke"
 	case coversSeveralSeasons(r.Title):
 		return "Hele serien i én pakke"
+	case episodeRangeTag.MatchString(r.Title):
+		return "Flere afsnit i én pakke"
+	case seasonPartTag.MatchString(r.Title):
+		return "En del af sæsonen i én pakke"
 	case r.value("release_scope") == "season_pack" || isSeasonPack(r.Title):
 		return "Hele sæsonen i én pakke"
 	}

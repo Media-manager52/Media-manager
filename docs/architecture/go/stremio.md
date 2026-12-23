@@ -179,6 +179,7 @@ Relevante områdetest omfatter `scripts/dev/check-area.sh stremio`.
 | [release_failures.go](../../../internal/stremio/release_failures.go) | Registrerer mislykkede udgivelser | `MarkReleaseFailedFor` |
 | [release_health_backend.go](../../../internal/stremio/release_health_backend.go) | Kobler udgivelsers helbred til lageret | `newHealthPersistQueue` |
 | [release_key.go](../../../internal/stremio/release_key.go) | Danner nøgler til genkendelse af udgivelser | `normalizeReleaseTitle` |
+| [release_language.go](../../../internal/stremio/release_language.go) | Læser sprog i navne og sætter fremmed tale, 3D og biografkopier bagest | `foreignDub` |
 | [reliability.go](../../../internal/stremio/reliability.go) | Indlæser udgivergruppers pålidelighed | `loadReliabilityRanks` |
 | [request.go](../../../internal/stremio/request.go) | Viser og indsender ønsker om film og sæsoner | `requestPage` |
 | [request_log.go](../../../internal/stremio/request_log.go) | Logger profilkald med svarstatus og overførsel | `WriteHeader` |
@@ -356,6 +357,7 @@ Relevante områdetest omfatter `scripts/dev/check-area.sh stremio`.
 | [ready_for_you_test.go](../../../internal/stremio/ready_for_you_test.go) | Test · Bygger det personlige katalog med klare titler | `TestReadyForYouRowHidesWithoutPreparedTitles` |
 | [release_bans_test.go](../../../internal/stremio/release_bans_test.go) | Test · Blokerer udgivelser fra streaming | `TestBannedReleaseDisappearsFromEveryIndexerUntilLifted` |
 | [release_cache_test.go](../../../internal/stremio/release_cache_test.go) | Test · Mellemlagrer fundne udgivelser | `TestReleaseCacheAcrossEpisodesAndLoads` |
+| [release_language_test.go](../../../internal/stremio/release_language_test.go) | Test · Læser sprog i navne og sætter fremmed tale, 3D og biografkopier bagest | `TestForeignAndStereoCopiesComeLast` |
 | [reused_choice_test.go](../../../internal/stremio/reused_choice_test.go) | Test · Afspiller og spærrer den rigtige kopi efter en genstart | `TestReusedCopyKeepsPlayingAfterARestart` |
 | [reliability_fixes_test.go](../../../internal/stremio/reliability_fixes_test.go) | Test af tidligere fejl i pålidelighed | `TestStartPreparationWaitForRecordRemovalHonorsCanceledContext` |
 | [reliability_test.go](../../../internal/stremio/reliability_test.go) | Test · Indlæser udgivergruppers pålidelighed | `TestReliabilityRankForNormalizesGroupAndIgnoresEmpty` |

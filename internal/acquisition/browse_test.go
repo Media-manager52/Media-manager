@@ -35,6 +35,81 @@ func TestBrowseExactMovieAndEpisode(t *testing.T) {
 		})
 	}
 }
+// Uploads with two or more episodes state their numbers in the name; the
+// single number an indexer gives them is arbitrary.
+func TestBrowseMatchesEpisodesNamedTogether(t *testing.T) {
+	year := uint16(2020)
+	media := catalog.MediaItem{Kind: catalog.KindSeries, Title: "Example", Year: &year}
+	for _, tc := range []struct {
+		title    string
+		provider string
+		episode  uint16
+		want     bool
+	}{
+		{"Example.2020.S01E11E12.1080p", "E11E12", 12, true},
+		{"Example.2020.S01E11E12.1080p", "11", 12, true},
+		{"Example.2020.S01E11E12.1080p", "11", 13, false},
+		{"Example.2020.S01E17-E18.1080p", "", 18, true},
+		{"Example.2020.S01E01-E08.1080p", "", 5, true},
+		{"Example.2020.S01E01-E08.1080p", "", 9, false},
+		{"Example.2020.S02E11E12.1080p", "", 12, false},
+		{"Example.2020.S01.EXTRAS.1080p", "", 1, false},
+		{"Example.2020.S01.Part.1.1080p", "", 1, true},
+	} {
+		o := releases.Observation{Title: tc.title}
+		if tc.provider != "" {
+			o.Facts = []releases.Fact{{Name: "episode", Values: []string{tc.provider}, State: releases.FactObserved}}
+		}
+		if got := browseMatches(releases.InferTitleFacts(o, time.Now()), media, BrowseInput{Kind: media.Kind, Season: 1, Episode: tc.episode}); got != tc.want {
+			t.Errorf("%s (indexer says %q) episode %d: %v", tc.title, tc.provider, tc.episode, got)
+		}
+	}
+}
+
+func TestBrowseKeepsAnotherFilmWithTheSameFirstWordOut(t *testing.T) {
+	year := uint16(2017)
+	media := catalog.MediaItem{Kind: catalog.KindMovie, Title: "Logan", Year: &year,
+		Identities: []catalog.ExternalIdentity{{Namespace: "imdb", Value: "tt3315342", State: catalog.IdentityVerified}}}
+	id := func(value string) []releases.Fact {
+		return []releases.Fact{{Name: "imdb_id", Values: []string{value}, State: releases.FactObserved}}
+	}
+	for _, tc := range []struct {
+		title string
+		facts []releases.Fact
+		want  bool
+	}{
+		{"Logan.2017.1080p.BluRay", nil, true},
+		{"Logan.Lucky.2017.1080p.BluRay", nil, false},
+		{"Logan.The.Wolverine.2017.German.DL.1080p", id("3315342"), true},
+		{"Logan.2017.1080p.BluRay", id("5439796"), false},
+		{"Logan.Trilogy.1080p.BluRay", id("3315342"), false},
+	} {
+		o := releases.InferTitleFacts(releases.Observation{Title: tc.title, Facts: tc.facts}, time.Now())
+		if got := browseMatches(o, media, BrowseInput{Kind: media.Kind}); got != tc.want {
+			t.Errorf("%s: %v", tc.title, got)
+		}
+	}
+}
+
+func TestPlayerTitlesOnlyAddNames(t *testing.T) {
+	year := uint16(2020)
+	media := withPlayerTitles(catalog.MediaItem{Kind: catalog.KindMovie, Title: "Druk", Year: &year}, BrowseInput{EnglishTitle: "Another Round", DanishTitle: "Druk"})
+	if got := media.SavedTitles(); media.Title != "Druk" || len(media.Metadata.Aliases) != 1 || got[len(got)-1] != "Another Round" {
+		t.Fatalf("titles %q", got)
+	}
+	for title, want := range map[string]bool{"Another.Round.2020.1080p": true, "Druk.2020.DANiSH": true, "Another.Round.2011.1080p": false} {
+		o := releases.InferTitleFacts(releases.Observation{Title: title}, time.Now())
+		if got := browseMatches(o, media, BrowseInput{Kind: media.Kind}); got != want {
+			t.Errorf("%s: %v", title, got)
+		}
+	}
+	// The saved item is shared; its own names must not change.
+	saved := catalog.MediaItem{Title: "Moana", Metadata: &catalog.MediaMetadata{Aliases: []catalog.MetadataAlias{{Name: "Oceania", Source: "tmdb"}}}}
+	if withPlayerTitles(saved, BrowseInput{DanishTitle: "Vaiana"}); len(saved.Metadata.Aliases) != 1 {
+		t.Fatal("the saved title was changed")
+	}
+}
+
 func TestBrowseSubtitleRankingDoesNotUseAudioOrNordic(t *testing.T) {
 	for _, name := range []string{"audio_languages", "audio_language_hints"} {
 		if browseRank([]releases.Fact{{Name: name, Values: []string{"da"}, State: releases.FactObserved}}) != 0 {

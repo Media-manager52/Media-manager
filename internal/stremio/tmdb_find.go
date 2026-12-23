@@ -58,12 +58,14 @@ func (r *tmdbResolver) Meta(ctx context.Context, kind, imdb string) (cinemetaMet
 			show := payload.Shows[0]
 			meta.Name = searchName(show.Name, show.OriginalName, show.OriginalLanguage)
 			meta.original = meta.Name != show.Name
+			meta.englishName, meta.originalLanguage = show.Name, show.OriginalLanguage
 			meta.Year = yearPrefix(payload.Shows[0].FirstAirDate)
 		}
 	} else if len(payload.Movies) > 0 {
 		movie := payload.Movies[0]
 		meta.Name = searchName(movie.Title, movie.OriginalTitle, movie.OriginalLanguage)
 		meta.original = meta.Name != movie.Title
+		meta.englishName, meta.originalLanguage = movie.Title, movie.OriginalLanguage
 		meta.Year = yearPrefix(payload.Movies[0].ReleaseDate)
 	}
 	if meta.Name == "" || meta.FirstYear() == 0 {

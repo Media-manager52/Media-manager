@@ -62,7 +62,7 @@ var (
 		"pol": "pl", "russian": "ru", "rus": "ru", "thai": "th", "tha": "th", "turkish": "tr", "tur": "tr",
 		"japanese": "ja", "jpn": "ja", "korean": "ko", "kor": "ko", "swedish": "sv", "swe": "sv", "norwegian": "no",
 		"finnish": "fi", "dutch": "nl", "nld": "nl", "flemish": "nl", "hindi": "hi", "chinese": "zh", "mandarin": "zh",
-		"cantonese": "zh", "arabic": "ar", "ukrainian": "uk", "ukr": "uk", "latino": "es", "hebrew": "he", "hebdub": "he",
+		"cantonese": "zh", "arabic": "ar", "icelandic": "is", "vfq": "fr", "vfi": "fr", "lektor": "pl", "pldub": "pl", "tamil": "ta", "telugu": "te", "ukrainian": "uk", "ukr": "uk", "latino": "es", "hebrew": "he", "hebdub": "he",
 	}
 )
 

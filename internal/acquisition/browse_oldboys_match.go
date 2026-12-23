@@ -70,6 +70,20 @@ func oldBoysSeriesVerdict(o releases.Observation, media catalog.MediaItem, in Br
 			}
 		}
 	}
+	if span, spanned := releases.ParseEpisodeSpan(o.Title); spanned && !nativeBroadcast.MatchString(o.Title) {
+		switch {
+		case !nativeScopePrefix(span.Prefix(o.Title), media):
+			return "title"
+		case span.Season != int(in.Season):
+			return "season"
+		case !span.Playable(int(in.Episode)):
+			return "episode"
+		}
+		return "match"
+	}
+	if releases.SeasonExtras(o.Title) {
+		return "scope"
+	}
 	if m := nativeScope.FindStringSubmatchIndex(o.Title); m != nil {
 		// Include the trailing separator in the check for another scope.
 		rest := o.Title[m[1]-1:]

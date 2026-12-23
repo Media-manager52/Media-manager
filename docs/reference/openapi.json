@@ -12,6 +12,12 @@
           "background": {
             "type": "boolean"
           },
+          "danish_title": {
+            "type": "string"
+          },
+          "english_title": {
+            "type": "string"
+          },
           "episode": {
             "type": "integer"
           },

@@ -8,20 +8,20 @@ const recommendedMinResolution = 3
 // recommendedKind is the best eligible file: highest Danish speech/subtitle
 // evidence first, then highest resolution, then the existing list order.
 // Complete series packs and a fight night's prelims only count when nothing
-// else is there.
+// else is there, and neither does a foreign dub or a 3D copy.
 //
 // In a series list a season pack wins at equal Danish evidence (score and
 // subtitle evidence).
 func recommendedKind(entries []streamEntry, series bool) int {
 	hasGood := false
 	for _, entry := range entries {
-		if !entry.completeSeries && fightPart(entry.release.Title) == 0 && qualityOrder(entry.release).resolution >= recommendedMinResolution {
+		if entry.release.lastResort == lastResortNone && !entry.completeSeries && fightPart(entry.release.Title) == 0 && qualityOrder(entry.release).resolution >= recommendedMinResolution {
 			hasGood = true
 			break
 		}
 	}
 	eligible := func(e streamEntry) bool {
-		return !e.completeSeries && fightPart(e.release.Title) == 0 && (!hasGood || qualityOrder(e.release).resolution >= recommendedMinResolution)
+		return e.release.lastResort == lastResortNone && !e.completeSeries && fightPart(e.release.Title) == 0 && (!hasGood || qualityOrder(e.release).resolution >= recommendedMinResolution)
 	}
 	pick, pickScore, pickSub, pickRes, pickPack := -1, -1, 0, -1, false
 	for i, entry := range entries {
@@ -71,7 +71,7 @@ func smallerCopy(entries []streamEntry, taken map[int]cardRole, pick int, kind s
 	pickWithMinDanish := func(minDanish int) (int, bool) {
 		found, bestScore, bestSize := -1, -1, int64(0)
 		for i, entry := range entries {
-			if _, ok := taken[i]; ok || entry.completeSeries || isSeasonPackEntry(entry) || entry.size < floor || float64(entry.size) > smallerShare*float64(rec.size) {
+			if _, ok := taken[i]; ok || entry.release.lastResort != lastResortNone || entry.completeSeries || isSeasonPackEntry(entry) || entry.size < floor || float64(entry.size) > smallerShare*float64(rec.size) {
 				continue
 			}
 			q := qualityOrder(entry.release)

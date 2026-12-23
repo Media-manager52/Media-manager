@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -40,9 +41,35 @@ func (s *BrowseService) browseMedia(ctx context.Context, in BrowseInput) (catalo
 		return catalog.MediaItem{}, err
 	}
 	if found && !archived {
-		return s.Search.Store.GetMedia(ctx, id)
+		if media, err = s.Search.Store.GetMedia(ctx, id); err != nil {
+			return media, err
+		}
 	}
-	return media, nil
+	return withPlayerTitles(media, in), nil
+}
+
+// withPlayerTitles adds the names the player knows the title by, after the
+// saved ones. They only widen what an upload may be called.
+func withPlayerTitles(media catalog.MediaItem, in BrowseInput) catalog.MediaItem {
+	metadata := catalog.MediaMetadata{}
+	if media.Metadata != nil {
+		metadata = *media.Metadata
+	}
+	aliases := append([]catalog.MetadataAlias(nil), metadata.Aliases...)
+	for _, name := range []catalog.MetadataAlias{
+		{Name: strings.TrimSpace(in.DanishTitle), Language: "da", Source: "player"},
+		{Name: strings.TrimSpace(in.EnglishTitle), Language: "en", Source: "player"},
+	} {
+		if name.Name != "" && !slices.Contains(media.SavedTitles(), name.Name) {
+			aliases = append(aliases, name)
+		}
+	}
+	if len(aliases) == len(metadata.Aliases) {
+		return media
+	}
+	metadata.Aliases = aliases
+	media.Metadata = &metadata
+	return media
 }
 
 const (

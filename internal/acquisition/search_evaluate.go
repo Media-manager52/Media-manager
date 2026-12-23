@@ -273,11 +273,17 @@ func constrainMediaMatch(observation releases.Observation, evaluation releases.E
 		}
 		evaluation.Explanations = append(evaluation.Explanations, releases.Explanation{Rule: "requested movie year", Fact: "release_title", Decision: releases.DecisionUnknown, Values: []string{observation.Title}, Category: releases.CategoryIdentity, Reason: "explicit release year conflicts with the requested movie; matching provider IDs do not resolve the contradiction"})
 	}
-	if media.Kind == catalog.KindMovie && !positiveIdentity && media.Year != nil && !releases.TitleContainsYear(observation.Title, *media.Year) {
+	if media.Kind == catalog.KindMovie && releases.MovieBoxSet(observation.Title, media.SavedTitles()) {
 		if evaluation.Verdict != releases.VerdictRejected {
 			evaluation.Verdict = releases.VerdictHeld
 		}
-		evaluation.Explanations = append(evaluation.Explanations, releases.Explanation{Rule: "requested movie year", Fact: "release_title", Decision: releases.DecisionUnknown, Values: []string{observation.Title}, Category: releases.CategoryIdentity, Reason: "requested year is not explicit in the release title and no provider identity matched"})
+		evaluation.Explanations = append(evaluation.Explanations, releases.Explanation{Rule: "one film", Fact: "release_title", Decision: releases.DecisionUnknown, Values: []string{observation.Title}, Category: releases.CategoryIdentity, Reason: "the release holds several films, and nothing says which file is the requested one"})
+	}
+	if media.Kind == catalog.KindMovie && !positiveIdentity && media.Year != nil && !releases.MovieNameCarriesYear(observation.Title, *media.Year, media.SavedTitles()) {
+		if evaluation.Verdict != releases.VerdictRejected {
+			evaluation.Verdict = releases.VerdictHeld
+		}
+		evaluation.Explanations = append(evaluation.Explanations, releases.Explanation{Rule: "requested movie year", Fact: "release_title", Decision: releases.DecisionUnknown, Values: []string{observation.Title}, Category: releases.CategoryIdentity, Reason: "the release title is not the requested title followed by its year, and no provider identity matched"})
 	}
 	if media.Kind == catalog.KindSeries && !positiveIdentity && (media.Year == nil || !releases.TitleContainsYear(observation.Title, *media.Year)) {
 		if danishTaggedSeriesRelease(observation.Title, media) {

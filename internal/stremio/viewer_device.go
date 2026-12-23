@@ -80,7 +80,7 @@ func devicePreference(card map[string]any, device string, kids bool) viewingPref
 	}
 	hints, _ := card["behaviorHints"].(map[string]any)
 	filename, _ := hints["filename"].(string)
-	if strings.Contains(name, "Prelims") || camTag.MatchString(filename) || strings.Contains(title, dolbyVisionOnlyLabel) {
+	if strings.Contains(name, "Prelims") || cinemaCopy(filename) || unwantedCard(title) {
 		p.picture = -1
 		return p
 	}
