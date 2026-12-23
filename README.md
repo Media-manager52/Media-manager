@@ -16,7 +16,7 @@ confirmation, and streaming in Stremio and Nuvio.
 [![Release](https://img.shields.io/github/v/release/Media-manager52/Media-manager?include_prereleases&sort=semver&label=release)](https://github.com/Media-manager52/Media-manager/releases)
 [![License: AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-blue)](LICENSE)
 
-**Latest beta: [v0.1.0-beta.97](https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.97)**
+**Latest beta: [v0.1.0-beta.98](https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.98)**
 
 Beta software · Danish interface · Linux amd64
 

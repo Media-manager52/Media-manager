@@ -71,6 +71,7 @@ The [changelog](../CHANGELOG.md) summarizes changes; the
 
 | Release record | Changes |
 | --- | --- |
+| [releases/v0.1.0-beta.98.md](releases/v0.1.0-beta.98.md) | Ninety-eighth public beta (2026-12-23) offers the right film, episode and language first. |
 | [releases/v0.1.0-beta.97.md](releases/v0.1.0-beta.97.md) | Ninety-seventh public beta (2026-12-23) corrects what would stop working at New Year and makes a backup safe to restore. |
 | [releases/v0.1.0-beta.96.md](releases/v0.1.0-beta.96.md) | Ninety-sixth public beta (2026-12-23) corrects the errors found on a new installation and in a full review of the server and the website. |
 | [releases/v0.1.0-beta.95.md](releases/v0.1.0-beta.95.md) | Ninety-fifth public beta (2026-12-22) lists every Nuvio catalog once and lets front-page rows be shown on TV. |
