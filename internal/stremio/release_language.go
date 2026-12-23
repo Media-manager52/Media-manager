@@ -15,10 +15,10 @@ var (
 	// tagToken is a word that belongs to the technical part of a name, next to
 	// the languages in tagTokens and titleLanguages.
 	tagToken  = regexp.MustCompile(`^(?:[0-9]{1,2}|[0-9]{3,4}[pi]|[hx]?26[45]|(?:e?ac3|dts|ddp?|aac|truehd|flac|opus)[+0-9a-z]*|hdr.*|[0-9]{1,2}bit|v[0-9]|(?:19|20)[0-9]{2}|.*subs?|.*dub(?:bed|s)?)$`)
-	tagTokens = tokenSet(`multi dual audio dl ml dubbed dub synced subbed sub subs subtitled danish dansk nordic norvid nortekst nl
+	tagTokens = tokenSet(`multi dual audio dl ml dubbed dub synced subbed sub subs subtitle subtitles subtitled danish dansk nordic norvid nortekst nl
 		uncut unrated extended directors director cut dc theatrical remastered restored anniversary edition uncensored
 		internal repack proper real rerip read nfo complete custom retail hybrid limited line md ld fs ws
-		uhd 4k 3d hsbs sbs imax sdr dv dovi hlg atmos hd ma ma5 plus
+		2160 1080 720 uhd 4k 3d hsbs sbs imax sdr dv dovi hlg atmos hd ma ma5 plus
 		web webdl webrip hdtv pdtv dsr bluray blu ray bdrip brrip bd remux dvdrip dvd hevc avc xvid divx av1
 		amzn nf dsnp hmax max hulu atvp pcok pmtp sksho skst itunes it cr
 		anime doku untouched final vf vf2 vostfr vost subfrench ad hc webhd amazonhd netflixhd netflixuhd itunesuhd disneyhd

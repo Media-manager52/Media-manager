@@ -80,7 +80,7 @@ func ParseEpisodeSpan(title string) (EpisodeSpan, bool) {
 			return EpisodeSpan{}, false
 		}
 		rest = rest[len(bare[0]):]
-		if number > span.First+1 && startsEpisodeTitle(rest) {
+		if number > span.First+1 && countedWord.MatchString(rest) {
 			return EpisodeSpan{}, false
 		}
 		span.Last, span.bare, span.dashed, ranged = number, true, true, true
@@ -102,18 +102,9 @@ func ParseEpisodeSpan(title string) (EpisodeSpan, bool) {
 	return span, true
 }
 
-// startsEpisodeTitle reports that a word of an episode's title follows, and
-// not a tag: "S04E04-30.Days.Without.1080p" is episode 4, "S01E01-13.GERMAN.DL"
-// is thirteen episodes.
-func startsEpisodeTitle(rest string) bool {
-	words := strings.Fields(normalizedTitleWords(rest))
-	if len(words) == 0 || rest[0] == '-' {
-		return false
-	}
-	return words[0][0] > '9' && (!neutralMovieWords[words[0]] || titleArticle[words[0]])
-}
-
-var titleArticle = wordSet(`a the movie film special final`)
+// countedWord follows a number that begins an episode's title:
+// "S04E04-30.Days.Without.1080p" is episode 4.
+var countedWord = regexp.MustCompile(`(?i)^[ ._]+(?:seconds?|minutes?|hours?|days?|nights?|weeks?|months?|years?|miles?|steps?|things?|ways|reasons|angry)(?:[ ._\-]|$)`)
 
 func sameNumber(text string, number int) bool {
 	value, err := strconv.Atoi(text)

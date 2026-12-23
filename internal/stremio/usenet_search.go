@@ -212,6 +212,7 @@ func (u *usenetService) fetchRawSearchEntries(ctx context.Context, t target) ([]
 		if u.isBlocked(key) || releaseBannedFor(t, release.Title) || releaseFailedFor(t, release.Title) {
 			continue
 		}
+		release.lastResort = lastResort(release, title, originalLanguage)
 		entries = append(entries, u.rememberChoiceWithHealth(ctx, release, t, title, year, ctx.Value(backgroundSearch{}) != nil, healthChecked))
 		u.rememberPackMeasurement(u.choice(release.ID))
 		usable = append(usable, release)
@@ -246,7 +247,9 @@ func (u *usenetService) fetchRawSearchEntries(ctx context.Context, t target) ([]
 		best.ready, best.verified = groupReady, groupVerified
 		best.completeSeries = coversSeveralSeasons(best.release.Title)
 		best.release.Sources = len(group)
+		// The group's measurement may have settled the languages since.
 		best.release.lastResort = lastResort(best.release, title, originalLanguage)
+		u.noteLastResort(best.release)
 		entries = append(entries, best)
 	}
 	return mergeSameFiles(entries), nil

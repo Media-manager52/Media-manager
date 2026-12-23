@@ -90,7 +90,7 @@ func TestEpisodeTitleNumberIsNoRange(t *testing.T) {
 		}
 	}
 	for title, last := range map[string]int{
-		"Show.S01E01-13.1080p": 13, "Show.S01E01-13.GERMAN.DL.720p": 13, "Show.S01E01-24": 24,
+		"Show.S01E01-13.1080p": 13, "Show.S01E01-13.GERMAN.DL.720p": 13, "Show.S01E01-24": 24, "Show.S01E01-08.DRTV.1080p.WEB-DL": 8, "Show.S01E01-06.TV2PLAY.1080p": 6,
 		"Show.S01E01-10.WEB-DL.1080p": 10, "Show.S05E05-06.Two.Stories.1080p": 6, "Show.S01E01-03 (2019)": 3,
 	} {
 		if span, ok := ParseEpisodeSpan(title); !ok || span.Last != last {

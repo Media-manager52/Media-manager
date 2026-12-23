@@ -1,6 +1,9 @@
 package stremio
 
 import (
+	"context"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -27,6 +30,10 @@ func TestTitleAudioCodesReadOnlyTags(t *testing.T) {
 		{"Film.2016.1080p.BluRay.Multi.Subs", "", false, false},
 		{"Film.2016.MULTi.1080p.BluRay", "", true, false},
 		{"Show.S01E05.SUB.ITA.1080p.WEB-DL", "", false, false},
+		{"Show.S01E05.SUBTITLES.ITA.DVDRip.XviD-GRP", "", false, false},
+		{"Show.S01E05.ENG.SUBTITLES.ITA.DVDRip.XviD-GRP", "it", false, false},
+		{"Show.S01E05.ENG.1080.GERMAN.WEB-DL", "en de", false, false},
+		{"Show.S01E05.MULTi.1080.GERMAN.WEB-DL", "de", true, false},
 		{"Show.S01E05.The.German.Doctor.HDTV.x264-GRP", "", false, false},
 		{"Show.S01E05.GERMAN.HDTV.x264-GRP", "de", false, false},
 		{"The.Italian.Job.1080i.HDTV.H264", "", false, false},
@@ -262,5 +269,36 @@ func TestLibraryFileNameIsNoCinemaCopy(t *testing.T) {
 		if got := devicePreference(card, DeviceMobile, false).picture; got != want {
 			t.Errorf("%s: %d", file, got)
 		}
+	}
+}
+
+// The mark must reach the remembered choices of a real search: the automatic
+// replacement and the preparation in advance read it there.
+func TestSearchRemembersForeignAndStereoCopies(t *testing.T) {
+	mm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"data":{"releases":[{"id":"normal","title":"Film.2021.1080p.WEB-DL-A","indexer":"X"},{"id":"stereo","title":"Film.2021.3D.HSBS.1080p.BluRay-B","indexer":"X"},{"id":"dub","title":"Film.2021.GERMAN.1080p.WEB-DL-C","indexer":"X"}]}}`))
+	}))
+	defer mm.Close()
+	tmdb := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"movie_results":[{"id":1,"title":"Film","original_title":"Film","original_language":"en","release_date":"2021-05-01"}],"tv_results":[]}`))
+	}))
+	defer tmdb.Close()
+	cfg := config{UsenetEnabled: true, UsenetStateDir: t.TempDir(), MMBaseURL: mm.URL, MMOwnerToken: "owner", AddonToken: strings.Repeat("t", 32)}
+	a := newAddon(cfg, newMediaManager(mm.URL, "owner", mm.Client()), cinemeta{})
+	a.tmdb = newTMDBResolver(tmdb.URL, "token")
+	movie, ok := parseStreamTarget("movie", "tt2960144")
+	if !ok {
+		t.Fatal("target rejected")
+	}
+	if _, err := a.usenet.searchEntries(context.Background(), movie); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]int{"normal": lastResortNone, "stereo": lastResortStereo, "dub": lastResortForeign} {
+		if got := a.usenet.choice(id).lastResort; got != want {
+			t.Errorf("%s remembered as %d, want %d", id, got, want)
+		}
+	}
+	if samePlaybackTarget(a.usenet.choice("normal"), a.usenet.choice("dub")) || samePlaybackTarget(a.usenet.choice("normal"), a.usenet.choice("stereo")) {
+		t.Error("a foreign or 3D copy replaces a normal one")
 	}
 }

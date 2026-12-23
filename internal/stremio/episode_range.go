@@ -3,7 +3,6 @@ package stremio
 import (
 	"regexp"
 	"strconv"
-	"strings"
 )
 
 var (
@@ -13,7 +12,7 @@ var (
 	// episodeClock and episodeWord are what follows a number that belongs to
 	// the episode's title: "S01E01-12-00.A.M", "S17E01-100.Years".
 	episodeClock = regexp.MustCompile(`^[-.:][0-9]{2}(?:[^0-9]|$)`)
-	episodeWord  = regexp.MustCompile(`^[.\s_]+([A-Za-z]+)`)
+	episodeWord  = regexp.MustCompile(`(?i)^[.\s_]+(?:seconds?|minutes?|hours?|days?|nights?|weeks?|months?|years?|miles?|steps?|things?|ways|reasons|angry)(?:[.\s_-]|$)`)
 	letterNext   = regexp.MustCompile(`^(?:[0-9A-DF-Za-df-z]|[Ee][^0-9])`)
 )
 
@@ -51,6 +50,5 @@ func severalEpisodes(title string) bool {
 	if last == first+1 {
 		return true
 	}
-	word := episodeWord.FindStringSubmatch(rest)
-	return word == nil || isTagToken(strings.ToLower(word[1]))
+	return !episodeWord.MatchString(rest)
 }
