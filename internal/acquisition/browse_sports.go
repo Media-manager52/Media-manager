@@ -65,12 +65,11 @@ func (s *BrowseService) searchSportsEpisode(ctx context.Context, client *newznab
 // midnight UTC, so the time alone cannot tell the two apart.
 func (s *BrowseService) searchSportsEpisodeDates(ctx context.Context, client *newznab.Client, media catalog.MediaItem, in BrowseInput, dates []string) ([]releases.Observation, error) {
 	var found []releases.Observation
-	for index, date := range dates {
+	for _, date := range dates {
 		observations, err := s.searchSportsEpisode(ctx, client, sportsTitle(media, in), date)
 		if err != nil {
-			if index > 0 {
-				return found, nil
-			}
+			// Nothing matched so far, so an answer without this date would be
+			// remembered as "no uploads".
 			return nil, err
 		}
 		found = append(found, observations...)

@@ -284,7 +284,7 @@ function Backups() {
       </div>
       {b.configured ? <p className="px-5 pb-3 text-sm text-text-2">{backupScheduleText(b.schedule)}</p> : null}
       {b.configured && b.key_file ? <p className="px-5 pb-3 text-sm text-text-2">Backup-nøglen blev lavet automatisk og ligger i <code className="break-all">{b.key_file}</code> i API-containeren. Gem en kopi et sikkert sted: uden den kan en backup ikke gendannes på en anden server.</p> : null}
-      {b.configured && b.secret_key_file ? <p className="px-5 pb-3 text-sm text-text-2">Nøglen til gemte logins og personers adresser ligger i <code className="break-all">{b.secret_key_file}</code> i API-containeren. Gem også en kopi af den: uden den skal alle logins indtastes igen, og hver person skal have en ny adresse efter en gendannelse.</p> : null}
+      {b.secret_key_file ? <p className="px-5 pb-3 text-sm text-text-2">Nøglen til gemte logins og personers adresser ligger i <code className="break-all">{b.secret_key_file}</code> i API-containeren. Gem også en kopi af den: uden den skal alle logins indtastes igen, og hver person skal have en ny adresse efter en gendannelse.</p> : null}
       {b.records.length === 0 ? <Empty title="Ingen backups endnu" /> : null}
       {visibleRecords.length > 0 ? (
         <>

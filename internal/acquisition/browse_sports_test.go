@@ -231,3 +231,29 @@ func TestSportsEpisodeSearchesTheSecondDateOnlyWhenTheFirstIsEmpty(t *testing.T)
 		}
 	}
 }
+
+// A failed search for the second date is a failure, not "no uploads": that
+// answer would be remembered and hide the episode.
+func TestSportsEpisodeReportsAFailedSecondDate(t *testing.T) {
+	transport := oldBoysPageTransport(func(r *http.Request) (*http.Response, error) {
+		status, body := 200, `<?xml version="1.0"?><rss><channel></channel></rss>`
+		if strings.HasSuffix(r.URL.Query().Get("q"), "2027 01 04") {
+			status, body = 503, "busy"
+		}
+		return &http.Response{StatusCode: status, Header: http.Header{"Content-Type": {"application/rss+xml"}}, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+	})
+	scheduler := indexers.NewScheduler(1, nil)
+	id := uuid.NewV7()
+	if err := scheduler.Configure(id.String(), indexers.Budget{MinimumInterval: time.Millisecond, FailureBackoff: time.Second, MaximumBackoff: time.Minute, QueryLimit: 100, GrabLimit: 10, LimitWindow: time.Hour}); err != nil {
+		t.Fatal(err)
+	}
+	client, err := newznab.New(newznab.Config{IndexerID: id.String(), BaseURL: "https://indexer.test/api", APIKey: "key", Timeout: time.Second}, scheduler, transport)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := BrowseInput{Kind: catalog.KindSeries, IMDb: "tt0185103", Title: "WWE Monday Night RAW", Year: 1993, Season: 35, Episode: 1, AiredAt: "2027-01-04T00:00:00.000Z"}
+	media := catalog.MediaItem{Kind: catalog.KindSeries, Title: in.Title, Identities: in.identities()}
+	if _, err := (&BrowseService{}).browseNewznab(context.Background(), client, postgres.Integration{ID: id}, indexerConfig{}, postgres.SearchContext{Media: media}, media, in); err == nil {
+		t.Fatal("a failed second search was reported as an empty answer")
+	}
+}
