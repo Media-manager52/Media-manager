@@ -23,9 +23,11 @@ import (
 
 // Viewer is one person with an own install address.
 type Viewer struct {
-	ID        string    `json:"-"`
-	Name      string    `json:"name"`
-	Profile   string    `json:"profile"` // "main" (Voksen), "teen" (Unge) or "kids" (Børn)
+	ID      string `json:"-"`
+	Name    string `json:"name"`
+	Profile string `json:"profile"` // "main" (Voksen), "teen" (Unge) or "kids" (Børn)
+	// Token is empty when the saved address could not be read; the person
+	// then needs a new one.
 	Token     string    `json:"token"`
 	CreatedAt time.Time `json:"created_at"`
 	// DolbyVision is whether the person's TV shows Dolby Vision: "yes",

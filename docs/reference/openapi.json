@@ -5041,6 +5041,9 @@
           "name": {
             "type": "string"
           },
+          "needs_new_address": {
+            "type": "boolean"
+          },
           "portal_url": {
             "type": "string"
           },

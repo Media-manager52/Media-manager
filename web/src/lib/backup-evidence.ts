@@ -27,6 +27,13 @@ export function latestRestoreTest(records: APIBackupRecord[]): string | undefine
   return records.filter((record) => record.state === "verified" && (!record.local_file_deleted || confirmedExternalCopy(record))).map((record) => record.completed_at ?? record.created_at).sort().at(-1)
 }
 
+/** The daily backup is late when the newest one is older than this (the same limit as the owner notice). */
+const backupMaxAgeHours = 26
+
+export function backupTooOld(record: APIBackupRecord, now = Date.now()): boolean {
+  return now - Date.parse(record.completed_at ?? record.created_at) > backupMaxAgeHours * 3_600_000
+}
+
 // backupScheduleText says when automatic backups run and how many are kept.
 // The hour is stored in UTC and shown in the browser's own time.
 export function backupScheduleText(schedule?: APIBackupSchedule): string {

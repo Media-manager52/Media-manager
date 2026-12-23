@@ -84,6 +84,10 @@ after a GitHub deployment, include it:
 sudo docker compose -f compose.yaml -f .sites-runtime/github-deploy-images.json up -d --no-build
 ```
 
+Set `BACKUP_BEFORE_MIGRATE=false` in the production `.env`: the broker has
+already saved the database, and the API's own copy before a schema change would
+outlast the 180 seconds the broker waits for it to become healthy.
+
 Backups remain on the server. After each successful deployment the broker
 keeps the ten newest deployment backups (`github-<time>-<run>` folders under
 `~/media-manager-backups`) and removes older ones; other folders there, such as

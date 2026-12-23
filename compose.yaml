@@ -58,6 +58,9 @@ services:
       PLAYER_TOKEN: ${PLAYER_TOKEN:-}
       ALTMOUNT_API_KEY: ${ALTMOUNT_API_KEY:-}
       AUTO_MIGRATE: "true"
+      # Before an update changes the database, the API saves a checked copy in
+      # data/backups. "false" skips it (when something else takes the copy).
+      BACKUP_BEFORE_MIGRATE: ${BACKUP_BEFORE_MIGRATE:-true}
       ACQUISITION_ATTEMPTS_PER_ROUND: ${ACQUISITION_ATTEMPTS_PER_ROUND:-2}
       ACQUISITION_RETAINED_OUTPUT_LIMIT: ${ACQUISITION_RETAINED_OUTPUT_LIMIT:-4}
       BACKGROUND_TASKS: ${BACKGROUND_TASKS:-on}

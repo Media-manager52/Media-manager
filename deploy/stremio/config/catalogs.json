@@ -813,10 +813,10 @@
         },
         {
           "id": "english-movies-film-fra-2026",
-          "name": "Film fra 2025",
+          "name": "Film fra 2026",
           "enabled": true,
           "match": {
-            "year": 2025
+            "year": 2026
           },
           "sort": "votes_desc",
           "limit": 100
@@ -2426,7 +2426,7 @@
         },
         {
           "id": "english-series-nye-serier-fra-2026",
-          "name": "Nye serier fra 2026",
+          "name": "Nye serier",
           "enabled": true,
           "match": {
             "year_min": 2026

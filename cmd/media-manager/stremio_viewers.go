@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 	"uuid"
 
@@ -84,17 +85,34 @@ func (backend *pgViewerBackend) openViewer(rec postgres.StreamingViewerRecord) (
 	if !bytes.Equal(sum[:], rec.TokenHash) {
 		return stremio.Viewer{}, fmt.Errorf("viewer %q token hash mismatch", rec.Name)
 	}
+	viewer := viewerWithoutAddress(rec)
+	viewer.Token = token
+	return viewer, nil
+}
+
+func viewerWithoutAddress(rec postgres.StreamingViewerRecord) stremio.Viewer {
 	return stremio.Viewer{
 		ID: rec.ID.String(), Name: rec.Name,
 		Profile:              rec.Profile,
-		Token:                token,
 		CreatedAt:            rec.CreatedAt,
 		DolbyVision:          rec.DolbyVision,
 		Device:               rec.Device,
 		Language:             rec.Language,
 		MaxConcurrentStreams: rec.MaxConcurrentStreams,
 		ExpiresAt:            rec.ExpiresAt,
-	}, nil
+	}
+}
+
+// viewerOrLocked opens a person's record. An address sealed with another key
+// (a database restored without its secret-encryption.key) cannot be read: the
+// person is kept without an address, so everything else works and the owner
+// can give them a new one, or put the old key back.
+func (backend *pgViewerBackend) viewerOrLocked(rec postgres.StreamingViewerRecord) stremio.Viewer {
+	viewer, err := backend.openViewer(rec)
+	if err != nil {
+		viewer = viewerWithoutAddress(rec)
+	}
+	return viewer
 }
 
 func (backend *pgViewerBackend) Load(ctx context.Context) (stremio.ViewerState, error) {
@@ -107,12 +125,16 @@ func (backend *pgViewerBackend) Load(ctx context.Context) (stremio.ViewerState, 
 		return stremio.ViewerState{}, err
 	}
 	viewers := make([]stremio.Viewer, 0, len(records))
+	locked := 0
 	for _, rec := range records {
-		viewer, err := backend.openViewer(rec)
-		if err != nil {
-			return stremio.ViewerState{}, err
+		viewer := backend.viewerOrLocked(rec)
+		if viewer.Token == "" {
+			locked++
 		}
 		viewers = append(viewers, viewer)
+	}
+	if locked > 0 {
+		slog.Error("personal addresses cannot be read with this server's key; put the earlier secret-encryption.key back, or give each person a new address on the website", "people", locked, "of", len(records))
 	}
 	return stremio.ViewerState{
 		Viewers:             viewers,
@@ -150,7 +172,7 @@ func (backend *pgViewerBackend) Update(ctx context.Context, currentName string, 
 	if err != nil {
 		return stremio.Viewer{}, mapViewerError(err)
 	}
-	return backend.openViewer(rec)
+	return backend.viewerOrLocked(rec), nil
 }
 
 func (backend *pgViewerBackend) UpdateLanguage(ctx context.Context, currentName, language string) (stremio.Viewer, error) {
@@ -158,7 +180,7 @@ func (backend *pgViewerBackend) UpdateLanguage(ctx context.Context, currentName,
 	if err != nil {
 		return stremio.Viewer{}, mapViewerError(err)
 	}
-	return backend.openViewer(rec)
+	return backend.viewerOrLocked(rec), nil
 }
 
 func (backend *pgViewerBackend) Remove(ctx context.Context, name string) error {

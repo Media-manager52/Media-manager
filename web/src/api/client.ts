@@ -143,7 +143,7 @@ export const retireStaleOutbox = (olderThanDays = 30) => requestJSON<{ retired: 
 
 export type APIBackupRecord = { id: string; local_file_deleted?: boolean; automatic?: boolean; state: "queued" | "running" | "verified" | "failed"; format: string; filename?: string; size_bytes?: number; sha256?: string; schema_version?: number; attempts: number; last_error?: string; offsite_state?: "uploaded" | "failed"; offsite_key?: string; offsite_error?: string; offsite_uploaded_at?: string; created_at: string; started_at?: string; completed_at?: string }
 export type APIBackupSchedule = { enabled: boolean; hour_utc: number; keep_daily: number; keep_weekly: number }
-export type APIBackupOverview = { configured: boolean; key_file?: string; format: string; restore_verification: string; automatic_deletion: boolean; schedule?: APIBackupSchedule; production_restore: boolean; offsite: { configured: boolean; kind: string; prefix: string }; records: APIBackupRecord[] }
+export type APIBackupOverview = { configured: boolean; key_file?: string; secret_key_file?: string; format: string; restore_verification: string; automatic_deletion: boolean; schedule?: APIBackupSchedule; production_restore: boolean; offsite: { configured: boolean; kind: string; prefix: string }; records: APIBackupRecord[] }
 export type APIProblem = { code: string; area: string; level: "error" | "warning"; title: string; detail?: string; count: number; oldest_at?: string; latest_at?: string; href?: string }
 export type APINotice = { code: string; level: "error" | "warning"; title: string; detail: string; href?: string }
 export type APINoticeFeed = { notices: APINotice[]; checked_at: string }
@@ -324,7 +324,7 @@ export const terminatePlayback = (sessionID: string) => requestJSON<{ terminated
 export const clearSharedPlaybackHistory = () => requestJSON<{ removed: number }>("/api/v1/system/playback/shared-history", { method: "DELETE" })
 export type StreamDevice = "" | "4k" | "hd" | "mobile"
 export type StreamLanguage = "" | "danish_audio" | "danish_subtitles"
-export type APIStremioViewer = { max_concurrent_streams?: number; device?: StreamDevice; language?: StreamLanguage; name: string; profile: "main" | "teen" | "kids"; manifest_url: string; portal_url?: string; created_at: string; dolby_vision?: "yes" | "no" | ""; expires_at?: string }
+export type APIStremioViewer = { max_concurrent_streams?: number; device?: StreamDevice; language?: StreamLanguage; name: string; profile: "main" | "teen" | "kids"; manifest_url: string; portal_url?: string; created_at: string; dolby_vision?: "yes" | "no" | ""; expires_at?: string; needs_new_address?: boolean }
 export const loadStremioViewers = (signal?: AbortSignal) => requestJSON<APIStremioViewer[]>("/api/v1/settings/stremio/viewers", { signal })
 export const createStremioViewer = (name: string, profile: string, expiresInHours = 0) => requestJSON<APIStremioViewer>("/api/v1/settings/stremio/viewers", { method: "POST", body: JSON.stringify(expiresInHours ? { name, profile, expires_in_hours: expiresInHours } : { name, profile }) })
 export const renameStremioViewer = (name: string, newName: string) => requestJSON<APIStremioViewer>(`/api/v1/settings/stremio/viewers/${encodeURIComponent(name)}`, { method: "PATCH", body: JSON.stringify({ name: newName }) })

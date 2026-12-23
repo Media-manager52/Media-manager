@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/media-manager/media-manager/internal/backups"
@@ -43,15 +45,63 @@ func runMCP() error {
 	return mcpserver.Run(context.Background(), os.Stdin, os.Stdout, mcpserver.Config{BaseURL: baseURL, Token: optionalSecret("OWNER_TOKEN"), Version: version})
 }
 
+// decryptKeys are the keys to try on a backup: the one in the key file, then
+// BACKUP_ENCRYPTION_KEY. A new server has already made its own key file when
+// the owner sets the saved key from the old one, and that key opens the backup.
+func decryptKeys() ([][]byte, error) {
+	keys := [][]byte{}
+	var invalid error
+	add := func(text string) {
+		if text = strings.TrimSpace(text); text == "" {
+			return
+		}
+		key, err := backups.ParseKey(text)
+		if err != nil {
+			invalid = err
+			return
+		}
+		keys = append(keys, key)
+	}
+	fromFile, _ := secretFromFile(backups.KeyReference)
+	add(fromFile)
+	if own := strings.TrimSpace(os.Getenv(backups.KeyReference)); own != fromFile {
+		add(own)
+	}
+	if len(keys) == 0 {
+		if invalid != nil {
+			return nil, invalid
+		}
+		return nil, errors.New("BACKUP_ENCRYPTION_KEY is required")
+	}
+	return keys, nil
+}
+
+// decryptWithAny decrypts source with the first key that opens it, writing
+// each attempt over the last. The error is the last key's.
+func decryptWithAny(output *os.File, source io.ReadSeeker, keys [][]byte) error {
+	var err error
+	for _, key := range keys {
+		if _, err = source.Seek(0, io.SeekStart); err != nil {
+			return err
+		}
+		if _, err = output.Seek(0, io.SeekStart); err != nil {
+			return err
+		}
+		if err = output.Truncate(0); err != nil {
+			return err
+		}
+		if err = backups.Decrypt(output, source, key); err == nil {
+			return nil
+		}
+	}
+	return err
+}
+
 func decryptBackup(args []string) error {
 	if len(args) != 2 {
 		return errors.New("usage: media-manager backup-decrypt <encrypted.mmbak> <output.dump>")
 	}
-	keyText := optionalSecret(backups.KeyReference)
-	if keyText == "" {
-		return errors.New("BACKUP_ENCRYPTION_KEY is required")
-	}
-	key, err := backups.ParseKey(keyText)
+	keys, err := decryptKeys()
 	if err != nil {
 		return err
 	}
@@ -86,7 +136,7 @@ func decryptBackup(args []string) error {
 		_ = temporary.Close()
 		return fmt.Errorf("secure temporary decrypted dump: %w", err)
 	}
-	decryptErr := backups.Decrypt(temporary, source, key)
+	decryptErr := decryptWithAny(temporary, source, keys)
 	syncErr := temporary.Sync()
 	closeErr := temporary.Close()
 	if decryptErr != nil {

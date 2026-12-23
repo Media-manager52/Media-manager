@@ -208,6 +208,7 @@ const activityActions: Record<string, string> = {
   "media.unarchived": "Titel gendannet fra arkivet",
   "notice.disk_low": "Advarsel: Disken er næsten fuld",
   "notice.backup_overdue": "Advarsel: Backup er for gammel",
+  "notice.backup_key_missing": "Advarsel: Der bliver ikke taget backup",
   "notice.indexer_failing": "Advarsel: En indexer virker ikke",
   "notice.altmount_unreachable": "Advarsel: AltMount svarer ikke",
   "notice.catalog_refresh_failed": "Advarsel: Katalogopdateringen fejlede",

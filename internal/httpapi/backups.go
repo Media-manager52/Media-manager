@@ -24,6 +24,7 @@ func (server *Server) listBackups(writer http.ResponseWriter, request *http.Requ
 	writeJSON(writer, http.StatusOK, dataEnvelope{Data: map[string]any{
 		"configured":           server.config.BackupConfigured,
 		"key_file":             server.config.BackupKeyFile,
+		"secret_key_file":      server.config.SecretKeyFile,
 		"format":               "PostgreSQL custom format encrypted with chunked AES-256-GCM",
 		"restore_verification": "isolated temporary database and exact schema version",
 		// Only automatic backups outside the schedule's retention are ever

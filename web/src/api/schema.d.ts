@@ -5443,6 +5443,7 @@ export interface components {
             manifest_url?: string;
             max_concurrent_streams?: number;
             name?: string;
+            needs_new_address?: boolean;
             portal_url?: string;
             profile?: string;
         };

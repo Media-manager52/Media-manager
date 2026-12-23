@@ -113,7 +113,9 @@ func newProfileHandler(viewers *viewerStore, tracker *playbackTracker, profiles 
 		list := append([]string(nil), tokens...)
 		if viewers != nil {
 			for _, viewer := range viewers.list() {
-				list = append(list, viewer.Token)
+				if viewer.Token != "" {
+					list = append(list, viewer.Token)
+				}
 			}
 		}
 		return list

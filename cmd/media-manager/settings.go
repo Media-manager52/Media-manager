@@ -85,6 +85,16 @@ func ensureGeneratedBackupKey(store *postgres.Store) {
 	}
 }
 
+// secretKeyFileInUse is the file the key for saved logins and personal
+// addresses is read from, or "" when that key is set as a variable. The Backup
+// page names it: a restored database cannot open them without this key.
+func secretKeyFileInUse() string {
+	if key, ok := secretFromFile(integrationsecrets.KeyReference); ok && key != "" {
+		return strings.TrimSpace(os.Getenv(integrationsecrets.KeyFileReference))
+	}
+	return ""
+}
+
 // ensureGeneratedSecretKey returns the key from SECRET_ENCRYPTION_KEY_FILE,
 // creating it on first start. A problem with the file is logged and leaves
 // website secret storage off (the Connections page says so) rather than

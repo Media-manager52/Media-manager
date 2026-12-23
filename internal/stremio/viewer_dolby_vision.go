@@ -88,7 +88,14 @@ func withoutDolbyVisionProfile(r usenetRelease) usenetRelease {
 }
 
 func viewerLink(base string, viewer Viewer) ViewerLink {
-	return ViewerLink{Name: viewer.Name, Profile: viewer.Profile, ManifestURL: base + "/" + viewer.Token + "/manifest.json", PortalURL: base + "/" + viewer.Token + "/" + portalSegment, CreatedAt: viewer.CreatedAt, DolbyVision: viewer.DolbyVision, Device: viewer.Device, Language: viewer.Language, MaxConcurrentStreams: viewer.MaxConcurrentStreams, ExpiresAt: viewer.ExpiresAt}
+	link := ViewerLink{Name: viewer.Name, Profile: viewer.Profile, CreatedAt: viewer.CreatedAt, DolbyVision: viewer.DolbyVision, Device: viewer.Device, Language: viewer.Language, MaxConcurrentStreams: viewer.MaxConcurrentStreams, ExpiresAt: viewer.ExpiresAt}
+	if viewer.Token == "" {
+		link.NeedsNewAddress = true
+		return link
+	}
+	link.ManifestURL = base + "/" + viewer.Token + "/manifest.json"
+	link.PortalURL = base + "/" + viewer.Token + "/" + portalSegment
+	return link
 }
 
 // update renames a person and/or sets their playback preferences under one

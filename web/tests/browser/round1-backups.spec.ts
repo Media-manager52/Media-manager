@@ -52,3 +52,24 @@ test("a deleted backup file is not shown as a checked backup", async ({ page }) 
   await expect(page.getByText("Database kontrolleret", { exact: true })).toHaveCount(0)
   await expect(page.getByText("Ingen prøvegendannelse af databasen er gennemført endnu.", { exact: true })).toBeVisible()
 })
+
+test("Status says when the newest backup is late and when backups are off", async ({ page }) => {
+  await mockApi(page)
+  let configured = true
+  const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString()
+  let age = 30
+  await page.route("**/api/v1/backups", (route) => route.fulfill({ json: { data: {
+    configured, format: "mmbackup", restore_verification: "isolated", automatic_deletion: false, production_restore: false,
+    offsite: { configured: false, kind: "", prefix: "" },
+    records: [{ id: "b1", state: "verified", format: "mmbackup", filename: "b1.mmbackup", attempts: 1, created_at: hoursAgo(age), completed_at: hoursAgo(age) }],
+  } } }))
+  await page.goto("/status")
+  await expect(page.getByText("Den nyeste backup er mere end 26 timer gammel", { exact: false })).toBeVisible()
+  age = 3
+  await page.reload()
+  await expect(page.getByText("Seneste verificerede backup", { exact: false })).toBeVisible()
+  await expect(page.getByText("mere end 26 timer gammel", { exact: false })).toHaveCount(0)
+  configured = false
+  await page.reload()
+  await expect(page.getByText("Der bliver ikke taget backup, fordi serveren mangler en backup-nøgle", { exact: false })).toBeVisible()
+})
