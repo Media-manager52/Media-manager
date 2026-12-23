@@ -43,6 +43,7 @@ Relevante områdetest omfatter `scripts/dev/check-area.sh commissioning`.
 | [capabilities_test.go](../../../internal/adapters/newznab/capabilities_test.go) | Test · Beskriver udbyderens søgemuligheder | `TestSelectSearchDialectsPrefersAdvertisedSpecializedModes` |
 | [client_hardening_test.go](../../../internal/adapters/newznab/client_hardening_test.go) | Test af beskyttelse af klientkald | `TestClientReadsProviderLimitFieldsFromAnswer` |
 | [client_test.go](../../../internal/adapters/newznab/client_test.go) | Test · Opretter klient og styrer Newznab-kald | `TestSearchEncodesExactXMLWireRequest` |
+| [filler_id_test.go](../../../internal/adapters/newznab/filler_id_test.go) | Test af tomme numre fra udbyderen | `TestNormalizeFactsDropsFillerIDs` |
 | [media_test.go](../../../internal/adapters/newznab/media_test.go) | Test · Fortolker medieoplysninger i Newznab-data | `TestProviderMediaFieldsAndNFO` |
 | [nfo_test.go](../../../internal/adapters/newznab/nfo_test.go) | Test · Definerer sprogdata og mønstre til fortolkning af NFO | `TestParseNFOLanguages` |
 | [nfo_unsupported_test.go](../../../internal/adapters/newznab/nfo_unsupported_test.go) | Test af udbydere uden NFO | `TestTreasureMapsNFOIsSkippedWithoutRequestsOrBudgetButNZBStillWorks` |

@@ -1,6 +1,7 @@
 package stremio
 
 import (
+	"regexp"
 	"strings"
 )
 
@@ -23,6 +24,9 @@ func qualityFromText(text string) string {
 		return "1440p"
 	case strings.Contains(text, "1080p"), strings.Contains(text, "1920x"):
 		return "1080p"
+	case strings.Contains(text, "1080i"):
+		// Danish TV recordings; ranked beside 720p (resolutionRank).
+		return "1080i"
 	case strings.Contains(text, "720p"), strings.Contains(text, "1280x"):
 		return "720p"
 	case strings.Contains(text, "576p"):
@@ -77,10 +81,12 @@ func hasDolbyVision(r usenetRelease) bool {
 	return dolbyVisionTag.MatchString(r.Title)
 }
 
+var hdr10PlusTag = regexp.MustCompile(`hdr10(?:plus|p(?:[.\s_-]|$))`)
+
 func hasHDR10Plus(r usenetRelease) bool {
 	dynamic := strings.ToLower(r.value("dynamic_range"))
 	title := strings.ToLower(r.Title)
-	return strings.Contains(dynamic, "hdr10plus") || strings.Contains(title, "hdr10+") || strings.Contains(title, "hdr10plus")
+	return strings.Contains(dynamic, "hdr10plus") || strings.Contains(title, "hdr10+") || hdr10PlusTag.MatchString(title)
 }
 
 func hasHDR(r usenetRelease) bool {

@@ -3706,6 +3706,8 @@ export interface components {
             aired_at?: string;
             audio_priority?: boolean;
             background?: boolean;
+            danish_title?: string;
+            english_title?: string;
             episode?: number;
             event_id?: string;
             imdb_id?: string;

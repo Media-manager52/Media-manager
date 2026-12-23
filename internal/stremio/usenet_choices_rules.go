@@ -16,6 +16,16 @@ func (u *usenetService) rememberChoice(release usenetRelease, t target, displayT
 	return u.rememberChoiceWithHealth(context.Background(), release, t, displayTitle, year, background, nil)
 }
 
+// noteLastResort corrects a remembered choice once its languages are settled.
+func (u *usenetService) noteLastResort(release usenetRelease) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if info, ok := u.choices[release.ID]; ok && info.lastResort != release.lastResort {
+		info.lastResort = release.lastResort
+		u.choices[release.ID] = info
+	}
+}
+
 func (u *usenetService) rememberChoiceWithHealth(ctx context.Context, release usenetRelease, t target, displayTitle string, year int, background bool, healthChecked map[string]bool) streamEntry {
 	size, _ := strconv.ParseInt(release.value("size"), 10, 64)
 	forecast := u.forecast(t, release, year, false)
@@ -32,6 +42,7 @@ func (u *usenetService) rememberChoiceWithHealth(ctx context.Context, release us
 		seasonPack:  release.value("release_scope") == "season_pack" || isSeasonPack(release.Title),
 		danishAudio: measuredDanishAudio(release) || !isMeasured(release) && hasDanishAudio(release), measured: isMeasured(release), measuredPath: measuredPath(release),
 		needsDolbyVision: needsDolbyVision(release),
+		lastResort:       release.lastResort,
 	}
 	if info.measured {
 		info.audio, info.subtitles = release.values("audio_languages"), release.values("subtitle_languages")

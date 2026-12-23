@@ -6,7 +6,7 @@ import (
 
 func titleSourceRank(title string) int {
 	t := strings.ToLower(title)
-	if camTag.MatchString(t) {
+	if cinemaCopy(t) {
 		return 0
 	}
 	switch {

@@ -22,7 +22,7 @@ func resolutionRank(resolution string) int {
 		return 5
 	case "1080p":
 		return 4
-	case "720p":
+	case "720p", "1080i":
 		return 3
 	case "576p":
 		return 2
@@ -39,7 +39,7 @@ func qualityOrder(r usenetRelease) releaseQuality {
 	q.source = max(sourceRankFromValue(r.value("source")), titleSourceRank(title))
 	// A CAM/TS copy must not outrank a real BluRay/WEB-DL just because its
 	// filename says 2160p.
-	if camTag.MatchString(title) {
+	if cinemaCopy(title) {
 		q.resolution, q.source = 0, 0
 	}
 	switch {

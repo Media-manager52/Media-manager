@@ -586,4 +586,8 @@ func TestUsenetSearchUsesNordicOriginalNameOverSnapshot(t *testing.T) {
 	if sent["title"] != "Badehotellet" || sent["year"] != float64(2013) {
 		t.Fatalf("search payload=%v", sent)
 	}
+	// Uploads under the English name are found too; the same name is not sent twice.
+	if sent["english_title"] != "Seaside Hotel" || sent["danish_title"] != nil {
+		t.Fatalf("other names=%v", sent)
+	}
 }

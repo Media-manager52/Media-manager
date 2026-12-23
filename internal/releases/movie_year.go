@@ -1,9 +1,6 @@
 package releases
 
-import (
-	"strconv"
-	"strings"
-)
+import "strconv"
 
 // ConflictingMovieYear detects an explicit release year immediately after the
 // longest matching saved title. Years within the movie's name and resolution
@@ -13,20 +10,11 @@ func ConflictingMovieYear(releaseTitle string, year uint16, titles []string) boo
 	if year == 0 {
 		return false
 	}
-	release := normalizedTitleWords(releaseTitle)
-	matched := ""
-	for _, title := range titles {
-		for _, spelling := range TitleSpellings(title) {
-			prefix := normalizedTitleWords(spelling)
-			if prefix != "" && len(prefix) > len(matched) && strings.HasPrefix(release, prefix+" ") {
-				matched = prefix
-			}
-		}
-	}
-	if matched == "" {
+	matched, rest := longestTitlePrefix(normalizedTitleWords(releaseTitle), titles)
+	if matched == "" || len(rest) == 0 {
 		return false
 	}
-	token := strings.Fields(strings.TrimPrefix(release, matched+" "))[0]
+	token := rest[0]
 	if len(token) != 4 {
 		return false
 	}

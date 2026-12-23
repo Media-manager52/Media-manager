@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/media-manager/media-manager/internal/catalog"
+	"github.com/media-manager/media-manager/internal/packs"
 	"github.com/media-manager/media-manager/internal/releases"
 )
 
@@ -150,5 +151,28 @@ func TestOldBoysMovieBrowseRejectsAnotherFilmWithTheSameName(t *testing.T) {
 	in.IMDb, in.Year = "tt0312528", year
 	if !oldBoysBrowseMatches(releases.Observation{ParseVersion: "oldboys-v1", Title: "The.Cat.in.the.Hat.2003.DANiSH.1080p.WEB-DL"}, media, in) {
 		t.Fatal("fix hid the 2003 film under its own identity")
+	}
+}
+
+// Two episodes in one upload answer both, and only as far as the name says.
+func TestOldBoysMatchesEpisodesNamedTogether(t *testing.T) {
+	media := catalog.MediaItem{Kind: catalog.KindSeries, Title: "Badehotellet"}
+	for _, test := range []struct {
+		title   string
+		episode uint16
+		want    string
+	}{
+		{"Badehotellet.S09E01E02.DANiSH.1080p.WEB-DL", 2, "match"},
+		{"Badehotellet.S09E07-E08.DANiSH.1080p.WEB-DL", 8, "match"},
+		{"Badehotellet.S09E07-E08.DANiSH.1080p.WEB-DL", 6, "episode"},
+		{"Badehotellet.S08E01E02.DANiSH.1080p.WEB-DL", 2, "season"},
+		{"Badehotellet.Special.S09E01E02.DANiSH.1080p.WEB-DL", 2, "title"},
+		{"Badehotellet.S09.EXTRAS.DANiSH.1080p.WEB-DL", 2, "scope"},
+		{"Badehotellet.S09.DANiSH.1080p.WEB-DL", 2, "match"},
+	} {
+		o := releases.Observation{ParseVersion: "oldboys-v1", Title: test.title}
+		if got := oldBoysSeriesVerdict(o, media, BrowseInput{Kind: media.Kind, Season: 9, Episode: test.episode}, packs.EpisodeNumbering{}); got != test.want {
+			t.Errorf("%s episode %d: %s", test.title, test.episode, got)
+		}
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"math"
+	"path"
 	"slices"
 	"strings"
 )
@@ -47,7 +48,7 @@ func streamResolution(card map[string]any) string {
 	return qualityFromText(strings.ToLower(file))
 }
 
-func isHD(res string) bool { return res == "1080p" || res == "720p" }
+func isHD(res string) bool { return res == "1080p" || res == "1080i" || res == "720p" }
 
 func speechRank(card map[string]any) int {
 	name, _ := card["name"].(string)
@@ -80,7 +81,7 @@ func devicePreference(card map[string]any, device string, kids bool) viewingPref
 	}
 	hints, _ := card["behaviorHints"].(map[string]any)
 	filename, _ := hints["filename"].(string)
-	if strings.Contains(name, "Prelims") || camTag.MatchString(filename) || strings.Contains(title, dolbyVisionOnlyLabel) {
+	if strings.Contains(name, "Prelims") || cinemaCopy(strings.TrimSuffix(filename, path.Ext(filename))) || unwantedCard(title) {
 		p.picture = -1
 		return p
 	}

@@ -286,7 +286,7 @@ func firstCurrentKnownCandidate(rows pgx.Rows, lastEpisode int) (string, int64, 
 		if err := rows.Scan(&candidate, &version, &title); err != nil {
 			return "", 0, err
 		}
-		if !releases.MultiEpisodeRelease(title) && !releases.RangeEndsBeforeEpisode(title, lastEpisode) {
+		if !releases.MultiEpisodeRelease(title) && !releases.SeasonExtras(title) && !releases.RangeEndsBeforeEpisode(title, lastEpisode) {
 			return candidate, version, nil
 		}
 	}

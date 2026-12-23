@@ -77,7 +77,7 @@ func promoteHD(cards []map[string]any) {
 		res := streamResolution(card)
 		name, _ := card["name"].(string)
 		title, _ := card["title"].(string)
-		if !isHD(res) || strings.Contains(name, "Prelims") || strings.Contains(title, dolbyVisionOnlyLabel) || strings.Contains(title, "Filmet i biografen") {
+		if !isHD(res) || strings.Contains(name, "Prelims") || unwantedCard(title) || strings.Contains(title, "Filmet i biografen") {
 			continue
 		}
 		// Keep a distinct lighter copy for the last slot when the HD

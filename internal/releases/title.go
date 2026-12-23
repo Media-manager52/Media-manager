@@ -6,6 +6,10 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 // Episode tokens accept one separator between season and episode ("S01.E02",
@@ -13,7 +17,7 @@ import (
 // episode read as a season pack.
 var (
 	dynamicRangeDolbyVision = regexp.MustCompile(`(?i)(?:^|[ ._\-\[(])(?:dolby[ ._\-]?vision|dovi|dv)(?:$|[ ._\-\])])`)
-	dynamicRangeHDR10Plus   = regexp.MustCompile(`(?i)(?:^|[ ._\-\[(])hdr10(?:\+|[ ._\-]?plus)(?:$|[ ._\-\])])`)
+	dynamicRangeHDR10Plus   = regexp.MustCompile(`(?i)(?:^|[ ._\-\[(])hdr10(?:\+|p|[ ._\-]?plus)(?:$|[ ._\-\])])`)
 	dynamicRangeHDR         = regexp.MustCompile(`(?i)(?:^|[ ._\-\[(])hdr(?:10)?(?:$|[ ._\-\])])`)
 	resolutionPixel         = regexp.MustCompile(`(?i)(?:^|[ ._\-])(2160p|1080p|720p|576p|480p)(?:$|[ ._\-])`)
 	resolutionAlias         = regexp.MustCompile(`(?i)(?:^|[ ._\-])(4k|uhd)(?:$|[ ._\-])`)
@@ -23,7 +27,6 @@ var (
 	hevcCodecToken          = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])(?:x265|h\.?265|hevc)(?:[^a-z0-9]|$)`)
 	avcCodecToken           = regexp.MustCompile(`(?i)(?:^|[^a-z0-9])(?:x264|h\.?264|avc)(?:[^a-z0-9]|$)`)
 	episodeToken            = regexp.MustCompile(`(?i)S\d{1,3}[ ._\-]?E\d{1,3}`)
-	episodeRange            = regexp.MustCompile(`(?i)S\d{1,3}[ ._\-]?E\d{1,3}(?:-E?\d{1,3}|E\d{1,3})(?:$|[ ._\-])`)
 	episodeNumber           = regexp.MustCompile(`(?i)S\d{1,3}[ ._\-]?E(\d{1,3})`)
 	titleSeparator          = regexp.MustCompile(`[^\pL\pN]+`)
 	audioTrueHD             = regexp.MustCompile(`(?i)(?:^|[ ._\-])true[ ._\-]?hd(?:$|[ ._\-])`)
@@ -140,26 +143,14 @@ func DanishTaggedSeriesRelease(releaseTitle, requestedTitle string) bool {
 
 var seasonTokenFirst = regexp.MustCompile(`^(?:s\d{1,4}(?:e\d{1,4})?|\d{4} \d{2} \d{2})(?: |$)`)
 
-// partialEpisodeRange reports a name that covers only some episodes of a
-// season: two joined episodes (S03E20E21) or a range that does not start at
-// the first episode (S07E09-E11). Those are not season packs.
 // MultiEpisodeRelease reports whether title names a few episodes of a season
-// rather than one episode or a whole season. No acquisition rule accepts that
-// scope, so an older approval of such a title is out of date.
+// rather than one episode or a whole season: joined episodes (S03E20E21) or a
+// range that does not start at the first episode (S07E09-E11). No acquisition
+// rule accepts that scope, so an older approval of such a title is out of date.
 func MultiEpisodeRelease(title string) bool {
-	return episodeRange.MatchString(title) && partialEpisodeRange(title)
+	span, ok := ParseEpisodeSpan(title)
+	return ok && span.partial()
 }
-
-func partialEpisodeRange(title string) bool {
-	match := episodeRangeParts.FindStringSubmatch(title)
-	if match == nil {
-		return false
-	}
-	first, err := strconv.Atoi(match[1])
-	return err == nil && (first > 1 || strings.EqualFold(match[2], "e"))
-}
-
-var episodeRangeParts = regexp.MustCompile(`(?i)S\d{1,3}[ ._\-]?E(\d{1,3})(-E?|E)(\d{1,3})(?:$|[ ._\-])`)
 
 // RangeEndsBeforeEpisode reports whether a name's episode range stops before
 // lastEpisode, the season's last known episode. S01E01-E02 is a whole season
@@ -167,12 +158,8 @@ var episodeRangeParts = regexp.MustCompile(`(?i)S\d{1,3}[ ._\-]?E(\d{1,3})(-E?|E
 // is false when the last episode is unknown, so an unknown season keeps today's
 // reading.
 func RangeEndsBeforeEpisode(title string, lastEpisode int) bool {
-	match := episodeRangeParts.FindStringSubmatch(title)
-	if match == nil {
-		return false
-	}
-	end, err := strconv.Atoi(match[3])
-	return err == nil && end < lastEpisode
+	span, ok := ParseEpisodeSpan(title)
+	return ok && span.Last < lastEpisode
 }
 
 // NarrowPartialSeasonRange corrects a season_pack scope that was only inferred
@@ -195,7 +182,7 @@ func NarrowPartialSeasonRange(observation Observation, lastEpisode int) Observat
 
 func normalizedTitleWords(title string) string {
 	// Some indexers escape names once or twice ("Law &amp;amp; Order").
-	title = html.UnescapeString(html.UnescapeString(title))
+	title = norm.NFC.String(html.UnescapeString(html.UnescapeString(title)))
 	title = titleApostrophes.Replace(strings.ToLower(title))
 	return strings.Join(strings.Fields(titleSeparator.ReplaceAllString(title, " ")), " ")
 }
@@ -212,18 +199,86 @@ var (
 	titleFolds = strings.NewReplacer("æ", "ae", "ø", "o", "å", "a", "ä", "a", "ö", "o", "ü", "u", "ß", "ss",
 		"é", "e", "è", "e", "ê", "e", "ë", "e", "á", "a", "à", "a", "â", "a", "í", "i", "ì", "i", "î", "i", "ï", "i",
 		"ó", "o", "ò", "o", "ô", "o", "ú", "u", "ù", "u", "û", "u", "ñ", "n", "ç", "c",
-		"Æ", "Ae", "Ø", "O", "Å", "A", "Ä", "A", "Ö", "O", "Ü", "U", "É", "E")
+		"Æ", "Ae", "Ø", "O", "Å", "A", "Ä", "A", "Ö", "O", "Ü", "U", "É", "E",
+		"ł", "l", "Ł", "L", "đ", "d", "Đ", "D", "ð", "d", "Ð", "D", "þ", "th", "Þ", "Th", "œ", "oe", "Œ", "Oe", "ı", "i")
 )
 
+// foldTitle drops every accent of a Latin letter: the listed ones above, and
+// the rest (ō, ş, č, capital accents) by taking the letter apart. Marks in
+// other scripts are part of the letter and stay.
+func foldTitle(title string) string {
+	folded := titleFolds.Replace(norm.NFC.String(title))
+	if isASCII(folded) {
+		return folded
+	}
+	var out strings.Builder
+	latin := false
+	for _, letter := range norm.NFD.String(folded) {
+		if unicode.Is(unicode.Mn, letter) {
+			if latin {
+				continue
+			}
+		} else {
+			latin = unicode.Is(unicode.Latin, letter)
+		}
+		out.WriteRune(letter)
+	}
+	return norm.NFC.String(out.String())
+}
+
+func isASCII(text string) bool {
+	for i := range len(text) {
+		if text[i] >= 0x80 {
+			return false
+		}
+	}
+	return true
+}
+
+var initials = regexp.MustCompile(`(?:\pL\.){2,}`)
+
+// joinInitials writes an abbreviation without its dots, as many uploads do:
+// S.W.A.T. -> SWAT, R.I.P.D. 2 -> RIPD 2, L.A. Confidential -> LA Confidential.
+func joinInitials(title string) string {
+	var out strings.Builder
+	last := 0
+	for _, at := range initials.FindAllStringIndex(title, -1) {
+		before, _ := utf8.DecodeLastRuneInString(title[:at[0]])
+		if at[0] > 0 && (unicode.IsLetter(before) || unicode.IsDigit(before)) {
+			continue
+		}
+		end := at[1]
+		// The last letter may lack its dot (S.W.A.T); a whole word after the
+		// dots stays its own word.
+		letter, size := utf8.DecodeRuneInString(title[end:])
+		after, _ := utf8.DecodeRuneInString(title[end+size:])
+		final := unicode.IsLetter(letter) && (end+size == len(title) || !unicode.IsLetter(after) && !unicode.IsDigit(after))
+		out.WriteString(title[last:at[0]])
+		out.WriteString(strings.ReplaceAll(title[at[0]:end], ".", ""))
+		if final {
+			out.WriteString(title[end : end+size])
+			end += size
+		} else {
+			out.WriteByte(' ')
+		}
+		last = end
+	}
+	return out.String() + title[last:]
+}
+
 // TitleSpellings returns the distinct spellings a release may use for a
-// title: literal, scene digraph transliteration, single-letter folding, and
-// "&" written as "and".
+// title: literal, scene digraph transliteration, single-letter folding, "&"
+// written as "and" or Danish "og", and abbreviations without their dots.
 func TitleSpellings(title string) []string {
-	base := []string{title, titleFolds.Replace(titleDigraphs.Replace(title)), titleFolds.Replace(title)}
+	title = norm.NFC.String(title)
+	base := []string{title, foldTitle(titleDigraphs.Replace(title)), foldTitle(title)}
+	if joined := joinInitials(title); joined != title {
+		base = append(base, joined, foldTitle(joined))
+	}
 	result := make([]string, 0, 8)
 	seen := map[string]bool{}
 	for _, spelling := range base {
-		for _, variant := range []string{spelling, strings.ReplaceAll(spelling, "&", " and ")} {
+		for _, variant := range []string{spelling, strings.ReplaceAll(spelling, "&", " and "), strings.ReplaceAll(spelling, "&", " og ")} {
 			key := normalizedTitleWords(variant)
 			if key == "" || seen[key] {
 				continue
@@ -240,7 +295,7 @@ func TitleSpellings(title string) []string {
 // diacritics folded, apostrophes dropped, and punctuation collapsed to
 // spaces, so "Forræder: Under kutten" is sent as "Forraeder Under kutten".
 func SearchQueryTitle(title string) string {
-	folded := titleFolds.Replace(titleDigraphs.Replace(titleApostrophes.Replace(title)))
+	folded := foldTitle(titleDigraphs.Replace(titleApostrophes.Replace(norm.NFC.String(title))))
 	return strings.Join(strings.Fields(titleSeparator.ReplaceAllString(folded, " ")), " ")
 }
 
@@ -249,7 +304,7 @@ func SearchQueryTitle(title string) string {
 // matching uploads such as "Sondergaard" or "Hjorring" that fold letters to
 // one ASCII character.
 func FoldedSearchQueryTitle(title string) string {
-	folded := titleFolds.Replace(titleApostrophes.Replace(title))
+	folded := foldTitle(titleApostrophes.Replace(title))
 	return strings.Join(strings.Fields(titleSeparator.ReplaceAllString(folded, " ")), " ")
 }
 
@@ -326,9 +381,9 @@ func InferTitleFacts(observation Observation, observedAt time.Time) Observation 
 	} else if dynamicRangeHDR.MatchString(observation.Title) {
 		inferred = append(inferred, Fact{Name: "dynamic_range", Values: []string{"hdr"}, State: FactInferred, ObservedAt: observedAt.UTC()})
 	}
-	if episodeRange.MatchString(observation.Title) {
+	if span, ranged := ParseEpisodeSpan(observation.Title); ranged {
 		scope := "season_pack"
-		if partialEpisodeRange(observation.Title) {
+		if span.partial() {
 			scope = "multi_episode"
 		}
 		inferred = append(inferred, Fact{Name: "release_scope", Values: []string{scope}, State: FactInferred, ObservedAt: observedAt.UTC()})
@@ -342,6 +397,8 @@ func InferTitleFacts(observation Observation, observedAt time.Time) Observation 
 				inferred = append(inferred, Fact{Name: "episode_number", Values: []string{strconv.Itoa(number)}, State: FactInferred, ObservedAt: observedAt.UTC()})
 			}
 		}
+	} else if SeasonExtras(observation.Title) {
+		inferred = append(inferred, Fact{Name: "release_scope", Values: []string{"extras"}, State: FactInferred, ObservedAt: observedAt.UTC()})
 	} else if seasonToken.MatchString(observation.Title) || strings.Contains(lower, "complete season") || strings.Contains(lower, "season complete") {
 		inferred = append(inferred, Fact{Name: "release_scope", Values: []string{"season_pack"}, State: FactInferred, ObservedAt: observedAt.UTC()})
 	}

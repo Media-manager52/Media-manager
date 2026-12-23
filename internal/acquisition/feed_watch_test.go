@@ -246,10 +246,10 @@ func TestFeedMatchUsesTheSearchChecksForTitleIdentityAndScope(t *testing.T) {
 		{"movie without year or ID", releases.Observation{Title: "Black.Harbour.1080p.WEB-DL-GRP"}, nil},
 		{"another film of the same name", releases.Observation{Title: "Black.Harbour.1998.1080p.BluRay-GRP"}, nil},
 		{"another film by provider ID", releases.Observation{Title: "Black.Harbour.2025.1080p.WEB-DL-GRP", Facts: []releases.Fact{providerID("imdb_id", "tt0000001")}}, nil},
-		// The search accepts a release that begins with the saved title and
-		// carries its year; the list follows the search, and the search that
-		// is brought forward decides with the provider's IDs.
-		{"a longer title with the same start and year, as in the search", releases.Observation{Title: "Black.Harbour.Nights.2025.1080p.WEB-DL-GRP"}, []uuid.UUID{movieWorkflow}},
+		// The list follows the search: other words between the saved title and
+		// its year are another film, unless the provider's ID says otherwise.
+		{"a longer title with the same start and year", releases.Observation{Title: "Black.Harbour.Nights.2025.1080p.WEB-DL-GRP"}, nil},
+		{"a longer title with the provider ID", releases.Observation{Title: "Black.Harbour.Nights.2025.1080p.WEB-DL-GRP", Facts: []releases.Fact{providerID("imdb_id", "tt7654321")}}, []uuid.UUID{movieWorkflow}},
 		{"a longer title of another year", releases.Observation{Title: "Black.Harbour.Nights.2023.1080p.WEB-DL-GRP"}, nil},
 		{"a title that only shares its first word", releases.Observation{Title: "Black.Water.2025.1080p.WEB-DL-GRP"}, nil},
 		{"season pack with the series ID", releases.Observation{Title: "North.Quay.S01.1080p.WEB-DL-GRP", Facts: []releases.Fact{providerID("tvdb_id", "445566")}}, []uuid.UUID{seasonOne}},

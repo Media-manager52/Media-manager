@@ -49,11 +49,16 @@ type BrowseInput struct {
 	IMDb string            `json:"imdb_id,omitempty"`
 	// TMDB identifies titles that have no IMDb id, such as many new Danish
 	// series; it is used only when imdb_id is empty.
-	TMDB    uint32 `json:"tmdb_id,omitempty"`
-	Title   string `json:"title"`
-	Year    uint16 `json:"year"`
-	Season  uint16 `json:"season"`
-	Episode uint16 `json:"episode"`
+	TMDB  uint32 `json:"tmdb_id,omitempty"`
+	Title string `json:"title"`
+	// EnglishTitle and DanishTitle are the title's other names on TMDB
+	// (Another Round for Druk, Vaiana for Moana). An upload may use either;
+	// the identity and year checks are the same for every name.
+	EnglishTitle string `json:"english_title,omitempty"`
+	DanishTitle  string `json:"danish_title,omitempty"`
+	Year         uint16 `json:"year"`
+	Season       uint16 `json:"season"`
+	Episode      uint16 `json:"episode"`
 	// AiredAt is the episode's broadcast time (RFC 3339) from the viewer's
 	// metadata. Wrestling shows are uploaded by air date, not by episode.
 	AiredAt string `json:"aired_at,omitempty"`
@@ -79,7 +84,7 @@ func (in BrowseInput) Valid() bool {
 		identified = in.IMDb == "" && in.TMDB == 0 && browseEvent.MatchString(in.Event) && in.Kind == catalog.KindMovie &&
 			(sportsEventTitle.MatchString(strings.TrimSpace(in.Title)) || boxing)
 	}
-	return identified && len(strings.TrimSpace(in.Title)) > 0 && len(in.Title) <= 250 && in.Year >= 1880 && in.Year <= 2200 &&
+	return identified && len(strings.TrimSpace(in.Title)) > 0 && len(in.Title) <= 250 && len(in.EnglishTitle) <= 250 && len(in.DanishTitle) <= 250 && in.Year >= 1880 && in.Year <= 2200 &&
 		((in.Kind == catalog.KindMovie && in.Season == 0 && in.Episode == 0) || (in.Kind == catalog.KindSeries && in.Season > 0 && in.Season <= 999 && in.Episode > 0 && in.Episode <= 9999)) &&
 		(in.AiredAt == "" || (in.Kind == catalog.KindSeries && len(in.AiredAt) <= 40 && len(in.airDates()) > 0))
 }

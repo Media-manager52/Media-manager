@@ -269,7 +269,8 @@ func (client *Client) parse(body []byte, category int) ([]releases.Observation, 
 					value = ""
 				}
 			}
-			if len(value) > 128 {
+			if len(value) > 128 || spec.upstream != "size" && strings.Trim(strings.TrimPrefix(strings.ToLower(value), "tt"), "0") == "" {
+				// An ID of only zeros is a title the indexer does not know.
 				value = ""
 			}
 			if value != "" {

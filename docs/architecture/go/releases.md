@@ -12,8 +12,10 @@ Relevante områdetest omfatter `scripts/dev/check-area.sh search`.
 | --- | --- | --- |
 | [disc.go](../../../internal/releases/disc.go) | Genkender hele diskudgivelser | `FullDiscRelease` |
 | [doc.go](../../../internal/releases/doc.go) | Pakkens ansvar og grænser · Regler for klassifikation og rangering af udgivelser | — |
+| [episode_span.go](../../../internal/releases/episode_span.go) | Læser hvilke afsnit et navn dækker | `ParseEpisodeSpan` |
 | [evidence.go](../../../internal/releases/evidence.go) | Beskriver observerede fakta og regler | `ValidateRules` |
 | [explain.go](../../../internal/releases/explain.go) | Forklarer hvorfor en kandidat blev valgt eller afvist | `ExplainDecision` |
+| [movie_name.go](../../../internal/releases/movie_name.go) | Afgør om navnet er selve filmen eller en filmsamling | `MovieNameCarriesYear` |
 | [movie_title.go](../../../internal/releases/movie_title.go) | Sammenholder filmtitler på tværs af årstalsplaceringer | `MovieTitleMatches` |
 | [movie_year.go](../../../internal/releases/movie_year.go) | Afviser modstridende filmår | `ConflictingMovieYear` |
 | [package.go](../../../internal/releases/package.go) | Klassificerer pakkens filer og arkivformat | `ClassifyPackageFiles` |
@@ -30,8 +32,10 @@ Relevante områdetest omfatter `scripts/dev/check-area.sh search`.
 | Fil | Ansvar | Én indgang i filen |
 | --- | --- | --- |
 | [disc_test.go](../../../internal/releases/disc_test.go) | Test · Genkender hele diskudgivelser | `TestFullDiscRelease` |
+| [episode_span_test.go](../../../internal/releases/episode_span_test.go) | Test · Læser hvilke afsnit et navn dækker | `TestParseEpisodeSpan` |
 | [evidence_test.go](../../../internal/releases/evidence_test.go) | Test · Beskriver observerede fakta og regler | `TestRequiredUnknownIsHeldAndPreferenceIsExplainable` |
 | [explain_test.go](../../../internal/releases/explain_test.go) | Test · Forklarer hvorfor en kandidat blev valgt eller afvist | `TestEvaluateExplanationIsAdditiveAndKeepsSelectionScores` |
+| [movie_name_test.go](../../../internal/releases/movie_name_test.go) | Test · Afgør om navnet er selve filmen eller en filmsamling | `TestMovieNameCarriesYear` |
 | [movie_title_test.go](../../../internal/releases/movie_title_test.go) | Test · Sammenholder filmtitler på tværs af årstalsplaceringer | `TestMovieTitleMatchesOnlyCanonicalYearRelocation` |
 | [movie_year_test.go](../../../internal/releases/movie_year_test.go) | Test · Afviser modstridende filmår | `TestConflictingMovieYearUsesReleaseYearAfterSavedTitle` |
 | [package_test.go](../../../internal/releases/package_test.go) | Test · Klassificerer pakkens filer og arkivformat | `TestClassifyPackageFiles` |

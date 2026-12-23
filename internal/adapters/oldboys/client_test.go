@@ -49,7 +49,7 @@ func TestNativeSearchKeepsUnknownEvidenceAndNumericIdentity(t *testing.T) {
 		if r.Header.Get("Authorization") != "Bearer "+testCredentials.APIToken || r.Header.Get("User-Agent") != "MediaManager/1" {
 			t.Fatal("request authentication/client identity incorrect")
 		}
-		return response(200, `{"data":[{"id":"198540","attributes":{"name":"Operation.X.S2026E01.DANiSH.1080p.WEB-DL","category_id":2,"size":null,"imdb_id":null,"tvdb_id":null,"details_link":"https://evil.invalid/?key=api-secret-fixture","media_info":null}},{"id":"12","attributes":{"name":"Foreign.Show.S01E01.DANiSH","category_id":1}},{"id":"13","attributes":{"name":"Other.Show.S01E01.NORDiC","category_id":2}}]}`), nil
+		return response(200, `{"data":[{"id":"198540","attributes":{"name":"Operation.X.S2026E01.DANiSH.1080p.WEB-DL","category_id":2,"size":null,"imdb_id":"0000000","tvdb_id":0,"details_link":"https://evil.invalid/?key=api-secret-fixture","media_info":null}},{"id":"12","attributes":{"name":"Foreign.Show.S01E01.DANiSH","category_id":1}},{"id":"13","attributes":{"name":"Other.Show.S01E01.NORDiC","category_id":2}}]}`), nil
 	}), nil)
 	request := SearchRequest{Name: "Operation X S2026 DANiSH", Category: 2, Page: 1}
 	rows, total, err := client.ProbeSearch(context.Background(), request, indexers.WorkloadInteractive, nil)

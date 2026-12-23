@@ -265,7 +265,7 @@ func TestInferTitleFactsReadsSeparatedEpisodeTokens(t *testing.T) {
 		{"Show.S04.E20-Larrys.Birthday.1080p", "episode", "20"},
 		{"Show.S01.E01-E03.1080p.WEB-DL", "season_pack", ""},
 		{"Show.S01.1080p.BluRay.Dts-HDMa2.0.AVC-PiR8", "season_pack", ""},
-		{"Show.S01.EXTRAS.1080p", "season_pack", ""},
+		{"Show.S01.EXTRAS.1080p", "extras", ""},
 	} {
 		t.Run(test.title, func(t *testing.T) {
 			observation := InferTitleFacts(Observation{Title: test.title}, time.Unix(1, 0))

@@ -4,6 +4,25 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Fixed
+
+**The right film and episode**
+
+- **Another film with the same first word is no longer offered.** Without an ID from the indexer a name only had to begin with the title and hold the year, so *Logan Lucky* came up for *Logan* and *Wonder Woman* for *Wonder*. The year must now follow the title, with room for words such as *Extended*, *The Movie* or a language. A series of the same name and year is no longer offered as the film, and neither is a trilogy or a collection, where nothing says which file is the film.
+- **Double episodes are found.** Uploads such as `S09E01E02`, `S10E17-E18` and `S02E32E33E34` were left out for every episode in them, which hid most cartoons with two stories in one file, and a clock time in a title (`S01E08-2-00.P.M`) hid single episodes. A range such as `S01E01-E08` is only offered for the episodes in it.
+- **Extras are no longer offered as a season**, and *Part 1* or *Vol. 2* of a season no longer comes before the whole season.
+- **More spellings of a title are recognised:** every accent (*Shōgun*, *Mārama*), abbreviations with and without dots (*S.W.A.T.*, *L.A. Confidential*), *&* written as *og*, and a title's English and Danish names (*Another Round* for *Druk*, *Vaiana* for *Moana*).
+- An indexer's empty number for a title it does not know (`tvdbid=0`) no longer reads as another title.
+
+**The right language and picture**
+
+- **A foreign dub no longer comes first.** A copy that only has German, French or another foreign speech is placed below the copies with the original, English or Danish, also on a 4K device, and its card says **Kun tysk tale**. Copies with the original as well (*German.DL*, *MULTi*) and titles that are German or French themselves are not affected.
+- **3D copies come last** and are marked; on a normal TV they show two squeezed pictures.
+- **A foreign dub or a 3D copy never replaces a copy that fails,** and neither is prepared in advance.
+- **Languages are read more exactly.** Words in an episode's title (*The German Doctor*) and languages that belong to subtitles (*ENG.SUBS*) no longer count as speech, and *German.AC3.DL* is now known to hold the original too.
+- Two files of the same size in different languages are no longer shown as one.
+- More kinds of cinema recordings are recognised (HDTC, telecine, HQCAM, DVDSCR and others), and the film *Cam* is no longer taken for one. `HDR10P` counts as HDR10+, and TV recordings in 1080i are ranked beside 720p instead of below everything.
+
 ## [0.1.0-beta.97] - 2026-12-23
 
 Beta.97 corrects what would stop working at New Year and makes a backup safe to restore. See the [release record](docs/releases/v0.1.0-beta.97.md) for verification details and rollback guidance.

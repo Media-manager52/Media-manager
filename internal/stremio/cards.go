@@ -1,5 +1,7 @@
 package stremio
 
+import "strings"
+
 // Stream cards say in plain Danish what the viewer gets: one bold line with
 // the picture ("▶ Afspil · 4K Dolby Vision") and one line of text
 // ("Engelsk tale · Danske undertekster · Dolby Atmos 7.1 · Blu-ray i fuld
@@ -94,12 +96,18 @@ func (c streamCard) text() string {
 		lead = slowConnection
 	}
 	speech := speechLabel(r)
+	if r.lastResort == lastResortForeign && speech != "" {
+		speech = onlyForeignSpeech + strings.ToLower(speech)
+	}
 	switch {
 	case c.kids && hasDanishAudio(r):
 		speech = "" // the name says it
 	case c.kids && speech == "":
 		// Children (and parents) should never have to guess.
 		speech = unknownSpeech
+	}
+	if r.lastResort == lastResortStereo {
+		speech = joinNonEmpty(" · ", stereoOnlyLabel, speech)
 	}
 	pack := c.pack
 	if pack == "" {

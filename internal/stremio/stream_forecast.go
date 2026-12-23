@@ -13,6 +13,12 @@ var (
 	multiSpeechTag     = regexp.MustCompile(`(?i)(?:^|[. _-])(?:multi|dual|nordic)(?:[. _-]|$)`)
 )
 
+// namesForeignSpeech reads the tags of a name only: "The French Dispatch" is
+// a title.
+func namesForeignSpeech(title string) bool {
+	return foreignSpeechTag.MatchString(strings.Join(languageTokens(title), "."))
+}
+
 type streamForecast struct {
 	Audio      int    `json:"audio"`
 	Readable   int    `json:"readable"`
@@ -62,7 +68,7 @@ func streamFeatures(row StreamSample, item catalogSnapshotItem) speechFeatures {
 		hint, f.prior, f.reason = "danish", 50, "Dansk navnetag"
 	case original == "da":
 		hint, f.prior, f.reason = "original", 56, "Dansk originalsprog"
-	case foreignSpeechTag.MatchString(row.Title):
+	case namesForeignSpeech(row.Title):
 		hint, f.prior, f.reason = "foreign", 7, "Navnet peger på et andet sprog"
 	case multiSpeechTag.MatchString(row.Title):
 		hint, f.prior, f.reason = "multi", 29, "Mulighed for flere lydspor"
@@ -74,7 +80,7 @@ func streamFeatures(row StreamSample, item catalogSnapshotItem) speechFeatures {
 		f.prior = max(4, f.prior*2/3)
 		f.reason += " · kun andre sprog oplyst"
 	}
-	if foreignSpeechTag.MatchString(row.Title) && !hasDanish(row.Claim) && !danishDubTag.MatchString(row.Title) && hint != "foreign" {
+	if namesForeignSpeech(row.Title) && !hasDanish(row.Claim) && !danishDubTag.MatchString(row.Title) && hint != "foreign" {
 		f.prior = max(4, f.prior/2)
 		f.reason += " · fremmedsproget navnetag"
 	}

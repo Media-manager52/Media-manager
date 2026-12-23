@@ -15,6 +15,21 @@ import (
 // The Boxing tile lists TheSportsDB's boxing fights of the last months,
 // fetched day by day and saved; a fight's streams are searched in Media
 // Manager by its fighters and local date.
+// waitForBoxingSaves lets the background writer finish before the test's
+// folder is removed.
+func waitForBoxingSaves(t *testing.T, c *boxingCache) {
+	t.Cleanup(func() {
+		waitFor(t, func() bool {
+			c.mu.Lock()
+			version := c.daysVersion
+			c.mu.Unlock()
+			c.dayWriter.mu.Lock()
+			defer c.dayWriter.mu.Unlock()
+			return c.dayWriter.written >= version
+		})
+	})
+}
+
 func TestBoxingRowMetaAndStreamSearch(t *testing.T) {
 	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
 	var calls atomic.Int32
@@ -58,6 +73,7 @@ func TestBoxingRowMetaAndStreamSearch(t *testing.T) {
 	a.sportsDB.interval = time.Millisecond
 	a.boxing.now = func() time.Time { return now }
 	a.boxing.checkInterval = time.Millisecond
+	waitForBoxingSaves(t, &a.boxing)
 
 	deadline := time.Now().Add(5 * time.Second)
 	var metas []map[string]any
@@ -114,6 +130,7 @@ func TestBoxingRowMetaAndStreamSearch(t *testing.T) {
 	restarted := newAddon(cfg, nil, cinemeta{})
 	restarted.boxing.now = func() time.Time { return now.Add(13 * time.Hour) }
 	restarted.sportsDB.interval = time.Millisecond
+	waitForBoxingSaves(t, &restarted.boxing)
 	before := calls.Load()
 	if fight, ok := restarted.boxingFightByID("boxing:3002"); !ok || fight.Date != "2026-10-31" {
 		t.Fatalf("saved fight=%+v ok=%v", fight, ok)

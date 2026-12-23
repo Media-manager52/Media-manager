@@ -34,7 +34,13 @@ func browseMatches(o releases.Observation, media catalog.MediaItem, in BrowseInp
 	if in.Kind == catalog.KindMovie {
 		return !sportsEventTitle.MatchString(strings.TrimSpace(media.Title)) || !sportsExtra(o.Title)
 	}
-	season, episode, pack := false, false, false
+	// A name that states its episodes (S09E01E02, S10E17-E18, S01E01-13) is
+	// matched on them; providers give such an upload one arbitrary number.
+	span, spanned := releases.ParseEpisodeSpan(o.Title)
+	if spanned && (span.Season != int(in.Season) || !span.Playable(int(in.Episode))) {
+		return false
+	}
+	season, episode, pack := false, spanned, false
 	for _, f := range o.Facts {
 		if f.Name == "release_scope" && (f.State == releases.FactObserved || f.State == releases.FactInferred) {
 			for _, v := range f.Values {
@@ -46,7 +52,7 @@ func browseMatches(o releases.Observation, media catalog.MediaItem, in BrowseInp
 	}
 	for _, f := range o.Facts {
 		if f.State != releases.FactObserved && f.State != releases.FactInferred {
-			if f.Name == "season_number" || f.Name == "episode_number" || f.Name == "episode" {
+			if f.Name == "season_number" || (f.Name == "episode_number" || f.Name == "episode") && !spanned {
 				return false
 			}
 			continue
@@ -60,6 +66,9 @@ func browseMatches(o releases.Observation, media catalog.MediaItem, in BrowseInp
 				season = true
 			}
 		case "episode_number", "episode":
+			if spanned {
+				continue
+			}
 			for _, v := range f.Values {
 				n, err := strconv.Atoi(strings.TrimPrefix(strings.ToLower(v), "e"))
 				if err == nil && n == 0 && pack {

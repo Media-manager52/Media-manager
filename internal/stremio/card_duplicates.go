@@ -80,7 +80,7 @@ func mergeSameFiles(entries []streamEntry) []streamEntry {
 		dup := -1
 		for i, kept := range out {
 			if entry.size > 0 && kept.size > 0 && qualityFromFacts(entry.release) == qualityFromFacts(kept.release) &&
-				entry.completeSeries == kept.completeSeries &&
+				entry.completeSeries == kept.completeSeries && sameSpeech(entry, kept) &&
 				math.Abs(float64(entry.size-kept.size)) <= sameFileShare*float64(max(entry.size, kept.size)) {
 				dup = i
 				break
@@ -123,13 +123,14 @@ func coversSeveralSeasons(title string) bool {
 // preferredPack is a season pack of at least 720p that every TV shows right.
 // One grab covers the whole season and every next episode is then already
 // prepared, so it comes before single episodes of the same Danish evidence.
-// Not a whole-series pack, and never a few episodes (S01E01-E02), even when
+// Not a whole-series pack, never a part of the season (S04.Part.1) and never a
+// few episodes (S01E01-E02), even when
 // Media Manager guessed it to be a season pack.
 func preferredPack(e streamEntry) bool {
 	r := e.release
 	scoped := r.value("release_scope") == "season_pack"
 	if e.completeSeries || coversSeveralSeasons(r.Title) ||
-		episodeRangeTag.MatchString(r.Title) || needsDolbyVision(r) {
+		severalEpisodes(r.Title) || seasonPartTag.MatchString(r.Title) || seasonExtrasTag.MatchString(r.Title) || needsDolbyVision(r) {
 		return false
 	}
 	return (scoped || isSeasonPack(r.Title)) && qualityOrder(r).resolution >= recommendedMinResolution

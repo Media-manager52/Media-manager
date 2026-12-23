@@ -19,6 +19,7 @@ type storedChoiceInfo struct {
 	Year             int    `json:"year"`
 	SeasonPack       bool   `json:"season_pack,omitempty"`
 	DanishAudio      bool   `json:"danish_audio,omitempty"`
+	LastResort       int    `json:"last_resort,omitempty"`
 	// The measured upload a card described: after a restart the card still
 	// plays that upload, not another copy with the same name.
 	Measured     bool   `json:"measured,omitempty"`
@@ -27,7 +28,7 @@ type storedChoiceInfo struct {
 
 func storeChoice(info choiceInfo) *storedChoiceInfo {
 	return &storedChoiceInfo{
-		Resolution: info.resolution, NeedsDolbyVision: info.needsDolbyVision,
+		Resolution: info.resolution, NeedsDolbyVision: info.needsDolbyVision, LastResort: info.lastResort,
 		Indexer: info.indexer, Release: info.title, Title: info.displayTitle,
 		Evidence: info.evidence, Size: info.size, HealthKey: info.healthKey, Year: info.year,
 		SeasonPack: info.seasonPack, DanishAudio: info.danishAudio,
@@ -37,7 +38,7 @@ func storeChoice(info choiceInfo) *storedChoiceInfo {
 
 func (saved storedChoiceInfo) choice(t target) choiceInfo {
 	return choiceInfo{
-		resolution: saved.Resolution, needsDolbyVision: saved.NeedsDolbyVision,
+		resolution: saved.Resolution, needsDolbyVision: saved.NeedsDolbyVision, lastResort: saved.LastResort,
 		media: t.Kind + ":" + t.IMDb, target: t, indexer: saved.Indexer,
 		title: saved.Release, displayTitle: saved.Title, evidence: saved.Evidence,
 		size: saved.Size, healthKey: saved.HealthKey, year: saved.Year,
@@ -115,12 +116,12 @@ func fitsResolution(selected, candidate string) bool {
 }
 
 // A replacement never brings Dolby Vision without an HDR10 fallback to a
-// viewer who chose a file every TV shows right.
+// viewer who chose a file every TV shows right, nor a foreign dub or a 3D copy.
 func samePlaybackTarget(selected, candidate choiceInfo) bool {
 	return selected.target.Kind != "" && selected.target.IMDb != "" && selected.target == candidate.target &&
 		selected.year > 0 && selected.year == candidate.year &&
 		(!selected.danishAudio || candidate.danishAudio) &&
-		(selected.needsDolbyVision || !candidate.needsDolbyVision) &&
+		(selected.needsDolbyVision || !candidate.needsDolbyVision) && candidate.lastResort <= selected.lastResort &&
 		fitsResolution(selected.picture(), candidate.picture())
 }
 
