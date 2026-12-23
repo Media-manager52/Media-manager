@@ -4,6 +4,10 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+## [0.1.0-beta.98] - 2026-12-23
+
+Beta.98 offers the right film, episode and language first. See the [release record](docs/releases/v0.1.0-beta.98.md) for verification details and rollback guidance.
+
 ### Fixed
 
 **The right film and episode**
@@ -1545,6 +1549,7 @@ The first public beta: `main` at `0041902`, database schema 51. Everything Media
 - A subtitle-failed season output remained unpublished, undeleted, and visible for owner review as required.
 - The supported Docker stack, schema 30, production UI build, Go race suite, browser suite, and GitLab pipeline have passing evidence.
 
+[0.1.0-beta.98]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.98
 [0.1.0-beta.97]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.97
 [0.1.0-beta.96]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.96
 [0.1.0-beta.95]: https://github.com/Media-manager52/Media-manager/releases/tag/v0.1.0-beta.95
