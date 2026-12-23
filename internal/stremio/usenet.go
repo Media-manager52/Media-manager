@@ -72,6 +72,8 @@ type choiceInfo struct {
 	measuredPath string
 	// needsDolbyVision: measured Dolby Vision without an HDR10 fallback.
 	needsDolbyVision bool
+	// lastResort: a foreign dub or a 3D copy, see lastResort().
+	lastResort int
 	// rank is the 1-based position of the card in the last stream list that
 	// showed this release (0 = not shown). The automatic fallback after a dead
 	// release follows the same order the viewer saw.

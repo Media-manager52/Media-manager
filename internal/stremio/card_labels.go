@@ -3,6 +3,7 @@ package stremio
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 )
 
@@ -64,7 +65,7 @@ func speechLabel(r usenetRelease) string {
 	names := []string{}
 	if list := languageNames(values); list != "" {
 		for _, name := range strings.Split(list, ", ") {
-			if da := danishLanguageNames[name]; da != "" && name != "None" {
+			if da := danishLanguageNames[foldLanguage(name)]; da != "" && name != "None" && !slices.Contains(names, da) {
 				names = append(names, da)
 			}
 		}
@@ -178,7 +179,7 @@ func friendlyPack(r usenetRelease) string {
 		return "Flere sæsoner i én pakke"
 	case coversSeveralSeasons(r.Title):
 		return "Hele serien i én pakke"
-	case episodeRangeTag.MatchString(r.Title):
+	case severalEpisodes(r.Title):
 		return "Flere afsnit i én pakke"
 	case seasonPartTag.MatchString(r.Title):
 		return "En del af sæsonen i én pakke"

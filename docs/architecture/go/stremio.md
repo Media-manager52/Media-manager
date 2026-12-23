@@ -53,6 +53,7 @@ Relevante områdetest omfatter `scripts/dev/check-area.sh stremio`.
 | [episode_cards.go](../../../internal/stremio/episode_cards.go) | Danner kort for enkelte episoder | `airLabel` |
 | [episode_catalog.go](../../../internal/stremio/episode_catalog.go) | Bygger episodevisningen i kataloget | `episodeRow` |
 | [episode_dates.go](../../../internal/stremio/episode_dates.go) | Fortolker premieredatoer for episoder | `today` |
+| [episode_range.go](../../../internal/stremio/episode_range.go) | Genkender filer med flere afsnit ud fra navnet | `severalEpisodes` |
 | [episode_refresh.go](../../../internal/stremio/episode_refresh.go) | Opdaterer episodeoversigten | `episodeRowsEnabled` |
 | [episode_shows.go](../../../internal/stremio/episode_shows.go) | Finder serier til episodeoversigten | `episodeShows` |
 | [episode_tmdb.go](../../../internal/stremio/episode_tmdb.go) | Slår episoder op hos TMDB | `Error` |
@@ -292,6 +293,7 @@ Relevante områdetest omfatter `scripts/dev/check-area.sh stremio`.
 | [collection_editor_test.go](../../../internal/stremio/collection_editor_test.go) | Test · Håndterer redigering af samlinger | `TestCollectionEditorSavesChecksAndRemovesArt` |
 | [collections_test.go](../../../internal/stremio/collections_test.go) | Test · Danner kataloger ud fra samlinger | `TestNuvioCollectionHasOneTilePerLibrary` |
 | [concurrency_smoke_test.go](../../../internal/stremio/concurrency_smoke_test.go) | Test af samtidige kald til tilføjelsen | `TestAddonConcurrentSmoke` |
+| [episode_range_test.go](../../../internal/stremio/episode_range_test.go) | Test · Genkender filer med flere afsnit ud fra navnet | `TestSeveralEpisodes` |
 | [episodes_test.go](../../../internal/stremio/episodes_test.go) | Test · Samler episodernes data | `TestEpisodeRowsListNewAndUpcomingEpisodes` |
 | [family_popular_test.go](../../../internal/stremio/family_popular_test.go) | Test · Definerer familiens populære titler | `TestBuiltinFamilyPopularRowIsAvailableInKatalogstudie` |
 | [genres_test.go](../../../internal/stremio/genres_test.go) | Test · Normaliserer genrer til visning | `TestManifestListsEachLibraryAsItsOwnTypeWithDanishGenres` |

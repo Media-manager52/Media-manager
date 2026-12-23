@@ -155,7 +155,7 @@ func (a *addon) premeasureOneMainUntil(ctx context.Context, film premeasureFilm,
 
 func (u *usenetService) readyMainEntry(t target, entries []streamEntry) (streamEntry, bool) {
 	for _, entry := range entries {
-		if entry.release.Unreadable || entry.release.lastResort == lastResortStereo || cinemaCopy(entry.release.Title) || needsDolbyVision(entry.release) || fightPart(entry.release.Title) > 1 {
+		if entry.release.Unreadable || entry.release.lastResort != lastResortNone || cinemaCopy(entry.release.Title) || needsDolbyVision(entry.release) || fightPart(entry.release.Title) > 1 {
 			continue
 		}
 		if u.onMount(t, entry, true) {
@@ -170,7 +170,7 @@ func (u *usenetService) pickMainPremeasureCandidate(t target, entries []streamEn
 	ids := make([]string, 0, len(entries))
 	for _, entry := range entries {
 		r := entry.release
-		if releaseBannedFor(t, r.Title) || releaseFailedFor(t, r.Title) || tried[normalizeReleaseTitle(r.Title)] || cinemaCopy(r.Title) || entry.release.lastResort == lastResortStereo || isPackEntry(entry) || fightPart(r.Title) > 1 || needsDolbyVision(r) || u.onMount(t, entry, false) {
+		if releaseBannedFor(t, r.Title) || releaseFailedFor(t, r.Title) || tried[normalizeReleaseTitle(r.Title)] || cinemaCopy(r.Title) || entry.release.lastResort != lastResortNone || isPackEntry(entry) || fightPart(r.Title) > 1 || needsDolbyVision(r) || u.onMount(t, entry, false) {
 			continue
 		}
 		id, ok := u.measurableCopy(t, r, reserve)

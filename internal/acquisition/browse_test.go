@@ -35,6 +35,7 @@ func TestBrowseExactMovieAndEpisode(t *testing.T) {
 		})
 	}
 }
+
 // Uploads with two or more episodes state their numbers in the name; the
 // single number an indexer gives them is arbitrary.
 func TestBrowseMatchesEpisodesNamedTogether(t *testing.T) {
@@ -53,6 +54,9 @@ func TestBrowseMatchesEpisodesNamedTogether(t *testing.T) {
 		{"Example.2020.S01E01-E08.1080p", "", 5, true},
 		{"Example.2020.S01E01-E08.1080p", "", 9, false},
 		{"Example.2020.S02E11E12.1080p", "", 12, false},
+		{"Example.2020.S01.Specials.S00E01E02.1080p", "", 2, false},
+		{"Example.2020.S01E04-30.Days.1080p", "4", 4, true},
+		{"Example.2020.S01E04-30.Days.1080p", "4", 9, false},
 		{"Example.2020.S01.EXTRAS.1080p", "", 1, false},
 		{"Example.2020.S01.Part.1.1080p", "", 1, true},
 	} {

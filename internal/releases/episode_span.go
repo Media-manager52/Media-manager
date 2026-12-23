@@ -80,6 +80,9 @@ func ParseEpisodeSpan(title string) (EpisodeSpan, bool) {
 			return EpisodeSpan{}, false
 		}
 		rest = rest[len(bare[0]):]
+		if number > span.First+1 && startsEpisodeTitle(rest) {
+			return EpisodeSpan{}, false
+		}
 		span.Last, span.bare, span.dashed, ranged = number, true, true, true
 		// S01E01-02-03 names every episode.
 		for bare = spanBare.FindStringSubmatch(rest); bare != nil && sameNumber(bare[1], span.Last+1); bare = spanBare.FindStringSubmatch(rest) {
@@ -98,6 +101,19 @@ func ParseEpisodeSpan(title string) (EpisodeSpan, bool) {
 	}
 	return span, true
 }
+
+// startsEpisodeTitle reports that a word of an episode's title follows, and
+// not a tag: "S04E04-30.Days.Without.1080p" is episode 4, "S01E01-13.GERMAN.DL"
+// is thirteen episodes.
+func startsEpisodeTitle(rest string) bool {
+	words := strings.Fields(normalizedTitleWords(rest))
+	if len(words) == 0 || rest[0] == '-' {
+		return false
+	}
+	return words[0][0] > '9' && (!neutralMovieWords[words[0]] || titleArticle[words[0]])
+}
+
+var titleArticle = wordSet(`a the movie film special final`)
 
 func sameNumber(text string, number int) bool {
 	value, err := strconv.Atoi(text)
@@ -138,15 +154,8 @@ func (span EpisodeSpan) partial() bool { return span.First > 1 || span.glued() }
 // glued is E01E02 or E01+E02; S01E01-E02 may still be a two-episode season.
 func (span EpisodeSpan) glued() bool { return span.listed != nil && !span.dashed }
 
-var (
-	seasonExtras = regexp.MustCompile(`(?i)(?:^|[ ._])S\d{1,3}[ ._\-]+(?:extras?|bonus|featurettes?|special[ ._\-]features)(?:$|[ ._\-])`)
-	seasonPart   = regexp.MustCompile(`(?i)(?:^|[ ._\-])S\d{1,3}[ ._\-]+(?:part|pt|vol|volume)[ ._\-]?(?:\d{1,2}|i{1,3}|one|two|three|four)(?:$|[ ._\-])`)
-)
+var seasonExtras = regexp.MustCompile(`(?i)(?:^|[ ._\-])S\d{1,3}[ ._\-]+(?:extras?|bonus|featurettes?|special[ ._\-]features)(?:$|[ ._\-])`)
 
 // SeasonExtras reports the bonus material of a season (Show.S02.EXTRAS): it
 // holds none of the season's episodes.
 func SeasonExtras(title string) bool { return seasonExtras.MatchString(title) }
-
-// PartOfSeason reports a season sold in parts (Show.S04.Part.1): it holds some
-// of the season's episodes, and the name does not say which.
-func PartOfSeason(title string) bool { return seasonPart.MatchString(title) }

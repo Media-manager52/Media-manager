@@ -53,7 +53,7 @@ func highlight(entries []streamEntry, kids, readyFirst bool, kind string) ([]str
 	if kids {
 		roles[0] = cardRecommended
 		for i := 1; i < len(entries); i++ {
-			if entries[i].ready {
+			if entries[i].ready && entries[i].release.lastResort == lastResortNone {
 				roles[i] = cardReady
 			}
 		}
@@ -149,7 +149,7 @@ func entryLessKind(a, b streamEntry, kids, readyFirst, series bool) bool {
 			return pa
 		}
 		// The episode itself before a file of two or more episodes.
-		if ma, mb := episodeRangeTag.MatchString(a.release.Title), episodeRangeTag.MatchString(b.release.Title); ma != mb {
+		if ma, mb := severalEpisodes(a.release.Title), severalEpisodes(b.release.Title); ma != mb {
 			return mb
 		}
 	}

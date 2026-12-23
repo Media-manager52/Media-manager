@@ -81,3 +81,23 @@ func TestSeasonExtrasAreNotEpisodes(t *testing.T) {
 		}
 	}
 }
+
+// A number that begins an episode's title does not end a range.
+func TestEpisodeTitleNumberIsNoRange(t *testing.T) {
+	for _, title := range []string{"Show-S04E04-30.Days.Without.1080p", "Show-S01E01-24.Hours.1080p", "Show-S01E05-12.Days.1080p"} {
+		if span, ok := ParseEpisodeSpan(title); ok {
+			t.Errorf("%s read as %d-%d", title, span.First, span.Last)
+		}
+	}
+	for title, last := range map[string]int{
+		"Show.S01E01-13.1080p": 13, "Show.S01E01-13.GERMAN.DL.720p": 13, "Show.S01E01-24": 24,
+		"Show.S01E01-10.WEB-DL.1080p": 10, "Show.S05E05-06.Two.Stories.1080p": 6, "Show.S01E01-03 (2019)": 3,
+	} {
+		if span, ok := ParseEpisodeSpan(title); !ok || span.Last != last {
+			t.Errorf("%s: %d %v", title, span.Last, ok)
+		}
+	}
+	if !SeasonExtras("Show-S02.EXTRAS.1080p") {
+		t.Error("extras after a dash")
+	}
+}

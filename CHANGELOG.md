@@ -18,6 +18,7 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 - **A foreign dub no longer comes first.** A copy that only has German, French or another foreign speech is placed below the copies with the original, English or Danish, also on a 4K device, and its card says **Kun tysk tale**. Copies with the original as well (*German.DL*, *MULTi*) and titles that are German or French themselves are not affected.
 - **3D copies come last** and are marked; on a normal TV they show two squeezed pictures.
+- **A foreign dub or a 3D copy never replaces a copy that fails,** and neither is prepared in advance.
 - **Languages are read more exactly.** Words in an episode's title (*The German Doctor*) and languages that belong to subtitles (*ENG.SUBS*) no longer count as speech, and *German.AC3.DL* is now known to hold the original too.
 - Two files of the same size in different languages are no longer shown as one.
 - More kinds of cinema recordings are recognised (HDTC, telecine, HQCAM, DVDSCR and others), and the film *Cam* is no longer taken for one. `HDR10P` counts as HDR10+, and TV recordings in 1080i are ranked beside 720p instead of below everything.

@@ -130,7 +130,7 @@ func preferredPack(e streamEntry) bool {
 	r := e.release
 	scoped := r.value("release_scope") == "season_pack"
 	if e.completeSeries || coversSeveralSeasons(r.Title) ||
-		episodeRangeTag.MatchString(r.Title) || seasonPartTag.MatchString(r.Title) || seasonExtrasTag.MatchString(r.Title) || needsDolbyVision(r) {
+		severalEpisodes(r.Title) || seasonPartTag.MatchString(r.Title) || seasonExtrasTag.MatchString(r.Title) || needsDolbyVision(r) {
 		return false
 	}
 	return (scoped || isSeasonPack(r.Title)) && qualityOrder(r).resolution >= recommendedMinResolution

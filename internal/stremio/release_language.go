@@ -23,6 +23,7 @@ var (
 		amzn nf dsnp hmax max hulu atvp pcok pmtp sksho skst itunes it cr
 		anime doku untouched final vf vf2 vostfr vost subfrench ad hc webhd amazonhd netflixhd netflixuhd itunesuhd disneyhd
 		en de fr es tr pl ru ita`)
+	sourceTokens   = tokenSet("2160 1080 4k uhd web webdl webrip hdtv pdtv dsr bluray bdrip brrip dvdrip x264 x265 h264 h265 hevc xvid divx")
 	subtitleTokens = tokenSet("sub subs subbed subtitle subtitles subtitled esub esubs")
 )
 
@@ -49,11 +50,15 @@ func languageTokens(title string) []string {
 	}
 	resolution := slices.IndexFunc(tokens, resolutionToken.MatchString)
 	if resolution < 0 {
+		// An SD name goes from the episode's title to its source or codec.
+		resolution = slices.IndexFunc(tokens, func(token string) bool { return sourceTokens[token] })
+	}
+	if resolution < 0 {
 		return tokens
 	}
 	kept := make([]string, 0, len(tokens))
 	for i := 0; i < resolution; i++ {
-		if !isLanguageToken(tokens[i]) || !isTagToken(tokens[i+1]) {
+		if !isLanguageToken(tokens[i]) && !subtitleTokens[tokens[i]] || !isTagToken(tokens[i+1]) {
 			continue
 		}
 		for ; i < resolution && isTagToken(tokens[i]); i++ {
@@ -113,9 +118,11 @@ func titleAudioCodes(title string) (codes []string, multi, dual, original bool) 
 // sameLanguage folds the codes TMDB and indexers use for one language.
 func sameLanguage(code string) string {
 	code, _, _ = strings.Cut(strings.ToLower(strings.TrimSpace(code)), "-")
-	switch name := languageNames([]string{code}); name {
-	case "":
-		return ""
+	return foldLanguage(languageNames([]string{code}))
+}
+
+func foldLanguage(name string) string {
+	switch name {
 	case "Cn", "Yue", "Cmn":
 		return "Chinese"
 	case "Nn":
@@ -145,20 +152,25 @@ func foreignDub(r usenetRelease, originalLanguage string) bool {
 			spoken = r.values("language")
 		}
 	}
+	stated := false
 	for _, value := range spoken {
 		for _, code := range strings.FieldsFunc(value, func(c rune) bool { return c == ',' || c == '/' || c == ';' || c == '|' }) {
 			language := sameLanguage(code)
+			if language == "None" {
+				continue
+			}
+			stated = true
 			if danishLanguageNames[language] == "" || language == "Danish" || language == "English" || language == own {
 				return false
 			}
 		}
 	}
-	return len(spoken) > 0
+	return stated
 }
 
 // stereoTag is a 3D picture stored side by side or top and bottom. On a normal
-// TV it shows as two squeezed pictures.
-var stereoTag = regexp.MustCompile(`(?i)(?:^|[.\s_(\[-])(?:3D|(?:H|HALF|F|FULL)?[.\s_-]?SBS|(?:H|HALF|FULL)[.\s_-]?(?:OU|TAB))(?:[.\s_)\]-]|$)`)
+// TV it shows as two squeezed pictures. SBS on its own is also a broadcaster.
+var stereoTag = regexp.MustCompile(`(?i)(?:^|[.\s_(\[-])(?:3D|(?:H|HALF|F|FULL)[.\s_-]?SBS|(?:H|HALF|FULL)[.\s_-]?(?:OU|TAB))(?:[.\s_)\]-]|$)`)
 
 // stereoPicture reports a 3D copy of a film that is not itself named "3D".
 func stereoPicture(title, displayTitle string) bool {
@@ -168,7 +180,7 @@ func stereoPicture(title, displayTitle string) bool {
 			return true
 		}
 		before := strings.ToLower(title[:found[0]])
-		if !strings.Contains(strings.ToLower(displayTitle), "3d") && !strings.HasSuffix(before, "auro") {
+		if !strings.Contains(strings.ReplaceAll(strings.ToLower(displayTitle), "-", ""), "3d") && !strings.HasSuffix(before, "auro") {
 			return true
 		}
 	}
@@ -228,6 +240,10 @@ func sameSpeech(a, b streamEntry) bool {
 // The short words are only a tag after the year ("Cam.2018" is a film), never
 // the release group at the end, and TC is also a theatrical cut on Blu-ray.
 func cinemaCopy(title string) bool {
+	if seasonTokenTag.MatchString(title) {
+		// Episodes are not shown in cinemas: "S03E04.Cam.and.Mitchell".
+		return false
+	}
 	if cinemaTag.MatchString(title) {
 		return true
 	}
@@ -239,8 +255,8 @@ func cinemaCopy(title string) bool {
 
 var (
 	cinemaTag = regexp.MustCompile(`(?i)(?:^|[.\s_(\[-])(?:camrip|(?:hd|hq)[.\s_-]?(?:camrip|cam|tsrip|ts|tc)|tsrip|ts[.\s_-](?:ld|md|line)|telesync|tele-sync|telecine|` +
-		`(?:dvd|bd|web|hd)?[.\s_-]?scr|(?:dvd|bd|web|hd)screener|p(?:re)?dvd(?:rip)?)(?:[.\s_)\]-]|$)`)
-	shortCinemaTag = regexp.MustCompile(`(?i)[.\s_(\[-](?:cam|ts|screener)[.\s_)\]-]|[.\s_(\[](?:cam|ts|screener)$`)
+		`(?:dvd|bd|web|hd)[.\s_-]?scr|(?:dvd|bd|web|hd)screener|p(?:re)?dvd(?:rip)?)(?:[.\s_)\]-]|$)`)
+	shortCinemaTag = regexp.MustCompile(`(?i)[.\s_(\[-](?:cam|ts|scr|screener)[.\s_)\]-]|[.\s_(\[](?:cam|ts|scr|screener)$`)
 	telecineTag    = regexp.MustCompile(`(?i)[.\s_(\[]tc[.\s_)\]-]`)
-	retailSource   = regexp.MustCompile(`(?i)blu-?ray|web|dvdrip`)
+	retailSource   = regexp.MustCompile(`(?i)blu-?ray|web|dvdrip|bdrip|brrip|remux|hdtv`)
 )

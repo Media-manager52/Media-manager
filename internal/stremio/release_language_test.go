@@ -26,6 +26,10 @@ func TestTitleAudioCodesReadOnlyTags(t *testing.T) {
 		{"Film.2013.1080p.ita.eng.AC3.5.1.sub.ita.eng-GRP", "it en", false, false},
 		{"Film.2016.1080p.BluRay.Multi.Subs", "", false, false},
 		{"Film.2016.MULTi.1080p.BluRay", "", true, false},
+		{"Show.S01E05.SUB.ITA.1080p.WEB-DL", "", false, false},
+		{"Show.S01E05.The.German.Doctor.HDTV.x264-GRP", "", false, false},
+		{"Show.S01E05.GERMAN.HDTV.x264-GRP", "de", false, false},
+		{"The.Italian.Job.1080i.HDTV.H264", "", false, false},
 	} {
 		codes, multi, _, original := titleAudioCodes(test.title)
 		if strings.Join(codes, " ") != test.codes || multi != test.multi || original != test.original {
@@ -46,6 +50,8 @@ func TestForeignDub(t *testing.T) {
 		{title: "Film.2021.KOREAN.1080p.WEB", original: "ko"},
 		{title: "Film.2021.CHINESE.1080p.WEB", original: "cn"},
 		{title: "Film.2021.NORWEGiAN.1080p.WEB", original: "nb"},
+		{title: "Film.2021.TAMIL.2160p.WEB", original: "en", want: true},
+		{title: "Film.2021.1080p", original: "en", facts: []releaseFact{{Name: "audio_languages", Values: []string{"none"}, State: "observed"}}},
 		// Nothing certain about the original language, or nothing stated.
 		{title: "Film.2021.German.1080p.WEB"},
 		{title: "Film.2021.1080p.WEB", original: "en"},
@@ -138,6 +144,8 @@ func TestStereoPictureUnlessTheFilmIsNamedSo(t *testing.T) {
 		{"Texas.Chainsaw.3D.2013.1080p", "Texas Chainsaw 3D", false},
 		{"Texas.Chainsaw.3D.2013.HSBS.1080p", "Texas Chainsaw 3D", true},
 		{"Film.2014.Auro.3D.1080p", "Film", false},
+		{"Alone.Australia.S01E01.1080p.SBS.WEB-DL.H.264", "Alone Australia", false},
+		{"Spy.Kids.3D.Game.Over.2003.1080p.BluRay", "Spy Kids 3-D: Game Over", false},
 		{"Film.2014.1080p.AC3D", "Film", false},
 	} {
 		if got := stereoPicture(test.title, test.display); got != test.want {
@@ -151,6 +159,8 @@ func TestCinemaCopy(t *testing.T) {
 		"Film.2024.1080p.HDTC.x264": true, "Film.2024.TELECINE.x264": true, "Film.2024.HQCAM.x264": true, "Film.2024.HDTSRip.x264": true,
 		"Film.2024.TSRip.x264": true, "Film.2024.DVDSCR.XviD": true, "Film.2024.SCREENER.x264": true, "Film.2024.PreDVD.x264": true,
 		"Film.2024.CAM.x264": true, "Film.2024.TS.x264": true, "Film.HD-TS.x264.720p.2016": true, "Film.2024.1080p.TC.x264": true,
+		"Film.2024.SCR.XviD": true, "Modern.Family.S03E04.Cam.and.Mitchell.1080p.WEB-DL": false,
+		"Film.2024.1080p.WEB-DL.x264-SCR": false, "Film.2007.TC.1080p.BDRip.x264": false,
 		"Cam.2018.German.DL.1080p.WEB":  false,
 		"Film.1993.720p.BluRay.x264-TS": false, "Film.2007.DC.TC.1080p.BluRay": false, "Film.2024.1080p.WEB-DL": false,
 	} {
@@ -204,7 +214,8 @@ func TestPartsAndExtrasAreNotAWholeSeason(t *testing.T) {
 
 func TestDanishWordsInTitles(t *testing.T) {
 	for title, want := range map[string]bool{
-		"Film.2021.NORDiC.1080p": true, "Film.2021.nordic.1080p": true, "Film.Nordic.2002.1080p": true, "Film.NORDiC.1080p": true,
+		"Film.2021.NORDiC.1080p": true, "Film.2021.nordic.1080p": true, "Film.Nordic.2002.1080p": true, "Film Nordic (2021) 1080p": true, "Film.Dansk.(2021).1080p": true, "Film.Nordic.Retail.2021.1080p": true,
+		"Nordic.Noir.1080i.HDTV": false, "Film.NORDiC.1080p": true,
 		"Film.2021.DANSK.1080p": true, "Film.2021.DANSUB.1080p": true, "Film.2021.DANiSH.1080p": true,
 		"Nordic.The.Rain.S01E01.1080p": false, "Dansk.Melodi.Grand.Prix.2026.1080p": false, "The.Danish.Girl.2015.1080p": false,
 	} {
@@ -221,5 +232,35 @@ func TestQualityTagsHDR10PAnd1080i(t *testing.T) {
 	interlaced := qualityOrder(usenetRelease{Title: "Show.S01E01.DANiSH.1080i.HDTV.H264"})
 	if interlaced.resolution < recommendedMinResolution || interlaced.resolution >= resolutionRank("1080p") {
 		t.Errorf("1080i ranks %d", interlaced.resolution)
+	}
+}
+
+func TestForeignDubIsNamedAndNeverAReplacement(t *testing.T) {
+	for _, code := range []string{"cn", "ta"} {
+		r := usenetRelease{Title: "Film.2021.2160p.BluRay", Facts: []releaseFact{{Name: "audio_languages", Values: []string{code}, State: "observed"}}}
+		if !foreignDub(r, "en") || speechLabel(r) == "" {
+			t.Errorf("%s: foreign=%v label=%q", code, foreignDub(r, "en"), speechLabel(r))
+		}
+	}
+	normal := choiceInfo{target: target{Kind: "movie", IMDb: "tt1"}, year: 2021, resolution: "1080p"}
+	dub := normal
+	dub.lastResort = lastResortForeign
+	if samePlaybackTarget(normal, dub) {
+		t.Error("a foreign dub replaced a normal copy")
+	}
+	if !samePlaybackTarget(dub, normal) || !samePlaybackTarget(dub, dub) {
+		t.Error("a chosen foreign dub has no replacement")
+	}
+	if stored := storeChoice(dub).choice(dub.target); stored.lastResort != lastResortForeign {
+		t.Error("the mark is lost at a restart")
+	}
+}
+
+func TestLibraryFileNameIsNoCinemaCopy(t *testing.T) {
+	for file, want := range map[string]int{"Film (2013) - 1080i HDTV.ts": 2, "Film.1993.720p.BluRay.x264-TS.mkv": 2, "Film.2024.TS.1080p.mkv": -1} {
+		card := map[string]any{"name": "1080i", "behaviorHints": map[string]any{"filename": file}}
+		if got := devicePreference(card, DeviceMobile, false).picture; got != want {
+			t.Errorf("%s: %d", file, got)
+		}
 	}
 }

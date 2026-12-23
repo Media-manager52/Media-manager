@@ -26,7 +26,15 @@ func TestMovieNameCarriesYear(t *testing.T) {
 		// A Danish upload may carry the film's Danish subtitle.
 		{"Barken Margrethe", "Barken.Margrethe.af.Danmark.1934.DANiSH.1080p", 1934, true},
 		{"Dirch Passer Komiker", "Dirch.Passer.Komiker.S01.2026.DANiSH.1080p", 2026, false},
+		{"Bambi", "Bambi.DKDUB.1942.1080p", 1942, true},
+		{"Frozen", "Frozen.DK.2013.1080p", 2013, true},
+		{"Avatar", "Avatar.Collectors.Edition.2009.1080p", 2009, true},
+		{"Logan", "Logan.1080p.BluRay.DTS.5.1.x264.2017-GRP", 2017, true},
+		{"Dune", "Dune.Pt.1.2021.1080p", 2021, true},
+		{"The Danish Girl", "The.Danish.Girl.Spin.Off.2015.1080p", 2015, false},
 		// A series of the same name and year.
+		{"Lucky", "Lucky.2026.DANiSH.S01E07.1080p", 2026, false},
+		{"Lucky", "Lucky.2026.Season.1.1080p", 2026, false},
 		{"Lucky", "Lucky.2026.S01E07.1080p", 2026, false},
 		// Years in titles.
 		{"1917", "1917.2019.1080p", 2019, true},
@@ -40,6 +48,15 @@ func TestMovieNameCarriesYear(t *testing.T) {
 	}
 }
 
+func TestMovieNameCarriesTwoOfItsTitles(t *testing.T) {
+	if !MovieNameCarriesYear("Druk.Another.Round.2020.DANiSH.1080p", 2020, []string{"Druk", "Another Round"}) {
+		t.Error("a name with both titles is the film")
+	}
+	if MovieNameCarriesYear("Druk.Another.Story.2020.1080p", 2020, []string{"Druk", "Another Round"}) {
+		t.Error("another film with the same first word")
+	}
+}
+
 func TestMovieBoxSet(t *testing.T) {
 	for release, want := range map[string]bool{
 		"Toy.Story.Trilogy.1080p.BluRay":                true,
@@ -47,6 +64,12 @@ func TestMovieBoxSet(t *testing.T) {
 		"Toy Story Complete Collection 1080p":           true,
 		"Toy.Story.1995-2019.1080p":                     true,
 		"Toy.Story.Quadrilogie.German.DL.1080p":         true,
+		"Toy.Story.The.Collection.1995.1080p":           true,
+		"Toy.Story.4K.Collection.1995.2160p":            true,
+		"Toy.Story.1-4.Collection.1080p.BluRay":         true,
+		"Toy.Story.1995.Trilogy.1080p.BluRay":           true,
+		"Toy.Story.1995.2019.Collection.1080p":          true,
+		"Toy Story (1995) - 2023.12.22 - HD-1080p":      false,
 		"Toy.Story.1995.1080p.BluRay":                   false,
 		"Toy.Story.1995.Criterion.Collection.1080p":     false,
 		"Toy.Story.The.Criterion.Collection.1995.1080p": false,

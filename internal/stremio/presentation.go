@@ -53,10 +53,10 @@ var (
 	// The language part of a release name comes after the title, so only
 	// look after the year, resolution or season tag ("The.English.Patient"
 	// is a title, not an audio track).
-	releaseTagStart = regexp.MustCompile(`(?i)(?:^|[.\s_(\[-])(?:(?:19|20)[0-9]{2}|[0-9]{3,4}p|S[0-9]{1,3}(?:E[0-9]{1,4})?)(?:[.\s_)\]-]|$)`)
+	releaseTagStart = regexp.MustCompile(`(?i)(?:^|[.\s_(\[-])(?:(?:19|20)[0-9]{2}|[0-9]{3,4}[pi]|S[0-9]{1,3}(?:E[0-9]{1,4})?)(?:[.\s_)\]-]|$)`)
 	releaseTokenSep = regexp.MustCompile(`[.\s_()\[\]-]+`)
 	titleLanguages  = map[string]string{
-		"english": "en", "eng": "en", "german": "de", "ger": "de", "deu": "de", "french": "fr", "fre": "fr", "fra": "fr",
+		"english": "en", "eng": "en", "german": "de", "deutsch": "de", "ger": "de", "deu": "de", "french": "fr", "fre": "fr", "fra": "fr",
 		"truefrench": "fr", "vff": "fr", "spanish": "es", "spa": "es", "castellano": "es", "italian": "it", "ita": "it",
 		"portuguese": "pt", "por": "pt", "czech": "cs", "cze": "cs", "hungarian": "hu", "hun": "hu", "polish": "pl",
 		"pol": "pl", "russian": "ru", "rus": "ru", "thai": "th", "tha": "th", "turkish": "tr", "tur": "tr",
@@ -75,7 +75,7 @@ var danishLanguageNames = map[string]string{
 	"Japanese": "japansk", "Korean": "koreansk", "Latvian": "lettisk", "Lithuanian": "litauisk",
 	"Macedonian": "makedonsk", "Malay": "malajisk", "Norwegian": "norsk", "Persian": "persisk", "Polish": "polsk",
 	"Portuguese": "portugisisk", "Romanian": "rumænsk", "Russian": "russisk", "Serbian": "serbisk",
-	"Slovak": "slovakisk", "Slovenian": "slovensk", "Spanish": "spansk", "Swedish": "svensk", "Thai": "thai",
+	"Slovak": "slovakisk", "Slovenian": "slovensk", "Spanish": "spansk", "Swedish": "svensk", "Tamil": "tamilsk", "Telugu": "telugu", "Thai": "thai",
 	"Turkish": "tyrkisk", "Ukrainian": "ukrainsk", "Vietnamese": "vietnamesisk", "None": "ingen",
 }
 

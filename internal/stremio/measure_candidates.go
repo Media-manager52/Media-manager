@@ -47,7 +47,7 @@ func (u *usenetService) listCovered(t target, streams []map[string]any) bool {
 		}
 		if _, id, ok := strings.Cut(address, "/usenet/"); ok && releaseIDPattern.MatchString(id) {
 			info := u.choice(id)
-			if info.target == t && !info.unreadable && !info.needsDolbyVision && !cinemaCopy(info.title) && !u.isBlocked(info.healthKey) && !releaseBannedFor(t, info.title) && !releaseFailedFor(t, info.title) && u.choiceReady(info) {
+			if info.target == t && !info.unreadable && !info.needsDolbyVision && info.lastResort == lastResortNone && !cinemaCopy(info.title) && !u.isBlocked(info.healthKey) && !releaseBannedFor(t, info.title) && !releaseFailedFor(t, info.title) && u.choiceReady(info) {
 				return true
 			}
 		}
@@ -82,7 +82,7 @@ func (u *usenetService) measureCandidates(t target, streams []map[string]any, cl
 		info := u.choice(id)
 		// A season pack is measured from one episode (its languages are
 		// every episode's); a whole-series pack is left out.
-		if info.target != t || info.unreadable || info.needsDolbyVision || info.measured && !u.canRestore(info) ||
+		if info.target != t || info.unreadable || info.needsDolbyVision || info.lastResort != lastResortNone || info.measured && !u.canRestore(info) ||
 			cinemaCopy(info.title) || releaseBannedFor(t, info.title) || releaseFailedFor(t, info.title) || skipMeasuring(info.indexer) || coversSeveralSeasons(info.title) || fightPart(info.title) > 1 || u.choiceReady(info) {
 			continue
 		}

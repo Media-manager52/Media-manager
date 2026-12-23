@@ -80,7 +80,7 @@ func (u *usenetService) recordSelection(film premeasureFilm, entries []streamEnt
 			why = "Dansk programlyd er ikke bekræftet"
 		case !r.Cached && u.grabsReserved(r.Indexer):
 			why = "Grabs gemt til seerne"
-		case u.a.cfg.KidsMode && foreignSpeechTag.MatchString(r.Title) && !hasDanishAudio(r):
+		case u.a.cfg.KidsMode && namesForeignSpeech(r.Title) && !hasDanishAudio(r):
 			why = "Navnet peger på et andet sprog"
 		case d.Covered:
 			why = "En brugbar udgave blev fundet først"

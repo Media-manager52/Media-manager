@@ -37,7 +37,7 @@ func browseMatches(o releases.Observation, media catalog.MediaItem, in BrowseInp
 	// A name that states its episodes (S09E01E02, S10E17-E18, S01E01-13) is
 	// matched on them; providers give such an upload one arbitrary number.
 	span, spanned := releases.ParseEpisodeSpan(o.Title)
-	if spanned && !span.Playable(int(in.Episode)) {
+	if spanned && (span.Season != int(in.Season) || !span.Playable(int(in.Episode))) {
 		return false
 	}
 	season, episode, pack := false, spanned, false

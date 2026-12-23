@@ -32,6 +32,7 @@ func (u *usenetService) rememberChoiceWithHealth(ctx context.Context, release us
 		seasonPack:  release.value("release_scope") == "season_pack" || isSeasonPack(release.Title),
 		danishAudio: measuredDanishAudio(release) || !isMeasured(release) && hasDanishAudio(release), measured: isMeasured(release), measuredPath: measuredPath(release),
 		needsDolbyVision: needsDolbyVision(release),
+		lastResort:       release.lastResort,
 	}
 	if info.measured {
 		info.audio, info.subtitles = release.values("audio_languages"), release.values("subtitle_languages")

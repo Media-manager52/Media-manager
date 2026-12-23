@@ -67,7 +67,6 @@ var danishExactTag = regexp.MustCompile(`(?:^|[.\s_-])(?:DANiSH|DANISH|NORDiC|NO
 // Prix"), so in any spelling it only counts next to or after the year, season
 // or resolution tag.
 var danishWordTag = regexp.MustCompile(`(?i)(?:^|[.\s_-])(?:nordic|dansk)(?:[.\s_-]|$)`)
-var danishWordBefore = regexp.MustCompile(`(?i)[.\s_-](?:nordic|dansk)$`)
 
 func hasDanishSubtitleTag(title string) bool {
 	// Match scene-style tokens such as .NORDiC. or .DANSUB., not an ordinary
@@ -77,8 +76,12 @@ func hasDanishSubtitleTag(title string) bool {
 		return true
 	}
 	if loc := releaseTagStart.FindStringIndex(title); loc != nil {
-		if danishWordBefore.MatchString(title[:loc[0]]) {
-			return true
+		// "Film Nordic (2021)", "Film.Nordic.Retail.2021": only tags between.
+		before := releaseTokenSep.Split(strings.ToLower(strings.TrimRight(title[:loc[0]], ".-_ ([")), -1)
+		for i := len(before) - 1; i > 0 && isTagToken(before[i]); i-- {
+			if before[i] == "nordic" || before[i] == "dansk" {
+				return true
+			}
 		}
 		title = title[loc[0]:]
 	}
