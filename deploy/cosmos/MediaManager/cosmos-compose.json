@@ -100,6 +100,7 @@
     "{ServiceName}": {
       "image": "ghcr.io/media-manager52/media-manager-api:stable",
       "container_name": "{ServiceName}",
+      "network_mode": "{ServiceName}",
       "restart": "unless-stopped",
       "user": "{Context.mediaUid}:{Context.mediaGid}",
       {if Context.mediaUid}"UID": {Context.mediaUid},
@@ -263,6 +264,7 @@
     {if Context.bundleAltmount}"{ServiceName}-altmount": {
       "image": "ghcr.io/media-manager52/altmount:mm-stable",
       "container_name": "{ServiceName}-altmount",
+      "network_mode": "{ServiceName}",
       "restart": "unless-stopped",
       "UID": {Context.mediaUid},
       "GID": {Context.mediaGid},
@@ -318,6 +320,7 @@
     {if Context.bundlePlex}"{ServiceName}-plex": {
       "image": "lscr.io/linuxserver/plex:latest",
       "container_name": "{ServiceName}-plex",
+      "network_mode": "{ServiceName}",
       "restart": "unless-stopped",
       "UID": {Context.mediaUid},
       "GID": {Context.mediaGid},
@@ -376,6 +379,7 @@
     "{ServiceName}-postgres": {
       "image": "postgres:18.6-alpine3.24",
       "container_name": "{ServiceName}-postgres",
+      "network_mode": "{ServiceName}",
       "restart": "unless-stopped",
       "environment": [
         "POSTGRES_DB=media_manager",

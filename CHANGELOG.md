@@ -4,6 +4,10 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Fixed
+
+- **New Cosmos installs keep AltMount and the database on the app's own network.** Cosmos also connected every container to Docker's shared `bridge` network, where other containers on the same server could reach AltMount without signing in. Existing installs can run `docker network disconnect bridge <container>` for each of the app's containers.
+
 ## [0.1.0-beta.98] - 2026-12-23
 
 Beta.98 offers the right film, episode and language first. See the [release record](docs/releases/v0.1.0-beta.98.md) for verification details and rollback guidance.
