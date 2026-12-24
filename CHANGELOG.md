@@ -4,6 +4,10 @@ Notable Media Manager changes are recorded here. The structure follows [Keep a C
 
 ## Unreleased
 
+### Added
+
+- **The Cosmos market source also lists Media Manager for Nuvio (beta)**, a separate, smaller program without Plex from [its own repository](https://github.com/Media-manager52/media-manager-nuvio). This app is unchanged.
+
 ### Fixed
 
 - **New Cosmos installs keep AltMount and the database on the app's own network.** Cosmos also connected every container to Docker's shared `bridge` network, where other containers on the same server could reach AltMount without signing in. Existing installs can run `docker network disconnect bridge <container>` for each of the app's containers.
